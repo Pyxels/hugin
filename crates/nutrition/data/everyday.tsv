@@ -14,6 +14,7 @@ Bulgur	C119100 C119132
 Burger	Y911060 Y911160
 Butter	Q630000
 Cappuccino	N414000 N4A3300
+Cherrytomaten	G561100
 Chips	K280100
 Cola	N330000 N331000
 Cola light	N331000
@@ -31,6 +32,7 @@ Fusilli	E401000 E401032
 Gekochte Eier	E111132
 Gekochtes Ei	E111132
 Graubrot	B251000
+Griechischer Joghurt	M141500
 Gulasch	Y141123
 Gummibärchen	S361000
 Hack	U040100 U010100
@@ -58,6 +60,8 @@ Kidneybohnen	H742100 H742132 H742902
 Kirschen	F211100
 Knäckebrot	B6A2000
 Kuchen	D131200
+Lachsfilet	T410100 T410062
+Laugenbrezel	B723000
 Leitungswasser	N110000
 Limo	N310400
 Limonade	N310400 N310300
@@ -77,6 +81,7 @@ Naturjoghurt	M141300
 Naturreis	C351000 C351032
 Nudeln	E401000 E401032 E432000
 Nuss	H120100 H130100
+Nuss-Nougat-Creme	S145000
 Nutella	S145000
 Nüsse	H120100 H130100
 Öl	Q120000 Q180000 Q320000

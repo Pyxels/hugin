@@ -6,12 +6,14 @@ mod bls;
 pub mod claude;
 pub mod code;
 pub mod days;
+pub mod describe;
 pub mod expenditure;
 #[cfg(test)]
 mod fixture;
 pub mod food;
 pub mod label;
 pub mod log;
+mod matching;
 mod net;
 pub mod off;
 pub mod plan;
@@ -24,8 +26,8 @@ pub mod weight;
 
 /// `product` holds the products of Open Food Facts as they were fetched, `product_correction` what
 /// the user made of them. `serving` is the size Hugin gave the portion of that name.
-/// Portions and entries point to a food by its [`food::FoodId`], also to one of the BLS, which is
-/// not in the database. An entry also holds the food as it was when it was logged.
+/// Portions and entries point to a food by its [`food::FoodId`], also to one of the BLS or one that
+/// Claude estimated, which have no table. An entry also holds the food as it was when it was logged.
 /// The ingredients of a recipe, for all its portions, and of an entry of a recipe, for one portion,
 /// are part of it: they are replaced as a whole, and its `updated_at` and `deleted_at` count for
 /// them. `gram` is how much of a portion 1 g of the recipe was when it was logged.

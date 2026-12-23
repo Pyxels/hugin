@@ -45,6 +45,8 @@ pub enum FoodId {
     /// A product of Open Food Facts, by its [`crate::code::Code`].
     Off(String),
     Recipe(String),
+    /// What Claude estimated for one meal. It is only in the entries and recipes that hold it.
+    Estimate(String),
 }
 
 impl fmt::Display for FoodId {
@@ -54,6 +56,7 @@ impl fmt::Display for FoodId {
             Self::Own(id) => write!(f, "own:{id}"),
             Self::Off(code) => write!(f, "off:{code}"),
             Self::Recipe(id) => write!(f, "recipe:{id}"),
+            Self::Estimate(id) => write!(f, "claude:{id}"),
         }
     }
 }
@@ -67,6 +70,7 @@ impl FromStr for FoodId {
             Some(("own", id)) => Ok(Self::Own(id.to_owned())),
             Some(("off", code)) => Ok(Self::Off(code.to_owned())),
             Some(("recipe", id)) => Ok(Self::Recipe(id.to_owned())),
+            Some(("claude", id)) => Ok(Self::Estimate(id.to_owned())),
             _ => Err(FoodError::UnknownFood),
         }
     }
@@ -159,7 +163,7 @@ impl Values {
         energy_shares(self.protein, self.carbs, self.fat)
     }
 
-    fn check(&self, base: Base) -> Result<(), FoodError> {
+    pub(crate) fn check(&self, base: Base) -> Result<(), FoodError> {
         // 100 g hold no more than 100 g of anything, and pure fat has 900 kcal.
         let (kcal, grams) = match base {
             Base::Gram => (900.0, 100.0),
@@ -370,7 +374,9 @@ pub fn delete(store: &Store, now: i64, id: &FoodId) -> Result<(), FoodError> {
 fn own(id: &FoodId) -> Result<&str, FoodError> {
     match id {
         FoodId::Own(id) => Ok(id),
-        FoodId::Bls(_) | FoodId::Off(_) | FoodId::Recipe(_) => Err(FoodError::UnknownFood),
+        FoodId::Bls(_) | FoodId::Off(_) | FoodId::Recipe(_) | FoodId::Estimate(_) => {
+            Err(FoodError::UnknownFood)
+        }
     }
 }
 
@@ -544,11 +550,12 @@ pub(crate) fn find(conn: &Connection, id: &FoodId) -> Result<Option<Food>, FoodE
             let recipe = recipe::find(conn, id)?;
             Ok(recipe.map(|recipe| recipe::food(id.clone(), recipe)))
         }
+        FoodId::Estimate(_) => Ok(log::last(conn, id)?.map(|entry| entry.food)),
     }
 }
 
 /// An ingredient as it is now, or as it was when it was deleted. None for a code that a newer BLS
-/// no longer has.
+/// no longer has, and for an estimate, which never changes.
 pub(crate) fn last_known(conn: &Connection, id: &FoodId) -> Result<Option<Food>, FoodError> {
     match id {
         FoodId::Bls(_) => Ok(bls::entry(id).map(|entry| entry.food.clone())),
@@ -557,6 +564,7 @@ pub(crate) fn last_known(conn: &Connection, id: &FoodId) -> Result<Option<Food>,
             Ok(stmt.query_row([own], read_own).optional()?)
         }
         FoodId::Off(_) | FoodId::Recipe(_) => find(conn, id),
+        FoodId::Estimate(_) => Ok(None),
     }
 }
 

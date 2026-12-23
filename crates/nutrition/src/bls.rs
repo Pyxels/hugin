@@ -19,6 +19,13 @@ pub(crate) struct Entry {
     pub is_dish: bool,
 }
 
+impl Entry {
+    /// Fruit, vegetables and nuts, which are also raw if nobody says so.
+    pub fn is_eaten_raw(&self) -> bool {
+        matches!(&self.food.id, FoodId::Bls(code) if code.starts_with(['F', 'G', 'H']))
+    }
+}
+
 struct Bls {
     entries: Vec<Entry>,
     by_code: HashMap<&'static str, usize>,
@@ -69,7 +76,7 @@ pub(crate) fn entry(id: &FoodId) -> Option<&'static Entry> {
             .by_code
             .get(code.as_str())
             .map(|i| &LOADED.entries[*i]),
-        FoodId::Own(_) | FoodId::Off(_) | FoodId::Recipe(_) => None,
+        FoodId::Own(_) | FoodId::Off(_) | FoodId::Recipe(_) | FoodId::Estimate(_) => None,
     }
 }
 

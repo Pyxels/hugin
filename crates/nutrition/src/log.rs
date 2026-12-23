@@ -212,6 +212,40 @@ pub fn add(store: &Store, id: Uuid, now: i64, today: Date, new: &New) -> Result<
     Ok(())
 }
 
+/// Logs several foods at once, all or none, and returns their entries, for [`delete_all`]. Like
+/// [`add`], but one that Claude estimated has the values it comes with.
+pub fn add_all(
+    store: &Store,
+    mut new_id: impl FnMut() -> Uuid,
+    now: i64,
+    today: Date,
+    day: Date,
+    meal: Meal,
+    foods: &[Ingredient],
+) -> Result<Vec<String>, FoodError> {
+    let tx = store.conn().unchecked_transaction()?;
+    let mut entries = Vec::new();
+    for Ingredient { food, amount } in foods {
+        let id = new_id();
+        let new = New {
+            day,
+            meal,
+            food: food.id.clone(),
+            amount: amount.clone(),
+        };
+        if matches!(food.id, FoodId::Estimate(_)) {
+            food::name(&food.name)?;
+            food.values.check(food.base)?;
+            insert_food(&tx, id, now, today, &new, food)?;
+        } else {
+            insert(&tx, id, now, today, &new)?;
+        }
+        entries.push(id.to_string());
+    }
+    tx.commit()?;
+    Ok(entries)
+}
+
 /// Other ingredients for an entry of a recipe.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Adjustment {
@@ -248,11 +282,22 @@ pub fn add_adjusted(
 }
 
 fn insert(conn: &Connection, id: Uuid, now: i64, today: Date, new: &New) -> Result<(), FoodError> {
+    let food = food::find(conn, &new.food)?.ok_or(FoodError::UnknownFood)?;
+    insert_food(conn, id, now, today, new, &food)
+}
+
+fn insert_food(
+    conn: &Connection,
+    id: Uuid,
+    now: i64,
+    today: Date,
+    new: &New,
+    food: &Food,
+) -> Result<(), FoodError> {
     if new.day > today {
         return Err(FoodError::FutureDay);
     }
     new.amount.check()?;
-    let food = food::find(conn, &new.food)?.ok_or(FoodError::UnknownFood)?;
     let recipe = recipe::find(conn, &new.food)?;
     let values = &food.values;
     let (portion, size) = portion_columns(&new.amount);
@@ -431,6 +476,16 @@ pub fn delete(store: &Store, now: i64, id: &str) -> Result<(), FoodError> {
          WHERE id = ?2 AND deleted_at IS NULL",
         (now, id),
     )?;
+    Ok(())
+}
+
+/// Takes back what [`add_all`] logged, all or none.
+pub fn delete_all(store: &Store, now: i64, ids: &[String]) -> Result<(), FoodError> {
+    let tx = store.conn().unchecked_transaction()?;
+    for id in ids {
+        delete(store, now, id)?;
+    }
+    tx.commit()?;
     Ok(())
 }
 

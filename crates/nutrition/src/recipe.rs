@@ -308,7 +308,9 @@ pub fn delete(store: &Store, now: i64, id: &FoodId) -> Result<(), FoodError> {
 fn recipe(id: &FoodId) -> Result<&str, FoodError> {
     match id {
         FoodId::Recipe(id) => Ok(id),
-        FoodId::Bls(_) | FoodId::Own(_) | FoodId::Off(_) => Err(FoodError::UnknownFood),
+        FoodId::Bls(_) | FoodId::Own(_) | FoodId::Off(_) | FoodId::Estimate(_) => {
+            Err(FoodError::UnknownFood)
+        }
     }
 }
 

@@ -82,8 +82,13 @@ fn logged(conn: &Connection, recipes: &[Food]) -> Result<Vec<Found>, FoodError> 
     let recipes: HashMap<_, _> = recipes.iter().map(|food| (&food.id, food)).collect();
     let portions = Portions::all(conn)?;
     let mut logged = Vec::new();
+    // Every estimate is a food of its own, also when Claude is told the same again.
+    let mut estimates = HashSet::new();
     for entry in log::last_of_each(conn)? {
         let id = &entry.food.id;
+        if matches!(id, FoodId::Estimate(_)) && !estimates.insert(fold(&entry.food.name)) {
+            continue;
+        }
         let food = match id {
             FoodId::Recipe(_) => recipes.get(id).copied().cloned(),
             _ => food::find(conn, id)?,
@@ -154,7 +159,7 @@ const WORD_START: Distance = (Fit::Start, 510);
 const INSIDE: Distance = (Fit::Inside, 520);
 
 /// Other words for a part of a word in the BLS.
-const SYNONYMS: [(&str, &str); 14] = [
+pub(crate) const SYNONYMS: [(&str, &str); 14] = [
     ("teigwaren", "nudeln"),
     ("teigwaren", "pasta"),
     ("huhnerei", "ei"),
@@ -227,6 +232,12 @@ impl Terms {
         }
     }
 
+    /// The place of the food among those that an everyday word means.
+    pub fn place(&self, word: &Word) -> Option<usize> {
+        let meant = self.everyday.iter().find(|(meant, _)| word.is(meant));
+        meant.map(|(_, place)| *place)
+    }
+
     /// The words of the name and the everyday words.
     pub fn all_words(&self) -> impl Iterator<Item = &str> {
         let words = self.words.iter().map(|term| term.word.as_str());
@@ -240,13 +251,13 @@ struct Query {
 }
 
 /// A typed word, also without the ending of a plural.
-struct Word {
+pub(crate) struct Word {
     typed: String,
     singular: Option<String>,
 }
 
 impl Word {
-    fn new(typed: String) -> Self {
+    pub fn new(typed: String) -> Self {
         let stem = ["n", "e", "s"]
             .iter()
             .find_map(|end| typed.strip_suffix(end));
@@ -256,7 +267,7 @@ impl Word {
         }
     }
 
-    fn is(&self, word: &str) -> bool {
+    pub fn is(&self, word: &str) -> bool {
         self.typed == word || self.singular.as_deref() == Some(word)
     }
 
@@ -368,7 +379,7 @@ impl Query {
     }
 }
 
-fn words(text: &str) -> Vec<String> {
+pub(crate) fn words(text: &str) -> Vec<String> {
     let folded = fold(text);
     let words = folded.split(|c: char| !c.is_alphanumeric());
     words.filter(|w| !w.is_empty()).map(str::to_owned).collect()
@@ -502,6 +513,11 @@ mod tests {
         ("Erdnüsse", "Erdnuss geröstet"),
         ("Erdnussbutter", "Erdnussbutter/Erdnusscreme"),
         ("Nutella", "Nuss-Nougat-Creme"),
+        ("Nuss-Nougat-Creme", "Nuss-Nougat-Creme"),
+        ("Lachsfilet", "Lachs roh"),
+        ("Cherrytomaten", "Tomate roh"),
+        ("Laugenbrezel", "Laugengebäck mit Hagelsalz"),
+        ("Griechischer Joghurt", "Sahnejoghurt mind. 10 %"),
         ("Honig", "Honig"),
         ("Marmelade", "Konfitüre extra"),
         ("Zucker", "Zucker weiß"),
