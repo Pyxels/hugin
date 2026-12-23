@@ -6,7 +6,7 @@ Settled. Do not reopen without the user. New ones: `/adr`.
 2. **Rust core, Compose UI, UniFFI bridge.** The logic is tested on the host without an emulator and can serve a later server.
 3. **The core owns the database and the network.** Kotlin has no SQL and no HTTP.
 4. **The core is blocking, without an async runtime.** Kotlin calls it off the main thread. Simpler than async across the bridge.
-5. **Kotlin announces changes.** Every write goes through `Core.write`, which tells screens to query again. No callbacks from Rust.
+5. **Kotlin announces changes.** Every write goes through `Core.write`, or `Core.writeOverNetwork` if it waits for the network, which tells screens to query again. No callbacks from Rust.
 6. **One crate per module, none depending on another.** Shared daily numbers go through `daily_metric` in the store.
 7. **Tests only for silent-failure logic in Rust.** No Android or UI tests: the UI is checked by using the app.
 8. **Everything comes from the nix dev shell,** locally, in CI and in cloud sessions. No Gradle wrapper, no rustup.

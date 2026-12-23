@@ -65,17 +65,18 @@ run:
     sleep 1
     adb exec-out screencap -p > target/screenshot.png
 
-# Taps the element with exactly this text or content description, the nth in a list of all matches if there are several; scrolls down to find it
+# Taps the element with exactly this text or content description, the nth (or `last`) in a list of all matches if there are several; scrolls down to find it
 tap text n="":
     #!/usr/bin/env bash
     set -euo pipefail
     last=""
+    IFS=' x' read -r width height <<< "$(adb shell wm size | tail -1 | grep -o '[0-9]*x[0-9]*')"
     for _ in {1..10}; do
         screen="$(timeout 20 adb exec-out uiautomator dump /dev/tty)"
-        bounds="$(grep -oP '<node[^>]*(text|content-desc)="\Q{{ text }}\E"[^>]*bounds="\K[^"]*' <<< "$screen" | sed -n "{{ n }}p" || true)"
+        bounds="$(grep -oP '<node[^>]*(text|content-desc)="\Q{{ text }}\E"[^>]*bounds="\K[^"]*' <<< "$screen" | sed -n '{{ if n == "last" { "$" } else { n } }}p' || true)"
         [ -z "$bounds" ] && [ "$screen" != "$last" ] || break
         last="$screen"
-        adb shell input swipe 540 1400 540 700 300
+        adb shell input swipe $((width / 2)) $((height * 3 / 5)) $((width / 2)) $((height * 3 / 10)) 300
         sleep 1
     done
     if [ -z "$bounds" ]; then
@@ -102,6 +103,12 @@ clock time="":
     adb -s emulator-5554 shell settings put global auto_time 0
     adb -s emulator-5554 shell "date '{{ if time == "" { datetime("%Y-%m-%d %H:%M:%S") } else { time } }}'" > /dev/null
     adb -s emulator-5554 shell am broadcast -a android.intent.action.TIME_SET > /dev/null
+
+# Shows what a query finds in the debug app's database on the emulator, while the app runs
+sql query:
+    @adb -s emulator-5554 root > /dev/null
+    @adb -s emulator-5554 wait-for-device
+    @adb -s emulator-5554 shell "sqlite3 -readonly -header -cmd '.timeout 5000' /data/data/de.hugin.app.debug/files/hugin.db" <<< {{ quote(query) }}
 
 # Runs SQL on the debug app's database on the emulator and restarts the app
 seed sql:
