@@ -1,0 +1,467 @@
+//! Foods and amounts of them: the BLS, own foods and the portions of both.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::str::FromStr;
+
+use hugin_store::Store;
+use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
+use rusqlite::{Connection, OptionalExtension, Row};
+use uuid::Uuid;
+
+use crate::{bls, log};
+
+/// The most of a food that one entry or portion holds, in g, ml or portions.
+const MOST: f64 = 10_000.0;
+
+#[derive(Debug, thiserror::Error)]
+pub enum FoodError {
+    #[error(transparent)]
+    Sqlite(#[from] rusqlite::Error),
+    #[error("there is no such food")]
+    UnknownFood,
+    #[error("a food or portion needs a name")]
+    NameMissing,
+    #[error("the value of a food is negative or impossibly high")]
+    ValueOutOfRange,
+    #[error("an amount is more than 0 and at most {MOST}")]
+    AmountOutOfRange,
+    #[error("food cannot be logged for a future day")]
+    FutureDay,
+}
+
+/// A food for good, also across app and BLS versions. As text, such as `bls:C133000`, it goes
+/// through the bridge and into the database.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum FoodId {
+    /// A BLS code.
+    Bls(String),
+    Own(String),
+}
+
+impl fmt::Display for FoodId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Bls(code) => write!(f, "bls:{code}"),
+            Self::Own(id) => write!(f, "own:{id}"),
+        }
+    }
+}
+
+impl FromStr for FoodId {
+    type Err = FoodError;
+
+    fn from_str(text: &str) -> Result<Self, FoodError> {
+        match text.split_once(':') {
+            Some(("bls", code)) => Ok(Self::Bls(code.to_owned())),
+            Some(("own", id)) => Ok(Self::Own(id.to_owned())),
+            _ => Err(FoodError::UnknownFood),
+        }
+    }
+}
+
+impl ToSql for FoodId {
+    fn to_sql(&self, a: Assign) -> rusqlite::Result<()> {
+        self.to_string().to_sql(a)
+    }
+}
+
+impl FromSql for FoodId {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        value.as_str()?.parse().map_err(FromSqlError::other)
+    }
+}
+
+/// What the values of a food are for, and the unit of its amounts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Base {
+    /// 100 g.
+    Gram,
+    /// 100 ml.
+    Millilitre,
+    /// One portion.
+    Portion,
+}
+
+impl Base {
+    /// How many g, ml or portions the values are for.
+    pub fn size(self) -> f64 {
+        match self {
+            Self::Gram | Self::Millilitre => 100.0,
+            Self::Portion => 1.0,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Gram => "g",
+            Self::Millilitre => "ml",
+            Self::Portion => "portion",
+        }
+    }
+}
+
+impl ToSql for Base {
+    fn to_sql(&self, a: Assign) -> rusqlite::Result<()> {
+        self.name().to_sql(a)
+    }
+}
+
+impl FromSql for Base {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        let stored = value.as_str()?;
+        [Self::Gram, Self::Millilitre, Self::Portion]
+            .into_iter()
+            .find(|base| base.name() == stored)
+            .ok_or(FromSqlError::InvalidType)
+    }
+}
+
+/// Energy in kcal, the rest in g. None is unknown.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Values {
+    pub kcal: f64,
+    pub protein: f64,
+    pub carbs: f64,
+    pub fat: f64,
+    pub fibre: Option<f64>,
+    pub sugar: Option<f64>,
+    pub salt: Option<f64>,
+}
+
+impl Values {
+    fn times(&self, factor: f64) -> Self {
+        Self {
+            kcal: self.kcal * factor,
+            protein: self.protein * factor,
+            carbs: self.carbs * factor,
+            fat: self.fat * factor,
+            fibre: self.fibre.map(|g| g * factor),
+            sugar: self.sugar.map(|g| g * factor),
+            salt: self.salt.map(|g| g * factor),
+        }
+    }
+
+    /// The parts of the bar of protein, carbs and fat, as in [`energy_shares`].
+    pub fn shares(&self) -> [f64; 3] {
+        energy_shares(self.protein, self.carbs, self.fat)
+    }
+
+    fn check(&self, base: Base) -> Result<(), FoodError> {
+        // 100 g hold no more than 100 g of anything, and pure fat has 900 kcal.
+        let (kcal, grams) = match base {
+            Base::Gram => (900.0, 100.0),
+            Base::Millilitre | Base::Portion => (MOST, 1000.0),
+        };
+        let needed = [self.protein, self.carbs, self.fat];
+        let optional = [self.fibre, self.sugar, self.salt];
+        let mut nutrients = needed.into_iter().chain(optional.into_iter().flatten());
+        let fits =
+            (0.0..=kcal).contains(&self.kcal) && nutrients.all(|g| (0.0..=grams).contains(&g));
+        fits.then_some(()).ok_or(FoodError::ValueOutOfRange)
+    }
+
+    /// Reads the columns named like the fields.
+    pub(crate) fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            kcal: row.get("kcal")?,
+            protein: row.get("protein")?,
+            carbs: row.get("carbs")?,
+            fat: row.get("fat")?,
+            fibre: row.get("fibre")?,
+            sugar: row.get("sugar")?,
+            salt: row.get("salt")?,
+        })
+    }
+}
+
+/// How much of the energy comes from protein, carbs and fat, given in g. The three add up to 1,
+/// or are 0 for a food without any.
+pub fn energy_shares(protein: f64, carbs: f64, fat: f64) -> [f64; 3] {
+    let kcal = [protein * 4.0, carbs * 4.0, fat * 9.0];
+    let sum: f64 = kcal.iter().sum();
+    kcal.map(|part| if sum > 0.0 { part / sum } else { 0.0 })
+}
+
+/// A food; in an entry, as it was when it was logged.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Food {
+    pub id: FoodId,
+    pub name: String,
+    pub base: Base,
+    /// For 100 g, 100 ml or one portion.
+    pub values: Values,
+}
+
+impl Food {
+    /// The values of an amount, for the sheet to show while typing.
+    pub fn values_of(&self, amount: &Amount) -> Values {
+        self.values.times(amount.total() / self.base.size())
+    }
+}
+
+/// "1 medium = 150 g".
+#[derive(Debug, Clone, PartialEq)]
+pub struct Portion {
+    pub name: String,
+    /// In the unit of the food.
+    pub size: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Amount {
+    /// How many of `portion`, else how many g, ml or portions, by the base of the food.
+    pub quantity: f64,
+    pub portion: Option<Portion>,
+}
+
+impl Amount {
+    /// In g, ml or portions, by the base of the food.
+    pub fn total(&self) -> f64 {
+        self.quantity * self.portion.as_ref().map_or(1.0, |p| p.size)
+    }
+
+    pub(crate) fn check(&self) -> Result<(), FoodError> {
+        if self.quantity <= 0.0 {
+            return Err(FoodError::AmountOutOfRange);
+        }
+        check_size(self.total())
+    }
+}
+
+fn check_size(size: f64) -> Result<(), FoodError> {
+    let fits = size > 0.0 && size <= MOST;
+    fits.then_some(()).ok_or(FoodError::AmountOutOfRange)
+}
+
+/// An own food as its form holds it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Draft {
+    pub name: String,
+    pub base: Base,
+    pub values: Values,
+}
+
+impl Draft {
+    fn check(&self) -> Result<&str, FoodError> {
+        self.values.check(self.base)?;
+        name(&self.name)
+    }
+}
+
+fn name(text: &str) -> Result<&str, FoodError> {
+    Some(text.trim())
+        .filter(|name| !name.is_empty())
+        .ok_or(FoodError::NameMissing)
+}
+
+/// Creates an own food and returns it, for the amount sheet to open.
+pub fn create(store: &Store, id: Uuid, now: i64, draft: &Draft) -> Result<FoodId, FoodError> {
+    let name = draft.check()?;
+    let values = &draft.values;
+    store.conn().execute(
+        "INSERT INTO own_food
+            (id, name, base, kcal, protein, carbs, fat, fibre, sugar, salt, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        (
+            id.to_string(),
+            name,
+            draft.base,
+            values.kcal,
+            values.protein,
+            values.carbs,
+            values.fat,
+            values.fibre,
+            values.sugar,
+            values.salt,
+            now,
+        ),
+    )?;
+    Ok(FoodId::Own(id.to_string()))
+}
+
+/// Changes an own food. Entries keep the values they were logged with. After a change of the base
+/// its portions and last amount are gone, until the base is changed back.
+pub fn update(store: &Store, now: i64, id: &FoodId, draft: &Draft) -> Result<(), FoodError> {
+    let name = draft.check()?;
+    let values = &draft.values;
+    let changed = store.conn().execute(
+        "UPDATE own_food SET name = ?1, base = ?2, kcal = ?3, protein = ?4, carbs = ?5, fat = ?6,
+            fibre = ?7, sugar = ?8, salt = ?9, updated_at = ?10
+         WHERE id = ?11 AND deleted_at IS NULL",
+        (
+            name,
+            draft.base,
+            values.kcal,
+            values.protein,
+            values.carbs,
+            values.fat,
+            values.fibre,
+            values.sugar,
+            values.salt,
+            now,
+            own(id)?,
+        ),
+    )?;
+    (changed > 0).then_some(()).ok_or(FoodError::UnknownFood)
+}
+
+/// Deletes an own food. Its entries stay.
+pub fn delete(store: &Store, now: i64, id: &FoodId) -> Result<(), FoodError> {
+    store.conn().execute(
+        "UPDATE own_food SET updated_at = ?1, deleted_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
+        (now, own(id)?),
+    )?;
+    Ok(())
+}
+
+fn own(id: &FoodId) -> Result<&str, FoodError> {
+    match id {
+        FoodId::Own(id) => Ok(id),
+        FoodId::Bls(_) => Err(FoodError::UnknownFood),
+    }
+}
+
+/// What the amount sheet of a food opens with.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sheet {
+    pub food: Food,
+    /// The last one, else one of the first portion, else 100 g, 100 ml or one portion.
+    pub amount: Amount,
+    pub portions: Vec<Portion>,
+}
+
+/// The food as it is now; the form of an own food starts from it too.
+pub fn sheet(store: &Store, id: &FoodId) -> Result<Sheet, FoodError> {
+    let food = find(store.conn(), id)?.ok_or(FoodError::UnknownFood)?;
+    let portions = Portions::all(store.conn())?;
+    let portions = portions.of(&food);
+    let last = log::last(store.conn(), id)?.and_then(|entry| again(&entry, &food, portions));
+    let amount = last.unwrap_or_else(|| Amount {
+        quantity: if portions.is_empty() {
+            food.base.size()
+        } else {
+            1.0
+        },
+        portion: portions.first().cloned(),
+    });
+    let portions = portions.to_vec();
+    Ok(Sheet {
+        food,
+        amount,
+        portions,
+    })
+}
+
+/// The amount of an entry for logging its food again: a portion with the size it has now, or
+/// without the portion once that is deleted. None if the food has another base by now.
+pub(crate) fn again(entry: &log::Entry, food: &Food, portions: &[Portion]) -> Option<Amount> {
+    if entry.food.base != food.base {
+        return None;
+    }
+    let Some(portion) = &entry.amount.portion else {
+        return Some(entry.amount.clone());
+    };
+    let portion = portions.iter().find(|p| p.name == portion.name);
+    let amount = Amount {
+        quantity: portion.map_or(entry.amount.total(), |_| entry.amount.quantity),
+        portion: portion.cloned(),
+    };
+    // The portion can have grown past what an entry holds.
+    amount.check().is_ok().then_some(amount)
+}
+
+/// Gives a food a portion, or the one it has under this name another size.
+pub fn save_portion(
+    store: &Store,
+    id: Uuid,
+    now: i64,
+    food: &FoodId,
+    portion: &Portion,
+) -> Result<(), FoodError> {
+    let name = name(&portion.name)?;
+    check_size(portion.size)?;
+    let base = base(store.conn(), food)?;
+    store.conn().execute(
+        "INSERT INTO food_portion (id, food, base, name, size, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT (food, base, name) DO UPDATE SET
+            size = excluded.size, updated_at = excluded.updated_at, deleted_at = NULL",
+        (id.to_string(), food, base, name, portion.size, now),
+    )?;
+    Ok(())
+}
+
+/// Deletes the portion of a food with this name. Entries keep it.
+pub fn delete_portion(store: &Store, now: i64, food: &FoodId, name: &str) -> Result<(), FoodError> {
+    let base = base(store.conn(), food)?;
+    store.conn().execute(
+        "UPDATE food_portion SET updated_at = ?1, deleted_at = ?1
+         WHERE food = ?2 AND base = ?3 AND name = ?4 AND deleted_at IS NULL",
+        (now, food, base, name),
+    )?;
+    Ok(())
+}
+
+fn base(conn: &Connection, food: &FoodId) -> Result<Base, FoodError> {
+    let food = find(conn, food)?.ok_or(FoodError::UnknownFood)?;
+    Ok(food.base)
+}
+
+/// Every portion, in order of creation.
+pub(crate) struct Portions(HashMap<(FoodId, Base), Vec<Portion>>);
+
+impl Portions {
+    pub fn all(conn: &Connection) -> Result<Self, FoodError> {
+        let mut portions: HashMap<_, Vec<_>> = HashMap::new();
+        let mut stmt = conn.prepare(
+            "SELECT food, base, name, size FROM food_portion WHERE deleted_at IS NULL ORDER BY id",
+        )?;
+        let mut rows = stmt.query(())?;
+        while let Some(row) = rows.next()? {
+            let portion = Portion {
+                name: row.get("name")?,
+                size: row.get("size")?,
+            };
+            let food = (row.get("food")?, row.get("base")?);
+            portions.entry(food).or_default().push(portion);
+        }
+        Ok(Self(portions))
+    }
+
+    /// Those that fit the base the food has now.
+    pub fn of(&self, food: &Food) -> &[Portion] {
+        let portions = self.0.get(&(food.id.clone(), food.base));
+        portions.map_or(&[], Vec::as_slice)
+    }
+}
+
+/// The food as it is now. One that a newer BLS no longer has is as it was last logged.
+pub(crate) fn find(conn: &Connection, id: &FoodId) -> Result<Option<Food>, FoodError> {
+    match id {
+        FoodId::Bls(_) => match bls::entry(id) {
+            Some(entry) => Ok(Some(entry.food.clone())),
+            None => Ok(log::last(conn, id)?.map(|entry| entry.food)),
+        },
+        FoodId::Own(own) => {
+            let sql = "SELECT * FROM own_food WHERE id = ?1 AND deleted_at IS NULL";
+            Ok(conn.query_row(sql, [own], read_own).optional()?)
+        }
+    }
+}
+
+/// Every own food.
+pub(crate) fn all_own(conn: &Connection) -> Result<Vec<Food>, FoodError> {
+    let mut stmt = conn.prepare("SELECT * FROM own_food WHERE deleted_at IS NULL")?;
+    let foods = stmt.query_map((), read_own)?;
+    Ok(foods.collect::<Result<_, _>>()?)
+}
+
+fn read_own(row: &Row<'_>) -> rusqlite::Result<Food> {
+    Ok(Food {
+        id: FoodId::Own(row.get("id")?),
+        name: row.get("name")?,
+        base: row.get("base")?,
+        values: Values::read(row)?,
+    })
+}

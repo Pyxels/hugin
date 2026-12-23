@@ -1,5 +1,5 @@
 ---
-status: ready
+status: in-progress
 ---
 
 # Food log
@@ -15,7 +15,8 @@ Foods
 
 Search
 - Searches own foods and the BLS while typing, offline. Umlauts, "ae" and "ss" spellings, split words ("Hafer Flocken") and everyday words ("Nudeln", "Ei") find the right food.
-- Order: foods logged before, basic foods, then prepared dishes. Without a search text the list shows recently logged foods.
+- Order: logged foods with a word that is or starts with the text, or a compound that ends with it; then other foods, except prepared dishes, with it as a word or the end of a compound ("Eis", "Vanilleeis"); then logged foods with it inside a word; then the rest: basic foods, prepared dishes, and last foods with it inside a word. Raw comes before cooked.
+- Without a search text the list shows recently logged foods.
 
 Logging
 - "+" offers food or weight. Food opens "Add to <meal>", chosen by the time: breakfast until 11:00, lunch until 15:00, snacks until 17:30, then dinner. Tapping the title changes the meal. The plus on a meal card uses that meal and the day shown.
