@@ -2,7 +2,7 @@
 
 use std::ops::RangeInclusive;
 
-use hugin_store::Store;
+use hugin_store::{Holding, Store};
 use jiff::ToSpan;
 use jiff::civil::Date;
 use uuid::Uuid;
@@ -179,6 +179,20 @@ pub fn history(store: &Store, range: Range, today: Date) -> Result<Option<Histor
             entries,
         }
     }))
+}
+
+/// The days with a weight.
+pub fn holding(store: &Store) -> Result<Holding, WeightError> {
+    Ok(store.conn().query_row(
+        "SELECT count(*), min(day) FROM weight_entry WHERE deleted_at IS NULL",
+        (),
+        |row| {
+            Ok(Holding {
+                count: row.get(0)?,
+                since: row.get(1)?,
+            })
+        },
+    )?)
 }
 
 /// Every entry, oldest first.

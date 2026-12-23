@@ -16,5 +16,14 @@ fun BridgeException.text(): String =
         is BridgeException.HabitNoWeekday -> stringResource(R.string.habit_no_weekday)
         is BridgeException.HabitNumberOutOfRange ->
             stringResource(R.string.habit_out_of_range, low.toInt(), high.toInt())
+        is BridgeException.NoSpace -> stringResource(R.string.no_space)
+        is BridgeException.DataDamaged -> stringResource(R.string.export_data_damaged)
+        is BridgeException.ExportNotWritten -> stringResource(R.string.export_not_written)
+        is BridgeException.ImportPasswordNeeded,
+        is BridgeException.ImportWrongPassword -> stringResource(R.string.import_wrong_password)
+        is BridgeException.ImportDamaged -> stringResource(R.string.import_damaged)
+        is BridgeException.ImportForeign -> stringResource(R.string.import_foreign)
+        is BridgeException.ImportNewer -> stringResource(R.string.import_newer)
+        is BridgeException.NothingToUndo -> stringResource(R.string.import_nothing_to_undo)
         is BridgeException.Store -> stringResource(R.string.write_failed, v1)
     }

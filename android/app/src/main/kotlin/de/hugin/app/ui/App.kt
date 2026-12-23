@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.hugin.app.Backup
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
@@ -28,6 +29,7 @@ import de.hugin.app.ui.components.Tab
 import de.hugin.app.ui.habits.HabitFormScreen
 import de.hugin.app.ui.habits.HabitSheet
 import de.hugin.app.ui.habits.HabitsScreen
+import de.hugin.app.ui.settings.SettingsScreen
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.today.TodayScreen
 import de.hugin.app.ui.weight.WeightScreen
@@ -45,6 +47,8 @@ private sealed interface Screen : Serializable {
 
     data object Weight : Screen
 
+    data object Settings : Screen
+
     /** [id] is null for a new habit. */
     data class HabitForm(val id: String?) : Screen
 }
@@ -56,7 +60,7 @@ private fun Screen.isTab() = this == Screen.Today || this == Screen.Habits
 
 /** Opens the core, then shows the screens, or what went wrong until the app comes back. */
 @Composable
-fun App(core: Core) {
+fun App(core: Core, backup: Backup) {
     val opened = core.query {}
     val failure by core.failure.collectAsStateWithLifecycle()
     LifecycleResumeEffect(core) {
@@ -73,11 +77,11 @@ fun App(core: Core) {
         )
         return
     }
-    if (opened != null) Screens(core)
+    if (opened != null) Screens(core, backup)
 }
 
 @Composable
-private fun Screens(core: Core) {
+private fun Screens(core: Core, backup: Backup) {
     val now = currentTime()
     val today = now.toLocalDate()
 
@@ -122,6 +126,10 @@ private fun Screens(core: Core) {
                     onOpenHabit = { id, day -> habitSheet = HabitOnDay(id, day) },
                     onOpenHabits = { openTab(Tab.Habits) },
                     onNewHabit = { open(Screen.HabitForm(id = null)) },
+                    onOpenSettings = {
+                        backup.clear()
+                        open(Screen.Settings)
+                    },
                 )
             Screen.Habits ->
                 HabitsScreen(
@@ -139,6 +147,7 @@ private fun Screens(core: Core) {
                     onBack = back,
                     onEdit = { weightSheet = it },
                 )
+            Screen.Settings -> SettingsScreen(core, backup, today, onBack = back)
             is Screen.HabitForm ->
                 HabitFormScreen(
                     core = core,

@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
         // The app is light only, so the system bars always get dark icons.
         val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
-        val core = (application as HuginApp).core
-        setContent { HuginTheme { App(core) } }
+        val app = application as HuginApp
+        setContent { HuginTheme { App(app.core, app.backup) } }
     }
 }

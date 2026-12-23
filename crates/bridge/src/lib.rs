@@ -4,12 +4,14 @@
 // The UniFFI scaffolding is generated unsafe code.
 #![allow(unsafe_code)]
 
+mod backup;
 mod habits;
 mod weight;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use hugin_backup::Files;
 use hugin_store::{Migrations, Store, StoreError};
 use jiff::Timestamp;
 use jiff::civil::{Date, Weekday};
@@ -30,7 +32,8 @@ uniffi::custom_type!(Weekday, i8, {
     try_lift: |day| Ok(Weekday::from_monday_one_offset(day)?),
 });
 
-const MODULES: [Migrations; 3] = [
+const MODULES: [Migrations; 4] = [
+    hugin_backup::MIGRATIONS,
     hugin_garmin::MIGRATIONS,
     hugin_nutrition::MIGRATIONS,
     hugin_habits::MIGRATIONS,
@@ -53,6 +56,24 @@ pub enum BridgeError {
     HabitNoWeekday,
     #[error("the number is not between {low} and {high}")]
     HabitNumberOutOfRange { low: u32, high: u32 },
+    #[error("the phone has no space left")]
+    NoSpace,
+    #[error("the data is damaged")]
+    DataDamaged,
+    #[error("the export did not arrive whole")]
+    ExportNotWritten,
+    #[error("the file has a password")]
+    ImportPasswordNeeded,
+    #[error("the password is wrong")]
+    ImportWrongPassword,
+    #[error("the file is damaged")]
+    ImportDamaged,
+    #[error("the file is not a Hugin export")]
+    ImportForeign,
+    #[error("the file is from a newer version")]
+    ImportNewer,
+    #[error("there is no import to undo")]
+    NothingToUndo,
 }
 
 impl From<StoreError> for BridgeError {
@@ -65,16 +86,22 @@ impl From<StoreError> for BridgeError {
 #[derive(uniffi::Object)]
 pub struct Hugin {
     store: Mutex<Store>,
+    files: Files,
 }
 
 #[uniffi::export]
 impl Hugin {
     /// Opens the database at `db_path`, creating and migrating it as needed.
     #[uniffi::constructor]
-    pub fn open(db_path: String) -> Result<Arc<Self>, BridgeError> {
-        let store = Store::open(Path::new(&db_path), &MODULES)?;
+    pub fn open(db_path: String, today: Date) -> Result<Arc<Self>, BridgeError> {
+        let path = Path::new(&db_path);
+        let store = Store::open(path, &MODULES)?;
+        let files = Files::beside(path);
+        // Files that cannot be deleted are no reason not to open. The next start tries again.
+        let _ = files.tidy(&store, today);
         Ok(Arc::new(Self {
             store: Mutex::new(store),
+            files,
         }))
     }
 }

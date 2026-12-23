@@ -1,6 +1,6 @@
 //! Habits: definitions, schedules, completions and what is due.
 
-use hugin_store::Migrations;
+use hugin_store::{Holding, Migrations, Store};
 
 mod edit;
 mod history;
@@ -47,6 +47,20 @@ pub const MIGRATIONS: Migrations = Migrations {
             UNIQUE (habit_id, day)
         ) STRICT"],
 };
+
+/// The habits, archived ones included.
+pub fn holding(store: &Store) -> Result<Holding, HabitError> {
+    Ok(store.conn().query_row(
+        "SELECT count(*), min(created_day) FROM habit WHERE deleted_at IS NULL",
+        (),
+        |row| {
+            Ok(Holding {
+                count: row.get(0)?,
+                since: row.get(1)?,
+            })
+        },
+    )?)
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum HabitError {

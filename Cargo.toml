@@ -11,10 +11,16 @@ publish = false
 [workspace.dependencies]
 hugin-store = { path = "crates/store" }
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
-rusqlite = { version = "0.44.0", features = ["bundled", "jiff"] }
+rusqlite = { version = "0.44.0", features = ["backup", "bundled", "jiff"] }
 thiserror = "2.0.23"
 uniffi = "0.33.0"
 uuid = { version = "1.30.0", features = ["v7"] }
+
+# Unoptimised, the password check of an encrypted export takes far longer than the second it should.
+[profile.dev.package.scrypt]
+opt-level = 3
+[profile.dev.package.salsa20]
+opt-level = 3
 
 [workspace.lints.rust]
 unsafe_code = "deny"

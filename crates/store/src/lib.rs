@@ -2,8 +2,11 @@
 //! A module owns its tables and hands its [`Migrations`] to [`Store::open`].
 
 use std::path::Path;
+use std::time::Duration;
 
+use jiff::civil::Date;
 use rusqlite::Connection;
+use rusqlite::backup::Backup;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -11,7 +14,7 @@ pub enum StoreError {
     Sqlite(#[from] rusqlite::Error),
     #[error("{module}: the database is at step {found}, newer than this build's {known}")]
     Newer {
-        module: &'static str,
+        module: String,
         found: u32,
         known: u32,
     },
@@ -22,6 +25,13 @@ pub enum StoreError {
 pub struct Migrations {
     pub module: &'static str,
     pub steps: &'static [&'static str],
+}
+
+/// What a module holds of one kind of entry, for the summary of an export and its reminder.
+pub struct Holding {
+    pub count: u32,
+    /// The day of the first entry.
+    pub since: Option<Date>,
 }
 
 pub struct Store {
@@ -46,16 +56,10 @@ impl Store {
                 step INTEGER NOT NULL
             ) STRICT",
         )?;
+        refuse_newer(&tx, modules)?;
         for module in modules {
             let known = module.steps.len() as u32;
             let found = step(&tx, module.module)?;
-            if found > known {
-                return Err(StoreError::Newer {
-                    module: module.module,
-                    found,
-                    known,
-                });
-            }
             for sql in &module.steps[found as usize..] {
                 tx.execute_batch(sql)?;
             }
@@ -77,6 +81,43 @@ impl Store {
     pub fn conn(&self) -> &Connection {
         &self.conn
     }
+
+    /// Writes a consistent copy of the whole database to a new file at `path`.
+    pub fn copy_to(&self, path: &Path) -> Result<(), StoreError> {
+        copy(&self.conn, &mut Connection::open(path)?)
+    }
+
+    /// Replaces the whole content with that of `other`, in one transaction: after a crash or a
+    /// failure at any point the database holds what it held before.
+    pub fn replace_with(&mut self, other: &Store) -> Result<(), StoreError> {
+        copy(&other.conn, &mut self.conn)
+    }
+}
+
+fn copy(from: &Connection, to: &mut Connection) -> Result<(), StoreError> {
+    // All pages in one step, so that no write comes in between.
+    Backup::new(from, to)?.run_to_completion(i32::MAX, Duration::from_millis(50), None)?;
+    Ok(())
+}
+
+fn refuse_newer(conn: &Connection, modules: &[Migrations]) -> Result<(), StoreError> {
+    let mut stmt = conn.prepare("SELECT module, step FROM schema_step")?;
+    let rows = stmt.query_map((), |row| Ok((row.get(0)?, row.get(1)?)))?;
+    for row in rows {
+        let (module, found): (String, u32) = row?;
+        let known = modules
+            .iter()
+            .find(|m| m.module == module)
+            .map_or(0, |m| m.steps.len() as u32);
+        if found > known {
+            return Err(StoreError::Newer {
+                module,
+                found,
+                known,
+            });
+        }
+    }
+    Ok(())
 }
 
 fn step(conn: &Connection, module: &str) -> Result<u32, StoreError> {
@@ -130,6 +171,11 @@ mod tests {
                 known: 1,
                 ..
             })
+        ));
+        // Nor one with a module it does not know.
+        assert!(matches!(
+            Store::open(&path, &[]),
+            Err(StoreError::Newer { known: 0, .. })
         ));
         std::fs::remove_dir_all(&dir).unwrap();
     }

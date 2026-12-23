@@ -9,6 +9,7 @@ publish.workspace = true
 crate-type = ["cdylib", "lib"]
 
 [dependencies]
+hugin-backup = { path = "../backup" }
 hugin-garmin = { path = "../garmin" }
 hugin-habits = { path = "../habits" }
 hugin-nutrition = { path = "../nutrition" }

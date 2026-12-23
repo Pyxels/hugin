@@ -2,7 +2,9 @@ package de.hugin.app
 
 import android.app.Application
 import de.hugin.bridge.Hugin
+import java.time.LocalDate
 
 class HuginApp : Application() {
-    val core by lazy { Core { Hugin.open(filesDir.resolve("hugin.db").path) } }
+    val core by lazy { Core { Hugin.open(filesDir.resolve("hugin.db").path, LocalDate.now()) } }
+    val backup by lazy { Backup(core, contentResolver) }
 }

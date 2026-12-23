@@ -14,8 +14,10 @@ import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.MainHeader
+import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.habits.HabitsCard
 import de.hugin.app.ui.long
+import de.hugin.app.ui.settings.ExportReminderCard
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.weight.WeightCard
 import java.time.LocalDate
@@ -30,13 +32,15 @@ fun TodayScreen(
     onOpenHabit: (id: String, day: LocalDate) -> Unit,
     onOpenHabits: () -> Unit,
     onNewHabit: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val today = now.toLocalDate()
     val weight = core.query(today) { it.weightCard(today) }
     val habits = core.query(today) { it.habitsCard(today) }
+    val reminder = core.query(today) { it.exportReminder(today) }
     Scaffold(bottomBar = bottomBar) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
-        if (weight == null || habits == null) return@Scaffold
+        if (weight == null || habits == null || reminder == null) return@Scaffold
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -44,7 +48,20 @@ fun TodayScreen(
                 .padding(Space.screen),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
-            MainHeader(stringResource(greeting(now.hour)), today.long())
+            MainHeader(stringResource(greeting(now.hour)), today.long()) {
+                RoundButton(
+                    R.drawable.ic_settings,
+                    stringResource(R.string.settings),
+                    onOpenSettings,
+                )
+            }
+            reminder.value?.let {
+                ExportReminderCard(
+                    it,
+                    onOpen = onOpenSettings,
+                    onLater = { core.send { it.snoozeExportReminder(today) } },
+                )
+            }
             WeightCard(weight.value, onOpenWeight)
             HabitsCard(
                 habits.value,
