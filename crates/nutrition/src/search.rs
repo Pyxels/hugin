@@ -7,7 +7,7 @@ use rusqlite::Connection;
 
 use crate::bls;
 use crate::food::{self, Amount, Food, FoodError, Portions};
-use crate::log;
+use crate::{log, product};
 
 /// More than anyone scrolls through. Logged foods are listed beyond it.
 const RESULTS: usize = 50;
@@ -28,7 +28,8 @@ pub fn search(store: &Store, text: &str) -> Result<Vec<Found>, FoodError> {
         return Ok(logged.into_iter().take(RESULTS).collect());
     }
 
-    let own = food::all_own(store.conn())?;
+    let mut own = food::all_own(store.conn())?;
+    own.extend(product::all(store.conn())?);
     let ids: HashSet<_> = logged.iter().map(|found| &found.food.id).collect();
     let mut hits: Vec<(Rank, &Food, Option<&Amount>)> = Vec::new();
     for found in &logged {
@@ -104,6 +105,7 @@ enum Tier {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Group {
     Logged,
+    /// Own foods, and products that were scanned.
     Own,
     Basic,
     Dish,

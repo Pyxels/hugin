@@ -26,6 +26,11 @@ Modules never call each other. A module publishes its daily numbers (steps, slee
 
 Kotlin keeps the key and the token, encrypted by the Android Keystore, and passes both to each call; the core stores neither, because an export holds the whole database. The store is not locked during a request.
 
+## Open Food Facts
+
+A request carries the app name and version and either a barcode or the search text, nothing else.
+The store is not locked meanwhile, and a found product is kept in `product`, the user's correction beside it.
+
 ## A new module
 
 A new crate with its `MIGRATIONS`, added to `MODULES` in `bridge`, and its line in `holdings` there, which an import shows. Nothing else changes.

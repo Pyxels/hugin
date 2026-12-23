@@ -1,5 +1,5 @@
 ---
-status: ready
+status: in-progress
 ---
 
 # Barcode and Open Food Facts
@@ -13,13 +13,14 @@ Scan
 - A code already on the phone is found offline, own foods first. Otherwise Hugin asks Open Food Facts for this one product and keeps the result.
 - A found product opens the amount sheet with its values and the last amount, else one serving, else 100 g or ml. The serving becomes a portion when it is given in g or ml.
 - An unknown product, or one without kcal or a macro, opens the own-food form with the code and the known values filled in. The next scan finds it.
-- Codes starting with 2 are shop labels for weighed goods: the form opens without a lookup.
+- Codes of 12 or 13 digits starting with 2 are shop labels for weighed goods: the form opens without a lookup.
 
 Search by name
 - Below the local results, "Search Open Food Facts" sends the text when tapped, never while typing. Choosing a hit loads the product by its code.
 
 Values
 - Values Open Food Facts only estimated are left out. A missing value stays unknown, never 0.
+- "100 g" on a product sold in ml means 100 ml for drinks, milk, oils, sauces and vinegars. Anything else, such as ice cream, stays per 100 g.
 - When kcal and macros clearly contradict each other, the sheet shows a warning. Any product can be corrected; the correction is kept and never overwritten.
 - A product older than 90 days is refreshed when scanned online.
 

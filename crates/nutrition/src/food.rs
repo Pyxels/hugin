@@ -1,4 +1,4 @@
-//! Foods and amounts of them: the BLS, own foods and the portions of both.
+//! Foods and amounts of them: the BLS, own foods, products and the portions of all.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -9,7 +9,8 @@ use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, Value
 use rusqlite::{Connection, OptionalExtension, Row};
 use uuid::Uuid;
 
-use crate::{bls, log};
+use crate::code::Code;
+use crate::{bls, log, product};
 
 /// The most of a food that one entry or portion holds, in g, ml or portions.
 const MOST: f64 = 10_000.0;
@@ -37,6 +38,8 @@ pub enum FoodId {
     /// A BLS code.
     Bls(String),
     Own(String),
+    /// A product of Open Food Facts, by its [`crate::code::Code`].
+    Off(String),
 }
 
 impl fmt::Display for FoodId {
@@ -44,6 +47,7 @@ impl fmt::Display for FoodId {
         match self {
             Self::Bls(code) => write!(f, "bls:{code}"),
             Self::Own(id) => write!(f, "own:{id}"),
+            Self::Off(code) => write!(f, "off:{code}"),
         }
     }
 }
@@ -55,6 +59,7 @@ impl FromStr for FoodId {
         match text.split_once(':') {
             Some(("bls", code)) => Ok(Self::Bls(code.to_owned())),
             Some(("own", id)) => Ok(Self::Own(id.to_owned())),
+            Some(("off", code)) => Ok(Self::Off(code.to_owned())),
             _ => Err(FoodError::UnknownFood),
         }
     }
@@ -252,7 +257,8 @@ pub struct Draft {
 }
 
 impl Draft {
-    fn check(&self) -> Result<&str, FoodError> {
+    /// The name to save, once the values are fine.
+    pub(crate) fn check(&self) -> Result<&str, FoodError> {
         self.values.check(self.base)?;
         name(&self.name)
     }
@@ -266,12 +272,33 @@ fn name(text: &str) -> Result<&str, FoodError> {
 
 /// Creates an own food and returns it, for the amount sheet to open.
 pub fn create(store: &Store, id: Uuid, now: i64, draft: &Draft) -> Result<FoodId, FoodError> {
+    insert(store, id, now, None, draft)
+}
+
+/// Creates the own food of a barcode, which the next scan of it finds.
+pub fn create_with_code(
+    store: &Store,
+    id: Uuid,
+    now: i64,
+    code: &Code,
+    draft: &Draft,
+) -> Result<FoodId, FoodError> {
+    insert(store, id, now, Some(code), draft)
+}
+
+fn insert(
+    store: &Store,
+    id: Uuid,
+    now: i64,
+    code: Option<&Code>,
+    draft: &Draft,
+) -> Result<FoodId, FoodError> {
     let name = draft.check()?;
     let values = &draft.values;
     store.conn().execute(
         "INSERT INTO own_food
-            (id, name, base, kcal, protein, carbs, fat, fibre, sugar, salt, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            (id, name, base, kcal, protein, carbs, fat, fibre, sugar, salt, updated_at, code)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         (
             id.to_string(),
             name,
@@ -284,6 +311,7 @@ pub fn create(store: &Store, id: Uuid, now: i64, draft: &Draft) -> Result<FoodId
             values.sugar,
             values.salt,
             now,
+            code.map(Code::as_str),
         ),
     )?;
     Ok(FoodId::Own(id.to_string()))
@@ -327,7 +355,7 @@ pub fn delete(store: &Store, now: i64, id: &FoodId) -> Result<(), FoodError> {
 fn own(id: &FoodId) -> Result<&str, FoodError> {
     match id {
         FoodId::Own(id) => Ok(id),
-        FoodId::Bls(_) => Err(FoodError::UnknownFood),
+        FoodId::Bls(_) | FoodId::Off(_) => Err(FoodError::UnknownFood),
     }
 }
 
@@ -338,6 +366,8 @@ pub struct Sheet {
     /// The last one, else one of the first portion, else 100 g, 100 ml or one portion.
     pub amount: Amount,
     pub portions: Vec<Portion>,
+    /// Whether the kcal and the macros of a product clearly contradict each other.
+    pub is_doubtful: bool,
 }
 
 /// The food as it is now, None once it is deleted; the form of an own food starts from it too.
@@ -351,6 +381,7 @@ pub fn sheet(store: &Store, id: &FoodId) -> Result<Option<Sheet>, FoodError> {
     let amount = last.unwrap_or_else(|| Amount::start(food.base, portions.first().cloned()));
     let portions = portions.to_vec();
     Ok(Some(Sheet {
+        is_doubtful: product::is_doubtful(store.conn(), id)?,
         food,
         amount,
         portions,
@@ -454,7 +485,16 @@ pub(crate) fn find(conn: &Connection, id: &FoodId) -> Result<Option<Food>, FoodE
             let sql = "SELECT * FROM own_food WHERE id = ?1 AND deleted_at IS NULL";
             Ok(conn.query_row(sql, [own], read_own).optional()?)
         }
+        FoodId::Off(code) => product::find(conn, code),
     }
+}
+
+/// The own food made for a code, the latest if there are several.
+pub(crate) fn own_with_code(conn: &Connection, code: &Code) -> Result<Option<FoodId>, FoodError> {
+    let sql = "SELECT id FROM own_food WHERE code = ?1 AND deleted_at IS NULL
+        ORDER BY id DESC LIMIT 1";
+    let id = conn.query_row(sql, [code.as_str()], |row| row.get(0));
+    Ok(id.optional()?.map(FoodId::Own))
 }
 
 /// Every own food.

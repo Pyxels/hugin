@@ -7,8 +7,11 @@ publish.workspace = true
 [dependencies]
 hugin-store.workspace = true
 jiff.workspace = true
+log.workspace = true
 rusqlite.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
+ureq.workspace = true
 uuid.workspace = true
 
 [lints]

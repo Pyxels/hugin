@@ -62,14 +62,14 @@ pub(crate) fn is_word(text: &str) -> bool {
     LOADED.words.contains(text)
 }
 
-/// None for an own food and for a code this BLS does not have.
+/// None for a food from elsewhere and for a code this BLS does not have.
 pub(crate) fn entry(id: &FoodId) -> Option<&'static Entry> {
     match id {
         FoodId::Bls(code) => LOADED
             .by_code
             .get(code.as_str())
             .map(|i| &LOADED.entries[*i]),
-        FoodId::Own(_) => None,
+        FoodId::Own(_) | FoodId::Off(_) => None,
     }
 }
 
