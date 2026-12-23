@@ -129,7 +129,8 @@ impl Asked {
     /// None if the food is another one, else how many words its name has that change nothing.
     /// Every word that was asked for has to be in the name, and every other word of it asked for.
     /// An everyday word stands for the whole name, except for the preparation. The words that
-    /// change nothing are not counted for own foods and products, which say brands.
+    /// change nothing are not counted for own foods and products, which say brands. Those need not
+    /// say that they are raw: their values tell.
     fn extra_words(&self, name: &str, entry: Option<&Entry>) -> Option<usize> {
         let (named, fillers) = named(name, entry.is_some());
         let place = entry.and_then(|entry| entry.terms.place(&self.joined));
@@ -145,7 +146,7 @@ impl Asked {
         let is_named = |word: &String| {
             named.iter().any(|named| is_same(named, word))
                 || pairs.iter().any(|(whole, _)| *whole == word)
-                || word == "roh" && is_eaten_raw && is_unprepared()
+                || word == "roh" && (entry.is_none() || is_eaten_raw) && is_unprepared()
         };
         let is_asked = |(at, word): (usize, &Vec<String>)| {
             asked().any(|asked| is_same(word, asked))

@@ -1,10 +1,13 @@
 //! The HTTP client of the Claude API. A request holds the photo or text of the user and what is
 //! asked about it, nothing else. Neither the key nor the photo is ever stored or part of an error.
 
+use std::cell::Cell;
 use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use hugin_store::Store;
+use jiff::civil::Date;
 use serde_json::{Value, json};
 use ureq::http::Response;
 use ureq::{Agent, Body, Error};
@@ -63,6 +66,16 @@ impl Model {
             Self::Haiku => "claude-haiku-5-5",
         }
     }
+
+    /// In dollars for a million tokens, read and written. Haiku costs more from 100,000 tokens in
+    /// a request, which none gets near.
+    fn prices(self) -> (f64, f64) {
+        match self {
+            Self::Sonnet => (2.0, 10.0),
+            Self::Opus => (4.0, 20.0),
+            Self::Haiku => (0.1, 0.5),
+        }
+    }
 }
 
 /// One key's access to Claude. It has no `Debug`, for it holds the key.
@@ -70,6 +83,7 @@ pub struct Client {
     agent: Agent,
     key: String,
     model: Model,
+    spent: Cell<f64>,
 }
 
 /// What Claude is asked.
@@ -97,6 +111,7 @@ impl Client {
             agent: config.build().new_agent(),
             key: key.trim().to_owned(),
             model,
+            spent: Cell::new(0.0),
         }
     }
 
@@ -119,7 +134,16 @@ impl Client {
             .header("anthropic-version", VERSION)
             .header("Content-Type", "application/json");
         let (status, body) = read(request.send(message(self.model, question).to_string()))?;
-        content(&answer(status, &body)?)
+        let message = answer(status, &body)?;
+        self.spent
+            .update(|spent| spent + cost(self.model, &message));
+        content(&message)
+    }
+
+    /// About how many dollars the answers so far cost, by the list prices. Those that failed cost
+    /// too. For [`add_cost`], once for each client.
+    pub fn spent(&self) -> f64 {
+        self.spent.get()
     }
 
     /// What cannot be sent in a header cannot be a key.
@@ -227,6 +251,47 @@ fn content(message: &Value) -> Result<Value, Failure> {
         .ok_or(Failure::Unusable)
 }
 
+fn cost(model: Model, message: &Value) -> f64 {
+    let tokens = |name: &str| message["usage"][name].as_f64().unwrap_or_default();
+    let (read, written) = model.prices();
+    (tokens("input_tokens") * read + tokens("output_tokens") * written) / 1e6
+}
+
+/// What Claude cost, in dollars.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Costs {
+    pub month: f64,
+    pub total: f64,
+}
+
+pub fn add_cost(store: &Store, today: Date, dollars: f64) -> Result<(), rusqlite::Error> {
+    if dollars > 0.0 {
+        store.conn().execute(
+            "INSERT INTO claude_cost (month, dollars) VALUES (?1, ?2)
+             ON CONFLICT (month) DO UPDATE SET dollars = dollars + excluded.dollars",
+            (month(today), dollars),
+        )?;
+    }
+    Ok(())
+}
+
+pub fn costs(store: &Store, today: Date) -> Result<Costs, rusqlite::Error> {
+    store.conn().query_row(
+        "SELECT total(dollars) FILTER (WHERE month = ?1), total(dollars) FROM claude_cost",
+        [month(today)],
+        |row| {
+            Ok(Costs {
+                month: row.get(0)?,
+                total: row.get(1)?,
+            })
+        },
+    )
+}
+
+fn month(day: Date) -> String {
+    day.strftime("%Y-%m").to_string()
+}
+
 /// A message as the API sends it, for the tests of what reads the JSON in it.
 #[cfg(test)]
 pub(crate) fn answered(stop_reason: &str, text: &str) -> Result<Value, Failure> {
@@ -242,7 +307,10 @@ pub(crate) fn answered(stop_reason: &str, text: &str) -> Result<Value, Failure> 
 
 #[cfg(test)]
 mod tests {
+    use jiff::civil::date;
+
     use super::*;
+    use crate::fixture::Fixture;
 
     #[test]
     fn only_a_whole_answer_counts() {
@@ -311,6 +379,28 @@ mod tests {
             assert_eq!(answer(status, page), Err(Failure::NotAnswering));
         }
         assert_eq!(answer(429, ""), Err(Failure::TooManyRequests));
+    }
+
+    #[test]
+    fn costs_add_up_by_month() {
+        let message = json!({"usage": {"input_tokens": 3000, "output_tokens": 500}});
+        let dollars = |model| (cost(model, &message) * 1e6).round();
+        assert_eq!(dollars(Model::Sonnet), 11_000.0);
+        assert_eq!(dollars(Model::Opus), 22_000.0);
+        assert_eq!(dollars(Model::Haiku), 550.0);
+        assert_eq!(cost(Model::Sonnet, &json!({})), 0.0);
+
+        let store = Fixture::empty_store().store;
+        let (december, january) = (date(2026, 12, 31), date(2027, 1, 1));
+        let costs = |day| costs(&store, day).unwrap();
+        let (month, total) = (0.0, 0.0);
+        assert_eq!(costs(january), Costs { month, total });
+        for (day, dollars) in [(december, 0.25), (december, 0.5), (january, 1.0)] {
+            add_cost(&store, day, dollars).unwrap();
+        }
+        let total = 1.75;
+        assert_eq!(costs(december), Costs { month: 0.75, total });
+        assert_eq!(costs(january), Costs { month: 1.0, total });
     }
 
     #[test]

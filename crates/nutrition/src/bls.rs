@@ -20,9 +20,10 @@ pub(crate) struct Entry {
 }
 
 impl Entry {
-    /// Fruit, vegetables and nuts, which are also raw if nobody says so.
+    /// Fruit, vegetables, nuts and flakes, which are also raw if nobody says so.
     pub fn is_eaten_raw(&self) -> bool {
-        matches!(&self.food.id, FoodId::Bls(code) if code.starts_with(['F', 'G', 'H']))
+        self.food.name.ends_with(" Flocken")
+            || matches!(&self.food.id, FoodId::Bls(code) if code.starts_with(['F', 'G', 'H']))
     }
 }
 

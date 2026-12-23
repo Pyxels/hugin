@@ -14,6 +14,7 @@ Claude reads the nutrition table of a package and fills in the own-food form.
 - Claude returns name, base, serving and the values of the form. What it cannot read stays empty. Everything can be edited, and nothing is saved without Save.
 - When kcal and macros contradict each other, the form shows the warning from spec 009.
 - Offline, key rejected, no credit, too many requests, no table found and an unusable answer have their own texts. The photo can be sent again, and typing always works.
+- Settings shows about what Claude cost this month and in total, in dollars by the token counts and list prices, and the form what the photo cost. Answers that failed count too.
 
 ## Acceptance
 

@@ -36,6 +36,7 @@ pub mod weight;
 /// `expenditure` is its course: a row holds from its day on and is never calculated again. `kg` is
 /// the trend weight a weekly check proposes a target with, `is_kept` that the old target stayed.
 /// `target` holds what a target follows from; its day and the ones after it get that target.
+/// `claude_cost` is about what the answers of Claude cost in a month such as "2026-12".
 pub const MIGRATIONS: Migrations = Migrations {
     module: "nutrition",
     steps: &[
@@ -207,5 +208,6 @@ pub const MIGRATIONS: Migrations = Migrations {
             updated_at INTEGER NOT NULL,
             deleted_at INTEGER
         ) STRICT",
+        "CREATE TABLE claude_cost (month TEXT PRIMARY KEY, dollars REAL NOT NULL) STRICT",
     ],
 };
