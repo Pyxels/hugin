@@ -32,6 +32,7 @@ object Space {
     val touchTarget = 48.dp
     val addButton = 56.dp
     val lift = 1.dp
+    val border = 1.dp
 }
 
 object IconSize {

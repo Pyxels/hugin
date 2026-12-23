@@ -29,4 +29,4 @@ Bottom bar: Today, Food, a centre "+" that logs food or weight, Habits, Health. 
 - A habit dot is filled for done, a ring for missed, `track` for not due.
 - Marks follow `chart` in the tokens: thin bars with a rounded end, 2 dp lines, a gap between touching segments.
 - The mock-ups use 44 px buttons; the app uses `touchTarget`.
-- Deleting always asks for confirmation.
+- Deleting always asks for confirmation. Its button is outlined in `error` with a bin icon, left of the main action.

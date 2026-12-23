@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.StepButton
@@ -168,19 +169,14 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        Button(
-            ::save,
-            Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
-            enabled = kg != null,
-        ) {
-            Text(stringResource(R.string.save))
-        }
-        if (form?.logged == true) {
-            TextButton(
-                { deleting = true },
-                Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
+            if (form?.logged == true) DeleteButton { deleting = true }
+            Button(
+                ::save,
+                Modifier.weight(1f).heightIn(min = Space.touchTarget),
+                enabled = kg != null,
             ) {
-                Text(stringResource(R.string.delete))
+                Text(stringResource(R.string.save))
             }
         }
     }

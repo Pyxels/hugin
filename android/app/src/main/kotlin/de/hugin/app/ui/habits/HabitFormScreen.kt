@@ -1,5 +1,6 @@
 package de.hugin.app.ui.habits
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,10 +23,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.PillPicker
@@ -304,26 +306,29 @@ private fun Form(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            Button(::save, Modifier.fillMaxWidth().heightIn(min = Space.touchTarget)) {
-                Text(stringResource(R.string.save))
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
+                if (id != null && habit != null) DeleteButton { deleting = true }
+                Button(::save, Modifier.weight(1f).heightIn(min = Space.touchTarget)) {
+                    Text(stringResource(R.string.save))
+                }
             }
             if (id != null && habit != null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton({
+                OutlinedButton(
+                    {
                         core.send {
                             if (habit.archived) it.restoreHabit(id, today)
                             else it.archiveHabit(id, today)
                         }
                         onBack()
-                    }) {
-                        Text(
-                            stringResource(
-                                if (habit.archived) R.string.habit_restore
-                                else R.string.habit_archive
-                            )
+                    },
+                    Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
+                    border = BorderStroke(Space.border, Palette.outline),
+                ) {
+                    Text(
+                        stringResource(
+                            if (habit.archived) R.string.habit_restore else R.string.habit_archive
                         )
-                    }
-                    TextButton({ deleting = true }) { Text(stringResource(R.string.delete)) }
+                    )
                 }
             }
         }
