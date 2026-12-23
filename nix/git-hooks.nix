@@ -40,5 +40,13 @@ git-hooks.lib.${system}.run {
     check-merge-conflicts.enable = true;
     # Conventional Commits, which release-please reads
     commitizen.enable = true;
+    no-session = {
+      enable = true;
+      name = "no Claude session or co-author";
+      entry = toString (pkgs.writeShellScript "no-session" ''
+        ! ${pkgs.gnugrep}/bin/grep -inE '^(claude-session|co-authored-by):|claude\.ai/code/session' "$1"
+      '');
+      stages = ["commit-msg"];
+    };
   };
 }
