@@ -4,13 +4,19 @@ use hugin_store::Migrations;
 
 mod bls;
 pub mod code;
+pub mod days;
+pub mod expenditure;
+#[cfg(test)]
+mod fixture;
 pub mod food;
 pub mod log;
 pub mod off;
+pub mod plan;
 pub mod product;
 pub mod recipe;
 mod record;
 pub mod search;
+pub mod target;
 pub mod weight;
 
 /// `product` holds the products of Open Food Facts as they were fetched, `product_correction` what
@@ -22,6 +28,9 @@ pub mod weight;
 /// them. `gram` is how much of a portion 1 g of the recipe was when it was logged.
 /// `entry_original` holds the amounts of one portion that an adjusted entry had before, until the
 /// recipe gets the same change.
+/// `expenditure` is its course: a row holds from its day on and is never calculated again. `kg` is
+/// the trend weight a weekly check proposes a target with, `is_kept` that the old target stayed.
+/// `target` holds what a target follows from; its day and the ones after it get that target.
 pub const MIGRATIONS: Migrations = Migrations {
     module: "nutrition",
     steps: &[
@@ -162,5 +171,36 @@ pub const MIGRATIONS: Migrations = Migrations {
             PRIMARY KEY (owner, food, base)
         ) STRICT, WITHOUT ROWID;
         ALTER TABLE food_entry ADD COLUMN gram REAL",
+        "CREATE TABLE food_day (
+            id TEXT PRIMARY KEY,
+            day TEXT NOT NULL UNIQUE,
+            mark TEXT NOT NULL,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER
+        ) STRICT;
+        CREATE TABLE expenditure (
+            id TEXT PRIMARY KEY,
+            day TEXT NOT NULL UNIQUE,
+            kcal REAL NOT NULL,
+            origin TEXT NOT NULL,
+            kg REAL,
+            is_kept INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER
+        ) STRICT;
+        CREATE TABLE target (
+            id TEXT PRIMARY KEY,
+            day TEXT NOT NULL UNIQUE,
+            weekly_percent REAL NOT NULL,
+            floor INTEGER NOT NULL,
+            protein_per_kg REAL NOT NULL,
+            fat_percent INTEGER NOT NULL,
+            higher_days INTEGER NOT NULL,
+            higher_percent INTEGER NOT NULL,
+            expenditure REAL NOT NULL,
+            kg REAL NOT NULL,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER
+        ) STRICT",
     ],
 };

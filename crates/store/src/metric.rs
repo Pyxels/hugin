@@ -50,3 +50,12 @@ pub fn publish(
     };
     Ok(())
 }
+
+/// The values of `key` from `from` up to and including `to`, without the days that have none.
+pub fn values(conn: &Connection, key: &str, from: Date, to: Date) -> rusqlite::Result<Vec<f64>> {
+    let mut stmt = conn.prepare(
+        "SELECT value FROM daily_metric WHERE key = ?1 AND day BETWEEN ?2 AND ?3 ORDER BY day",
+    )?;
+    let values = stmt.query_map((key, from, to), |row| row.get(0))?;
+    values.collect()
+}

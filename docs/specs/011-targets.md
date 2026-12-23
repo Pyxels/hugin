@@ -1,5 +1,5 @@
 ---
-status: ready
+status: in-progress
 ---
 
 # Expenditure and targets
@@ -10,19 +10,20 @@ Hugin learns how many calories you burn from what you log and weigh, and propose
 
 Days that count
 - A past day with at least one entry counts, unless it is marked incomplete. An empty day counts only when marked as fasted. Today never counts.
-- A day below half the median of the other counted days asks once on Food whether it is incomplete. Any day can be marked or unmarked by hand.
+- A day below half the median of the other counted days asks once on Food whether it is incomplete, for the last 28 days. Any day can be marked or unmarked by hand.
 
 Expenditure `E`, checked every Monday
 - Window: from the day of the last weigh-in back 28 days, at most to the first food day or weigh-in. `n` days long, `c` of them count, the weigh-in day itself does not.
 - `raw = mean kcal of the counted days - 7700 * trend change / n`, with the trend from spec 001.
 - `new E = E + c / 28 * (raw - E)`, moved by at most 150 kcal.
 - `E` is held when `n < 14`, `c < 10`, fewer than 4 of the last 7 days count, or the last weigh-in is over 7 days old.
-- It starts at the average of Garmin's total calories over the last 28 days, if at least 14 exist, or at a typed number. It can be overwritten at any time.
+- Each Monday uses only what is known of the days before it. Missed Mondays are checked in order when the app opens, as if it had been opened on each. A Monday that changed `E` is never checked again: later corrections count from the next one. A held Monday is checked again until a later change of `E`.
+- It starts at the average of Garmin's total calories over the last 28 days, if at least 14 exist, or at a typed number. It can be overwritten at any time, and the target follows at once. It stays between 1,000 and 6,000 kcal.
 
 Goal and target
 - Lose 0.25 to 1 % of the trend weight per week (default 0.5, at most 1 kg), hold, or gain 0.1 to 0.5 % (default 0.25).
 - `target = E + weekly change in kg * 1100`, rounded to 10. It is at most 25 % below `E` and not below 1,500 kcal, which can be lowered to 1,200. When a limit applies, the resulting rate is shown.
-- Protein 1.8 g per kg trend weight (1.2 to 2.2), fat 30 % of the target but at least 0.6 g per kg, carbs the rest. Protein and fat can be edited. If they do not fit, protein gives way first, down to 1.2.
+- Protein 1.8 g per kg trend weight (1.2 to 2.2), fat 30 % of the target but at least 0.6 g per kg, carbs the rest. Protein and fat (20 to 50 %) can be edited. If they do not fit, protein gives way first, down to 1.2, then fat.
 - Workouts do not raise the target.
 
 Higher days
@@ -33,7 +34,8 @@ Higher days
 - The targets screen shows the seven days as bars. A change applies from today, past days keep theirs.
 
 Weekly proposal
-- On Monday a card on Today and Food proposes the new target with the reason ("2,080 kcal, 40 less: you burn a bit less than estimated"). Accept or keep; without an answer the old target stays. A held `E` proposes nothing.
+- On Monday a card on Today and Food proposes the new target with the reason ("2,080 kcal, 40 less: you burn a bit less than estimated"). Accept or keep; without an answer the old target stays and the proposal ends with the week. A held `E` proposes nothing.
+- Changing macros or higher days does not accept a proposal; a new goal, floor or typed `E` replaces it.
 - Each accepted target applies from that day, past days keep theirs.
 
 Screens

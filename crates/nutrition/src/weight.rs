@@ -196,7 +196,7 @@ pub fn holding(store: &Store) -> Result<Holding, WeightError> {
 }
 
 /// Every entry, oldest first.
-fn entries(store: &Store) -> Result<Vec<Entry>, WeightError> {
+pub(crate) fn entries(store: &Store) -> Result<Vec<Entry>, WeightError> {
     let mut stmt = store
         .conn()
         .prepare("SELECT day, grams FROM weight_entry WHERE deleted_at IS NULL ORDER BY day")?;
@@ -210,7 +210,7 @@ fn entries(store: &Store) -> Result<Vec<Entry>, WeightError> {
 }
 
 /// The smoothed weight: one value per day from the first entry to the last.
-struct Trend {
+pub(crate) struct Trend {
     first: Date,
     last: Date,
     values: Vec<f64>,
@@ -218,7 +218,7 @@ struct Trend {
 
 impl Trend {
     /// None without entries. `entries` are oldest first.
-    fn of(entries: &[Entry]) -> Option<Self> {
+    pub(crate) fn of(entries: &[Entry]) -> Option<Self> {
         let (first, last) = (entries.first()?, entries.last()?);
         let mut trend = first.kg;
         let mut values = vec![trend];
@@ -239,8 +239,13 @@ impl Trend {
         })
     }
 
-    fn current(&self) -> f64 {
+    pub(crate) fn current(&self) -> f64 {
         self.values[self.values.len() - 1]
+    }
+
+    /// How far the trend moved from `day`, which is within the entries, to the last of them.
+    pub(crate) fn change_since(&self, day: Date) -> f64 {
+        self.current() - self.values[days_between(self.first, day) as usize]
     }
 
     fn weekly_change(&self) -> Option<f64> {
@@ -295,7 +300,7 @@ fn line(values: Vec<f64>, dots: &[Dot]) -> Line {
     Line { values, low, high }
 }
 
-fn days_between(from: Date, to: Date) -> i32 {
+pub(crate) fn days_between(from: Date, to: Date) -> i32 {
     from.duration_until(to).as_hours() as i32 / 24
 }
 
