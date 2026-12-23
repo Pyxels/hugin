@@ -1,5 +1,5 @@
 ---
-status: ready
+status: in-progress
 ---
 
 # Habit timer
@@ -14,6 +14,9 @@ Time a habit such as "Stretch 20 min" with a timer that keeps running while the 
 - The timer counts on from what the day already has. When the total reaches the target the phone vibrates and plays the notification sound once, the habit counts as done, and the timer runs on until stopped. A habit that was already done gives no signal.
 - One timer runs at a time. Starting another stops and logs the first.
 - Completing, clearing or skipping the day by hand ends its timer without logging it.
+- An amount set by hand replaces what the day has logged; the timer's own time still comes on top. A target reached by hand gives no signal.
+- Archiving a habit stops and logs its timer. So does another type, which then treats the day as any type change does. Deleting it, an import and its undo end it without logging.
+- The total stops at 24 hours. A clock set back never takes logged or paused time away.
 - A notification shows the habit, the running time, pause and stop. Tapping it opens the habit. Permission for it is asked at the first start; without it the timer still runs and logs, but may not signal.
 - The running timer is stored in the core, so it survives closing the app. After a phone restart it is still running once Hugin is opened.
 

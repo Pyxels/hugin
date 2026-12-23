@@ -8,6 +8,7 @@ mod fixture;
 mod history;
 mod rule;
 mod streak;
+mod timer;
 mod view;
 
 pub use edit::{
@@ -15,6 +16,7 @@ pub use edit::{
 };
 pub use rule::{Icon, Kind, Number, Schedule, Weekdays};
 pub use streak::{DayState, Dot, Streak, Streaks};
+pub use timer::{Running, catch_up, discard, forget, pause, resume, running, start, stop};
 pub use view::{
     Amount, Archived, CalendarDay, Day, Detail, Form, Progress, Row, WeekDay, day, detail, form,
     month, streaks, week,
@@ -22,7 +24,8 @@ pub use view::{
 
 /// `habit_rule` keeps what a habit asked for: a rule holds from its day until the next one, and
 /// the first also before its day. `habit_day` keeps what was done on a day, or that it was
-/// skipped: then its amount is 0.
+/// skipped: then its amount is 0. `habit_timer` has one row while a timer runs or is
+/// paused; its `signal` is `none`, `reached` (still to be given) or `signalled`.
 pub const MIGRATIONS: Migrations = Migrations {
     module: "habits",
     steps: &[
@@ -58,6 +61,14 @@ pub const MIGRATIONS: Migrations = Migrations {
             UNIQUE (habit_id, day)
         ) STRICT",
         "ALTER TABLE habit_day ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0",
+        "CREATE TABLE habit_timer (
+            id TEXT PRIMARY KEY,
+            habit_id TEXT NOT NULL REFERENCES habit (id),
+            day TEXT NOT NULL,
+            banked INTEGER NOT NULL,
+            since INTEGER,
+            signal TEXT NOT NULL
+        ) STRICT",
     ],
 };
 

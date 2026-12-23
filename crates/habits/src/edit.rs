@@ -9,6 +9,7 @@ use uuid::Uuid;
 use crate::HabitError;
 use crate::history::{self, Habit};
 use crate::rule::{Icon, Kind, Rule, RuleColumns, Schedule, in_range};
+use crate::timer;
 
 /// A habit as the form holds it.
 #[derive(Debug, Clone, PartialEq)]
@@ -47,7 +48,8 @@ pub fn create(
     Ok(tx.commit()?)
 }
 
-/// Changes a habit; its type, target and schedule from `today` on.
+/// Changes a habit; its type, target and schedule from `today` on. Its timer goes on, but is
+/// stopped and logged when the habit is no longer timed.
 pub fn update(
     store: &Store,
     new_id: fn() -> Uuid,
@@ -59,6 +61,13 @@ pub fn update(
     let name = draft.name()?;
     let rule = Rule::new(draft.kind.clone(), draft.schedule)?;
     let tx = store.conn().unchecked_transaction()?;
+    if let Some(timer) = timer::of_habit(&tx, id)? {
+        if matches!(rule.kind, Kind::Timed { .. }) {
+            timer::bank(&tx, now, &timer)?;
+        } else {
+            timer::log(&tx, new_id, now, &timer)?;
+        }
+    }
     let habit = existing(&tx, id)?;
     tx.execute(
         "UPDATE habit SET name = ?1, icon = ?2, updated_at = ?3 WHERE id = ?4",
@@ -69,7 +78,7 @@ pub fn update(
     Ok(tx.commit()?)
 }
 
-/// Hides a habit from `today` on.
+/// Hides a habit from `today` on. Its timer is stopped and logged.
 pub fn archive(
     store: &Store,
     new_id: fn() -> Uuid,
@@ -103,10 +112,11 @@ pub fn delete(store: &Store, now: i64, id: &str) -> Result<(), HabitError> {
     ] {
         tx.execute(sql, (now, id))?;
     }
+    tx.execute("DELETE FROM habit_timer WHERE habit_id = ?1", [id])?;
     Ok(tx.commit()?)
 }
 
-/// Gives `day` the full target, or leaves it if it has more.
+/// Gives `day` the full target, or leaves it if it has more. Ends its timer without logging.
 pub fn complete(
     store: &Store,
     new_id: fn() -> Uuid,
@@ -115,19 +125,26 @@ pub fn complete(
     id: &str,
     day: Date,
 ) -> Result<(), HabitError> {
-    let habit = existing(store.conn(), id)?;
+    let tx = store.conn().unchecked_transaction()?;
+    let habit = existing(&tx, id)?;
     let target = habit.rule(day).kind.target();
     let amount = habit.amount(day).max(target);
-    write_day(store, new_id, now, today, &habit, day, amount)
+    write_day(&tx, new_id, now, today, &habit, day, amount)?;
+    timer::end_day(&tx, id, day)?;
+    Ok(tx.commit()?)
 }
 
-/// Empties `day`: neither an amount nor a skip is left.
+/// Empties `day`: neither an amount, a skip nor a timer is left.
 pub fn clear(store: &Store, now: i64, today: Date, id: &str, day: Date) -> Result<(), HabitError> {
     not_in_future(day, today)?;
-    clear_day(store.conn(), now, id, day)
+    let tx = store.conn().unchecked_transaction()?;
+    clear_day(&tx, now, id, day)?;
+    timer::end_day(&tx, id, day)?;
+    Ok(tx.commit()?)
 }
 
-/// Makes `day` ask for nothing, in place of the amount it had. [`clear`] takes it back.
+/// Makes `day` ask for nothing, in place of the amount and the timer it had. [`clear`] takes the
+/// skip back.
 pub fn skip(
     store: &Store,
     new_id: fn() -> Uuid,
@@ -137,11 +154,14 @@ pub fn skip(
     day: Date,
 ) -> Result<(), HabitError> {
     not_in_future(day, today)?;
-    let habit = existing(store.conn(), id)?;
-    upsert_day(store.conn(), new_id(), now, &habit.id, day, 0, true)
+    let tx = store.conn().unchecked_transaction()?;
+    let habit = existing(&tx, id)?;
+    upsert_day(&tx, new_id(), now, &habit.id, day, 0, true)?;
+    timer::end_day(&tx, id, day)?;
+    Ok(tx.commit()?)
 }
 
-/// Gives `day` an amount; 0 clears the one it had, but no skip.
+/// Gives `day` an amount; 0 clears the one it had, but no skip. A timer counts on from it.
 pub fn set_amount(
     store: &Store,
     new_id: fn() -> Uuid,
@@ -151,12 +171,17 @@ pub fn set_amount(
     day: Date,
     amount: u32,
 ) -> Result<(), HabitError> {
-    let habit = existing(store.conn(), id)?;
-    write_day(store, new_id, now, today, &habit, day, amount)
+    let tx = store.conn().unchecked_transaction()?;
+    if let Some(timer) = timer::of_habit(&tx, id)? {
+        timer::bank(&tx, now, &timer)?;
+    }
+    let habit = existing(&tx, id)?;
+    write_day(&tx, new_id, now, today, &habit, day, amount)?;
+    Ok(tx.commit()?)
 }
 
 fn write_day(
-    store: &Store,
+    conn: &Connection,
     new_id: fn() -> Uuid,
     now: i64,
     today: Date,
@@ -170,12 +195,12 @@ fn write_day(
         if habit.skips.contains(&day) {
             return Ok(());
         }
-        return clear_day(store.conn(), now, &habit.id, day);
+        return clear_day(conn, now, &habit.id, day);
     }
-    upsert_day(store.conn(), new_id(), now, &habit.id, day, amount, false)
+    upsert_day(conn, new_id(), now, &habit.id, day, amount, false)
 }
 
-fn upsert_day(
+pub(crate) fn upsert_day(
     conn: &Connection,
     id: Uuid,
     now: i64,
@@ -211,7 +236,7 @@ fn not_in_future(day: Date, today: Date) -> Result<(), HabitError> {
     Ok(())
 }
 
-fn existing(conn: &Connection, id: &str) -> Result<Habit, HabitError> {
+pub(crate) fn existing(conn: &Connection, id: &str) -> Result<Habit, HabitError> {
     Ok(history::find(conn, id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?)
 }
 
@@ -224,6 +249,9 @@ fn set_archived(
     archived: bool,
 ) -> Result<(), HabitError> {
     let tx = store.conn().unchecked_transaction()?;
+    if let Some(timer) = timer::of_habit(&tx, id)? {
+        timer::log(&tx, new_id, now, &timer)?;
+    }
     let habit = existing(&tx, id)?;
     let rule = Rule {
         archived,

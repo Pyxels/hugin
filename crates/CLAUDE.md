@@ -6,4 +6,4 @@
 - Network clients live in the module crates and are blocking. No async runtime.
 - `bridge` holds no logic: it maps module results to records shaped for one screen or action.
 - Errors are `thiserror` enums. No `unwrap` outside tests. Tests live in `src`; in a `tests/` folder clippy rejects `unwrap` in helpers.
-- Rows the user authors carry a UUIDv7 `id`, `updated_at` and `deleted_at` (soft delete). Days are `YYYY-MM-DD` local dates, instants are UTC milliseconds.
+- Rows the user authors carry a UUIDv7 `id`, `updated_at` and `deleted_at` (soft delete). Passing state (a running timer) needs neither. Days are `YYYY-MM-DD` local dates, instants are UTC milliseconds.

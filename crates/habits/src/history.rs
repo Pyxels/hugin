@@ -9,6 +9,7 @@ use rusqlite::{Connection, Row};
 
 use crate::HabitError;
 use crate::rule::{Icon, Rule, RuleColumns, Schedule};
+use crate::timer;
 
 pub(crate) struct Habit {
     pub id: String,
@@ -19,7 +20,8 @@ pub(crate) struct Habit {
     pub rules: Vec<(Date, Rule)>,
     pub amounts: BTreeMap<Date, u32>,
     pub skips: BTreeSet<Date>,
-    /// The days whose amount reaches the target of their rule.
+    /// The days whose amount reaches the target of their rule, if need be with the banked time of
+    /// the timer.
     pub done: BTreeSet<Date>,
 }
 
@@ -105,6 +107,7 @@ pub(crate) fn all(conn: &Connection) -> Result<Vec<Habit>, HabitError> {
         }
     }
 
+    let mut timer = timer::current(conn)?;
     let mut stmt = conn.prepare(
         "SELECT id, name, icon, created_day FROM habit WHERE deleted_at IS NULL ORDER BY id",
     )?;
@@ -127,6 +130,11 @@ pub(crate) fn all(conn: &Connection) -> Result<Vec<Habit>, HabitError> {
             **amount >= target
         });
         habit.done = done.map(|(day, _)| *day).collect();
+        if let Some(timer) = timer.take_if(|timer| timer.habit_id == habit.id)
+            && timer.has_reached(&habit)
+        {
+            habit.done.insert(timer.day);
+        }
         Ok(habit)
     })?;
     Ok(habits.collect::<Result<_, _>>()?)

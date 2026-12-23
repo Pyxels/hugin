@@ -147,7 +147,8 @@ pub fn detail(store: &Store, id: &str, day: Date) -> Result<Option<Detail>, Habi
             schedule: rule.schedule,
             amount: habit.amount(day),
             done: habit.is_done(day),
-            skipped: habit.skips.contains(&day),
+            // A timer can make a skipped day done, and takes the skip back when it is logged.
+            skipped: habit.skips.contains(&day) && !habit.is_done(day),
             share: share(habit.amount(day), rule.kind.target()),
             name: habit.name.clone(),
             icon: habit.icon,
