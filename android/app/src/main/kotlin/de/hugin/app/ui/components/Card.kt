@@ -3,6 +3,7 @@ package de.hugin.app.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -17,13 +18,14 @@ import de.hugin.app.ui.theme.Space
 fun HuginCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(Space.card),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = MaterialTheme.shapes.medium
     val body =
         @Composable {
             Column(
-                Modifier.fillMaxWidth().padding(Space.card),
+                Modifier.fillMaxWidth().padding(contentPadding),
                 verticalArrangement = Arrangement.spacedBy(Space.tight),
                 content = content,
             )

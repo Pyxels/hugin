@@ -6,12 +6,16 @@ import androidx.compose.runtime.produceState
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.Hugin
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -20,6 +24,8 @@ import kotlinx.coroutines.withContext
  */
 class Core(open: () -> Hugin) {
     private val hugin by lazy(open)
+    private val scope = MainScope()
+    private val writing = Mutex()
     private val _changes =
         MutableSharedFlow<Unit>(
             extraBufferCapacity = 1,
@@ -45,10 +51,26 @@ class Core(open: () -> Hugin) {
     suspend fun <T> read(call: (Hugin) -> T): T = withContext(Dispatchers.IO) { call(hugin) }
 
     /**
-     * Announces the change inside the call, so that a caller that left meanwhile cannot lose it.
+     * Writes one after the other, in the order of the calls. Announces the change inside the call,
+     * so that a caller that left meanwhile cannot lose it.
      */
-    suspend fun <T> write(call: (Hugin) -> T): T =
+    suspend fun <T> write(call: (Hugin) -> T): T = writing.withLock {
         withContext(Dispatchers.IO) { call(hugin).also { _changes.tryEmit(Unit) } }
+    }
+
+    /**
+     * A [write] nobody waits for: it also happens when the screen that sent it is left at once. One
+     * that fails goes to [failure].
+     */
+    fun send(call: (Hugin) -> Unit) {
+        scope.launch {
+            try {
+                write(call)
+            } catch (e: BridgeException) {
+                fail(e)
+            }
+        }
+    }
 }
 
 class Loaded<T>(val value: T)

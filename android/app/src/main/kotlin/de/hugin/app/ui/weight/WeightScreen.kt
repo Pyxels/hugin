@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -29,13 +26,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.LineChart
+import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.short
@@ -85,7 +82,12 @@ fun WeightScreen(core: Core, today: LocalDate, onBack: () -> Unit, onEdit: (Loca
                             )
                         } else {
                             Trend(screen.trendKg, screen.weeklyChangeKg)
-                            RangePicker(range, onPick = { range = it })
+                            PillPicker(
+                                WeightRange.entries,
+                                range,
+                                label = { stringResource(it.label()) },
+                                onPick = { range = it },
+                            )
                             TrendChart(screen.chart)
                         }
                     }
@@ -122,35 +124,6 @@ private fun Trend(kg: Double, weeklyChangeKg: Double?) {
             style = MaterialTheme.typography.displaySmall,
         )
         weeklyChangeKg?.let { WeeklyChange(it) }
-    }
-}
-
-@Composable
-private fun RangePicker(selected: WeightRange, onPick: (WeightRange) -> Unit) {
-    Row(Modifier.fillMaxWidth().selectableGroup()) {
-        WeightRange.entries.forEach { range ->
-            val isSelected = range == selected
-            Box(
-                Modifier.weight(1f).heightIn(min = Space.touchTarget).clip(CircleShape).selectable(
-                    isSelected,
-                    role = Role.RadioButton,
-                ) {
-                    onPick(range)
-                },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    stringResource(range.label()),
-                    Modifier.background(
-                            if (isSelected) Palette.accent else Palette.surface,
-                            CircleShape,
-                        )
-                        .padding(horizontal = Space.gap, vertical = Space.tight),
-                    color = if (isSelected) Palette.onAccent else Palette.muted,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-        }
     }
 }
 

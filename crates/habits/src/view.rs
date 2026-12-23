@@ -1,0 +1,501 @@
+//! What the screens show of the habits.
+
+use hugin_store::Store;
+use jiff::ToSpan;
+use jiff::civil::Date;
+
+use crate::HabitError;
+use crate::edit::Draft;
+use crate::history::{self, Habit, monday};
+use crate::rule::{Icon, Kind, Schedule};
+
+/// The habits of a day, in order of creation.
+#[derive(Debug, PartialEq)]
+pub struct Day {
+    /// Due or done.
+    pub due: Vec<Row>,
+    pub not_due: Vec<Row>,
+    /// Archived today, whatever the day.
+    pub archived: Vec<Archived>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Row {
+    pub id: String,
+    pub name: String,
+    pub icon: Icon,
+    pub done: bool,
+    pub schedule: Schedule,
+    /// Counted and timed habits, where it says more than the schedule.
+    pub amount: Option<Amount>,
+    /// How far the day is, or the week of a habit due n times a week. None without a bar.
+    pub share: Option<f64>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Amount {
+    pub amount: u32,
+    pub kind: Kind,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Archived {
+    pub id: String,
+    pub name: String,
+    pub icon: Icon,
+}
+
+/// A day of the week strip: how many of its due or done habits are done.
+#[derive(Debug, PartialEq)]
+pub struct WeekDay {
+    pub day: Date,
+    pub done: u32,
+    pub total: u32,
+    /// The part that is done, 0 with none due.
+    pub share: f64,
+}
+
+/// One habit on one day.
+#[derive(Debug, PartialEq)]
+pub struct Detail {
+    pub name: String,
+    pub icon: Icon,
+    pub kind: Kind,
+    pub schedule: Schedule,
+    pub amount: u32,
+    pub done: bool,
+    /// How far the amount is, up to 1.
+    pub share: f64,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Form {
+    pub draft: Draft,
+    pub archived: bool,
+}
+
+pub fn day(store: &Store, day: Date, today: Date) -> Result<Day, HabitError> {
+    let habits = history::all(store.conn())?;
+    let archived = habits.iter().filter(|h| h.rule(today).archived);
+    let (due, not_due) = habits
+        .iter()
+        .filter(|h| !h.rule(day).archived)
+        .partition::<Vec<_>, _>(|h| counts(h, day, today));
+    let rows = |habits: Vec<&Habit>| habits.into_iter().map(|h| row(h, day, today)).collect();
+    Ok(Day {
+        archived: archived
+            .map(|h| Archived {
+                id: h.id.clone(),
+                name: h.name.clone(),
+                icon: h.icon,
+            })
+            .collect(),
+        due: rows(due),
+        not_due: rows(not_due),
+    })
+}
+
+/// The week `day` is in, from Monday. The days after `today` are still empty.
+pub fn week(store: &Store, day: Date, today: Date) -> Result<Vec<WeekDay>, HabitError> {
+    let habits = history::all(store.conn())?;
+    let days = (0..7).map(|n| monday(day).saturating_add(n.days()));
+    Ok(days
+        .map(|day| {
+            let counted = habits
+                .iter()
+                .filter(|h| day <= today && !h.rule(day).archived && counts(h, day, today));
+            let (done, open) = counted.partition::<Vec<_>, _>(|h| h.is_done(day));
+            let total = done.len() + open.len();
+            WeekDay {
+                day,
+                done: done.len() as u32,
+                total: total as u32,
+                share: share(done.len() as u32, total.max(1) as u32),
+            }
+        })
+        .collect())
+}
+
+/// None once the habit is deleted.
+pub fn detail(store: &Store, id: &str, day: Date) -> Result<Option<Detail>, HabitError> {
+    Ok(history::find(store.conn(), id)?.map(|habit| {
+        let rule = habit.rule(day);
+        Detail {
+            kind: rule.kind.clone(),
+            schedule: rule.schedule,
+            amount: habit.amount(day),
+            done: habit.is_done(day),
+            share: share(habit.amount(day), rule.kind.target()),
+            name: habit.name.clone(),
+            icon: habit.icon,
+        }
+    }))
+}
+
+/// The habit as it is today. None once it is deleted.
+pub fn form(store: &Store, id: &str, today: Date) -> Result<Option<Form>, HabitError> {
+    Ok(history::find(store.conn(), id)?.map(|habit| {
+        let rule = habit.rule(today);
+        Form {
+            archived: rule.archived,
+            draft: Draft {
+                kind: rule.kind.clone(),
+                schedule: rule.schedule,
+                name: habit.name.clone(),
+                icon: habit.icon,
+            },
+        }
+    }))
+}
+
+/// Whether a habit is among those a day is measured by.
+fn counts(habit: &Habit, day: Date, today: Date) -> bool {
+    habit.is_done(day) || habit.is_due(day, today)
+}
+
+fn row(habit: &Habit, day: Date, today: Date) -> Row {
+    let rule = habit.rule(day);
+    let amount = habit.amount(day);
+    let done = habit.is_done(day);
+    let started = amount > 0 && !done;
+    let measured = rule.kind != Kind::YesNo;
+    let (shows_amount, share) = match rule.schedule {
+        // The week is what counts, unless the day has begun.
+        Schedule::TimesAWeek(n) if !started => (false, Some(share(habit.done_in_week(day), n))),
+        _ => (
+            measured && (started || counts(habit, day, today)),
+            measured.then(|| share(amount, rule.kind.target())),
+        ),
+    };
+    Row {
+        id: habit.id.clone(),
+        name: habit.name.clone(),
+        icon: habit.icon,
+        done,
+        schedule: rule.schedule,
+        amount: shows_amount.then(|| Amount {
+            amount,
+            kind: rule.kind.clone(),
+        }),
+        share,
+    }
+}
+
+fn share(part: u32, whole: u32) -> f64 {
+    (f64::from(part) / f64::from(whole)).min(1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rule::Weekdays;
+    use crate::{archive, clear, complete, create, delete, restore, set_amount, update};
+    use jiff::civil::{Weekday, date};
+    use uuid::Uuid;
+
+    /// Days count from a Monday.
+    fn on(n: i32) -> Date {
+        date(2026, 3, 2).saturating_add(n.days())
+    }
+
+    fn pages(target: u32) -> Kind {
+        Kind::Count {
+            target,
+            unit: "pages".to_owned(),
+        }
+    }
+
+    fn draft(kind: Kind, schedule: Schedule) -> Draft {
+        Draft {
+            name: "Read".to_owned(),
+            icon: Icon::Book,
+            kind,
+            schedule,
+        }
+    }
+
+    /// One habit in its own database.
+    struct Fixture {
+        store: Store,
+        id: String,
+    }
+
+    impl Fixture {
+        fn new(created: i32, kind: Kind, schedule: Schedule) -> Self {
+            let store = Store::open_in_memory(&[crate::MIGRATIONS]).unwrap();
+            create(&store, Uuid::now_v7, 1, on(created), draft(kind, schedule)).unwrap();
+            let id = history::all(store.conn()).unwrap().remove(0).id;
+            Self { store, id }
+        }
+
+        fn tick(&self, n: i32) {
+            complete(&self.store, Uuid::now_v7, 1, on(99), &self.id, on(n)).unwrap();
+        }
+
+        fn clear(&self, n: i32) {
+            clear(&self.store, 1, on(99), &self.id, on(n)).unwrap();
+        }
+
+        fn amount(&self, n: i32, amount: u32) -> Result<(), HabitError> {
+            set_amount(
+                &self.store,
+                Uuid::now_v7,
+                1,
+                on(99),
+                &self.id,
+                on(n),
+                amount,
+            )
+        }
+
+        fn change(&self, today: i32, kind: Kind, schedule: Schedule) {
+            let draft = draft(kind, schedule);
+            update(&self.store, Uuid::now_v7, 1, on(today), &self.id, draft).unwrap();
+        }
+
+        /// One mark per day: `x` done, `o` due and open, `.` not due, `-` archived.
+        fn days(&self, days: std::ops::Range<i32>, today: i32) -> String {
+            days.map(|n| {
+                let day = day(&self.store, on(n), on(today)).unwrap();
+                match (day.due.first(), day.not_due.first()) {
+                    (Some(row), None) if row.done => 'x',
+                    (Some(_), None) => 'o',
+                    (None, Some(_)) => '.',
+                    _ => '-',
+                }
+            })
+            .collect()
+        }
+
+        fn row(&self, n: i32) -> Row {
+            let mut day = day(&self.store, on(n), on(n)).unwrap();
+            day.due.append(&mut day.not_due);
+            day.due.remove(0)
+        }
+    }
+
+    #[test]
+    fn daily_and_weekdays_are_due_from_the_day_of_creation() {
+        let daily = Fixture::new(2, Kind::YesNo, Schedule::Daily);
+        daily.tick(0);
+        daily.tick(4);
+        assert_eq!(daily.days(0..7, 5), "x.ooxoo");
+        daily.clear(4);
+        assert_eq!(daily.days(0..7, 5), "x.ooooo");
+
+        let days = Schedule::Weekdays(Weekdays::of(&[
+            Weekday::Sunday,
+            Weekday::Monday,
+            Weekday::Wednesday,
+        ]));
+        let weekdays = Fixture::new(0, Kind::YesNo, days);
+        weekdays.tick(1);
+        assert_eq!(weekdays.days(-7..14, 5), ".......oxo...oo.o...o");
+    }
+
+    #[test]
+    fn times_a_week_are_due_until_the_week_has_them() {
+        let habit = Fixture::new(0, Kind::YesNo, Schedule::TimesAWeek(2));
+        assert_eq!(habit.days(0..9, 3), "...oooooo");
+        habit.tick(0);
+        assert_eq!(habit.days(0..9, 3), "x..oooooo");
+        habit.tick(3);
+        // The next week starts over.
+        assert_eq!(habit.days(0..9, 3), "x..x...oo");
+        // A Sunday belongs to the week before.
+        habit.tick(6);
+        habit.tick(7);
+        assert_eq!(habit.days(6..11, 8), "xxooo");
+        assert_eq!(habit.row(8).share, Some(0.5));
+        // More than asked is still done.
+        assert_eq!(habit.row(6).share, Some(1.0));
+    }
+
+    #[test]
+    fn every_n_days_counts_from_the_last_time() {
+        let habit = Fixture::new(1, Kind::YesNo, Schedule::EveryDays(3));
+        assert_eq!(habit.days(0..5, 1), ".oooo");
+        habit.tick(1);
+        // Overdue on days 4 and 5, done late on 6.
+        assert_eq!(habit.days(1..8, 7), "x..oooo");
+        habit.tick(6);
+        assert_eq!(habit.days(1..11, 7), "x..oox..oo");
+        // Filling in day 4 leaves day 5 free, and 6 was early.
+        habit.tick(4);
+        assert_eq!(habit.days(1..11, 7), "x..x.x..oo");
+        habit.clear(6);
+        assert_eq!(habit.days(1..11, 7), "x..x..oooo");
+    }
+
+    #[test]
+    fn every_n_days_counts_from_a_day_before_creation_too() {
+        let habit = Fixture::new(1, Kind::YesNo, Schedule::EveryDays(3));
+        habit.tick(-1);
+        assert_eq!(habit.days(-1..4, 1), "x..oo");
+        // A part of the target is not a time done.
+        let partly = Fixture::new(1, pages(10), Schedule::EveryDays(3));
+        partly.amount(1, 9).unwrap();
+        assert_eq!(partly.days(0..4, 1), ".ooo");
+    }
+
+    #[test]
+    fn a_changed_rule_leaves_the_past_days() {
+        let habit = Fixture::new(0, pages(10), Schedule::Daily);
+        habit.tick(0);
+        habit.amount(1, 9).unwrap();
+        habit.tick(3);
+        habit.change(
+            3,
+            pages(20),
+            Schedule::Weekdays(Weekdays::of(&[Weekday::Thursday])),
+        );
+        assert_eq!(habit.days(0..7, 3), "xooo...");
+        // The day of the change keeps its amount under the new target.
+        assert_eq!(habit.row(3).share, Some(0.5));
+        // Changing it again on the same day replaces the rule.
+        habit.change(3, pages(5), Schedule::Daily);
+        assert_eq!(habit.days(0..7, 3), "xooxooo");
+        // A backfilled day is measured by the rule it had.
+        habit.tick(2);
+        assert_eq!(habit.row(2).amount.unwrap().amount, 10);
+    }
+
+    #[test]
+    fn a_change_on_the_first_day_leaves_the_days_ticked_before_it() {
+        let habit = Fixture::new(3, pages(10), Schedule::Daily);
+        habit.tick(1);
+        habit.change(3, pages(20), Schedule::Daily);
+        habit.change(3, pages(30), Schedule::Daily);
+        assert_eq!(habit.days(0..5, 3), ".x.oo");
+        assert_eq!(habit.row(1).amount.unwrap().kind, pages(10));
+        assert_eq!(habit.row(3).amount.unwrap().kind, pages(30));
+    }
+
+    #[test]
+    fn a_changed_type_keeps_the_day_done_or_clears_it() {
+        let minutes = Kind::Timed { minutes: 20 };
+        let habit = Fixture::new(0, pages(10), Schedule::Daily);
+        habit.amount(0, 9).unwrap();
+        habit.change(0, Kind::YesNo, Schedule::Daily);
+        assert_eq!(habit.days(0..1, 0), "o");
+        habit.tick(0);
+        habit.change(0, minutes.clone(), Schedule::Daily);
+        let amount = Amount {
+            amount: 20,
+            kind: minutes,
+        };
+        assert_eq!(habit.row(0).amount, Some(amount));
+    }
+
+    #[test]
+    fn archiving_hides_from_today_until_restored() {
+        let habit = Fixture::new(0, Kind::YesNo, Schedule::Daily);
+        let set = |n, archived| {
+            let call = if archived { archive } else { restore };
+            call(&habit.store, Uuid::now_v7, 1, on(n), &habit.id).unwrap();
+        };
+        habit.tick(0);
+        set(2, true);
+        assert_eq!(habit.days(0..5, 2), "xo---");
+        let today = day(&habit.store, on(2), on(2)).unwrap();
+        assert_eq!(today.archived.len(), 1);
+        // A change while archived does not bring it back.
+        habit.change(3, pages(3), Schedule::Daily);
+        assert_eq!(habit.days(0..5, 3), "xo---");
+        set(4, false);
+        assert_eq!(habit.days(0..6, 4), "xo--oo");
+        set(4, true);
+        set(4, false);
+        assert_eq!(habit.days(0..6, 4), "xo--oo");
+
+        // Archived on the day it was created: the days before stay.
+        let habit = Fixture::new(3, Kind::YesNo, Schedule::Daily);
+        archive(&habit.store, Uuid::now_v7, 1, on(3), &habit.id).unwrap();
+        assert_eq!(habit.days(0..5, 3), "...--");
+        restore(&habit.store, Uuid::now_v7, 1, on(4), &habit.id).unwrap();
+        assert_eq!(habit.days(0..6, 4), "...-oo");
+        habit.tick(1);
+        assert_eq!(habit.days(0..6, 4), ".x.-oo");
+    }
+
+    #[test]
+    fn a_week_counts_what_is_due_or_done_up_to_today() {
+        let habit = Fixture::new(1, Kind::YesNo, Schedule::Daily);
+        let store = &habit.store;
+        let weekly = draft(pages(10), Schedule::TimesAWeek(1));
+        create(store, Uuid::now_v7, 1, on(1), weekly).unwrap();
+        habit.tick(0);
+        habit.tick(3);
+        let week = week(store, on(5), on(3)).unwrap();
+        assert_eq!((week[0].day, week[6].day), (on(0), on(6)));
+        let counts: Vec<_> = week.iter().map(|d| (d.done, d.total)).collect();
+        // The weekly habit counts on today only.
+        let expected = [(1, 1), (0, 1), (0, 1), (1, 2), (0, 0), (0, 0), (0, 0)];
+        assert_eq!(counts, expected);
+    }
+
+    #[test]
+    fn a_row_shows_the_amount_the_week_or_the_schedule() {
+        let habit = Fixture::new(0, pages(10), Schedule::TimesAWeek(3));
+        habit.tick(0);
+        let shown = |row: Row| (row.amount.map(|a| a.amount), row.share);
+        assert_eq!(shown(habit.row(1)), (None, Some(1.0 / 3.0)));
+        habit.amount(1, 4).unwrap();
+        assert_eq!(shown(habit.row(1)), (Some(4), Some(0.4)));
+        habit.amount(1, 14).unwrap();
+        assert_eq!(shown(habit.row(1)), (None, Some(2.0 / 3.0)));
+
+        let habit = Fixture::new(0, pages(10), Schedule::EveryDays(3));
+        assert_eq!(shown(habit.row(0)), (Some(0), Some(0.0)));
+        habit.amount(0, 25).unwrap();
+        assert_eq!(shown(habit.row(0)), (Some(25), Some(1.0)));
+        assert_eq!(shown(habit.row(1)), (None, Some(0.0)));
+    }
+
+    #[test]
+    fn a_deleted_habit_is_gone() {
+        let habit = Fixture::new(0, Kind::YesNo, Schedule::Daily);
+        habit.tick(0);
+        delete(&habit.store, 2, &habit.id).unwrap();
+        assert_eq!(habit.days(0..2, 1), "--");
+        assert_eq!(form(&habit.store, &habit.id, on(0)).unwrap(), None);
+    }
+
+    #[test]
+    fn only_a_complete_habit_and_a_past_amount_are_saved() {
+        let habit = Fixture::new(0, pages(10), Schedule::Daily);
+        let store = &habit.store;
+        let try_create = |draft| create(store, Uuid::now_v7, 1, on(0), draft).unwrap_err();
+        let nameless = Draft {
+            name: " ".to_owned(),
+            ..draft(Kind::YesNo, Schedule::Daily)
+        };
+        assert!(matches!(try_create(nameless), HabitError::NameMissing));
+        let unitless = Kind::Count {
+            target: 1,
+            unit: String::new(),
+        };
+        let unitless = draft(unitless, Schedule::Daily);
+        assert!(matches!(try_create(unitless), HabitError::UnitMissing));
+        let no_day = draft(Kind::YesNo, Schedule::Weekdays(Weekdays::NONE));
+        assert!(matches!(try_create(no_day), HabitError::NoWeekday));
+        for out_of_range in [
+            draft(pages(0), Schedule::Daily),
+            draft(Kind::Timed { minutes: 1441 }, Schedule::Daily),
+            draft(Kind::YesNo, Schedule::TimesAWeek(8)),
+            draft(Kind::YesNo, Schedule::EveryDays(1)),
+        ] {
+            let error = try_create(out_of_range);
+            assert!(matches!(error, HabitError::OutOfRange { .. }));
+        }
+
+        assert!(matches!(
+            habit.amount(0, 1_000_000),
+            Err(HabitError::OutOfRange { .. })
+        ));
+        assert!(matches!(habit.amount(100, 1), Err(HabitError::FutureDay)));
+        habit.amount(0, 7).unwrap();
+        habit.amount(0, 0).unwrap();
+        assert_eq!(habit.row(0).amount.unwrap().amount, 0);
+    }
+}

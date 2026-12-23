@@ -4,6 +4,7 @@
 // The UniFFI scaffolding is generated unsafe code.
 #![allow(unsafe_code)]
 
+mod habits;
 mod weight;
 
 use std::path::Path;
@@ -11,7 +12,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use hugin_store::{Migrations, Store, StoreError};
 use jiff::Timestamp;
-use jiff::civil::Date;
+use jiff::civil::{Date, Weekday};
 
 uniffi::setup_scaffolding!();
 
@@ -20,6 +21,13 @@ uniffi::custom_type!(Date, String, {
     remote,
     lower: |day| day.to_string(),
     try_lift: |day| Ok(day.parse()?),
+});
+
+// A weekday is a `java.time.DayOfWeek` in Kotlin, numbered the same way.
+uniffi::custom_type!(Weekday, i8, {
+    remote,
+    lower: |day| day.to_monday_one_offset(),
+    try_lift: |day| Ok(Weekday::from_monday_one_offset(day)?),
 });
 
 const MODULES: [Migrations; 3] = [
@@ -37,6 +45,14 @@ pub enum BridgeError {
     WeightOutOfRange,
     #[error("the day is in the future")]
     FutureDay,
+    #[error("the habit has no name")]
+    HabitNameMissing,
+    #[error("the habit has no unit")]
+    HabitUnitMissing,
+    #[error("the habit has no weekday")]
+    HabitNoWeekday,
+    #[error("the number is not between {low} and {high}")]
+    HabitNumberOutOfRange { low: u32, high: u32 },
 }
 
 impl From<StoreError> for BridgeError {

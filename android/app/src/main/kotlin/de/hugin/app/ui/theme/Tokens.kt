@@ -38,6 +38,8 @@ object IconSize {
     val inline = 12.dp
     val small = 16.dp
     val large = 22.dp
+    val circleSmall = 24.dp
+    val circle = 28.dp
     val mark = 34.dp
 }
 
@@ -57,6 +59,8 @@ object ChartMark {
     val grid = 1.dp
     val sparkline = 30.dp
     val plot = 180.dp
+    val ring = 36.dp
+    val ringLine = 4.dp
     const val FILL_ALPHA = 0.1f
     const val DOT_ALPHA = 0.5f
 }

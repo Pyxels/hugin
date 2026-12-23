@@ -24,23 +24,30 @@ import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 
-/** The header of a main screen: the feather, the title and a line under it. */
+/** The header of a main screen: the feather, the title, a line under it and [action] at the end. */
 @Composable
-fun MainHeader(title: String, subtitle: String) {
+fun MainHeader(
+    title: String,
+    subtitle: String? = null,
+    action: @Composable RowScope.() -> Unit = {},
+) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Space.tight),
         horizontalArrangement = Arrangement.spacedBy(Space.gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Feather()
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(
                 title,
                 Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineMedium,
             )
-            Text(subtitle, color = Palette.muted, style = MaterialTheme.typography.titleSmall)
+            subtitle?.let {
+                Text(it, color = Palette.muted, style = MaterialTheme.typography.titleSmall)
+            }
         }
+        action()
     }
 }
 

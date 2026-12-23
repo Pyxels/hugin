@@ -12,21 +12,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import de.hugin.app.Core
 import de.hugin.app.R
-import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.Sparkline
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
-import java.time.LocalDate
+import de.hugin.bridge.WeightCard
 import kotlin.math.abs
 
-/** Weight on Today. */
+/** Weight on Today, [card] null without entries. */
 @Composable
-fun WeightCard(core: Core, today: LocalDate, onClick: () -> Unit) {
-    val loaded = core.query(today) { it.weightCard(today) } ?: return
+fun WeightCard(card: WeightCard?, onClick: () -> Unit) {
     HuginCard(onClick = onClick) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(Space.tight),
@@ -44,7 +41,6 @@ fun WeightCard(core: Core, today: LocalDate, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-        val card = loaded.value
         if (card == null) {
             Text(
                 stringResource(R.string.weight_none),

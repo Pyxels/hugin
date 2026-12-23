@@ -12,26 +12,49 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.Core
 import de.hugin.app.R
-import de.hugin.app.ui.components.BottomBar
+import de.hugin.app.query
 import de.hugin.app.ui.components.MainHeader
+import de.hugin.app.ui.habits.HabitsCard
 import de.hugin.app.ui.long
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.weight.WeightCard
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 @Composable
-fun TodayScreen(core: Core, now: LocalDateTime, onAdd: () -> Unit, onOpenWeight: () -> Unit) {
+fun TodayScreen(
+    core: Core,
+    now: LocalDateTime,
+    bottomBar: @Composable () -> Unit,
+    onOpenWeight: () -> Unit,
+    onOpenHabit: (id: String, day: LocalDate) -> Unit,
+    onOpenHabits: () -> Unit,
+    onNewHabit: () -> Unit,
+) {
     val today = now.toLocalDate()
-    Scaffold(bottomBar = { BottomBar(onAdd) }) { padding ->
+    val weight = core.query(today) { it.weightCard(today) }
+    val habits = core.query(today) { it.habitsCard(today) }
+    Scaffold(bottomBar = bottomBar) { padding ->
+        // Composed with its cards only: an empty column would forget how far it was scrolled.
+        if (weight == null || habits == null) return@Scaffold
         Column(
             Modifier.fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(Space.screen),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
             MainHeader(stringResource(greeting(now.hour)), today.long())
-            WeightCard(core, today, onOpenWeight)
+            WeightCard(weight.value, onOpenWeight)
+            HabitsCard(
+                habits.value,
+                onTick = { habit, done ->
+                    core.send { it.tickHabit(habit.id, habits.value.day, done, today) }
+                },
+                onOpen = { onOpenHabit(it.id, habits.value.day) },
+                onOpenAll = onOpenHabits,
+                onNew = onNewHabit,
+            )
         }
     }
 }

@@ -1,8 +1,65 @@
-//! Habits: definitions, schedules, completions and streaks.
+//! Habits: definitions, schedules, completions and what is due.
 
 use hugin_store::Migrations;
 
+mod edit;
+mod history;
+mod rule;
+mod view;
+
+pub use edit::{Draft, archive, clear, complete, create, delete, restore, set_amount, update};
+pub use rule::{Icon, Kind, Number, Schedule, Weekdays};
+pub use view::{Amount, Archived, Day, Detail, Form, Row, WeekDay, day, detail, form, week};
+
+/// `habit_rule` keeps what a habit asked for: a rule holds from its day until the next one, and
+/// the first also before its day. `habit_day` keeps what was done on a day.
 pub const MIGRATIONS: Migrations = Migrations {
     module: "habits",
-    steps: &[],
+    steps: &["CREATE TABLE habit (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            icon TEXT NOT NULL,
+            created_day TEXT NOT NULL,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER
+        ) STRICT;
+        CREATE TABLE habit_rule (
+            id TEXT PRIMARY KEY,
+            habit_id TEXT NOT NULL REFERENCES habit (id),
+            from_day TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            target INTEGER NOT NULL,
+            unit TEXT NOT NULL,
+            schedule TEXT NOT NULL,
+            schedule_value INTEGER NOT NULL,
+            archived INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER,
+            UNIQUE (habit_id, from_day)
+        ) STRICT;
+        CREATE TABLE habit_day (
+            id TEXT PRIMARY KEY,
+            habit_id TEXT NOT NULL REFERENCES habit (id),
+            day TEXT NOT NULL,
+            amount INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER,
+            UNIQUE (habit_id, day)
+        ) STRICT"],
 };
+
+#[derive(Debug, thiserror::Error)]
+pub enum HabitError {
+    #[error(transparent)]
+    Sqlite(#[from] rusqlite::Error),
+    #[error("a habit needs a name")]
+    NameMissing,
+    #[error("a counted habit needs a unit")]
+    UnitMissing,
+    #[error("the schedule needs a weekday")]
+    NoWeekday,
+    #[error("the number is not between {low} and {high}")]
+    OutOfRange { low: u32, high: u32 },
+    #[error("a future day cannot be changed")]
+    FutureDay,
+}

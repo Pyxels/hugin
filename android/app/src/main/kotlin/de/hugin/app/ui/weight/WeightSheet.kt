@@ -1,11 +1,9 @@
 package de.hugin.app.ui.weight
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -13,13 +11,10 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,8 +38,11 @@ import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.DeleteDialog
+import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.StepButton
+import de.hugin.app.ui.components.rememberHuginSheetState
 import de.hugin.app.ui.oneDecimal
+import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
@@ -87,11 +85,7 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
         input = selected(loaded.kg)
     }
 
-    val sheet =
-        rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
+    val sheet = rememberHuginSheetState()
     val scope = rememberCoroutineScope()
     fun writeAndClose(call: (Hugin) -> Unit) {
         if (writing) return
@@ -125,74 +119,68 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
         error = null
     }
 
-    ModalBottomSheet(onClose, sheetState = sheet) {
-        Column(
-            Modifier.fillMaxWidth()
-                .padding(start = Space.screen, end = Space.screen, bottom = Space.screen),
-            verticalArrangement = Arrangement.spacedBy(Space.gap),
+    HuginSheet(onClose, sheet) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
+            Text(
+                stringResource(R.string.weight_log),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            TextButton({ pickingDay = true }) { Text(day.withWeekday()) }
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Space.gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StepButton(
+                R.drawable.ic_minus,
+                stringResource(R.string.weight_less),
+                enabled = kg != null && stepWeight(kg, false) != null,
+                onStep = { step(up = false) },
+            )
+            WeightField(
+                input,
+                isError = error != null,
+                onChange = {
+                    typed = typed || it.text != input.text
+                    input = it
+                    error = null
+                },
+                onDone = ::save,
+                Modifier.weight(1f),
+            )
+            StepButton(
+                R.drawable.ic_plus,
+                stringResource(R.string.weight_more),
+                enabled = kg != null && stepWeight(kg, true) != null,
+                onStep = { step(up = true) },
+            )
+        }
+        error?.let {
+            Text(
+                it.text(),
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.weight_log),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                TextButton({ pickingDay = true }) { Text(day.withWeekday()) }
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Space.gap),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                StepButton(
-                    R.drawable.ic_minus,
-                    stringResource(R.string.weight_less),
-                    enabled = kg != null && stepWeight(kg, false) != null,
-                    onStep = { step(up = false) },
-                )
-                WeightField(
-                    input,
-                    isError = error != null,
-                    onChange = {
-                        typed = typed || it.text != input.text
-                        input = it
-                        error = null
-                    },
-                    onDone = ::save,
-                    Modifier.weight(1f),
-                )
-                StepButton(
-                    R.drawable.ic_plus,
-                    stringResource(R.string.weight_more),
-                    enabled = kg != null && stepWeight(kg, true) != null,
-                    onStep = { step(up = true) },
-                )
-            }
-            error?.let {
-                Text(
-                    it.text(),
-                    Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Button(
-                ::save,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Button(
+            ::save,
+            Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
+            enabled = kg != null,
+        ) {
+            Text(stringResource(R.string.save))
+        }
+        if (form?.logged == true) {
+            TextButton(
+                { deleting = true },
                 Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
-                enabled = kg != null,
             ) {
-                Text(stringResource(R.string.weight_save))
-            }
-            if (form?.logged == true) {
-                TextButton(
-                    { deleting = true },
-                    Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
-                ) {
-                    Text(stringResource(R.string.delete))
-                }
+                Text(stringResource(R.string.delete))
             }
         }
     }
@@ -248,14 +236,6 @@ private fun WeightField(
         shape = MaterialTheme.shapes.small,
     )
 }
-
-@Composable
-private fun BridgeException.text(): String =
-    when (this) {
-        is BridgeException.WeightOutOfRange -> stringResource(R.string.weight_out_of_range)
-        is BridgeException.FutureDay -> stringResource(R.string.weight_future_day)
-        is BridgeException.Store -> stringResource(R.string.weight_failed, v1)
-    }
 
 /** The Material picker counts in UTC days. */
 @OptIn(ExperimentalMaterial3Api::class)

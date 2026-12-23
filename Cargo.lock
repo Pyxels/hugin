@@ -374,6 +374,10 @@ name = "hugin-habits"
 version = "0.0.0"
 dependencies = [
  "hugin-store",
+ "jiff",
+ "rusqlite",
+ "thiserror",
+ "uuid",
 ]
 
 [[package]]

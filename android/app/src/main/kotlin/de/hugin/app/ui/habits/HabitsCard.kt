@@ -1,0 +1,119 @@
+package de.hugin.app.ui.habits
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import de.hugin.app.R
+import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.SegmentBar
+import de.hugin.app.ui.theme.IconSize
+import de.hugin.app.ui.theme.Palette
+import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.HabitRow
+import de.hugin.bridge.HabitsCard
+
+/** The habits due or done today, on Today. */
+@Composable
+fun HabitsCard(
+    card: HabitsCard,
+    onTick: (HabitRow, Boolean) -> Unit,
+    onOpen: (HabitRow) -> Unit,
+    onOpenAll: () -> Unit,
+    onNew: () -> Unit,
+) {
+    if (card.habits.isEmpty()) {
+        if (card.any) {
+            HuginCard(onClick = onOpenAll) {
+                Label()
+                Muted(stringResource(R.string.habits_none_due))
+            }
+        } else {
+            NoHabitsCard(onNew)
+        }
+        return
+    }
+    val inset = circleInset(IconSize.circleSmall)
+    HuginCard(
+        contentPadding =
+            PaddingValues(
+                start = Space.card - inset,
+                top = Space.card,
+                end = Space.card,
+                bottom = Space.tight,
+            )
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = inset),
+            horizontalArrangement = Arrangement.spacedBy(Space.gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Label()
+            SegmentBar(card.done.toInt(), card.habits.size, Modifier.weight(1f))
+            Text(
+                stringResource(R.string.habits_done, card.done.toInt(), card.habits.size),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+        Column {
+            card.habits.forEach { habit ->
+                Row(
+                    Modifier.fillMaxWidth().clip(CircleShape).clickable { onOpen(habit) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HabitCircle(
+                        habit.name,
+                        habit.done,
+                        enabled = true,
+                        onTick = { onTick(habit, it) },
+                        size = IconSize.circleSmall,
+                    )
+                    Text(
+                        habit.name,
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Offers to create the first habit. */
+@Composable
+fun NoHabitsCard(onNew: () -> Unit) {
+    HuginCard(onClick = onNew) {
+        Label()
+        Muted(stringResource(R.string.habits_none))
+        Text(
+            stringResource(R.string.habit_new),
+            color = Palette.accent,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+    }
+}
+
+@Composable
+private fun Label() {
+    Text(
+        stringResource(R.string.habits),
+        color = Palette.muted,
+        style = MaterialTheme.typography.bodyMedium,
+    )
+}
+
+@Composable
+private fun Muted(text: String) {
+    Text(text, color = Palette.muted, style = MaterialTheme.typography.bodyLarge)
+}
