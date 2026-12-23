@@ -12,8 +12,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      # In the background: it takes longer than the steps before the space is needed
       - name: Free disk space
-        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache
+        run: nohup sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache > /dev/null 2>&1 &
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
       # Keeps the dev shell (toolchain, Android SDK and NDK) in the Actions cache
@@ -21,6 +22,8 @@ jobs:
         with:
           primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.lock', 'nix/**') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-
+          # A pull request reads master's cache; a copy of its own would push others out of the limit
+          save: ${{ github.ref == 'refs/heads/master' }}
       - uses: actions/cache@v6
         with:
           path: |
