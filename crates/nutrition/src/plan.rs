@@ -15,6 +15,9 @@ use crate::weight::{self, Trend, WeightError};
 /// For how long after a change of the goal water weight can shift the expenditure.
 const WATER_DAYS: i32 = 28;
 
+/// How far a proposed target is from the one there is, in kcal. Less is mostly noise.
+const LEAST_CHANGE: u32 = 50;
+
 #[derive(Debug, thiserror::Error)]
 pub enum TargetError {
     #[error(transparent)]
@@ -223,7 +226,8 @@ pub struct Proposal {
     pub expenditure_before: f64,
 }
 
-/// None when there is nothing to answer: the check was held, is answered or changes no target.
+/// None when there is nothing to answer: the check was held, is answered or changes the target
+/// too little.
 pub fn proposal(store: &Store, today: Date) -> Result<Option<Proposal>, TargetError> {
     Ok(proposed(store.conn(), today)?.map(|(proposal, _)| proposal))
 }
@@ -271,7 +275,7 @@ fn proposed(conn: &Connection, today: Date) -> Result<Option<(Proposal, Basis)>,
         expenditure: check.kcal,
         expenditure_before,
     };
-    Ok((kcal != kcal_before).then_some((proposal, new)))
+    Ok((kcal.abs_diff(kcal_before) >= LEAST_CHANGE).then_some((proposal, new)))
 }
 
 /// What the target of `day` follows from, None before the first.
@@ -415,6 +419,41 @@ mod tests {
         choice.goal = Goal::Gain(0.25);
         f.choose(23, choice);
         assert_eq!((kcal(&f, 23), proposed_kcal(&f, 23)), (2560, None));
+    }
+
+    #[test]
+    fn small_changes_add_up_until_they_are_proposed() {
+        let f = Fixture::new(2400.0);
+        f.weigh(0, 80.0);
+        let mut choice = Choice::new(Goal::Hold);
+        choice.higher_days = vec![Weekday::Sunday];
+        f.choose(0, choice);
+        let check = |n, kcal| {
+            let checked = Expenditure {
+                kg: Some(80.0),
+                ..set_by_hand(date(n), kcal, Origin::Learned)
+            };
+            expenditure::write(f.store.conn(), Uuid::now_v7(), 1, &checked).unwrap();
+            proposed_kcal(&f, n)
+        };
+        // The rounded targets count: 2360, 2440, then 2350 and 2450.
+        assert_eq!((check(7, 2355.0), check(14, 2444.9)), (None, None));
+        // Without a proposal there is nothing to accept.
+        accept(&f.store, Uuid::now_v7(), 1, date(14)).unwrap();
+        assert_eq!(kcal(&f, 20), 2880);
+        assert_eq!(
+            (check(21, 2354.9), check(28, 2445.0)),
+            (Some(2350), Some(2450))
+        );
+
+        // A declined one counts against the target that stayed, an accepted one becomes it.
+        keep(&f.store, 1, date(28)).unwrap();
+        assert_eq!(proposed_kcal(&f, 28), None);
+        assert_eq!(check(35, 2450.0), Some(2450));
+        accept(&f.store, Uuid::now_v7(), 1, date(35)).unwrap();
+        // 2450 * (7 - 1.2) / 6 = 2368.3 and 2450 * 1.2 = 2940.
+        assert_eq!((kcal(&f, 35), kcal(&f, 41)), (2370, 2940));
+        assert_eq!((check(42, 2490.0), check(49, 2500.0)), (None, Some(2500)));
     }
 
     #[test]
