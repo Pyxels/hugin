@@ -139,8 +139,12 @@ seed sql:
     @adb -s emulator-5554 shell am force-stop de.hugin.app.debug
     @adb -s emulator-5554 root > /dev/null
     @adb -s emulator-5554 wait-for-device
-    @adb -s emulator-5554 shell "sqlite3 /data/data/de.hugin.app.debug/files/hugin.db" <<< {{ quote(sql) }}
+    @adb -s emulator-5554 shell "sqlite3 /data/data/de.hugin.app.debug/files/hugin.db" <<< {{ quote("PRAGMA foreign_keys = ON; " + sql) }}
     @adb -s emulator-5554 shell {{ open }} > /dev/null
+
+# Deletes all data of the debug app on the emulator and stops it, for a clean start
+reset:
+    @adb -s emulator-5554 shell pm clear de.hugin.app.debug > /dev/null
 
 # Kills the debug app in the background, as the system does when memory is short, and opens it again
 kill:

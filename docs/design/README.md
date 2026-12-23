@@ -20,6 +20,8 @@ Settings is a list of groups: a card each with title, a short state line (`error
 | Habits | `screens/habits` |
 | Health | `screens/health` |
 
+Other screens, such as Settings, Weight and Targets, are derived from these.
+
 ## Patterns
 
 - The feather mark sits left of the title on the four main screens, in `text`.
