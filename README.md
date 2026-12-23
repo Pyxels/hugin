@@ -11,3 +11,7 @@ With Claude Code: `/spec <idea>` writes a spec, `/implement docs/specs/<file>` b
 ## Cloud sessions
 
 Paste `nix/cloud-setup.sh` into the setup script of the Claude Code cloud environment and allow `dl.google.com` (the Android SDK) next to the package manager defaults.
+
+## Licence
+
+Hugin is free software under the GNU General Public License, version 3 or (at your option) any later version; see [LICENSE](LICENSE).
