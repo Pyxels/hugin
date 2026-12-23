@@ -2,11 +2,12 @@
 
 use std::collections::HashSet;
 
-use hugin_store::metric;
+use hugin_store::{Holding, Store, metric};
 use jiff::civil::Date;
 use rusqlite::Connection;
 use serde_json::Value;
 
+use crate::GarminError;
 use crate::plan::{Kind, Range};
 use crate::record::{Activity, Day, Hrv, Sleep, activity_id};
 
@@ -150,4 +151,16 @@ pub(crate) fn oldest_data(conn: &Connection) -> rusqlite::Result<Option<Date>> {
         (),
         |row| row.get(0),
     )
+}
+
+/// The days with any record. No first entry, because the user entered none of it.
+pub fn holding(store: &Store) -> Result<Holding, GarminError> {
+    let count = store.conn().query_row(
+        "SELECT count(day) FROM (
+             SELECT day FROM garmin_day UNION SELECT day FROM garmin_sleep
+             UNION SELECT day FROM garmin_hrv UNION SELECT day FROM garmin_activity)",
+        (),
+        |row| row.get(0),
+    )?;
+    Ok(Holding { count, since: None })
 }

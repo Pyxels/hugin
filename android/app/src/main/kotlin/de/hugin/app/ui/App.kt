@@ -20,10 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Backup
 import de.hugin.app.Core
 import de.hugin.app.FoodLogger
+import de.hugin.app.Garmin
 import de.hugin.app.LogMessage
 import de.hugin.app.R
 import de.hugin.app.query
@@ -39,7 +41,10 @@ import de.hugin.app.ui.food.MealOnDay
 import de.hugin.app.ui.habits.HabitFormScreen
 import de.hugin.app.ui.habits.HabitSheet
 import de.hugin.app.ui.habits.HabitsScreen
+import de.hugin.app.ui.settings.FoodDataScreen
+import de.hugin.app.ui.settings.GarminScreen
 import de.hugin.app.ui.settings.SettingsScreen
+import de.hugin.app.ui.settings.YourDataScreen
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.today.TodayScreen
 import de.hugin.app.ui.weight.WeightScreen
@@ -67,6 +72,12 @@ private sealed interface Screen : Serializable {
 
     data object Settings : Screen
 
+    data object Garmin : Screen
+
+    data object YourData : Screen
+
+    data object FoodData : Screen
+
     /** [id] is null for a new habit. */
     data class HabitForm(val id: String?) : Screen
 }
@@ -81,12 +92,16 @@ private fun Screen.isTab() = this == Screen.Today || this == Screen.Food || this
 
 /** Opens the core, then shows the screens, or what went wrong until the app comes back. */
 @Composable
-fun App(core: Core, foodLogger: FoodLogger, backup: Backup) {
+fun App(core: Core, foodLogger: FoodLogger, backup: Backup, garmin: Garmin) {
     val opened = core.query {}
     val failure by core.failure.collectAsStateWithLifecycle()
     LifecycleResumeEffect(core) {
         core.retry()
         onPauseOrDispose {}
+    }
+    LifecycleStartEffect(garmin) {
+        garmin.onAppShown()
+        onStopOrDispose { garmin.onAppHidden() }
     }
     failure?.let {
         Text(
@@ -98,11 +113,11 @@ fun App(core: Core, foodLogger: FoodLogger, backup: Backup) {
         )
         return
     }
-    if (opened != null) Screens(core, foodLogger, backup)
+    if (opened != null) Screens(core, foodLogger, backup, garmin)
 }
 
 @Composable
-private fun Screens(core: Core, foodLogger: FoodLogger, backup: Backup) {
+private fun Screens(core: Core, foodLogger: FoodLogger, backup: Backup, garmin: Garmin) {
     val now = currentTime()
     val today = now.toLocalDate()
 
@@ -135,6 +150,10 @@ private fun Screens(core: Core, foodLogger: FoodLogger, backup: Backup) {
             }
         )
     val back = { if (stack.size > 1) show(stack.dropLast(1)) }
+    val openData = {
+        backup.clear()
+        open(Screen.YourData)
+    }
     val bottomBar =
         @Composable { tab: Tab ->
             BottomBar(tab, onTab = ::openTab, onAdd = { adding = true })
@@ -147,6 +166,7 @@ private fun Screens(core: Core, foodLogger: FoodLogger, backup: Backup) {
             Screen.Today ->
                 TodayScreen(
                     core = core,
+                    garmin = garmin,
                     now = now,
                     bottomBar = { bottomBar(Tab.Today) },
                     onOpenFood = {
@@ -158,10 +178,9 @@ private fun Screens(core: Core, foodLogger: FoodLogger, backup: Backup) {
                     onOpenHabit = { id, day -> habitSheet = HabitOnDay(id, day) },
                     onOpenHabits = { openTab(Tab.Habits) },
                     onNewHabit = { open(Screen.HabitForm(id = null)) },
-                    onOpenSettings = {
-                        backup.clear()
-                        open(Screen.Settings)
-                    },
+                    onOpenSettings = { open(Screen.Settings) },
+                    onOpenGarmin = { open(Screen.Garmin) },
+                    onOpenData = openData,
                 )
             Screen.Food ->
                 FoodScreen(
@@ -207,7 +226,19 @@ private fun Screens(core: Core, foodLogger: FoodLogger, backup: Backup) {
                     onBack = back,
                     onEdit = { weightSheet = it },
                 )
-            Screen.Settings -> SettingsScreen(core, backup, today, onBack = back)
+            Screen.Settings ->
+                SettingsScreen(
+                    core = core,
+                    garmin = garmin,
+                    today = today,
+                    onBack = back,
+                    onOpenGarmin = { open(Screen.Garmin) },
+                    onOpenData = openData,
+                    onOpenFoodData = { open(Screen.FoodData) },
+                )
+            Screen.Garmin -> GarminScreen(core, garmin, today, onBack = back)
+            Screen.YourData -> YourDataScreen(core, backup, today, onBack = back)
+            Screen.FoodData -> FoodDataScreen(onBack = back)
             is Screen.HabitForm ->
                 HabitFormScreen(
                     core = core,

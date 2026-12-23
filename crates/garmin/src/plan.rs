@@ -3,7 +3,7 @@
 use jiff::ToSpan;
 use jiff::civil::Date;
 
-use crate::Status;
+use crate::{Failure, Status};
 
 /// Fetched again by every sync, because past days change.
 const SYNC_DAYS: i32 = 14;
@@ -12,6 +12,7 @@ const SYNC_DAYS: i32 = 14;
 const YEARS_WITHOUT_DATA: i32 = 2;
 
 const HOUR: i64 = 3_600_000;
+const HALF_HOUR: i64 = HOUR / 2;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Kind {
@@ -65,17 +66,28 @@ pub enum Trigger {
     Background,
 }
 
-pub(crate) fn is_due(status: &Status, trigger: Trigger, now: i64) -> bool {
+/// Fails when Garmin did not answer within the last hour, so that opening the app does not ask again,
+/// not even for the import.
+pub(crate) fn is_due(status: &Status, trigger: Trigger, now: i64) -> Result<bool, Failure> {
     if trigger == Trigger::Button {
-        return true;
+        return Ok(true);
     }
     if status.key_rejected {
-        return false;
+        return Ok(false);
     }
-    // A last sync in the future means the phone's clock was changed.
-    let recent = |at: i64| (0..=HOUR).contains(&(now - at));
-    trigger == Trigger::Background
-        || !(status.synced_at.is_some_and(recent) || status.unanswered_at.is_some_and(recent))
+    // The schedule can come early, and starts anew when the interval is changed.
+    if trigger == Trigger::Background {
+        return Ok(!is_recent(status.synced_at, HALF_HOUR, now));
+    }
+    if is_recent(status.unanswered_at, HOUR, now) {
+        return Err(Failure::NotAnswering);
+    }
+    Ok(!is_recent(status.synced_at, HOUR, now))
+}
+
+/// An instant in the future means the phone's clock was changed.
+fn is_recent(at: Option<i64>, limit: i64, now: i64) -> bool {
+    at.is_some_and(|at| (0..=limit).contains(&(now - at)))
 }
 
 /// The last two weeks, or after a longer break everything that may have changed since.

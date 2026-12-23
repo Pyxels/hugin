@@ -10,6 +10,8 @@ The look is Calm: light theme only, white cards on a soft green-grey ground, Man
 
 Bottom bar: Today, Food, a centre "+" that logs food or weight, Habits, Health. Settings, weight and later modules open from Today.
 
+Settings is a list of groups: a card each with title, a short state line (`error` when something is wrong) and a chevron, opening a screen of its own. A hint on Today opens its group directly.
+
 | Screen | File |
 | --- | --- |
 | Today | `screens/today` |

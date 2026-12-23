@@ -8,9 +8,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Core
+import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.MainHeader
@@ -19,6 +22,7 @@ import de.hugin.app.ui.food.FoodCard
 import de.hugin.app.ui.habits.HabitsCard
 import de.hugin.app.ui.long
 import de.hugin.app.ui.settings.ExportReminderCard
+import de.hugin.app.ui.settings.GarminHintCard
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.weight.WeightCard
 import java.time.LocalDate
@@ -27,6 +31,7 @@ import java.time.LocalDateTime
 @Composable
 fun TodayScreen(
     core: Core,
+    garmin: Garmin,
     now: LocalDateTime,
     bottomBar: @Composable () -> Unit,
     onOpenFood: () -> Unit,
@@ -35,15 +40,24 @@ fun TodayScreen(
     onOpenHabits: () -> Unit,
     onNewHabit: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenGarmin: () -> Unit,
+    onOpenData: () -> Unit,
 ) {
     val today = now.toLocalDate()
     val food = core.query(today) { it.foodCard(today) }
     val weight = core.query(today) { it.weightCard(today) }
     val habits = core.query(today) { it.habitsCard(today) }
     val reminder = core.query(today) { it.exportReminder(today) }
+    val garminState by garmin.state.collectAsStateWithLifecycle()
+    val keyExpiresOn = garminState?.expiresOn
+    val keyHint =
+        core.query(keyExpiresOn, today) { hugin ->
+            keyExpiresOn?.let { hugin.garminKeyHint(it, today) }
+        }
     Scaffold(bottomBar = bottomBar) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
-        if (food == null || weight == null || habits == null || reminder == null) return@Scaffold
+        if (food == null || weight == null || habits == null) return@Scaffold
+        if (reminder == null || garminState == null || keyHint == null) return@Scaffold
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -58,10 +72,11 @@ fun TodayScreen(
                     onOpenSettings,
                 )
             }
+            keyHint.value?.let { GarminHintCard(it, onOpen = onOpenGarmin) }
             reminder.value?.let {
                 ExportReminderCard(
                     it,
-                    onOpen = onOpenSettings,
+                    onOpen = onOpenData,
                     onLater = { core.send { it.snoozeExportReminder(today) } },
                 )
             }

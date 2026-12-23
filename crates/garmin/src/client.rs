@@ -38,12 +38,11 @@ pub struct Client {
     token: Option<Token>,
     now: i64,
     pause: fn(),
-    /// Whether a request was sent, so that the next one waits.
-    pub(crate) busy: bool,
 }
 
 impl Client {
-    /// `pause` is called between two requests, see [`crate::PAUSE`].
+    /// `pause` is called before each request, for another client may just have sent one. See
+    /// [`crate::PAUSE`].
     pub fn new(key: &str, token: Option<Token>, now: i64, pause: fn()) -> Self {
         let config = Agent::config_builder()
             .https_only(true)
@@ -60,7 +59,6 @@ impl Client {
             token,
             now,
             pause,
-            busy: false,
         }
     }
 
@@ -76,7 +74,7 @@ impl Client {
         if !is_visible_ascii(&self.key) {
             return Err(Failure::KeyRejected);
         }
-        self.rest();
+        (self.pause)();
         let request = self
             .agent
             .post(format!(
@@ -151,7 +149,7 @@ impl Client {
     }
 
     fn get_with_token(&mut self, path: &str) -> Result<String, Failure> {
-        self.rest();
+        (self.pause)();
         let jwt = self.token.as_ref().map_or("", |t| &t.jwt);
         let request = self
             .agent
@@ -162,13 +160,6 @@ impl Client {
             self.token = None;
         }
         answer
-    }
-
-    fn rest(&mut self) {
-        if self.busy {
-            (self.pause)();
-        }
-        self.busy = true;
     }
 
     fn read(&self, response: Result<Response<ureq::Body>, ureq::Error>) -> Result<String, Failure> {

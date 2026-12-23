@@ -1,0 +1,269 @@
+package de.hugin.app
+
+import android.content.Context
+import androidx.core.content.edit
+import de.hugin.bridge.AcceptedKey
+import de.hugin.bridge.BridgeException
+import de.hugin.bridge.GarminClient
+import de.hugin.bridge.GarminToken
+import de.hugin.bridge.Hugin
+import de.hugin.bridge.KeyValidity
+import de.hugin.bridge.SyncTrigger
+import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+private const val KEY = "garmin.key"
+private const val EXPIRES_ON = "garmin.expires_on"
+private const val TOKEN = "garmin.token"
+private const val INTERVAL = "garmin.interval"
+
+data class GarminState(
+    /** Null without a key. */
+    val expiresOn: LocalDate?,
+    val interval: SyncInterval,
+    val isSyncing: Boolean = false,
+    /** Why the last sync failed, if not for a reason the core notes. */
+    val syncError: BridgeException? = null,
+    /** Whether the phone could not decrypt what is stored. The next sync tries again. */
+    val isKeyUnreadable: Boolean = false,
+    val newKey: NewKey? = null,
+)
+
+/** What became of a key that was entered. */
+sealed interface NewKey {
+    data object Checking : NewKey
+
+    data object Saved : NewKey
+
+    /** [error] is null when the phone could not store it. */
+    data class Refused(val error: BridgeException?) : NewKey
+}
+
+/**
+ * Keeps the Garmin key and token on this phone and hands them to the core for each request. Lives
+ * as long as the app, so that a sync goes on when its screen is left.
+ */
+class Garmin(private val context: Context, private val core: Core) {
+    private val scope = MainScope()
+    private val secrets = Secrets(context)
+    private val settings by lazy {
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    }
+
+    private val _state = MutableStateFlow<GarminState?>(null)
+    /** Null until it is read. */
+    val state: StateFlow<GarminState?> = _state
+
+    /** Held by what asks Garmin, for only one may, and by [load] before the first of them. */
+    private val asking = Mutex()
+    private var syncing: Job? = null
+    private var checking: Job? = null
+
+    /**
+     * What asked for a sync while one runs, which may not be due or may have lost its network. It
+     * follows that one.
+     */
+    private var waiting: SyncTrigger? = null
+    private var isAppVisible = false
+
+    init {
+        scope.launch { asking.withLock { load() } }
+    }
+
+    private suspend fun load() {
+        val stored = withContext(Dispatchers.IO) { settings.getString(INTERVAL, null) }
+        val interval = SyncInterval.entries.find { it.name == stored } ?: SyncInterval.ThreeHours
+        var isUnreadable = false
+        val expiresOn =
+            try {
+                secrets.read(EXPIRES_ON)?.let(LocalDate::parse)
+            } catch (_: SecretUnreadable) {
+                isUnreadable = true
+                null
+            }
+        // Read again it keeps the rest, such as why a new key was refused.
+        val before = _state.value ?: GarminState(expiresOn = null, interval)
+        _state.value = before.copy(expiresOn = expiresOn, isKeyUnreadable = isUnreadable)
+        // Else the job stays: a later one may be able to read it.
+        if (!isUnreadable) schedule()
+    }
+
+    fun onAppShown() {
+        isAppVisible = true
+        sync(SyncTrigger.APP_OPENED)
+    }
+
+    fun onAppHidden() {
+        isAppVisible = false
+    }
+
+    /** Android ends the time in the background. What the user may be watching goes on. */
+    fun stopInBackground() {
+        if (!isAppVisible) syncing?.cancel()
+    }
+
+    /** Syncs unless the core finds it too early, then goes on with the import of the history. */
+    fun sync(trigger: SyncTrigger): Job {
+        syncing
+            ?.takeIf { it.isActive }
+            ?.let {
+                // The button asks in any case, so it wins.
+                if (trigger != SyncTrigger.BACKGROUND && waiting != SyncTrigger.BUTTON) {
+                    waiting = trigger
+                }
+                return it
+            }
+        waiting = null
+        return scope.launch { asking.withLock { syncAll(trigger) } }.also { syncing = it }
+    }
+
+    private suspend fun syncAll(trigger: SyncTrigger) {
+        if (_state.value?.isKeyUnreadable == true) load()
+        if (_state.value?.expiresOn == null) return
+        change { it.copy(isSyncing = true, syncError = null) }
+        try {
+            var next: SyncTrigger? = trigger
+            while (next != null) {
+                syncAndImport(next)
+                next = waiting
+                waiting = null
+            }
+        } finally {
+            change { it.copy(isSyncing = false) }
+        }
+    }
+
+    private suspend fun syncAndImport(trigger: SyncTrigger) {
+        try {
+            val key = secrets.read(KEY) ?: return
+            ask(key) { hugin, client -> hugin.syncGarmin(client, trigger, LocalDate.now()) }
+            while (ask(key) { hugin, client -> hugin.importGarmin(client, LocalDate.now()) }) {
+                // Each step is shown before the next one.
+            }
+        } catch (e: BridgeException.Store) {
+            change { it.copy(syncError = e) }
+        } catch (_: BridgeException) {
+            // The core has noted it for its status.
+        } catch (_: SecretUnreadable) {
+            change { it.copy(isKeyUnreadable = true) }
+        }
+    }
+
+    private suspend fun <T> ask(key: String, call: (Hugin, GarminClient) -> T): T {
+        val client = GarminClient(key, readToken())
+        return client.use {
+            try {
+                core.writeOverNetwork { hugin -> call(hugin, client) }
+            } finally {
+                withContext(NonCancellable) {
+                    secrets.write(mapOf(TOKEN to client.token()?.asText()))
+                }
+            }
+        }
+    }
+
+    /** Has Garmin check a new key and stores it if it is accepted. The one before stays if not. */
+    fun save(key: String, validity: KeyValidity, today: LocalDate) {
+        change { it.copy(newKey = NewKey.Checking) }
+        syncing?.cancel()
+        checking = scope.launch {
+            // Without a new key it goes on with what the check interrupted.
+            var next = SyncTrigger.APP_OPENED
+            try {
+                asking.withLock {
+                    val accepted = core.writeOverNetwork { it.checkGarminKey(key, validity, today) }
+                    if (keep(key, accepted)) next = SyncTrigger.BUTTON
+                }
+            } catch (e: BridgeException) {
+                change { it.copy(newKey = NewKey.Refused(e)) }
+            } finally {
+                sync(next)
+            }
+        }
+    }
+
+    private suspend fun keep(key: String, accepted: AcceptedKey) =
+        withContext(NonCancellable) {
+            val values =
+                mapOf(
+                    KEY to key,
+                    EXPIRES_ON to accepted.expiresOn.toString(),
+                    TOKEN to accepted.token.asText(),
+                )
+            secrets.write(values).also { stored ->
+                if (stored) {
+                    change {
+                        it.copy(
+                            expiresOn = accepted.expiresOn,
+                            isKeyUnreadable = false,
+                            newKey = NewKey.Saved,
+                        )
+                    }
+                    schedule()
+                    try {
+                        core.write { it.garminKeyStored() }
+                    } catch (_: BridgeException) {
+                        // The key is stored all the same, and the sync that follows notes it too.
+                    }
+                } else {
+                    change { it.copy(newKey = NewKey.Refused(null)) }
+                }
+            }
+        }
+
+    /** Forgets how the last check of a key ended, and gives up one that still runs. */
+    fun clearNewKey() {
+        checking?.cancel()
+        change { it.copy(newKey = null) }
+    }
+
+    /** Deletes the key and the token. The data stays. */
+    fun removeKey() {
+        syncing?.cancel()
+        checking?.cancel()
+        scope.launch {
+            forget()
+            // Again after a sync or check that ran, which stores what it got when it ends.
+            asking.withLock { forget() }
+        }
+    }
+
+    fun setInterval(interval: SyncInterval) {
+        change { it.copy(interval = interval) }
+        settings.edit { putString(INTERVAL, interval.name) }
+        schedule()
+    }
+
+    private fun schedule() {
+        val state = _state.value ?: return
+        GarminJob.schedule(
+            context,
+            if (state.expiresOn == null) SyncInterval.Off else state.interval,
+        )
+    }
+
+    private fun change(new: (GarminState) -> GarminState) = _state.update { it?.let(new) }
+
+    private suspend fun forget() {
+        change { it.copy(expiresOn = null, syncError = null, isKeyUnreadable = false) }
+        schedule()
+        secrets.write(mapOf(KEY to null, EXPIRES_ON to null, TOKEN to null))
+    }
+
+    private suspend fun readToken(): GarminToken? {
+        val (expiresAt, jwt) = secrets.read(TOKEN)?.split(' ', limit = 2) ?: return null
+        return GarminToken(jwt, expiresAt.toLong())
+    }
+
+    private fun GarminToken.asText() = "$expiresAt $jwt"
+}

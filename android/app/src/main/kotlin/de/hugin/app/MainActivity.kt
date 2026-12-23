@@ -25,6 +25,6 @@ class MainActivity : ComponentActivity() {
         val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
         val app = application as HuginApp
-        setContent { HuginTheme { App(app.core, app.foodLogger, app.backup) } }
+        setContent { HuginTheme { App(app.core, app.foodLogger, app.backup, app.garmin) } }
     }
 }

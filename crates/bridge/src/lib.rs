@@ -6,6 +6,7 @@
 
 mod backup;
 mod food;
+mod garmin;
 mod habits;
 mod weight;
 
@@ -13,7 +14,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use hugin_backup::Files;
-use hugin_store::{Migrations, Store, StoreError};
+use hugin_store::{Migrations, Store, StoreError, metric};
 use jiff::Timestamp;
 use jiff::civil::{Date, Time, Weekday};
 
@@ -40,7 +41,8 @@ uniffi::custom_type!(Weekday, i8, {
     try_lift: |day| Ok(Weekday::from_monday_one_offset(day)?),
 });
 
-const MODULES: [Migrations; 4] = [
+const MODULES: [Migrations; 5] = [
+    metric::MIGRATIONS,
     hugin_backup::MIGRATIONS,
     hugin_garmin::MIGRATIONS,
     hugin_nutrition::MIGRATIONS,
@@ -90,6 +92,17 @@ pub enum BridgeError {
     ImportNewer,
     #[error("there is no import to undo")]
     NothingToUndo,
+    #[error("a sync is running")]
+    GarminBusy,
+    #[error("no connection to Garmin")]
+    GarminOffline,
+    #[error("Garmin rejects the key")]
+    GarminKeyRejected,
+    #[error("Garmin does not answer as expected")]
+    GarminNotAnswering,
+    /// Nothing is asked before `until`, in UTC milliseconds.
+    #[error("too many requests to Garmin")]
+    GarminTooManyRequests { until: i64 },
 }
 
 impl From<StoreError> for BridgeError {
@@ -103,6 +116,8 @@ impl From<StoreError> for BridgeError {
 pub struct Hugin {
     store: Mutex<Store>,
     files: Files,
+    /// Held while Garmin is asked, for only one may do that at a time.
+    garmin: Mutex<()>,
 }
 
 #[uniffi::export]
@@ -118,6 +133,7 @@ impl Hugin {
         Ok(Arc::new(Self {
             store: Mutex::new(store),
             files,
+            garmin: Mutex::new(()),
         }))
     }
 }

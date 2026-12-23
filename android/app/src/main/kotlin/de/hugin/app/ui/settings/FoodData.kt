@@ -19,18 +19,22 @@ private const val SOURCE = "https://blsdb.de/download"
 
 /** The credit the licence of the food table asks for (crates/nutrition/data/README.md). */
 @Composable
-fun FoodData() {
-    HuginCard {
-        Text(stringResource(R.string.food_data_bls), style = MaterialTheme.typography.titleSmall)
-        Text(
-            stringResource(R.string.food_data_changes),
-            color = Palette.muted,
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Link(stringResource(R.string.food_data_licence), LICENCE)
-        Link(stringResource(R.string.food_data_source), SOURCE)
+fun FoodDataScreen(onBack: () -> Unit) =
+    GroupScreen(stringResource(R.string.food_data), onBack) {
+        HuginCard {
+            Text(
+                stringResource(R.string.food_data_bls),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                stringResource(R.string.food_data_changes),
+                color = Palette.muted,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Link(stringResource(R.string.food_data_licence), LICENCE)
+            Link(stringResource(R.string.food_data_source), SOURCE)
+        }
     }
-}
 
 @Composable
 private fun Link(text: String, url: String) {

@@ -26,6 +26,8 @@ Modules never call each other. A module publishes its daily numbers (steps, slee
 
 Kotlin keeps the key and the token, encrypted by the Android Keystore, and passes both to each call; the core stores neither, because an export holds the whole database. The store is not locked during a request.
 
+`Garmin` in the app runs a sync step by step through `Core.writeOverNetwork`, which holds up no other write. `GarminJob`, a persisted job of Android's `JobScheduler`, starts it in the background. After an import or undo the bridge puts back what Garmin last said about this phone's key.
+
 ## Open Food Facts
 
 A request carries the app name and version and either a barcode or the search text, nothing else.

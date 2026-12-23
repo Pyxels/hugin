@@ -3,7 +3,9 @@ package de.hugin.app.ui
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
@@ -13,6 +15,7 @@ val AppLocale: Locale = Locale.UK
 private val Symbols = DecimalFormatSymbols(AppLocale)
 private val DayAndMonth = DateTimeFormatter.ofPattern("EEEE, d MMMM", AppLocale)
 private val DayMonthYear = DateTimeFormatter.ofPattern("d MMM yyyy", AppLocale)
+private val DayAndTime = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", AppLocale)
 private val WeekdayDayMonth = DateTimeFormatter.ofPattern("EEE, d MMM", AppLocale)
 private val WeekdayDayMonthYear = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", AppLocale)
 
@@ -24,6 +27,10 @@ fun LocalDate.shortWithWeekday(): String = format(WeekdayDayMonth)
 
 /** 23 Dec 2026 */
 fun LocalDate.short(): String = format(DayMonthYear)
+
+/** 23 Dec 2026, 14:05, from UTC milliseconds */
+fun dayAndTime(millis: Long): String =
+    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(DayAndTime)
 
 /** Wed, 23 Dec 2026 */
 fun LocalDate.withWeekday(): String = format(WeekdayDayMonthYear)

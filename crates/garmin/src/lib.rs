@@ -16,8 +16,9 @@ pub use client::{Client, Token};
 pub use failure::{Failure, GarminError};
 pub use key::{KeyHint, Validity, key_hint};
 pub use plan::Trigger;
-pub use state::{Import, Status, status};
-pub use sync::{PAUSE, Synced, check_key, import_step, sync};
+pub use state::{Import, KeyState, Status, status};
+pub use sync::{PAUSE, Synced, check_key, import_step, key_stored, sync};
+pub use tables::holding;
 
 /// Each record is stored whole in `raw`, next to the values Hugin uses. Local times are the wall
 /// clock where they were recorded. `garmin_kind` holds how far each kind of data is: `synced_day`

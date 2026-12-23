@@ -8,7 +8,7 @@ Save everything in Hugin to one file, and bring it back on a new or reset phone.
 
 ## Behaviour
 
-Settings opens from a button in the Today header and has a "Your data" section with export, import and the date of the last export.
+Settings opens from a button in the Today header and has a "Your data" group with its own screen for export, import and the date of the last export.
 
 Export
 - Writes one consistent copy of the whole database to a place chosen in Android's file picker, named `hugin-YYYY-MM-DD`.
@@ -25,7 +25,7 @@ Import
 - Keys stored in the app stay.
 
 Reminder
-- Today shows a hint when the last export, or the first entry if there was none, is over 30 days old. It opens Settings and can be put off for a week.
+- Today shows a hint when the last export, or the first entry if there was none, is over 30 days old. It opens "Your data" and can be put off for a week.
 
 ## Acceptance
 

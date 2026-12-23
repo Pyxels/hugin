@@ -32,7 +32,7 @@ pub struct Migrations {
 /// What a module holds of one kind of entry, for the summary of an export and its reminder.
 pub struct Holding {
     pub count: u32,
-    /// The day of the first entry.
+    /// The day of the first entry the user made. None for what can be fetched again.
     pub since: Option<Date>,
 }
 

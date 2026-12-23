@@ -54,9 +54,23 @@ class Core(open: () -> Hugin) {
      * Writes one after the other, in the order of the calls. Announces the change inside the call,
      * so that a caller that left meanwhile cannot lose it.
      */
-    suspend fun <T> write(call: (Hugin) -> T): T = writing.withLock {
-        withContext(Dispatchers.IO) { call(hugin).also { _changes.tryEmit(Unit) } }
-    }
+    suspend fun <T> write(call: (Hugin) -> T): T = writing.withLock { announce(call) }
+
+    /**
+     * A [write] that waits for the network. The others go on meanwhile, so it is only for calls
+     * that leave the database free while they wait. Also announces one that failed, for that is
+     * noted.
+     */
+    suspend fun <T> writeOverNetwork(call: (Hugin) -> T): T = announce(call)
+
+    private suspend fun <T> announce(call: (Hugin) -> T): T =
+        withContext(Dispatchers.IO) {
+            try {
+                call(hugin)
+            } finally {
+                _changes.tryEmit(Unit)
+            }
+        }
 
     /**
      * A [write] nobody waits for: it also happens when the screen that sent it is left at once. One

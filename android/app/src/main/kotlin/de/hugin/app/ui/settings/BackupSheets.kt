@@ -25,6 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.editableText
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -163,6 +166,7 @@ private fun Content.label(): String =
             Content.WEIGHT_DAYS -> R.string.content_weight_days
             Content.FOOD_ENTRIES -> R.string.content_food_entries
             Content.HABITS -> R.string.habits
+            Content.GARMIN_DAYS -> R.string.content_garmin_days
         }
     )
 
@@ -185,10 +189,13 @@ private fun PreviewRow(label: String, inFile: String, inApp: String, style: Text
     }
 }
 
-/** [onKey] replaces what the key of the keyboard does by itself. */
+/**
+ * [onKey] replaces what the key of the keyboard does by itself. Compose shows accessibility
+ * services the typed text, so they get bullets instead, like from Android's own password field.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PasswordField(
+internal fun PasswordField(
     password: TextFieldState,
     label: String,
     isError: Boolean,
@@ -198,7 +205,9 @@ private fun PasswordField(
 ) {
     OutlinedSecureTextField(
         password,
-        modifier.fillMaxWidth(),
+        modifier.fillMaxWidth().semantics {
+            editableText = AnnotatedString("\u2022".repeat(password.text.length))
+        },
         label = { Text(label) },
         isError = isError,
         keyboardOptions =
@@ -209,17 +218,17 @@ private fun PasswordField(
 }
 
 @Composable
-private fun Title(text: String) {
+internal fun Title(text: String) {
     Text(text, style = MaterialTheme.typography.titleLarge)
 }
 
 @Composable
-private fun About(text: String) {
+internal fun About(text: String) {
     Text(text, color = Palette.muted, style = MaterialTheme.typography.titleSmall)
 }
 
 @Composable
-private fun ErrorText(text: String) {
+internal fun ErrorText(text: String) {
     Text(
         text,
         color = MaterialTheme.colorScheme.error,

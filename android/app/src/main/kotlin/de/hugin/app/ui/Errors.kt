@@ -30,5 +30,11 @@ fun BridgeException.text(): String =
         is BridgeException.ImportForeign -> stringResource(R.string.import_foreign)
         is BridgeException.ImportNewer -> stringResource(R.string.import_newer)
         is BridgeException.NothingToUndo -> stringResource(R.string.import_nothing_to_undo)
+        is BridgeException.GarminBusy -> stringResource(R.string.garmin_busy)
+        is BridgeException.GarminOffline -> stringResource(R.string.garmin_offline)
+        is BridgeException.GarminKeyRejected -> stringResource(R.string.garmin_key_rejected)
+        is BridgeException.GarminNotAnswering -> stringResource(R.string.garmin_not_answering)
+        is BridgeException.GarminTooManyRequests ->
+            stringResource(R.string.garmin_too_many_requests, dayAndTime(until))
         is BridgeException.Store -> stringResource(R.string.write_failed, v1)
     }

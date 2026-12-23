@@ -2,32 +2,113 @@ package de.hugin.app.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import de.hugin.app.Backup
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Core
+import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.SubHeader
+import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import java.time.LocalDate
 
-/** One section per subject, each with a title and its cards. */
+/** One row per group, each opening a [GroupScreen]. */
 @Composable
-fun SettingsScreen(core: Core, backup: Backup, today: LocalDate, onBack: () -> Unit) {
-    val status = core.query(today) { it.backupStatus(today) }
+fun SettingsScreen(
+    core: Core,
+    garmin: Garmin,
+    today: LocalDate,
+    onBack: () -> Unit,
+    onOpenGarmin: () -> Unit,
+    onOpenData: () -> Unit,
+    onOpenFoodData: () -> Unit,
+) {
+    val backup = core.query(today) { it.backupStatus(today) }?.value
+    val access by garmin.state.collectAsStateWithLifecycle()
+    val garminLine = access?.let { garminLine(core, it, today) }
+    GroupScreen(
+        stringResource(R.string.settings),
+        onBack,
+        isLoaded = backup != null && garminLine != null,
+    ) {
+        garminLine?.let {
+            GroupRow(stringResource(R.string.garmin), it.text, onOpenGarmin, it.isError)
+        }
+        GroupRow(stringResource(R.string.your_data), lastExportText(backup?.exported), onOpenData)
+        GroupRow(
+            stringResource(R.string.food_data),
+            stringResource(R.string.food_data_from),
+            onOpenFoodData,
+        )
+    }
+}
+
+/** What a [GroupRow] says about its group. */
+class GroupLine(val text: String, val isError: Boolean)
+
+@Composable
+private fun GroupRow(
+    title: String,
+    line: String,
+    onClick: () -> Unit,
+    isError: Boolean = false,
+) {
+    HuginCard(onClick = onClick) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Space.gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(Space.tight),
+            ) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    line,
+                    color = if (isError) Palette.error else Palette.muted,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+            Icon(
+                painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                Modifier.size(IconSize.large),
+                tint = Palette.muted,
+            )
+        }
+    }
+}
+
+/** The settings of one group, or the list of them. */
+@Composable
+fun GroupScreen(
+    title: String,
+    onBack: () -> Unit,
+    isLoaded: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Scaffold { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
-        if (status == null) return@Scaffold
+        if (!isLoaded) return@Scaffold
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -35,21 +116,8 @@ fun SettingsScreen(core: Core, backup: Backup, today: LocalDate, onBack: () -> U
                 .padding(Space.screen),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
-            SubHeader(stringResource(R.string.settings), onBack)
-            SectionTitle(stringResource(R.string.your_data))
-            YourData(backup, status.value, today)
-            SectionTitle(stringResource(R.string.food_data))
-            FoodData()
+            SubHeader(title, onBack)
+            content()
         }
     }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        Modifier.padding(start = Space.tight, top = Space.tight),
-        color = Palette.muted,
-        style = MaterialTheme.typography.bodyMedium,
-    )
 }

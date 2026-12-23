@@ -30,8 +30,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Backup
 import de.hugin.app.BackupState
 import de.hugin.app.BackupStep
+import de.hugin.app.Core
 import de.hugin.app.ExportInterrupted
 import de.hugin.app.R
+import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.short
 import de.hugin.app.ui.text
@@ -45,9 +47,17 @@ import java.time.LocalDate
 /** For any provider to keep the name as it is: the file is not of a type Android knows. */
 private const val BINARY = "application/octet-stream"
 
+@Composable
+fun YourDataScreen(core: Core, backup: Backup, today: LocalDate, onBack: () -> Unit) {
+    val status = core.query(today) { it.backupStatus(today) }?.value
+    GroupScreen(stringResource(R.string.your_data), onBack, isLoaded = status != null) {
+        status?.let { YourData(backup, it, today) }
+    }
+}
+
 /** Export, import and undoing the last import. */
 @Composable
-fun YourData(backup: Backup, status: BackupStatus, today: LocalDate) {
+private fun YourData(backup: Backup, status: BackupStatus, today: LocalDate) {
     val state by backup.state.collectAsStateWithLifecycle()
     // Not saved: the typed password is not either, and without it the export would have none.
     var exporting by remember { mutableStateOf(false) }

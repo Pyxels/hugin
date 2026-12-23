@@ -20,7 +20,7 @@ import de.hugin.app.ui.theme.Space
 
 /** Opens a [DeleteDialog]; sits to the left of the main action. */
 @Composable
-fun DeleteButton(onClick: () -> Unit) {
+fun DeleteButton(text: String = stringResource(R.string.delete), onClick: () -> Unit) {
     OutlinedButton(
         onClick,
         Modifier.heightIn(min = Space.touchTarget),
@@ -29,6 +29,6 @@ fun DeleteButton(onClick: () -> Unit) {
     ) {
         Icon(painterResource(R.drawable.ic_delete), null, Modifier.size(IconSize.small))
         Spacer(Modifier.width(Space.tight))
-        Text(stringResource(R.string.delete))
+        Text(text)
     }
 }

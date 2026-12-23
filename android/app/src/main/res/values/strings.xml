@@ -120,6 +120,7 @@
     <string name="food_value_out_of_range">That is too much. The most is %1$,.0f kcal, and %2$,.0f g of each of the others.</string>
     <string name="food_amount_out_of_range">Enter more than 0. The most in all is 10,000 g, ml or portions.</string>
     <string name="food_data">Food data</string>
+    <string name="food_data_from">BLS 4.0, Max Rubner-Institut</string>
     <string name="food_data_bls">Max Rubner-Institut (2025): Bundeslebensmittelschl\u00fcssel (BLS), Version 4.0 - Deutsche N\u00e4hrstoffdatenbank. Karlsruhe. DOI: 10.25826/Data20251217-134202-0</string>
     <string name="food_data_changes">Hugin uses a shortened table: fewer values, rounded, with a few names made clearer.</string>
     <string name="food_data_licence">Licence: CC BY 4.0</string>
@@ -227,6 +228,57 @@
     <string name="import_undoing">Undoing the import\u2026</string>
     <string name="import_undone">The data from before the import is back</string>
     <string name="import_nothing_to_undo">There is no import to undo any more</string>
+
+    <string name="garmin">Garmin</string>
+    <string name="content_garmin_days">Days of Garmin data</string>
+    <string name="garmin_no_key">Not connected</string>
+    <string name="garmin_no_key_about">With an API key from the settings of Garmin Connect, Hugin fetches your sleep, daily, HRV and activity data.</string>
+    <string name="garmin_enter_key">Enter a key</string>
+    <string name="garmin_new_key">New key</string>
+    <string name="garmin_key">API key</string>
+    <string name="garmin_key_about">The key is stored encrypted on this phone and never shown again.</string>
+    <string name="garmin_key_valid_for">Valid for</string>
+    <plurals name="garmin_key_valid_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="garmin_key_valid_year">1 year</string>
+    <string name="garmin_key_checking">Asking Garmin\u2026</string>
+    <string name="garmin_key_not_stored">This phone could not store the key</string>
+    <string name="garmin_key_valid_until">Key valid until %1$s</string>
+    <string name="garmin_key_remove">Remove</string>
+    <string name="garmin_key_remove_question">Remove the Garmin key? The imported data stays, but nothing new is fetched.</string>
+    <string name="garmin_synced">Last sync: %1$s</string>
+    <string name="garmin_never_synced">Not synced yet</string>
+    <string name="garmin_sync">Sync now</string>
+    <string name="garmin_syncing">Syncing\u2026</string>
+    <string name="garmin_importing">Importing your history. Back to %1$s so far.</string>
+    <string name="garmin_import_paused">Your history is imported back to %1$s. The next sync goes on from there.</string>
+    <string name="garmin_import_done">Your whole history is imported.</string>
+    <string name="garmin_interval">Sync in the background</string>
+    <string name="garmin_interval_off">Off</string>
+    <string name="garmin_interval_hours">%1$d h</string>
+    <string name="garmin_key_unreadable">This phone could not read the stored key. Reopen Hugin, or enter the key again.</string>
+    <string name="garmin_line_key_unreadable">The key cannot be read</string>
+    <string name="garmin_line_failed">The last sync failed</string>
+    <string name="garmin_line_offline">No connection to Garmin</string>
+    <string name="garmin_line_not_answering">Garmin is not answering</string>
+    <string name="garmin_line_some_missing">Some data could not be fetched</string>
+    <string name="garmin_line_too_many_requests">Too many requests</string>
+    <string name="garmin_busy">A sync is running. Try again when it is done.</string>
+    <string name="garmin_offline">No connection to Garmin. Check that the phone is online.</string>
+    <string name="garmin_key_rejected">Garmin rejects the key. Check it, or create a new one in Garmin Connect.</string>
+    <string name="garmin_not_answering">Garmin is not answering as it should. A VPN can be the reason. Your key may be fine.</string>
+    <string name="garmin_some_missing">Garmin did not answer for some kinds of data. The others are fetched.</string>
+    <string name="garmin_too_many_requests">Too many requests. Garmin can be asked again from %1$s.</string>
+    <string name="garmin_hint_rejected">Garmin rejects your key</string>
+    <string name="garmin_hint_expired">Your Garmin key has expired</string>
+    <string name="garmin_hint_expires_today">Your Garmin key expires today</string>
+    <plurals name="garmin_hint_expires">
+        <item quantity="one">Your Garmin key expires in %1$d day</item>
+        <item quantity="other">Your Garmin key expires in %1$d days</item>
+    </plurals>
+    <string name="garmin_hint_about">Enter a new one to keep your health data up to date.</string>
 
     <string name="icon_check">Check mark</string>
     <string name="icon_book">Book</string>

@@ -47,6 +47,7 @@ pub enum Content {
     WeightDays,
     FoodEntries,
     Habits,
+    GarminDays,
 }
 
 /// What the database holds, in the order of the preview. A module adds its line here.
@@ -55,6 +56,7 @@ fn holdings(store: &Store) -> Result<Vec<(Content, Holding)>, BridgeError> {
         (Content::WeightDays, weight::holding(store)?),
         (Content::FoodEntries, log::holding(store)?),
         (Content::Habits, hugin_habits::holding(store)?),
+        (Content::GarminDays, hugin_garmin::holding(store)?),
     ])
 }
 
@@ -140,23 +142,28 @@ impl Hugin {
 
     pub fn import_checked(&self, today: Date) -> Result<(), BridgeError> {
         let id = Uuid::now_v7();
-        Ok(backup::replace(
-            &mut self.store(),
-            &self.files,
-            &MODULES,
-            id,
-            today,
-        )?)
+        keeping_this_phones_state(&mut self.store(), |store| {
+            backup::replace(store, &self.files, &MODULES, id, today)
+        })
     }
 
     pub fn undo_import(&self, today: Date) -> Result<(), BridgeError> {
-        Ok(backup::undo(
-            &mut self.store(),
-            &self.files,
-            &MODULES,
-            today,
-        )?)
+        keeping_this_phones_state(&mut self.store(), |store| {
+            backup::undo(store, &self.files, &MODULES, today)
+        })
     }
+}
+
+/// Runs `replace`, which replaces the database, without taking over what only holds on the phone
+/// and at the time the other data comes from.
+fn keeping_this_phones_state(
+    store: &mut Store,
+    replace: impl FnOnce(&mut Store) -> Result<(), BackupError>,
+) -> Result<(), BridgeError> {
+    let key = hugin_garmin::KeyState::read(store)?;
+    replace(store)?;
+    key.restore(store)?;
+    Ok(hugin_habits::forget(store)?)
 }
 
 impl From<BackupError> for BridgeError {

@@ -13,7 +13,7 @@ use crate::state::{
     failed, finished, imported, progress, reached, stuck, succeeded, synced, unanswered,
 };
 use crate::tables::{missing, oldest_data, save};
-use crate::{Failure, Import, KeyHint, MIGRATIONS, Status, Trigger, key_hint, status};
+use crate::{Failure, Import, KeyHint, KeyState, MIGRATIONS, Status, Trigger, key_hint, status};
 
 const HOUR: i64 = 3_600_000;
 const TODAY: Date = date(2026, 12, 20);
@@ -177,16 +177,20 @@ fn a_sync_is_due_by_trigger_age_and_failure() {
             synced_at,
             unanswered_at: None,
             failure: None,
+            partly: false,
             key_rejected,
             import: Import::Done,
         };
-        is_due(&status, trigger, now)
+        is_due(&status, trigger, now).unwrap()
     };
     assert!(due(None, false, Trigger::AppOpened));
     assert!(!due(Some(now - HOUR), false, Trigger::AppOpened));
     assert!(due(Some(now - HOUR - 1), false, Trigger::AppOpened));
     assert!(due(Some(now + HOUR), false, Trigger::AppOpened));
-    assert!(due(Some(now), false, Trigger::Background));
+    let half_hour = HOUR / 2;
+    assert!(!due(Some(now - half_hour), false, Trigger::Background));
+    assert!(due(Some(now - half_hour - 1), false, Trigger::Background));
+    assert!(due(Some(now), false, Trigger::Button));
     // A rejected key is only tried again by hand.
     assert!(!due(None, true, Trigger::Background));
     assert!(due(None, true, Trigger::Button));
@@ -476,9 +480,16 @@ fn a_failure_keeps_what_was_synced() {
     // One kind failed: what works after it does not hide that, only a whole sync does.
     let not_answering = Some(Failure::NotAnswering);
     failed(conn, Failure::NotAnswering).unwrap();
+    stuck(conn, Kind::Hrv).unwrap();
     succeeded(conn).unwrap();
     finished(conn, false, 6).unwrap();
-    assert_eq!(status(conn, TODAY).unwrap().failure, not_answering);
+    let partly = status(conn, TODAY).unwrap();
+    assert_eq!((partly.failure, partly.partly), (not_answering, true));
+    failed(conn, Failure::NotAnswering).unwrap();
+    assert!(!status(conn, TODAY).unwrap().partly);
+    stuck(conn, Kind::Hrv).unwrap();
+    unanswered(conn, 6).unwrap();
+    assert!(!status(conn, TODAY).unwrap().partly);
     finished(conn, true, 7).unwrap();
     assert_eq!(status(conn, TODAY).unwrap().failure, None);
 }
@@ -490,9 +501,14 @@ fn opening_the_app_does_not_ask_again_when_nothing_was_answered() {
     failed(conn, Failure::NotAnswering).unwrap();
     unanswered(conn, HOUR).unwrap();
     let status = status(conn, TODAY).unwrap();
-    assert!(!is_due(&status, Trigger::AppOpened, 2 * HOUR));
-    assert!(is_due(&status, Trigger::AppOpened, 2 * HOUR + 1));
-    assert!(is_due(&status, Trigger::Background, HOUR + 1));
+    let due = |trigger, now| is_due(&status, trigger, now);
+    let not_answering = Err(Failure::NotAnswering);
+    assert_eq!(due(Trigger::AppOpened, 2 * HOUR), not_answering);
+    assert_eq!(due(Trigger::AppOpened, 2 * HOUR + 1), Ok(true));
+    assert_eq!(due(Trigger::Background, HOUR + 1), Ok(true));
+    assert_eq!(due(Trigger::Button, HOUR + 1), Ok(true));
+    succeeded(conn).unwrap();
+    assert_eq!(super::status(conn, TODAY).unwrap().unanswered_at, None);
 }
 
 #[test]
@@ -505,11 +521,29 @@ fn a_rejected_key_stays_rejected_through_other_failures() {
         failed(conn, failure).unwrap();
         let status = status(conn, TODAY).unwrap();
         assert_eq!((status.failure, status.key_rejected), (Some(failure), true));
-        assert!(!is_due(&status, Trigger::Background, 10));
-        assert!(!is_due(&status, Trigger::AppOpened, 10));
+        assert_eq!(is_due(&status, Trigger::Background, 10), Ok(false));
+        assert_eq!(is_due(&status, Trigger::AppOpened, 10), Ok(false));
     }
     succeeded(conn).unwrap();
     assert!(!status(conn, TODAY).unwrap().key_rejected);
+}
+
+#[test]
+fn an_import_keeps_what_garmin_said_about_the_key() {
+    let mut phone = store();
+    let wait = Failure::TooManyRequests { until: 9 };
+    failed(phone.conn(), Failure::KeyRejected).unwrap();
+    failed(phone.conn(), wait).unwrap();
+    let file = store();
+    failed(file.conn(), Failure::Offline).unwrap();
+    finished(file.conn(), false, 5).unwrap();
+
+    let key = KeyState::read(&phone).unwrap();
+    phone.replace_with(&file).unwrap();
+    key.restore(&phone).unwrap();
+    let status = status(phone.conn(), TODAY).unwrap();
+    assert_eq!((status.failure, status.key_rejected), (Some(wait), true));
+    assert_eq!(status.synced_at, Some(5));
 }
 
 #[test]

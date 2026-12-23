@@ -27,25 +27,28 @@ pub enum Synced {
 }
 
 /// Checks a newly entered key with one request. The caller stores the key only if this succeeds,
-/// and the token with it. Never at the same time as [`sync`] or [`import_step`].
+/// and the token with it, then calls [`key_stored`]. Never at the same time as [`sync`] or [`import_step`].
 pub fn check_key(
     store: &Mutex<Store>,
     key: &str,
     today: Date,
     now: i64,
+    pause: fn(),
 ) -> Result<Token, GarminError> {
     refuse_while_waiting(&status(lock(store).conn(), today)?, now)?;
-    let mut client = Client::new(key, None, now, || ());
+    let mut client = Client::new(key, None, now, pause);
     let result = client.sign_in();
-    let store = lock(store);
-    match result {
-        Ok(()) => state::succeeded(store.conn())?,
-        // Counts for everything that asks Garmin. Any other failure is only about this key.
-        Err(failure @ Failure::TooManyRequests { .. }) => state::failed(store.conn(), failure)?,
-        Err(_) => {}
+    // Counts for everything that asks Garmin. Any other failure is only about this key.
+    if let Err(failure @ Failure::TooManyRequests { .. }) = result {
+        state::failed(lock(store).conn(), failure)?;
     }
     result?;
     Ok(client.token().cloned().ok_or(Failure::NotAnswering)?)
+}
+
+/// Forgets what Garmin said about the key before, once a new one is checked and stored.
+pub fn key_stored(store: &Store) -> Result<(), GarminError> {
+    Ok(state::succeeded(store.conn())?)
 }
 
 /// Fetches the last two weeks, or everything since the last sync if that is longer ago. Never at
@@ -61,7 +64,7 @@ pub fn sync(
         let store = lock(store);
         let status = status(store.conn(), today)?;
         refuse_while_waiting(&status, now)?;
-        if !is_due(&status, trigger, now) {
+        if !is_due(&status, trigger, now)? {
             return Ok(Synced::NotDue);
         }
         progress(store.conn())?
@@ -81,7 +84,7 @@ pub fn sync(
                 state::stuck(lock(store).conn(), kind)?;
                 failed += 1;
             }
-            result => result?,
+            result => noting_no_answer(store, now, result)?,
         }
     }
     if failed == Kind::ALL.len() {
@@ -149,13 +152,14 @@ pub fn import_step(
         );
         if next.is_none() && matches!(status.import, Import::Reached(_)) {
             state::failed(store.conn(), Failure::NotAnswering)?;
+            if !progress.is_empty() {
+                state::partly(store.conn())?;
+            }
             return Err(Failure::NotAnswering.into());
         }
         next
     };
     if let Some((kind, range)) = next {
-        // The request before was the last step's.
-        client.busy = true;
         let fetched = client.fetch(kind, range);
         let saved = save_fetched(store, kind, fetched, |conn, _| {
             state::imported(conn, kind, range)
@@ -164,7 +168,7 @@ pub fn import_step(
             Err(GarminError::Failed(Failure::NotAnswering)) if client.token().is_some() => {
                 state::stuck(lock(store).conn(), kind)?;
             }
-            result => result?,
+            result => noting_no_answer(store, now, result)?,
         }
     }
     Ok(status(lock(store).conn(), today)?.import)
@@ -191,6 +195,18 @@ fn save_fetched(
     state::succeeded(&tx)?;
     tx.commit()?;
     Ok(())
+}
+
+/// Notes when Garmin did not even answer the sign-in, so that [`is_due`] knows.
+fn noting_no_answer(
+    store: &Mutex<Store>,
+    now: i64,
+    result: Result<(), GarminError>,
+) -> Result<(), GarminError> {
+    if let Err(GarminError::Failed(Failure::NotAnswering)) = result {
+        state::unanswered(lock(store).conn(), now)?;
+    }
+    result
 }
 
 fn refuse_while_waiting(status: &Status, now: i64) -> Result<(), Failure> {

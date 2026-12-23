@@ -1,20 +1,23 @@
 //! How far the sync and the import are.
 
+use hugin_store::Store;
 use jiff::civil::Date;
 use rusqlite::Connection;
 
-use crate::Failure;
 use crate::plan::{Kind, Range, next_import};
 use crate::tables::oldest_data;
+use crate::{Failure, GarminError};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Status {
     /// When the last sync that got data began, in UTC milliseconds.
     pub synced_at: Option<i64>,
-    /// When Garmin last answered for no kind of data at all.
+    /// When Garmin did not answer at all, unless it has answered since.
     pub(crate) unanswered_at: Option<i64>,
     /// Why the last sync or import failed, also when only for one kind of data.
     pub failure: Option<Failure>,
+    /// Whether that Garmin does not answer is about some kinds of data only.
+    pub partly: bool,
     /// Stays through other failures until a request succeeds.
     pub key_rejected: bool,
     pub import: Import,
@@ -30,12 +33,13 @@ pub enum Import {
 }
 
 pub fn status(conn: &Connection, today: Date) -> rusqlite::Result<Status> {
-    let (synced_at, unanswered_at, failure, key_rejected) = conn.query_row(
+    let (synced_at, unanswered_at, failure, partly, key_rejected) = conn.query_row(
         "SELECT synced_at, unanswered_at, failure, wait_until, key_rejected FROM garmin_sync",
         (),
         |row| {
             let failure: Option<String> = row.get(2)?;
             let until: Option<i64> = row.get(3)?;
+            let partly = failure.as_deref() == Some("partly");
             let failure = failure.map(|name| match name.as_str() {
                 "offline" => Failure::Offline,
                 "key_rejected" => Failure::KeyRejected,
@@ -44,7 +48,7 @@ pub fn status(conn: &Connection, today: Date) -> rusqlite::Result<Status> {
                 },
                 _ => Failure::NotAnswering,
             });
-            Ok((row.get(0)?, row.get(1)?, failure, row.get(4)?))
+            Ok((row.get(0)?, row.get(1)?, failure, partly, row.get(4)?))
         },
     )?;
     let reached = reached(&progress(conn)?);
@@ -62,6 +66,7 @@ pub fn status(conn: &Connection, today: Date) -> rusqlite::Result<Status> {
         synced_at,
         unanswered_at,
         failure,
+        partly,
         key_rejected,
         import,
     })
@@ -119,16 +124,19 @@ pub(crate) fn failed(conn: &Connection, failure: Failure) -> rusqlite::Result<()
 /// so it stays until a whole sync succeeds.
 pub(crate) fn succeeded(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute(
-        "UPDATE garmin_sync SET failure = iif(failure = 'not_answering', failure, NULL),
-             wait_until = NULL, key_rejected = 0",
+        "UPDATE garmin_sync SET failure = iif(failure IN ('not_answering', 'partly'), failure, NULL),
+             wait_until = NULL, key_rejected = 0, unanswered_at = NULL",
         (),
     )?;
     Ok(())
 }
 
-/// Notes that a sync got no kind of data.
+/// Notes that Garmin answered for no kind of data, or not even the sign-in.
 pub(crate) fn unanswered(conn: &Connection, now: i64) -> rusqlite::Result<()> {
-    conn.execute("UPDATE garmin_sync SET unanswered_at = ?1", [now])?;
+    conn.execute(
+        "UPDATE garmin_sync SET unanswered_at = ?1, failure = 'not_answering'",
+        [now],
+    )?;
     Ok(())
 }
 
@@ -171,10 +179,49 @@ pub(crate) fn imported(conn: &Connection, kind: Kind, range: Range) -> rusqlite:
     Ok(())
 }
 
+/// Notes that Garmin did not answer for `kind`, while it may for others.
 pub(crate) fn stuck(conn: &Connection, kind: Kind) -> rusqlite::Result<()> {
+    partly(conn)?;
     conn.execute(
         "UPDATE garmin_kind SET stuck = 1 WHERE kind = ?1",
         [kind.name()],
     )?;
     Ok(())
+}
+
+pub(crate) fn partly(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute("UPDATE garmin_sync SET failure = 'partly'", ())?;
+    Ok(())
+}
+
+/// What Garmin last said about this phone's key. An export holds it too, but not the key.
+pub struct KeyState {
+    failure: Option<String>,
+    wait_until: Option<i64>,
+    key_rejected: bool,
+}
+
+impl KeyState {
+    pub fn read(store: &Store) -> Result<Self, GarminError> {
+        Ok(store.conn().query_row(
+            "SELECT failure, wait_until, key_rejected FROM garmin_sync",
+            (),
+            |row| {
+                Ok(Self {
+                    failure: row.get(0)?,
+                    wait_until: row.get(1)?,
+                    key_rejected: row.get(2)?,
+                })
+            },
+        )?)
+    }
+
+    /// Puts it back after an import or its undo replaced the database.
+    pub fn restore(self, store: &Store) -> Result<(), GarminError> {
+        store.conn().execute(
+            "UPDATE garmin_sync SET failure = ?1, wait_until = ?2, key_rejected = ?3",
+            (self.failure, self.wait_until, self.key_rejected),
+        )?;
+        Ok(())
+    }
 }
