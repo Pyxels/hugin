@@ -10,6 +10,7 @@ Changed by `slim.py`:
 
 - Kept: code, German name, and per 100 g the kcal, protein, fat, carbs, fibre, sugar and salt, rounded to two decimals.
 - Traces and amounts below the detection limit are 0. A missing value is empty.
+- Dried pulses, which the BLS calls only "reif", end in "reif, getrocknet" ("Linse reif, getrocknet").
 - Left out: three additives without a fat value (glutamate, E 450, E 501).
 
 A new release: run `slim.py` on it. The tests name the codes in `everyday.tsv` that are gone. Foods logged under such a code keep working from their entries.

@@ -161,6 +161,7 @@ private fun Content.label(): String =
     stringResource(
         when (this) {
             Content.WEIGHT_DAYS -> R.string.content_weight_days
+            Content.FOOD_ENTRIES -> R.string.content_food_entries
             Content.HABITS -> R.string.habits
         }
     )

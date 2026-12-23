@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import de.hugin.app.R
 import de.hugin.app.ui.components.StepButton
+import de.hugin.app.ui.components.selected
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.HabitNumber
@@ -113,5 +114,3 @@ fun NumberField(
         )
     }
 }
-
-private fun selected(text: String) = TextFieldValue(text, TextRange(0, text.length))

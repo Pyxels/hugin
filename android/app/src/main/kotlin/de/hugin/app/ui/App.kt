@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -22,10 +23,19 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Backup
 import de.hugin.app.Core
+import de.hugin.app.FoodLogger
+import de.hugin.app.LogMessage
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.BottomBar
 import de.hugin.app.ui.components.Tab
+import de.hugin.app.ui.food.AddFoodScreen
+import de.hugin.app.ui.food.AddSheet
+import de.hugin.app.ui.food.FoodEntrySheet
+import de.hugin.app.ui.food.FoodFormScreen
+import de.hugin.app.ui.food.FoodScreen
+import de.hugin.app.ui.food.LogFoodSheet
+import de.hugin.app.ui.food.MealOnDay
 import de.hugin.app.ui.habits.HabitFormScreen
 import de.hugin.app.ui.habits.HabitSheet
 import de.hugin.app.ui.habits.HabitsScreen
@@ -39,11 +49,19 @@ import java.io.Serializable
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** Today is at the bottom of the back stack, the Habits tab over it, and the others over a tab. */
+/** Today is at the bottom of the back stack, another tab over it, and the others over a tab. */
 private sealed interface Screen : Serializable {
     data object Today : Screen
 
+    data object Food : Screen
+
     data object Habits : Screen
+
+    /** [meal] is null while the clock decides. */
+    data class AddFood(val meal: MealOnDay?) : Screen
+
+    /** [id] is null for a new food. Saving opens the sheet to log it to [meal]. */
+    data class FoodForm(val id: String?, val meal: MealOnDay) : Screen
 
     data object Weight : Screen
 
@@ -56,11 +74,14 @@ private sealed interface Screen : Serializable {
 /** What the habit sheet shows. The day stays when midnight passes. */
 private data class HabitOnDay(val id: String, val day: LocalDate) : Serializable
 
-private fun Screen.isTab() = this == Screen.Today || this == Screen.Habits
+/** The food the amount sheet asks about, and where it is logged. */
+private data class FoodToLog(val id: String, val meal: MealOnDay) : Serializable
+
+private fun Screen.isTab() = this == Screen.Today || this == Screen.Food || this == Screen.Habits
 
 /** Opens the core, then shows the screens, or what went wrong until the app comes back. */
 @Composable
-fun App(core: Core, backup: Backup) {
+fun App(core: Core, foodLogger: FoodLogger, backup: Backup) {
     val opened = core.query {}
     val failure by core.failure.collectAsStateWithLifecycle()
     LifecycleResumeEffect(core) {
@@ -77,15 +98,18 @@ fun App(core: Core, backup: Backup) {
         )
         return
     }
-    if (opened != null) Screens(core, backup)
+    if (opened != null) Screens(core, foodLogger, backup)
 }
 
 @Composable
-private fun Screens(core: Core, backup: Backup) {
+private fun Screens(core: Core, foodLogger: FoodLogger, backup: Backup) {
     val now = currentTime()
     val today = now.toLocalDate()
 
     var stack by rememberSaveable { mutableStateOf<List<Screen>>(listOf(Screen.Today)) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var foodSheet by rememberSaveable { mutableStateOf<FoodToLog?>(null) }
+    var entrySheet by rememberSaveable { mutableStateOf<String?>(null) }
     var weightSheet by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     var habitSheet by rememberSaveable { mutableStateOf<HabitOnDay?>(null) }
     // Keeps the scroll position and choices of the screens under the current one, and of the tabs.
@@ -95,6 +119,8 @@ private fun Screens(core: Core, backup: Backup) {
         (stack - next.toSet())
             .filterNot { it.isTab() }
             .forEach { states.removeState(it.toString()) }
+        // What was logged is only news on the screen it was logged from.
+        if (stack.last() != next.last()) foodLogger.clear()
         stack = next
     }
     fun open(screen: Screen) {
@@ -104,13 +130,14 @@ private fun Screens(core: Core, backup: Backup) {
         show(
             when (tab) {
                 Tab.Today -> listOf(Screen.Today)
+                Tab.Food -> listOf(Screen.Today, Screen.Food)
                 Tab.Habits -> listOf(Screen.Today, Screen.Habits)
             }
         )
     val back = { if (stack.size > 1) show(stack.dropLast(1)) }
     val bottomBar =
         @Composable { tab: Tab ->
-            BottomBar(tab, onTab = ::openTab, onAdd = { weightSheet = today })
+            BottomBar(tab, onTab = ::openTab, onAdd = { adding = true })
         }
 
     BackHandler(stack.size > 1, back)
@@ -122,6 +149,11 @@ private fun Screens(core: Core, backup: Backup) {
                     core = core,
                     now = now,
                     bottomBar = { bottomBar(Tab.Today) },
+                    onOpenFood = {
+                        // The card is about today, whatever day the tab showed before.
+                        states.removeState(Screen.Food.toString())
+                        openTab(Tab.Food)
+                    },
                     onOpenWeight = { open(Screen.Weight) },
                     onOpenHabit = { id, day -> habitSheet = HabitOnDay(id, day) },
                     onOpenHabits = { openTab(Tab.Habits) },
@@ -129,6 +161,34 @@ private fun Screens(core: Core, backup: Backup) {
                     onOpenSettings = {
                         backup.clear()
                         open(Screen.Settings)
+                    },
+                )
+            Screen.Food ->
+                FoodScreen(
+                    core = core,
+                    today = today,
+                    bottomBar = { bottomBar(Tab.Food) },
+                    onAdd = { day, meal -> open(Screen.AddFood(MealOnDay(day, meal))) },
+                    onOpen = { entrySheet = it },
+                )
+            is Screen.AddFood ->
+                AddFoodScreen(
+                    core = core,
+                    logger = foodLogger,
+                    initialMeal = screen.meal,
+                    now = now,
+                    onClose = back,
+                    onOpen = { id, meal -> foodSheet = FoodToLog(id, meal) },
+                    onNewFood = { meal -> open(Screen.FoodForm(null, meal)) },
+                )
+            is Screen.FoodForm ->
+                FoodFormScreen(
+                    core = core,
+                    id = screen.id,
+                    onBack = back,
+                    onSaved = {
+                        back()
+                        foodSheet = FoodToLog(it, screen.meal)
                     },
                 )
             Screen.Habits ->
@@ -158,6 +218,38 @@ private fun Screens(core: Core, backup: Backup) {
                 )
         }
     }
+    if (adding) {
+        AddSheet(
+            onFood = {
+                adding = false
+                open(Screen.AddFood(meal = null))
+            },
+            onWeight = {
+                adding = false
+                weightSheet = today
+            },
+            onClose = { adding = false },
+        )
+    }
+    foodSheet?.let { (id, meal) ->
+        key(id) {
+            LogFoodSheet(
+                core = core,
+                id = id,
+                meal = meal,
+                today = today,
+                onEditFood = {
+                    foodSheet = null
+                    open(Screen.FoodForm(id, meal))
+                },
+                onLogged = { food, amount, entryId ->
+                    foodLogger.offerUndo(LogMessage.Logged(food.name, food.base, amount, entryId))
+                },
+                onClose = { foodSheet = null },
+            )
+        }
+    }
+    entrySheet?.let { key(it) { FoodEntrySheet(core, it, onClose = { entrySheet = null }) } }
     weightSheet?.let { WeightSheet(core, it, today, onClose = { weightSheet = null }) }
     habitSheet?.let { (id, day) ->
         HabitSheet(

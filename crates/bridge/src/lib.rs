@@ -5,6 +5,7 @@
 #![allow(unsafe_code)]
 
 mod backup;
+mod food;
 mod habits;
 mod weight;
 
@@ -14,7 +15,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use hugin_backup::Files;
 use hugin_store::{Migrations, Store, StoreError};
 use jiff::Timestamp;
-use jiff::civil::{Date, Weekday};
+use jiff::civil::{Date, Time, Weekday};
 
 uniffi::setup_scaffolding!();
 
@@ -23,6 +24,13 @@ uniffi::custom_type!(Date, String, {
     remote,
     lower: |day| day.to_string(),
     try_lift: |day| Ok(day.parse()?),
+});
+
+// A time of day is a `java.time.LocalTime` in Kotlin.
+uniffi::custom_type!(Time, String, {
+    remote,
+    lower: |time| time.to_string(),
+    try_lift: |time| Ok(time.parse()?),
 });
 
 // A weekday is a `java.time.DayOfWeek` in Kotlin, numbered the same way.
@@ -56,6 +64,14 @@ pub enum BridgeError {
     HabitNoWeekday,
     #[error("the number is not between {low} and {high}")]
     HabitNumberOutOfRange { low: u32, high: u32 },
+    #[error("the food was deleted")]
+    UnknownFood,
+    #[error("the food or portion has no name")]
+    FoodNameMissing,
+    #[error("a value is not between 0 and {kcal} kcal or {grams} g")]
+    FoodValueOutOfRange { kcal: f64, grams: f64 },
+    #[error("the amount is out of range")]
+    AmountOutOfRange,
     #[error("the phone has no space left")]
     NoSpace,
     #[error("the data is damaged")]

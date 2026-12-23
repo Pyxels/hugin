@@ -1,6 +1,6 @@
 //! The food log: what was eaten on a day, by meal, and the day's totals.
 
-use hugin_store::Store;
+use hugin_store::{Holding, Store};
 use jiff::civil::{Date, Time, time};
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 use rusqlite::{Connection, Params, Row, params};
@@ -94,9 +94,11 @@ pub struct Sum {
 impl Totals {
     fn of(entries: &[Entry]) -> Self {
         let values: Vec<Values> = entries.iter().map(Entry::values).collect();
-        let sum = |value: fn(&Values) -> f64| values.iter().map(value).sum();
+        // From 0, as the sum of no floats is -0.
+        let add = |sum, value| sum + value;
+        let sum = |value: fn(&Values) -> f64| values.iter().map(value).fold(0.0, add);
         let sum_known = |value: fn(&Values) -> Option<f64>| Sum {
-            grams: values.iter().filter_map(value).sum(),
+            grams: values.iter().filter_map(value).fold(0.0, add),
             is_complete: values.iter().all(|v| value(v).is_some()),
         };
         Self {
@@ -213,10 +215,11 @@ pub struct Sheet {
     pub portions: Vec<Portion>,
 }
 
-pub fn sheet(store: &Store, id: &str) -> Result<Sheet, FoodError> {
-    let entry = query(store.conn(), "id = ?1", [id])?
-        .pop()
-        .ok_or(rusqlite::Error::QueryReturnedNoRows)?;
+/// None once the entry is deleted.
+pub fn sheet(store: &Store, id: &str) -> Result<Option<Sheet>, FoodError> {
+    let Some(entry) = query(store.conn(), "id = ?1", [id])?.pop() else {
+        return Ok(None);
+    };
     let used = entry.amount.portion.clone();
     let all = Portions::all(store.conn())?;
     let mut portions = all.of(&entry.food).to_vec();
@@ -224,7 +227,7 @@ pub fn sheet(store: &Store, id: &str) -> Result<Sheet, FoodError> {
         portions.retain(|portion| *portion != used);
         portions.insert(0, used);
     }
-    Ok(Sheet { entry, portions })
+    Ok(Some(Sheet { entry, portions }))
 }
 
 /// Gives an entry another amount or meal. The food in it stays as it was logged.
@@ -258,14 +261,18 @@ pub fn delete(store: &Store, now: i64, id: &str) -> Result<(), FoodError> {
     Ok(())
 }
 
-/// Brings a deleted entry back.
-pub fn restore(store: &Store, now: i64, id: &str) -> Result<(), FoodError> {
-    store.conn().execute(
-        "UPDATE food_entry SET updated_at = ?1, deleted_at = NULL
-         WHERE id = ?2 AND deleted_at IS NOT NULL",
-        (now, id),
-    )?;
-    Ok(())
+/// The entries of the food log.
+pub fn holding(store: &Store) -> Result<Holding, FoodError> {
+    Ok(store.conn().query_row(
+        "SELECT count(*), min(day) FROM food_entry WHERE deleted_at IS NULL",
+        (),
+        |row| {
+            Ok(Holding {
+                count: row.get(0)?,
+                since: row.get(1)?,
+            })
+        },
+    )?)
 }
 
 fn of_day(conn: &Connection, day: Date) -> Result<Vec<Entry>, FoodError> {
@@ -405,6 +412,8 @@ mod tests {
         let meals = day.meals.map(|m| (m.meal, m.totals.kcal, m.totals.sugar));
         assert_eq!(meals[0], (Meal::Breakfast, 180.0, sum(12.0, true)));
         assert_eq!(meals[1], (Meal::Lunch, 0.0, sum(0.0, true)));
+        // Not -0, which would show.
+        assert!(meals[1].1.is_sign_positive());
         assert_eq!(meals[2], (Meal::Dinner, 100.0, sum(0.0, false)));
     }
 
@@ -417,15 +426,15 @@ mod tests {
         food::update(&store, 2, &food, &draft(Base::Portion, 500.0, None)).unwrap();
         assert_eq!(kcal(&store), 60.0);
         // The last amount was in grams and means nothing for a portion.
-        assert_eq!(food::sheet(&store, &food).unwrap().amount, plain(1.0));
+        assert_eq!(
+            food::sheet(&store, &food).unwrap().unwrap().amount,
+            plain(1.0)
+        );
 
         food::delete(&store, 3, &food).unwrap();
-        assert!(matches!(
-            food::sheet(&store, &food),
-            Err(FoodError::UnknownFood)
-        ));
+        assert_eq!(food::sheet(&store, &food).unwrap(), None);
         update(&store, 4, &id, Meal::Lunch, &plain(200.0)).unwrap();
-        let entry = sheet(&store, &id).unwrap().entry;
+        let entry = sheet(&store, &id).unwrap().unwrap().entry;
         assert_eq!(
             (entry.food.name.as_str(), entry.meal),
             ("Skyr", Meal::Lunch)
@@ -434,15 +443,13 @@ mod tests {
     }
 
     #[test]
-    fn a_deleted_entry_comes_back() {
+    fn a_deleted_entry_does_not_count() {
         let store = store();
         let food = own(&store, &draft(Base::Gram, 60.0, None));
         let id = log(&store, Meal::Lunch, &food, plain(100.0));
         delete(&store, 2, &id).unwrap();
         assert_eq!(kcal(&store), 0.0);
         assert!(update(&store, 2, &id, Meal::Dinner, &plain(1.0)).is_err());
-        restore(&store, 3, &id).unwrap();
-        assert_eq!(kcal(&store), 60.0);
     }
 
     #[test]
@@ -458,7 +465,7 @@ mod tests {
         let cup = cups(1.0, 40.0);
         let portion = cup.portion.clone().unwrap();
         food::save_portion(&store, Uuid::now_v7(), 2, &gone, &portion).unwrap();
-        let sheet = food::sheet(&store, &gone).unwrap();
+        let sheet = food::sheet(&store, &gone).unwrap().unwrap();
         assert_eq!(sheet.food.name, "Hafer Flocken");
         assert_eq!((sheet.amount, sheet.portions), (plain(50.0), vec![portion]));
         log(&store, Meal::Breakfast, &gone, plain(50.0));
@@ -471,24 +478,33 @@ mod tests {
     fn a_portion_is_offered_with_its_size_and_an_entry_keeps_its_own() {
         let store = store();
         let food = own(&store, &draft(Base::Millilitre, 60.0, None));
-        assert_eq!(food::sheet(&store, &food).unwrap().amount, plain(100.0));
+        assert_eq!(
+            food::sheet(&store, &food).unwrap().unwrap().amount,
+            plain(100.0)
+        );
         let save = |name: &str, size| {
             let name = name.to_owned();
             food::save_portion(&store, Uuid::now_v7(), 1, &food, &Portion { name, size })
         };
-        save(" cup ", 200.0).unwrap();
+        assert_eq!(
+            save(" cup ", 200.0).unwrap(),
+            cups(1.0, 200.0).portion.unwrap()
+        );
         save("glass", 300.0).unwrap();
-        assert_eq!(food::sheet(&store, &food).unwrap().amount, cups(1.0, 200.0));
+        assert_eq!(
+            food::sheet(&store, &food).unwrap().unwrap().amount,
+            cups(1.0, 200.0)
+        );
 
         let id = log(&store, Meal::Lunch, &food, cups(2.0, 200.0));
         save("cup", 250.0).unwrap();
         let sizes = |portions: Vec<Portion>| -> Vec<f64> {
             portions.iter().map(|portion| portion.size).collect()
         };
-        let now = food::sheet(&store, &food).unwrap();
+        let now = food::sheet(&store, &food).unwrap().unwrap();
         assert_eq!(now.amount, cups(2.0, 250.0));
         assert_eq!(sizes(now.portions), [250.0, 300.0]);
-        let entry = sheet(&store, &id).unwrap();
+        let entry = sheet(&store, &id).unwrap().unwrap();
         assert_eq!(entry.entry.values().kcal, 240.0);
         assert_eq!(sizes(entry.portions), [200.0, 250.0, 300.0]);
 
@@ -505,9 +521,12 @@ mod tests {
         food::update(&store, 2, &food, &draft(Base::Millilitre, 60.0, None)).unwrap();
         food::save_portion(&store, Uuid::now_v7(), 2, &food, &cup(250.0)).unwrap();
         food::delete_portion(&store, 3, &food, "cup").unwrap();
-        assert_eq!(food::sheet(&store, &food).unwrap().portions, []);
+        assert_eq!(food::sheet(&store, &food).unwrap().unwrap().portions, []);
         food::update(&store, 4, &food, &draft(Base::Gram, 60.0, None)).unwrap();
-        assert_eq!(food::sheet(&store, &food).unwrap().portions, [cup(200.0)]);
+        assert_eq!(
+            food::sheet(&store, &food).unwrap().unwrap().portions,
+            [cup(200.0)]
+        );
     }
 
     #[test]
@@ -520,10 +539,10 @@ mod tests {
             (Base::Millilitre, f64::NAN),
         ] {
             let refused = create(draft(base, kcal, None));
-            assert!(matches!(refused, Err(FoodError::ValueOutOfRange)));
+            assert!(matches!(refused, Err(FoodError::ValueOutOfRange { .. })));
         }
         let too_sweet = create(draft(Base::Gram, 1.0, Some(101.0)));
-        assert!(matches!(too_sweet, Err(FoodError::ValueOutOfRange)));
+        assert!(matches!(too_sweet, Err(FoodError::ValueOutOfRange { .. })));
 
         let food = create(draft(Base::Gram, 60.0, None)).unwrap();
         let try_add = |day, amount| {

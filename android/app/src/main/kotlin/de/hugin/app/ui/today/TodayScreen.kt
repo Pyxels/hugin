@@ -15,6 +15,7 @@ import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.RoundButton
+import de.hugin.app.ui.food.FoodCard
 import de.hugin.app.ui.habits.HabitsCard
 import de.hugin.app.ui.long
 import de.hugin.app.ui.settings.ExportReminderCard
@@ -28,6 +29,7 @@ fun TodayScreen(
     core: Core,
     now: LocalDateTime,
     bottomBar: @Composable () -> Unit,
+    onOpenFood: () -> Unit,
     onOpenWeight: () -> Unit,
     onOpenHabit: (id: String, day: LocalDate) -> Unit,
     onOpenHabits: () -> Unit,
@@ -35,12 +37,13 @@ fun TodayScreen(
     onOpenSettings: () -> Unit,
 ) {
     val today = now.toLocalDate()
+    val food = core.query(today) { it.foodCard(today) }
     val weight = core.query(today) { it.weightCard(today) }
     val habits = core.query(today) { it.habitsCard(today) }
     val reminder = core.query(today) { it.exportReminder(today) }
     Scaffold(bottomBar = bottomBar) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
-        if (weight == null || habits == null || reminder == null) return@Scaffold
+        if (food == null || weight == null || habits == null || reminder == null) return@Scaffold
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -62,6 +65,7 @@ fun TodayScreen(
                     onLater = { core.send { it.snoozeExportReminder(today) } },
                 )
             }
+            FoodCard(food.value, onOpenFood)
             WeightCard(weight.value, onOpenWeight)
             HabitsCard(
                 habits.value,

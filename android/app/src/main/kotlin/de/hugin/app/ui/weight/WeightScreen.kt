@@ -1,6 +1,5 @@
 package de.hugin.app.ui.weight
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -24,9 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
@@ -35,9 +31,9 @@ import de.hugin.app.ui.components.LineChart
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SubHeader
+import de.hugin.app.ui.components.cardRow
 import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.Palette
-import de.hugin.app.ui.theme.Radius
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
 import de.hugin.bridge.WeightChart
@@ -153,17 +149,12 @@ private fun DateLabel(day: LocalDate) {
     Text(day.short(), color = Palette.muted, style = MaterialTheme.typography.bodySmall)
 }
 
-// The entries are one card, drawn row by row so that years of them scroll lazily.
-
 @Composable
 private fun EntriesTitle() {
     Text(
         stringResource(R.string.weight_entries),
         Modifier.fillMaxWidth()
-            .background(
-                Palette.surface,
-                RoundedCornerShape(topStart = Radius.card, topEnd = Radius.card),
-            )
+            .cardRow(isFirst = true, isLast = false)
             .padding(start = Space.card, top = Space.card, end = Space.card),
         color = Palette.muted,
         style = MaterialTheme.typography.bodyMedium,
@@ -172,11 +163,9 @@ private fun EntriesTitle() {
 
 @Composable
 private fun EntryRow(entry: WeightEntry, isLast: Boolean, onClick: () -> Unit) {
-    val bottom = if (isLast) Radius.card else 0.dp
     Row(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = bottom, bottomEnd = bottom))
-            .background(Palette.surface)
+            .cardRow(isFirst = false, isLast)
             .clickable(onClick = onClick)
             .heightIn(min = Space.touchTarget)
             .padding(horizontal = Space.card),

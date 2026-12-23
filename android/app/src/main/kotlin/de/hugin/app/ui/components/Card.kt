@@ -1,16 +1,21 @@
 package de.hugin.app.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import de.hugin.app.ui.theme.Palette
+import de.hugin.app.ui.theme.Radius
 import de.hugin.app.ui.theme.Space
 
 /** A white card on the ground; the whole card is the button when it has [onClick]. */
@@ -42,4 +47,11 @@ fun HuginCard(
             content = body,
         )
     }
+}
+
+/** One row of a card that is drawn row by row, so that a long one scrolls lazily. */
+fun Modifier.cardRow(isFirst: Boolean, isLast: Boolean): Modifier {
+    val top = if (isFirst) Radius.card else 0.dp
+    val bottom = if (isLast) Radius.card else 0.dp
+    return clip(RoundedCornerShape(top, top, bottom, bottom)).background(Palette.surface)
 }

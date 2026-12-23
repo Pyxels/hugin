@@ -32,10 +32,11 @@ import de.hugin.app.ui.theme.Space
 
 enum class Tab(@param:DrawableRes val icon: Int, @param:StringRes val label: Int) {
     Today(R.drawable.ic_today, R.string.tab_today),
+    Food(R.drawable.ic_food, R.string.food),
     Habits(R.drawable.ic_habits, R.string.habits),
 }
 
-/** The tabs around the centre "+". The others come with their features, two on each side. */
+/** The tabs around the centre "+". Health comes beside Habits with its feature. */
 @Composable
 fun BottomBar(current: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit) {
     Surface(color = Palette.surface, shadowElevation = Space.lift) {
@@ -43,16 +44,19 @@ fun BottomBar(current: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit) {
             Modifier.fillMaxWidth().navigationBarsPadding().padding(Space.tight).selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TabButton(Tab.Today, current, onTab)
+            Row(Modifier.weight(1f)) {
+                TabButton(Tab.Today, current, onTab)
+                TabButton(Tab.Food, current, onTab)
+            }
             RoundButton(
                 R.drawable.ic_plus,
-                stringResource(R.string.weight_log),
+                stringResource(R.string.add),
                 onAdd,
                 size = Space.addButton,
                 color = Palette.accent,
                 contentColor = Palette.onAccent,
             )
-            TabButton(Tab.Habits, current, onTab)
+            Row(Modifier.weight(1f)) { TabButton(Tab.Habits, current, onTab) }
         }
     }
 }

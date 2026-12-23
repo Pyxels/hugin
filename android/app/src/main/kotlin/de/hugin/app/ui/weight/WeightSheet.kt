@@ -4,14 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,40 +18,32 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.BigNumberField
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.StepButton
-import de.hugin.app.ui.components.rememberHuginSheetState
+import de.hugin.app.ui.components.rememberSheetWriter
+import de.hugin.app.ui.components.selected
 import de.hugin.app.ui.oneDecimal
 import de.hugin.app.ui.text
-import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
-import de.hugin.bridge.BridgeException
-import de.hugin.bridge.Hugin
 import de.hugin.bridge.WeightForm
 import de.hugin.bridge.stepWeight
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import kotlinx.coroutines.launch
 
 /** Up to three digits and one decimal, while typing. */
 private val WeightInput = Regex("""\d{0,3}(\.\d?)?""")
@@ -70,57 +59,35 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
     var input by
         rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var typed by rememberSaveable { mutableStateOf(false) }
-    var error by remember { mutableStateOf<BridgeException?>(null) }
+    val writer = rememberSheetWriter(core, onClose)
     var pickingDay by rememberSaveable { mutableStateOf(false) }
 
     var deleting by rememberSaveable { mutableStateOf(false) }
-    var writing by remember { mutableStateOf(false) }
 
     val loaded = core.query(day) { it.weightForm(day) }?.value
     var form by remember { mutableStateOf<WeightForm?>(null) }
-    LaunchedEffect(loaded, writing) {
+    LaunchedEffect(loaded, writer.isWriting) {
         // The sheet closes as it was: what a write changed never shows in it.
-        if (loaded == null || writing) return@LaunchedEffect
+        if (loaded == null || writer.isWriting) return@LaunchedEffect
         form = loaded
         if (typed) return@LaunchedEffect
-        input = selected(loaded.kg)
+        input = loaded.input()
     }
 
-    val sheet = rememberHuginSheetState()
-    val scope = rememberCoroutineScope()
-    fun writeAndClose(call: (Hugin) -> Unit) {
-        if (writing) return
-        writing = true
-        scope.launch {
-            try {
-                core.write(call)
-            } catch (e: BridgeException) {
-                error = e
-                writing = false
-                return@launch
-            }
-            // A drag can interrupt the animation; the sheet closes all the same.
-            try {
-                sheet.hide()
-            } finally {
-                onClose()
-            }
-        }
-    }
     val kg = input.text.toDoubleOrNull()
     fun save() {
-        if (kg != null) writeAndClose { it.saveWeight(day, kg, today) }
+        if (kg != null) writer.writeAndClose { it.saveWeight(day, kg, today) }
     }
 
     fun step(up: Boolean) {
-        if (writing) return
+        if (writer.isWriting) return
         val next = input.text.toDoubleOrNull()?.let { stepWeight(it, up) } ?: return
-        input = selected(next)
+        input = selected(next.oneDecimal())
         typed = true
-        error = null
+        writer.error = null
     }
 
-    HuginSheet(onClose, sheet) {
+    HuginSheet(onClose, writer.state) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -142,13 +109,15 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
                 enabled = kg != null && stepWeight(kg, false) != null,
                 onStep = { step(up = false) },
             )
-            WeightField(
+            BigNumberField(
                 input,
-                isError = error != null,
+                WeightInput,
+                stringResource(R.string.weight_unit),
+                isError = writer.error != null,
                 onChange = {
                     typed = typed || it.text != input.text
                     input = it
-                    error = null
+                    writer.error = null
                 },
                 onDone = ::save,
                 Modifier.weight(1f),
@@ -160,7 +129,7 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
                 onStep = { step(up = true) },
             )
         }
-        error?.let {
+        writer.error?.let {
             Text(
                 it.text(),
                 Modifier.fillMaxWidth(),
@@ -184,7 +153,7 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
     if (deleting && savedKg != null) {
         DeleteDialog(
             stringResource(R.string.weight_delete_question, savedKg, day.withWeekday()),
-            onDelete = { writeAndClose { it.deleteWeight(day) } },
+            onDelete = { writer.writeAndClose { it.deleteWeight(day) } },
             onClose = { deleting = false },
         )
     }
@@ -193,45 +162,7 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
     }
 }
 
-/** The number to start from, selected, so that typing replaces it. */
-private fun selected(kg: Double?): TextFieldValue {
-    val text = kg?.oneDecimal().orEmpty()
-    return TextFieldValue(text, TextRange(0, text.length))
-}
-
-@Composable
-private fun WeightField(
-    input: TextFieldValue,
-    isError: Boolean,
-    onChange: (TextFieldValue) -> Unit,
-    onDone: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(focus) { focus.requestFocus() }
-    OutlinedTextField(
-        input,
-        {
-            val next = it.copy(text = it.text.replace(',', '.'))
-            if (WeightInput.matches(next.text)) onChange(next)
-        },
-        modifier.focusRequester(focus),
-        textStyle = MaterialTheme.typography.displaySmall.copy(textAlign = TextAlign.Center),
-        suffix = {
-            Text(
-                stringResource(R.string.weight_unit),
-                color = Palette.muted,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-        },
-        isError = isError,
-        singleLine = true,
-        keyboardOptions =
-            KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions { onDone() },
-        shape = MaterialTheme.shapes.small,
-    )
-}
+private fun WeightForm.input() = selected(kg?.oneDecimal().orEmpty())
 
 /** The Material picker counts in UTC days. */
 @OptIn(ExperimentalMaterial3Api::class)

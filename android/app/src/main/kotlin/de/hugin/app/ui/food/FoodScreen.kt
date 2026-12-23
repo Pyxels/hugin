@@ -1,0 +1,183 @@
+package de.hugin.app.ui.food
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import de.hugin.app.Core
+import de.hugin.app.R
+import de.hugin.app.query
+import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.MainHeader
+import de.hugin.app.ui.components.RoundButton
+import de.hugin.app.ui.shortWithWeekday
+import de.hugin.app.ui.theme.IconSize
+import de.hugin.app.ui.theme.Palette
+import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.FoodEntry
+import de.hugin.bridge.Meal
+import de.hugin.bridge.MealLog
+import java.time.LocalDate
+
+/** The log of a day by meal. The arrows go to other days, up to today. */
+@Composable
+fun FoodScreen(
+    core: Core,
+    today: LocalDate,
+    bottomBar: @Composable () -> Unit,
+    onAdd: (LocalDate, Meal) -> Unit,
+    onOpen: (entryId: String) -> Unit,
+) {
+    // Null is today, also after midnight.
+    var picked by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    val day = picked?.takeIf { it < today } ?: today
+    val loaded = core.query(day) { it.foodDay(day) }
+    Scaffold(bottomBar = bottomBar) { padding ->
+        // Composed with its cards only: an empty column would forget how far it was scrolled.
+        val log = loaded?.value ?: return@Scaffold
+        Column(
+            Modifier.fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(Space.screen),
+            verticalArrangement = Arrangement.spacedBy(Space.gap),
+        ) {
+            MainHeader(stringResource(R.string.food)) {
+                DayPicker(day, today, onPick = { picked = it.takeIf { day -> day < today } })
+            }
+            TotalsCard(log.totals)
+            log.meals.forEach { meal ->
+                MealCard(meal, onAdd = { onAdd(day, meal.meal) }, onOpen = { onOpen(it.id) })
+            }
+        }
+    }
+}
+
+/** The name of another day leads back to today. */
+@Composable
+private fun DayPicker(day: LocalDate, today: LocalDate, onPick: (LocalDate) -> Unit) {
+    RoundButton(
+        R.drawable.ic_chevron_left,
+        stringResource(R.string.food_previous_day),
+        onClick = { onPick(day.minusDays(1)) },
+    )
+    if (day == today) {
+        Text(stringResource(R.string.tab_today), style = MaterialTheme.typography.labelLarge)
+    } else {
+        TextButton({ onPick(today) }, contentPadding = PaddingValues()) {
+            Text(day.shortWithWeekday(), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+    RoundButton(
+        R.drawable.ic_chevron_right,
+        stringResource(R.string.food_next_day),
+        onClick = { onPick(day.plusDays(1)) },
+        enabled = day < today,
+    )
+}
+
+@Composable
+private fun MealCard(log: MealLog, onAdd: () -> Unit, onOpen: (FoodEntry) -> Unit) {
+    val name = stringResource(log.meal.label)
+    HuginCard(
+        contentPadding =
+            PaddingValues(
+                start = Space.card,
+                top = Space.tight,
+                end = Space.card,
+                bottom = Space.gap,
+            )
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Space.gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(log.meal.icon),
+                contentDescription = null,
+                Modifier.size(IconSize.small),
+                tint = Palette.muted,
+            )
+            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.food_kcal, log.kcal),
+                color = Palette.muted,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            IconButton(
+                onAdd,
+                // The plus lines up with the numbers, not its touch target.
+                Modifier.offset(x = (Space.touchTarget - IconSize.large) / 2)
+                    .size(Space.touchTarget),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_plus),
+                    stringResource(R.string.food_add_to, name),
+                    Modifier.size(IconSize.large),
+                    tint = Palette.accent,
+                )
+            }
+        }
+        if (log.entries.isEmpty()) {
+            Text(
+                stringResource(R.string.food_none_in_meal),
+                Modifier.padding(bottom = Space.gap),
+                color = Palette.muted,
+                style = MaterialTheme.typography.titleSmall,
+            )
+        } else {
+            MacroBar(log.shares)
+            Column { log.entries.forEach { entry -> EntryRow(entry, onClick = { onOpen(entry) }) } }
+        }
+    }
+}
+
+@Composable
+private fun EntryRow(entry: FoodEntry, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = Space.touchTarget)
+            .padding(vertical = Space.tight),
+        horizontalArrangement = Arrangement.spacedBy(Space.gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(entry.name, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                LocalResources.current.amount(entry.base, entry.amount),
+                color = Palette.muted,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Text(
+            stringResource(R.string.food_kcal_number, entry.kcal),
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+}

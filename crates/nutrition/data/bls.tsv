@@ -310,9 +310,9 @@ H180100	Paranuss	704	16.96	68.1	2.8	5.8	2.39	0.06
 H230100	Edelkastanie/Marone	210	2.92	1.9	41.2	8.37	13.9	0.01
 H250600	Pistazie geröstet ohne Fett	603	24.18	49.3	7.6	16.28	6.62	0.01
 H310100	Kürbiskern	588	35.49	46.34	2.81	8.66	1.34	0.07
-H739400	Gartenbohne reif	344	22.62	1.6	45.75	23.24	2.03	0.01
+H739400	Gartenbohne reif, getrocknet	344	22.62	1.6	45.75	23.24	2.03	0.01
 H765000	Sojaschnetzel/Sojagranulat, texturiert, trocken	351	50.2	6.74	13.46	18.05	13.46	0
-H770100	Mungbohne reif	292	23.9	1.15	38.7	15.6	1.5	0.04
+H770100	Mungbohne reif, getrocknet	292	23.9	1.15	38.7	15.6	1.5	0.04
 H800000	Mandeldrink ungesüßt	24	0.87	2.16	0.2	0.13	0.17	0.13
 H843200	Dessert/Puddingalternative, pflanzlich	89	2.32	3.78	10.85	0.99	10.82	0.07
 H844000	Soja-Joghurtalternative ungesüßt	44	4.17	2.67	0.33	0	0.16	0.09
@@ -650,17 +650,17 @@ H250100	Pistazie	599	20.8	51.6	7.6	10.61	6.62	0.73
 H250700	Pistazie geröstet ohne Fett, gesalzen	588	23	49.3	8.6	8.8	6.8	1.2
 H480100	Chia-Samen	479	22.11	32.79	3.66	40.23	0.47	0
 H520800	Oliven geschwärzt, in Salzlake, abgetropft	140	0.84	14.84	0	1.6	0	1.84
-H702100	Augenbohne reif	319	23.5	1.26	45.75	10.6	2.03	0.04
-H750100	Dicke Bohne reif	349	27	1.53	46.7	15	4.94	0.03
-H742100	Kidneybohne reif	316	22.8	0.83	40.3	24.9	2.4	0.06
+H702100	Augenbohne reif, getrocknet	319	23.5	1.26	45.75	10.6	2.03	0.04
+H750100	Dicke Bohne reif, getrocknet	349	27	1.53	46.7	15	4.94	0.03
+H742100	Kidneybohne reif, getrocknet	316	22.8	0.83	40.3	24.9	2.4	0.06
 C551000	Weizenkleber/Weizengluten	394	80.6	1.85	13.46	0.6	13.46	0.07
 H764400	Sojamehl vollfett	514	38.36	22.8	24	22.6	5.8	0.01
 K762400	Hefe Flocken/Nährhefe	305	48.7	4.5	6.2	22.5	2.5	0.35
-H725100	Linse reif	323	23.36	1.7	44.8	17.6	1.3	0.02
-G760400	Erbse reif	311	23.02	1.44	40.5	22.03	3.3	0.06
-G750400	Sojabohne reif	388	38.2	18.27	6.6	21.96	6	0.01
-G770400	Kichererbse reif	317	18.58	5.92	39.6	15.51	2.41	0.06
-G780400	Limabohne (Butterbohne Mondbohne) reif	325	20.6	1.4	48.63	14.2	1.99	0.03
+H725100	Linse reif, getrocknet	323	23.36	1.7	44.8	17.6	1.3	0.02
+G760400	Erbse reif, getrocknet	311	23.02	1.44	40.5	22.03	3.3	0.06
+G750400	Sojabohne reif, getrocknet	388	38.2	18.27	6.6	21.96	6	0.01
+G770400	Kichererbse reif, getrocknet	317	18.58	5.92	39.6	15.51	2.41	0.06
+G780400	Limabohne (Butterbohne Mondbohne) reif, getrocknet	325	20.6	1.4	48.63	14.2	1.99	0.03
 H800100	Mandeldrink ungesüßt, angereichert mit Vitaminen und Calcium	24	0.87	2.16	0.2	0.13	0.17	0.13
 H841100	Sojadrink ungesüßt	30	3.22	1.3	0.4	1.75	0.39	0.06
 H843300	Dessert/Puddingalternative, pflanzlich, angereichert mit Vitaminen und Calcium	89	2.32	3.78	10.85	0.99	10.82	0.07
@@ -1050,7 +1050,7 @@ H190100	Macadamianuss	736	8.8	73	5.2	11.43	4.1	0.01
 H220100	Mandel bitter	544	22.33	46.6	3.87	10	3.63	0.01
 H210200	Mandel süß, blanchiert	544	22.33	46.6	3.87	10	3.63	0.01
 H210600	Mandel süß, geröstet ohne Fett	550	22	46.6	3.87	13.7	3.63	0.33
-H730000	Linse rot reif	334	25.6	2.17	48.8	8.5	1.2	0.02
+H730000	Linse rot reif, getrocknet	334	25.6	2.17	48.8	8.5	1.2	0.02
 H011000	Sojaproteinisolat	384	88.3	3.39	0	0	0	2.5
 H841400	Sojadrink ungesüßt, angereichert mit Vitaminen und Calcium	30	3.22	1.3	0.4	1.75	0.39	0.06
 K706100	Butterpilz roh	31	2.55	0.36	3.27	4.48	0.53	0.01

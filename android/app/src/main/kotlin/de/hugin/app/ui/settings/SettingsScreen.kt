@@ -38,6 +38,8 @@ fun SettingsScreen(core: Core, backup: Backup, today: LocalDate, onBack: () -> U
             SubHeader(stringResource(R.string.settings), onBack)
             SectionTitle(stringResource(R.string.your_data))
             YourData(backup, status.value, today)
+            SectionTitle(stringResource(R.string.food_data))
+            FoodData()
         }
     }
 }

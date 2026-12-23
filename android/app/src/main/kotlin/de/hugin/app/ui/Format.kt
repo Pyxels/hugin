@@ -1,5 +1,7 @@
 package de.hugin.app.ui
 
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -8,12 +10,17 @@ import java.util.Locale
 
 val AppLocale: Locale = Locale.UK
 
+private val Symbols = DecimalFormatSymbols(AppLocale)
 private val DayAndMonth = DateTimeFormatter.ofPattern("EEEE, d MMMM", AppLocale)
 private val DayMonthYear = DateTimeFormatter.ofPattern("d MMM yyyy", AppLocale)
+private val WeekdayDayMonth = DateTimeFormatter.ofPattern("EEE, d MMM", AppLocale)
 private val WeekdayDayMonthYear = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", AppLocale)
 
 /** Wednesday, 23 December */
 fun LocalDate.long(): String = format(DayAndMonth)
+
+/** Wed, 23 Dec */
+fun LocalDate.shortWithWeekday(): String = format(WeekdayDayMonth)
 
 /** 23 Dec 2026 */
 fun LocalDate.short(): String = format(DayMonthYear)
@@ -31,3 +38,9 @@ fun DayOfWeek.short(): String = getDisplayName(TextStyle.SHORT, AppLocale)
 fun DayOfWeek.long(): String = getDisplayName(TextStyle.FULL, AppLocale)
 
 fun Double.oneDecimal(): String = String.format(AppLocale, "%.1f", this)
+
+/** 1,250 or 0.5, with at most two decimals. */
+fun Double.short(): String = DecimalFormat("#,##0.##", Symbols).format(this)
+
+/** Like [short], as it is typed. */
+fun Double.asInput(): String = DecimalFormat("0.##", Symbols).format(this)

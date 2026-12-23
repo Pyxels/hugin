@@ -51,6 +51,8 @@ object Radius {
 }
 
 object ChartMark {
+    val barSmall = 4.dp
+    val barSmallWidth = 56.dp
     val bar = 6.dp
     val barLarge = 10.dp
     val line = 2.dp

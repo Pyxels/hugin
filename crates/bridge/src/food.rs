@@ -1,0 +1,537 @@
+//! The food log on Today and the Food screen, adding to it, and own foods.
+
+use hugin_nutrition::food::{self, FoodError, FoodId};
+use hugin_nutrition::{log, search};
+use jiff::civil::{Date, Time};
+use uuid::Uuid;
+
+use crate::{BridgeError, Hugin, now};
+
+// A `String` in Kotlin, such as "bls:C133000".
+uniffi::custom_type!(FoodId, String, {
+    remote,
+    lower: |id| id.to_string(),
+    try_lift: |id| Ok(id.parse()?),
+});
+
+#[derive(uniffi::Enum)]
+pub enum Meal {
+    Breakfast,
+    Lunch,
+    Dinner,
+    Snacks,
+}
+
+/// What the values of a food are for, and the unit of its amounts.
+#[derive(uniffi::Enum)]
+pub enum FoodBase {
+    /// 100 g.
+    Gram,
+    /// 100 ml.
+    Millilitre,
+    /// One portion.
+    Portion,
+}
+
+/// Energy in kcal, the rest in g. None is unknown.
+#[derive(uniffi::Record)]
+pub struct FoodValues {
+    pub kcal: f64,
+    pub protein: f64,
+    pub carbs: f64,
+    pub fat: f64,
+    pub fibre: Option<f64>,
+    pub sugar: Option<f64>,
+    pub salt: Option<f64>,
+}
+
+/// The parts of the bar of protein, carbs and fat. They add up to 1, or are all 0.
+#[derive(uniffi::Record)]
+pub struct MacroShares {
+    pub protein: f64,
+    pub carbs: f64,
+    pub fat: f64,
+}
+
+#[derive(uniffi::Record)]
+pub struct Food {
+    pub id: FoodId,
+    pub is_own: bool,
+    pub name: String,
+    pub base: FoodBase,
+    /// For 100 g, 100 ml or one portion.
+    pub values: FoodValues,
+}
+
+#[derive(uniffi::Record)]
+pub struct FoodPortion {
+    pub name: String,
+    /// In g, ml or portions, by the base of the food.
+    pub size: f64,
+}
+
+#[derive(uniffi::Record)]
+pub struct FoodAmount {
+    /// How many of `portion`, else how many g, ml or portions.
+    pub quantity: f64,
+    pub portion: Option<FoodPortion>,
+}
+
+/// What an amount of a food holds.
+#[derive(uniffi::Record)]
+pub struct AmountValues {
+    pub values: FoodValues,
+    pub shares: MacroShares,
+}
+
+/// A row in the list of the Add food screen.
+#[derive(uniffi::Record)]
+pub struct FoundFood {
+    pub id: FoodId,
+    pub is_own: bool,
+    pub name: String,
+    pub base: FoodBase,
+    pub kcal: f64,
+    pub shares: MacroShares,
+    /// What Plus logs. None if it has to ask for the amount.
+    pub last: Option<FoodAmount>,
+}
+
+/// What the amount sheet of a food opens with.
+#[derive(uniffi::Record)]
+pub struct FoodSheet {
+    pub food: Food,
+    pub amount: FoodAmount,
+    pub portions: Vec<FoodPortion>,
+}
+
+/// What the sheet of an entry opens with.
+#[derive(uniffi::Record)]
+pub struct FoodEntrySheet {
+    pub meal: Meal,
+    /// As it was logged.
+    pub food: Food,
+    pub amount: FoodAmount,
+    pub portions: Vec<FoodPortion>,
+}
+
+/// An own food as its form holds it.
+#[derive(uniffi::Record)]
+pub struct FoodDraft {
+    pub name: String,
+    pub base: FoodBase,
+    pub values: FoodValues,
+}
+
+#[derive(uniffi::Record)]
+pub struct FoodDay {
+    pub totals: FoodTotals,
+    /// All four, also without entries.
+    pub meals: Vec<MealLog>,
+}
+
+#[derive(uniffi::Record)]
+pub struct MealLog {
+    pub meal: Meal,
+    pub kcal: f64,
+    pub shares: MacroShares,
+    pub entries: Vec<FoodEntry>,
+}
+
+#[derive(uniffi::Record)]
+pub struct FoodEntry {
+    pub id: String,
+    pub name: String,
+    pub base: FoodBase,
+    pub amount: FoodAmount,
+    pub kcal: f64,
+}
+
+#[derive(uniffi::Record)]
+pub struct FoodTotals {
+    pub kcal: f64,
+    pub protein: f64,
+    pub carbs: f64,
+    pub fat: f64,
+    pub shares: MacroShares,
+    pub fibre: FoodSum,
+    pub sugar: FoodSum,
+    pub salt: FoodSum,
+}
+
+/// A total of a value that some foods do not have.
+#[derive(uniffi::Record)]
+pub struct FoodSum {
+    pub grams: f64,
+    pub is_complete: bool,
+}
+
+/// The meal to log to at a time of day.
+#[uniffi::export]
+pub fn meal_at(time: Time) -> Meal {
+    log::Meal::at(time).into()
+}
+
+/// The values of an amount, for a sheet to show while typing.
+#[uniffi::export]
+pub fn amount_values(food: Food, amount: FoodAmount) -> AmountValues {
+    let values = food::Food::from(food).values_of(&amount.into());
+    AmountValues {
+        shares: values.shares().into(),
+        values: values.into(),
+    }
+}
+
+/// An amount in g, ml or portions.
+#[uniffi::export]
+pub fn amount_total(amount: FoodAmount) -> f64 {
+    food::Amount::from(amount).total()
+}
+
+/// What a sheet starts from when another unit is picked: `portion`, or the unit of the food.
+#[uniffi::export]
+pub fn start_amount(base: FoodBase, portion: Option<FoodPortion>) -> FoodAmount {
+    food::Amount::start(base.into(), portion.map(Into::into)).into()
+}
+
+#[uniffi::export]
+impl Hugin {
+    /// The card on Today, None without entries.
+    pub fn food_card(&self, today: Date) -> Result<Option<FoodTotals>, BridgeError> {
+        Ok(log::summary(&self.store(), today)?.map(Into::into))
+    }
+
+    pub fn food_day(&self, day: Date) -> Result<FoodDay, BridgeError> {
+        let day = log::day(&self.store(), day)?;
+        Ok(FoodDay {
+            totals: day.totals.into(),
+            meals: day.meals.into_iter().map(Into::into).collect(),
+        })
+    }
+
+    /// The foods that match `text`, the best first; without a text, the ones logged last.
+    pub fn search_foods(&self, text: String) -> Result<Vec<FoundFood>, BridgeError> {
+        let found = search::search(&self.store(), &text)?;
+        Ok(found.into_iter().map(Into::into).collect())
+    }
+
+    /// The food as it is now, None once it is deleted. The form of an own food starts from it too.
+    pub fn food_sheet(&self, id: FoodId) -> Result<Option<FoodSheet>, BridgeError> {
+        let sheet = food::sheet(&self.store(), &id)?;
+        Ok(sheet.map(|sheet| FoodSheet {
+            food: sheet.food.into(),
+            amount: sheet.amount.into(),
+            portions: sheet.portions.into_iter().map(Into::into).collect(),
+        }))
+    }
+
+    /// Returns the id of the entry, by which `delete_food_entry` undoes it.
+    pub fn log_food(
+        &self,
+        day: Date,
+        meal: Meal,
+        food: FoodId,
+        amount: FoodAmount,
+        today: Date,
+    ) -> Result<String, BridgeError> {
+        let id = Uuid::now_v7();
+        let new = log::New {
+            day,
+            meal: meal.into(),
+            food,
+            amount: amount.into(),
+        };
+        log::add(&self.store(), id, now(), today, &new)?;
+        Ok(id.to_string())
+    }
+
+    /// None once the entry is deleted.
+    pub fn food_entry_sheet(&self, id: String) -> Result<Option<FoodEntrySheet>, BridgeError> {
+        let sheet = log::sheet(&self.store(), &id)?;
+        Ok(sheet.map(|sheet| FoodEntrySheet {
+            meal: sheet.entry.meal.into(),
+            food: sheet.entry.food.into(),
+            amount: sheet.entry.amount.into(),
+            portions: sheet.portions.into_iter().map(Into::into).collect(),
+        }))
+    }
+
+    pub fn update_food_entry(
+        &self,
+        id: String,
+        meal: Meal,
+        amount: FoodAmount,
+    ) -> Result<(), BridgeError> {
+        let amount = amount.into();
+        Ok(log::update(
+            &self.store(),
+            now(),
+            &id,
+            meal.into(),
+            &amount,
+        )?)
+    }
+
+    pub fn delete_food_entry(&self, id: String) -> Result<(), BridgeError> {
+        Ok(log::delete(&self.store(), now(), &id)?)
+    }
+
+    pub fn create_food(&self, draft: FoodDraft) -> Result<FoodId, BridgeError> {
+        Ok(food::create(
+            &self.store(),
+            Uuid::now_v7(),
+            now(),
+            &draft.into(),
+        )?)
+    }
+
+    pub fn update_food(&self, id: FoodId, draft: FoodDraft) -> Result<(), BridgeError> {
+        Ok(food::update(&self.store(), now(), &id, &draft.into())?)
+    }
+
+    pub fn delete_food(&self, id: FoodId) -> Result<(), BridgeError> {
+        Ok(food::delete(&self.store(), now(), &id)?)
+    }
+
+    /// Adds a portion, or gives the one with this name another size. Returns it as saved.
+    pub fn save_portion(
+        &self,
+        food: FoodId,
+        portion: FoodPortion,
+    ) -> Result<FoodPortion, BridgeError> {
+        let portion = portion.into();
+        Ok(food::save_portion(&self.store(), Uuid::now_v7(), now(), &food, &portion)?.into())
+    }
+
+    pub fn delete_portion(&self, food: FoodId, name: String) -> Result<(), BridgeError> {
+        Ok(food::delete_portion(&self.store(), now(), &food, &name)?)
+    }
+}
+
+impl From<FoodError> for BridgeError {
+    fn from(e: FoodError) -> Self {
+        match e {
+            FoodError::Sqlite(e) => Self::Store(e.to_string()),
+            FoodError::UnknownFood => Self::UnknownFood,
+            FoodError::NameMissing => Self::FoodNameMissing,
+            FoodError::ValueOutOfRange { kcal, grams } => Self::FoodValueOutOfRange { kcal, grams },
+            FoodError::AmountOutOfRange => Self::AmountOutOfRange,
+            FoodError::FutureDay => Self::FutureDay,
+        }
+    }
+}
+
+impl From<log::Meal> for Meal {
+    fn from(meal: log::Meal) -> Self {
+        match meal {
+            log::Meal::Breakfast => Self::Breakfast,
+            log::Meal::Lunch => Self::Lunch,
+            log::Meal::Dinner => Self::Dinner,
+            log::Meal::Snacks => Self::Snacks,
+        }
+    }
+}
+
+impl From<Meal> for log::Meal {
+    fn from(meal: Meal) -> Self {
+        match meal {
+            Meal::Breakfast => Self::Breakfast,
+            Meal::Lunch => Self::Lunch,
+            Meal::Dinner => Self::Dinner,
+            Meal::Snacks => Self::Snacks,
+        }
+    }
+}
+
+impl From<food::Base> for FoodBase {
+    fn from(base: food::Base) -> Self {
+        match base {
+            food::Base::Gram => Self::Gram,
+            food::Base::Millilitre => Self::Millilitre,
+            food::Base::Portion => Self::Portion,
+        }
+    }
+}
+
+impl From<FoodBase> for food::Base {
+    fn from(base: FoodBase) -> Self {
+        match base {
+            FoodBase::Gram => Self::Gram,
+            FoodBase::Millilitre => Self::Millilitre,
+            FoodBase::Portion => Self::Portion,
+        }
+    }
+}
+
+impl From<food::Values> for FoodValues {
+    fn from(values: food::Values) -> Self {
+        Self {
+            kcal: values.kcal,
+            protein: values.protein,
+            carbs: values.carbs,
+            fat: values.fat,
+            fibre: values.fibre,
+            sugar: values.sugar,
+            salt: values.salt,
+        }
+    }
+}
+
+impl From<FoodValues> for food::Values {
+    fn from(values: FoodValues) -> Self {
+        Self {
+            kcal: values.kcal,
+            protein: values.protein,
+            carbs: values.carbs,
+            fat: values.fat,
+            fibre: values.fibre,
+            sugar: values.sugar,
+            salt: values.salt,
+        }
+    }
+}
+
+impl From<[f64; 3]> for MacroShares {
+    fn from([protein, carbs, fat]: [f64; 3]) -> Self {
+        Self {
+            protein,
+            carbs,
+            fat,
+        }
+    }
+}
+
+impl From<food::Food> for Food {
+    fn from(food: food::Food) -> Self {
+        Self {
+            is_own: is_own(&food.id),
+            id: food.id,
+            name: food.name,
+            base: food.base.into(),
+            values: food.values.into(),
+        }
+    }
+}
+
+impl From<Food> for food::Food {
+    fn from(food: Food) -> Self {
+        Self {
+            id: food.id,
+            name: food.name,
+            base: food.base.into(),
+            values: food.values.into(),
+        }
+    }
+}
+
+fn is_own(id: &FoodId) -> bool {
+    matches!(id, FoodId::Own(_))
+}
+
+impl From<food::Portion> for FoodPortion {
+    fn from(portion: food::Portion) -> Self {
+        Self {
+            name: portion.name,
+            size: portion.size,
+        }
+    }
+}
+
+impl From<FoodPortion> for food::Portion {
+    fn from(portion: FoodPortion) -> Self {
+        Self {
+            name: portion.name,
+            size: portion.size,
+        }
+    }
+}
+
+impl From<food::Amount> for FoodAmount {
+    fn from(amount: food::Amount) -> Self {
+        Self {
+            quantity: amount.quantity,
+            portion: amount.portion.map(Into::into),
+        }
+    }
+}
+
+impl From<FoodAmount> for food::Amount {
+    fn from(amount: FoodAmount) -> Self {
+        Self {
+            quantity: amount.quantity,
+            portion: amount.portion.map(Into::into),
+        }
+    }
+}
+
+impl From<FoodDraft> for food::Draft {
+    fn from(draft: FoodDraft) -> Self {
+        Self {
+            name: draft.name,
+            base: draft.base.into(),
+            values: draft.values.into(),
+        }
+    }
+}
+
+impl From<search::Found> for FoundFood {
+    fn from(found: search::Found) -> Self {
+        let food = found.food;
+        Self {
+            is_own: is_own(&food.id),
+            id: food.id,
+            name: food.name,
+            base: food.base.into(),
+            kcal: food.values.kcal,
+            shares: food.values.shares().into(),
+            last: found.last.map(Into::into),
+        }
+    }
+}
+
+impl From<log::MealLog> for MealLog {
+    fn from(log: log::MealLog) -> Self {
+        Self {
+            meal: log.meal.into(),
+            kcal: log.totals.kcal,
+            shares: log.totals.shares().into(),
+            entries: log.entries.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<log::Entry> for FoodEntry {
+    fn from(entry: log::Entry) -> Self {
+        Self {
+            kcal: entry.values().kcal,
+            id: entry.id,
+            name: entry.food.name,
+            base: entry.food.base.into(),
+            amount: entry.amount.into(),
+        }
+    }
+}
+
+impl From<log::Totals> for FoodTotals {
+    fn from(totals: log::Totals) -> Self {
+        Self {
+            shares: totals.shares().into(),
+            kcal: totals.kcal,
+            protein: totals.protein,
+            carbs: totals.carbs,
+            fat: totals.fat,
+            fibre: totals.fibre.into(),
+            sugar: totals.sugar.into(),
+            salt: totals.salt.into(),
+        }
+    }
+}
+
+impl From<log::Sum> for FoodSum {
+    fn from(sum: log::Sum) -> Self {
+        Self {
+            grams: sum.grams,
+            is_complete: sum.is_complete,
+        }
+    }
+}

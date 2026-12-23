@@ -22,8 +22,8 @@ pub enum FoodError {
     UnknownFood,
     #[error("a food or portion needs a name")]
     NameMissing,
-    #[error("the value of a food is negative or impossibly high")]
-    ValueOutOfRange,
+    #[error("a value is negative, or higher than {kcal} kcal or {grams} g")]
+    ValueOutOfRange { kcal: f64, grams: f64 },
     #[error("an amount is more than 0 and at most {MOST}")]
     AmountOutOfRange,
     #[error("food cannot be logged for a future day")]
@@ -158,7 +158,8 @@ impl Values {
         let mut nutrients = needed.into_iter().chain(optional.into_iter().flatten());
         let fits =
             (0.0..=kcal).contains(&self.kcal) && nutrients.all(|g| (0.0..=grams).contains(&g));
-        fits.then_some(()).ok_or(FoodError::ValueOutOfRange)
+        fits.then_some(())
+            .ok_or(FoodError::ValueOutOfRange { kcal, grams })
     }
 
     /// Reads the columns named like the fields.
@@ -216,6 +217,14 @@ pub struct Amount {
 }
 
 impl Amount {
+    /// What to start from: one of a portion, else 100 g, 100 ml or one portion.
+    pub fn start(base: Base, portion: Option<Portion>) -> Self {
+        Self {
+            quantity: portion.as_ref().map_or(base.size(), |_| 1.0),
+            portion,
+        }
+    }
+
     /// In g, ml or portions, by the base of the food.
     pub fn total(&self) -> f64 {
         self.quantity * self.portion.as_ref().map_or(1.0, |p| p.size)
@@ -331,26 +340,21 @@ pub struct Sheet {
     pub portions: Vec<Portion>,
 }
 
-/// The food as it is now; the form of an own food starts from it too.
-pub fn sheet(store: &Store, id: &FoodId) -> Result<Sheet, FoodError> {
-    let food = find(store.conn(), id)?.ok_or(FoodError::UnknownFood)?;
+/// The food as it is now, None once it is deleted; the form of an own food starts from it too.
+pub fn sheet(store: &Store, id: &FoodId) -> Result<Option<Sheet>, FoodError> {
+    let Some(food) = find(store.conn(), id)? else {
+        return Ok(None);
+    };
     let portions = Portions::all(store.conn())?;
     let portions = portions.of(&food);
     let last = log::last(store.conn(), id)?.and_then(|entry| again(&entry, &food, portions));
-    let amount = last.unwrap_or_else(|| Amount {
-        quantity: if portions.is_empty() {
-            food.base.size()
-        } else {
-            1.0
-        },
-        portion: portions.first().cloned(),
-    });
+    let amount = last.unwrap_or_else(|| Amount::start(food.base, portions.first().cloned()));
     let portions = portions.to_vec();
-    Ok(Sheet {
+    Ok(Some(Sheet {
         food,
         amount,
         portions,
-    })
+    }))
 }
 
 /// The amount of an entry for logging its food again: a portion with the size it has now, or
@@ -371,14 +375,14 @@ pub(crate) fn again(entry: &log::Entry, food: &Food, portions: &[Portion]) -> Op
     amount.check().is_ok().then_some(amount)
 }
 
-/// Gives a food a portion, or the one it has under this name another size.
+/// Gives a food a portion, or the one it has under this name another size. Returns it as saved.
 pub fn save_portion(
     store: &Store,
     id: Uuid,
     now: i64,
     food: &FoodId,
     portion: &Portion,
-) -> Result<(), FoodError> {
+) -> Result<Portion, FoodError> {
     let name = name(&portion.name)?;
     check_size(portion.size)?;
     let base = base(store.conn(), food)?;
@@ -389,7 +393,10 @@ pub fn save_portion(
             size = excluded.size, updated_at = excluded.updated_at, deleted_at = NULL",
         (id.to_string(), food, base, name, portion.size, now),
     )?;
-    Ok(())
+    Ok(Portion {
+        name: name.to_owned(),
+        size: portion.size,
+    })
 }
 
 /// Deletes the portion of a food with this name. Entries keep it.

@@ -7,6 +7,12 @@ imports = ["java.time.LocalDate"]
 lift = "LocalDate.parse({})"
 lower = "{}.toString()"
 
+[bindings.kotlin.custom_types.Time]
+type_name = "LocalTime"
+imports = ["java.time.LocalTime"]
+lift = "LocalTime.parse({})"
+lower = "{}.toString()"
+
 [bindings.kotlin.custom_types.Weekday]
 type_name = "DayOfWeek"
 imports = ["java.time.DayOfWeek"]

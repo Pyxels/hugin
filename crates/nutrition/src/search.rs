@@ -183,7 +183,10 @@ impl Terms {
                 }));
             }
         }
-        let length = terms.iter().map(|term| term.word.len()).sum();
+        // A dried pulse is as plain as the BLS calls it, or its cooked one would be shorter.
+        let is_dried_pulse = name.ends_with("reif, getrocknet");
+        let added = if is_dried_pulse { "getrocknet" } else { "" };
+        let length = terms.iter().map(|term| term.word.len()).sum::<usize>() - added.len();
         for index in 0..terms.len() {
             for (part, synonym) in SYNONYMS {
                 if terms[index].word.contains(part) {
@@ -458,8 +461,8 @@ mod tests {
         ("Spinat", "Spinat roh"),
         ("Champignons", "Champignon roh"),
         ("Feldsalat", "Feldsalat/Rapunzel, roh"),
-        ("Linsen", "Linse reif"),
-        ("Kichererbsen", "Kichererbse reif"),
+        ("Linsen", "Linse reif, getrocknet"),
+        ("Kichererbsen", "Kichererbse reif, getrocknet"),
         ("Hähnchenbrust", "Hähnchen Brust"),
         ("Hähnchen Brust", "Hähnchen Brust"),
         ("Haehnchenbrustfilet", "Hähnchen Brustfilet, roh"),
@@ -485,8 +488,8 @@ mod tests {
         ("Zucker", "Zucker weiß"),
         ("Basmatireis", "Reis poliert, roh"),
         ("Naturreis", "Reis unpoliert, roh"),
-        ("Rote Linsen", "Linse rot reif"),
-        ("Weiße Bohnen", "Gartenbohne reif"),
+        ("Rote Linsen", "Linse rot reif, getrocknet"),
+        ("Weiße Bohnen", "Gartenbohne reif, getrocknet"),
         ("Gekochtes Ei", "Hühnerei gekocht"),
         ("Joghurt natur", "Joghurt mild, mind. 3,5 % Fett"),
         ("Salatgurke", "Gurke roh"),
@@ -546,6 +549,27 @@ mod tests {
             })
             .collect();
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn dried_pulses_come_before_cooked_ones() {
+        let store = store();
+        let foods = || bls::all().iter().map(|entry| entry.food.name.as_str());
+        let mut pairs = 0;
+        for dried in foods().filter(|name| name.ends_with(" reif, getrocknet")) {
+            let pulse = dried.strip_suffix(" reif, getrocknet").unwrap();
+            let pair = words(&format!("{pulse} reif, gekocht"));
+            let cooked = foods().find(|name| words(name) == pair).unwrap();
+            let word = pulse.split(" (").next().unwrap();
+            for text in [word.to_owned(), format!("{word}n"), format!("{word} reif")] {
+                let found = names(&store, &text);
+                let place = |name| found.iter().position(|n| n == name);
+                let (dried, cooked) = (place(dried).unwrap(), place(cooked).unwrap());
+                assert!(dried < cooked, "{text}: {found:#?}");
+            }
+            pairs += 1;
+        }
+        assert_eq!(pairs, 11);
     }
 
     fn store() -> Store {

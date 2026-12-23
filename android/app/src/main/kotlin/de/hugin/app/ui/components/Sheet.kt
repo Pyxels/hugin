@@ -13,8 +13,19 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import de.hugin.app.Core
 import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.BridgeException
+import de.hugin.bridge.Hugin
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /** A sheet over the current screen, as high as its content. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,3 +53,47 @@ fun rememberHuginSheetState(): SheetState =
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
+
+/** Writes what a sheet holds and closes it, or keeps it open with the [error]. */
+@OptIn(ExperimentalMaterial3Api::class)
+class SheetWriter(
+    private val core: Core,
+    val state: SheetState,
+    private val scope: CoroutineScope,
+    private val onClose: () -> Unit,
+) {
+    var error by mutableStateOf<BridgeException?>(null)
+    var isWriting by mutableStateOf(false)
+        private set
+
+    fun <T> writeAndClose(onWritten: (T) -> Unit = {}, call: (Hugin) -> T) {
+        if (isWriting) return
+        isWriting = true
+        scope.launch {
+            val result =
+                try {
+                    core.write(call)
+                } catch (e: BridgeException) {
+                    error = e
+                    isWriting = false
+                    return@launch
+                }
+            onWritten(result)
+            // A drag can interrupt the animation; the sheet closes all the same.
+            try {
+                state.hide()
+            } finally {
+                onClose()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun rememberSheetWriter(core: Core, onClose: () -> Unit): SheetWriter {
+    val state = rememberHuginSheetState()
+    val scope = rememberCoroutineScope()
+    val close by rememberUpdatedState(onClose)
+    return remember(core) { SheetWriter(core, state, scope) { close() } }
+}

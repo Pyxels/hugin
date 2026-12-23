@@ -20,6 +20,13 @@ def number(value):
     return f"{round(float(text), 2):g}"
 
 
+def name(code, text):
+    """Pulses that are only "reif" are the dried ones."""
+    text = " ".join(text.split())
+    is_dried = code.startswith(("G7", "H7")) and text.endswith(" reif")
+    return f"{text}, getrocknet" if is_dried else text
+
+
 rows = openpyxl.load_workbook(sys.argv[1], read_only=True).active.iter_rows(values_only=True)
 head = [str(cell).split(" ")[0] for cell in next(rows)]
 columns = [head.index(name) for name in COLUMNS]
@@ -28,4 +35,4 @@ for row in rows:
     if "" in values[:4]:
         print("left out:", row[1], file=sys.stderr)
         continue
-    print(row[0], " ".join(row[1].split()), *values, sep="\t")
+    print(row[0], name(row[0], row[1]), *values, sep="\t")
