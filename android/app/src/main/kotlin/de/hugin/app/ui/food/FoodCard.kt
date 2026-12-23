@@ -1,12 +1,18 @@
 package de.hugin.app.ui.food
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,18 +27,31 @@ import androidx.compose.ui.semantics.semantics
 import de.hugin.app.R
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.ProgressBar
+import de.hugin.app.ui.targets.TargetProgress
+import de.hugin.app.ui.targets.leftText
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.DayTarget
+import de.hugin.bridge.FoodCard
+import de.hugin.bridge.FoodDay
 import de.hugin.bridge.FoodSum
 import de.hugin.bridge.FoodTotals
+import kotlin.math.abs
 
-/** The food of the day on Today, [totals] null when nothing is logged. */
+/** The food of the day on Today, beside its target once there is a goal. */
 @Composable
-fun FoodCard(totals: FoodTotals?, onClick: () -> Unit) {
-    HuginCard(onClick = onClick) {
+fun FoodCard(card: FoodCard, onClick: () -> Unit, onSetGoal: () -> Unit) {
+    val target = card.target
+    if (target != null) {
+        HuginCard(onClick = onClick) { TargetProgress(card.totals, target) }
+        return
+    }
+    HuginCard(onClick = onClick, contentPadding = SetGoalPadding) {
         CardLabel(R.drawable.ic_food, stringResource(R.string.food))
+        val totals = card.totals
         if (totals == null) {
             Text(
                 stringResource(R.string.food_none_today),
@@ -44,12 +63,73 @@ fun FoodCard(totals: FoodTotals?, onClick: () -> Unit) {
             MacroBar(totals.shares, height = ChartMark.barLarge)
             MacroGrams(totals.protein, totals.carbs, totals.fat)
         }
+        SetGoalButton(onSetGoal)
+    }
+}
+
+/** For a card that ends with a button, which brings its own space. */
+private val SetGoalPadding =
+    PaddingValues(
+        start = Space.card,
+        top = Space.card,
+        end = Space.card,
+        bottom = Space.tight,
+    )
+
+@Composable
+private fun SetGoalButton(onClick: () -> Unit) {
+    TextButton(onClick, contentPadding = PaddingValues()) {
+        Text(stringResource(R.string.target_set_goal))
     }
 }
 
 /**
- * The totals of a day, a recipe or an entry of one. A tap shows fibre, sugar and salt too. [header]
- * says what they are for.
+ * The totals of a day on Food, with its target. The card opens the targets, its arrow shows fibre,
+ * sugar and salt.
+ */
+@Composable
+fun DayTotalsCard(log: FoodDay, onOpenTargets: () -> Unit) {
+    var showsAll by rememberSaveable { mutableStateOf(false) }
+    val (totals, target) = log
+    HuginCard(
+        onClick = onOpenTargets,
+        contentPadding = if (log.hasGoal) PaddingValues(Space.card) else SetGoalPadding,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Kcal(totals.kcal, target)
+                if (target != null) {
+                    Text(
+                        stringResource(target.leftText, abs(target.left).toDouble()),
+                        Modifier.padding(end = Space.tight),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+            IconButton(
+                { showsAll = !showsAll },
+                // The arrow lines up with the bar, not its touch target.
+                Modifier.offset(x = (Space.touchTarget - IconSize.large) / 2)
+                    .size(Space.touchTarget),
+            ) {
+                MoreArrow(showsAll)
+            }
+        }
+        if (target == null) MacroBar(totals.shares, height = ChartMark.barLarge)
+        else ProgressBar(target.share, height = ChartMark.barLarge)
+        MacroGrams(totals.protein, totals.carbs, totals.fat)
+        if (showsAll) MoreValues(totals)
+        if (!log.hasGoal) SetGoalButton(onOpenTargets)
+    }
+}
+
+/**
+ * The totals of a recipe or an entry of one. A tap shows fibre, sugar and salt too. [header] says
+ * what they are for.
  */
 @Composable
 fun TotalsCard(totals: FoodTotals, header: @Composable () -> Unit = {}) {
@@ -62,38 +142,44 @@ fun TotalsCard(totals: FoodTotals, header: @Composable () -> Unit = {}) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Kcal(totals.kcal)
-            Icon(
-                painterResource(R.drawable.ic_chevron_down),
-                stringResource(
-                    if (showsAll) R.string.food_fewer_values else R.string.food_more_values
-                ),
-                Modifier.size(IconSize.large).rotate(if (showsAll) 180f else 0f),
-                tint = Palette.muted,
-            )
+            MoreArrow(showsAll)
         }
         MacroBar(totals.shares, height = ChartMark.barLarge)
         MacroGrams(totals.protein, totals.carbs, totals.fat)
-        if (showsAll) {
-            val sums =
-                listOf(
-                    R.string.food_fibre to totals.fibre,
-                    R.string.food_sugar to totals.sugar,
-                    R.string.food_salt to totals.salt,
-                )
-            sums.forEach { (name, sum) -> SumRow(stringResource(name), sum) }
-            if (sums.any { (_, sum) -> !sum.isComplete }) {
-                Text(
-                    stringResource(R.string.food_incomplete_about),
-                    color = Palette.muted,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
+        if (showsAll) MoreValues(totals)
     }
 }
 
 @Composable
-private fun Kcal(kcal: Double) {
+private fun MoreArrow(showsAll: Boolean) {
+    Icon(
+        painterResource(R.drawable.ic_chevron_down),
+        stringResource(if (showsAll) R.string.food_fewer_values else R.string.food_more_values),
+        Modifier.size(IconSize.large).rotate(if (showsAll) 180f else 0f),
+        tint = Palette.muted,
+    )
+}
+
+@Composable
+private fun MoreValues(totals: FoodTotals) {
+    val sums =
+        listOf(
+            R.string.food_fibre to totals.fibre,
+            R.string.food_sugar to totals.sugar,
+            R.string.food_salt to totals.salt,
+        )
+    sums.forEach { (name, sum) -> SumRow(stringResource(name), sum) }
+    if (sums.any { (_, sum) -> !sum.isComplete }) {
+        Text(
+            stringResource(R.string.food_incomplete_about),
+            color = Palette.muted,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun Kcal(kcal: Double, target: DayTarget? = null) {
     Row(
         Modifier.semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(Space.tight),
@@ -104,7 +190,8 @@ private fun Kcal(kcal: Double) {
             style = MaterialTheme.typography.headlineMedium,
         )
         Text(
-            stringResource(R.string.food_kcal_unit),
+            if (target == null) stringResource(R.string.food_kcal_unit)
+            else stringResource(R.string.target_of, target.kcal.toDouble()),
             Modifier.alignByBaseline(),
             color = Palette.muted,
             style = MaterialTheme.typography.bodyMedium,

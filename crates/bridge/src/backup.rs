@@ -6,7 +6,7 @@ use hugin_store::{Holding, Store};
 use jiff::civil::Date;
 use uuid::Uuid;
 
-use crate::{BridgeError, Hugin, MODULES};
+use crate::{BridgeError, Hugin, MODULES, target};
 
 #[derive(uniffi::Record)]
 pub struct BackupStatus {
@@ -142,28 +142,30 @@ impl Hugin {
 
     pub fn import_checked(&self, today: Date) -> Result<(), BridgeError> {
         let id = Uuid::now_v7();
-        keeping_this_phones_state(&mut self.store(), |store| {
+        keeping_this_phones_state(&mut self.store(), today, |store| {
             backup::replace(store, &self.files, &MODULES, id, today)
         })
     }
 
     pub fn undo_import(&self, today: Date) -> Result<(), BridgeError> {
-        keeping_this_phones_state(&mut self.store(), |store| {
+        keeping_this_phones_state(&mut self.store(), today, |store| {
             backup::undo(store, &self.files, &MODULES, today)
         })
     }
 }
 
 /// Runs `replace`, which replaces the database, without taking over what only holds on the phone
-/// and at the time the other data comes from.
+/// and at the time the other data comes from. The Mondays since then are checked like at a start.
 fn keeping_this_phones_state(
     store: &mut Store,
+    today: Date,
     replace: impl FnOnce(&mut Store) -> Result<(), BackupError>,
 ) -> Result<(), BridgeError> {
     let key = hugin_garmin::KeyState::read(store)?;
     replace(store)?;
     key.restore(store)?;
-    Ok(hugin_habits::forget(store)?)
+    hugin_habits::forget(store)?;
+    target::begin_day(store, today)
 }
 
 impl From<BackupError> for BridgeError {

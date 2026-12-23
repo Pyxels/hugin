@@ -12,6 +12,7 @@ mod habits;
 mod health;
 mod product;
 mod recipe;
+mod target;
 mod weight;
 
 use std::path::Path;
@@ -70,6 +71,12 @@ pub enum BridgeError {
     HabitNoWeekday,
     #[error("the number is not between {low} and {high}")]
     HabitNumberOutOfRange { low: u32, high: u32 },
+    #[error("a target needs a weight")]
+    TargetWithoutWeight,
+    #[error("a target needs an expenditure")]
+    TargetWithoutExpenditure,
+    #[error("the expenditure is not between {low} and {high} kcal")]
+    ExpenditureOutOfRange { low: f64, high: f64 },
     #[error("the food was deleted")]
     UnknownFood,
     #[error("the food or portion has no name")]

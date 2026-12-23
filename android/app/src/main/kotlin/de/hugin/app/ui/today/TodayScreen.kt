@@ -20,6 +20,7 @@ import de.hugin.app.Core
 import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.CardsBelow
 import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.food.FoodCard
@@ -31,6 +32,7 @@ import de.hugin.app.ui.long
 import de.hugin.app.ui.settings.ExportReminderCard
 import de.hugin.app.ui.settings.GarminHintCard
 import de.hugin.app.ui.settings.garminKeyHint
+import de.hugin.app.ui.targets.ProposalCard
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.weight.WeightCard
 import java.time.LocalDate
@@ -45,6 +47,7 @@ fun TodayScreen(
     bottomBar: @Composable () -> Unit,
     onOpenFood: () -> Unit,
     onOpenHealth: () -> Unit,
+    onOpenTargets: () -> Unit,
     onOpenWeight: () -> Unit,
     onOpenHabit: (id: String, day: LocalDate) -> Unit,
     onOpenHabits: () -> Unit,
@@ -89,30 +92,33 @@ fun TodayScreen(
                     onLater = { core.send { it.snoozeExportReminder(today) } },
                 )
             }
-            FoodCard(food.value, onOpenFood)
-            if (keyExpiresOn != null || health.value.hasData) {
-                Row(
-                    Modifier.height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(Space.gap),
-                ) {
-                    val half = Modifier.weight(1f).fillMaxHeight()
-                    SmallSleepCard(health.value, today, onOpenHealth, half)
-                    WeightCard(weight.value, onOpenWeight, half)
+            CardsBelow(listOf(food.value.proposal)) {
+                food.value.proposal?.let { ProposalCard(core, it) }
+                FoodCard(food.value, onOpenFood, onSetGoal = onOpenTargets)
+                if (keyExpiresOn != null || health.value.hasData) {
+                    Row(
+                        Modifier.height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(Space.gap),
+                    ) {
+                        val half = Modifier.weight(1f).fillMaxHeight()
+                        SmallSleepCard(health.value, today, onOpenHealth, half)
+                        WeightCard(weight.value, onOpenWeight, half)
+                    }
+                    NumbersCard(health.value.numbers, today, onOpenHealth)
+                } else {
+                    WeightCard(weight.value, onOpenWeight)
                 }
-                NumbersCard(health.value.numbers, today, onOpenHealth)
-            } else {
-                WeightCard(weight.value, onOpenWeight)
+                HabitsCard(
+                    habits.value,
+                    timer,
+                    onTick = { habit, done ->
+                        timer.tick(habit.id, habits.value.day, done)
+                    },
+                    onOpen = { onOpenHabit(it.id, habits.value.day) },
+                    onOpenAll = onOpenHabits,
+                    onNew = onNewHabit,
+                )
             }
-            HabitsCard(
-                habits.value,
-                timer,
-                onTick = { habit, done ->
-                    timer.tick(habit.id, habits.value.day, done)
-                },
-                onOpen = { onOpenHabit(it.id, habits.value.day) },
-                onOpenAll = onOpenHabits,
-                onNew = onNewHabit,
-            )
         }
     }
 }

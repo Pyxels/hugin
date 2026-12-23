@@ -9,7 +9,7 @@ use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, Value
 use uuid::Uuid;
 
 use crate::log;
-use crate::plan::TargetError;
+use crate::plan::{self, TargetError};
 
 /// How many days before today are asked about.
 const ASKED_DAYS: i32 = 28;
@@ -103,6 +103,16 @@ pub fn doubts(store: &Store, today: Date) -> Result<Vec<Doubt>, TargetError> {
     Ok(asked.map(|(day, kcal)| Doubt { day, kcal }).collect())
 }
 
+/// The day that Food asks about while it shows `shown`: that day itself, or the latest of all on
+/// today. None without a goal, for only a target is learned from the days.
+pub fn question(store: &Store, today: Date, shown: Date) -> Result<Option<Doubt>, TargetError> {
+    if !plan::has_goal(store, today)? {
+        return Ok(None);
+    }
+    let mut doubts = doubts(store, today)?.into_iter();
+    Ok(doubts.find(|doubt| shown == today || doubt.day == shown))
+}
+
 fn median(mut values: Vec<f64>) -> Option<f64> {
     values.sort_by(f64::total_cmp);
     let (low, high) = (values.len().checked_sub(1)? / 2, values.len() / 2);
@@ -157,6 +167,7 @@ fn marks(store: &Store) -> Result<BTreeMap<Date, Mark>, TargetError> {
 mod tests {
     use super::*;
     use crate::fixture::{Fixture, day};
+    use crate::target::{Choice, Goal};
 
     #[test]
     fn a_day_below_half_the_median_of_the_others_is_asked_about_once() {
@@ -190,6 +201,14 @@ mod tests {
         f.eat(7, 999.0);
         assert_eq!(asked(8), [day(7)]);
         assert!(asked(36).is_empty());
+
+        let question = |shown| question(&f.store, day(8), day(shown)).unwrap();
+        assert_eq!(question(8), None);
+        f.weigh(0, 80.0);
+        plan::set_expenditure(&f.store, Uuid::now_v7, 1, day(8), 2400.0).unwrap();
+        f.choose(8, Choice::new(Goal::Hold));
+        assert_eq!(question(8).unwrap().day, day(7));
+        assert_eq!((question(7), question(6)), (question(8), None));
 
         let future = mark(&f.store, Uuid::now_v7(), 1, day(8), day(9), Mark::Fasted);
         assert!(matches!(future, Err(TargetError::FutureDay)));

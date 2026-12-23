@@ -4,6 +4,8 @@ use std::ops::RangeInclusive;
 
 use jiff::civil::Weekday;
 
+use crate::food;
+
 /// What a kilogram more or less a week is in kcal a day: 7700 / 7.
 const KCAL_PER_WEEKLY_KG: f64 = 1100.0;
 
@@ -18,6 +20,16 @@ const LEAST_FAT: f64 = 0.6;
 
 const MOST_HIGHER_DAYS: usize = 3;
 
+/// The number of a [`Choice`] that a button steps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Number {
+    WeeklyPercent,
+    Floor,
+    ProteinPerKg,
+    FatPercent,
+    HigherPercent,
+}
+
 /// The weekly change aimed at, in percent of the trend weight.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Goal {
@@ -29,6 +41,10 @@ pub enum Goal {
 impl Goal {
     pub const LOSE: RangeInclusive<f64> = 0.25..=1.0;
     pub const GAIN: RangeInclusive<f64> = 0.1..=0.5;
+
+    /// To lose or gain at the default rate.
+    pub const LOSE_DEFAULT: Self = Self::Lose(0.5);
+    pub const GAIN_DEFAULT: Self = Self::Gain(0.25);
 
     fn is_valid(self) -> bool {
         match self {
@@ -44,6 +60,15 @@ impl Goal {
             Self::Lose(percent) => -percent,
             Self::Hold => 0.0,
             Self::Gain(percent) => percent,
+        }
+    }
+
+    /// The next rate up or down.
+    fn stepped(self, up: bool) -> Option<Self> {
+        match self {
+            Self::Lose(percent) => step(percent, 20.0, up, &Self::LOSE).map(Self::Lose),
+            Self::Hold => None,
+            Self::Gain(percent) => step(percent, 20.0, up, &Self::GAIN).map(Self::Gain),
         }
     }
 
@@ -90,6 +115,41 @@ impl Choice {
         }
     }
 
+    /// With the next value up or down of a number, None past its last one.
+    pub fn stepped(&self, number: Number, up: bool) -> Option<Self> {
+        let whole = |value: u32, per_one: f64, range: &RangeInclusive<u32>| {
+            let range = f64::from(*range.start())..=f64::from(*range.end());
+            step(f64::from(value), per_one, up, &range).map(|value| value.round() as u32)
+        };
+        let mut next = self.clone();
+        match number {
+            Number::WeeklyPercent => next.goal = self.goal.stepped(up)?,
+            Number::Floor => next.floor = whole(self.floor, 0.02, &Self::FLOOR)?,
+            Number::ProteinPerKg => {
+                next.protein_per_kg = step(self.protein_per_kg, 10.0, up, &Self::PROTEIN_PER_KG)?;
+            }
+            Number::FatPercent => {
+                next.fat_percent = whole(self.fat_percent, 1.0, &Self::FAT_PERCENT)?;
+            }
+            Number::HigherPercent => {
+                next.higher_percent = whole(self.higher_percent, 0.2, &Self::HIGHER_PERCENT)?;
+            }
+        }
+        Some(next)
+    }
+
+    /// With `day` as a higher day, or without it if it is one. None if there are too many.
+    pub fn toggled(&self, day: Weekday) -> Option<Self> {
+        let mut next = self.clone();
+        next.higher_days.retain(|other| *other != day);
+        if next.higher_days.len() == self.higher_days.len() {
+            next.higher_days.push(day);
+            next.higher_days
+                .sort_by_key(|day| day.to_monday_zero_offset());
+        }
+        (next.higher_days.len() <= MOST_HIGHER_DAYS).then_some(next)
+    }
+
     pub(crate) fn is_valid(&self) -> bool {
         self.goal.is_valid()
             && Self::FLOOR.contains(&self.floor)
@@ -119,6 +179,14 @@ pub struct Target {
     pub carbs: u32,
     pub fat: u32,
     pub is_higher: bool,
+}
+
+impl Target {
+    /// The parts of the bar of protein, carbs and fat.
+    pub fn shares(&self) -> [f64; 3] {
+        let [protein, carbs, fat] = [self.protein, self.carbs, self.fat].map(f64::from);
+        food::energy_shares(protein, carbs, fat)
+    }
 }
 
 /// A target, as what it was decided with.
@@ -176,8 +244,16 @@ impl Basis {
         } else {
             tens(mean * (7.0 - higher * factor) / (7.0 - higher))
         };
+        self.split(kcal, is_higher)
+    }
 
-        let (protein, fat_share) = self.protein_and_fat_share(mean);
+    /// The mean of the week with its macros.
+    pub fn mean(&self) -> Target {
+        self.split(f64::from(self.kcal().0), false)
+    }
+
+    fn split(&self, kcal: f64, is_higher: bool) -> Target {
+        let (protein, fat_share) = self.protein_and_fat_share(f64::from(self.kcal().0));
         let protein = protein.min(kcal / 4.0).round();
         // Rounding can take a gram more than there is.
         let fat = ((kcal - 4.0 * protein) * fat_share / 9.0).max(0.0).round();
@@ -189,6 +265,15 @@ impl Basis {
             fat: fat as u32,
             is_higher,
         }
+    }
+
+    /// Whether the mean of the week has the protein and fat that were chosen.
+    pub fn macros_fit(&self) -> bool {
+        let kcal = f64::from(self.kcal().0);
+        let protein = self.kg * self.choice.protein_per_kg;
+        let fat = kcal * f64::from(self.choice.fat_percent) / 100.0;
+        let fits = 4.0 * protein + fat <= kcal;
+        fits && fat >= self.kg * LEAST_FAT * 9.0
     }
 
     /// The protein of every day in g, and which part of the other kcal is fat.
@@ -214,6 +299,13 @@ impl Basis {
 /// The weekly change in kg that eating `kcal` a day leads to.
 pub(crate) fn weekly_kg(kcal: u32, expenditure: f64) -> f64 {
     (f64::from(kcal) - expenditure) / KCAL_PER_WEEKLY_KG
+}
+
+/// The next of the values that are 1 / `per_one` apart, None past the last one in `range`.
+fn step(value: f64, per_one: f64, up: bool, range: &RangeInclusive<f64>) -> Option<f64> {
+    let moved = (value * per_one).round() + if up { 1.0 } else { -1.0 };
+    let next = (moved / per_one).clamp(*range.start(), *range.end());
+    (if up { next > value } else { next < value }).then_some(next)
 }
 
 fn tens(kcal: f64) -> f64 {
@@ -268,7 +360,11 @@ mod tests {
             let mut basis = basis(Goal::Hold, expenditure, kg);
             basis.choice.protein_per_kg = protein_per_kg;
             basis.choice.fat_percent = fat_percent;
-            grams(basis.on(Weekday::Monday))
+            assert_eq!(basis.on(Weekday::Monday), basis.mean());
+            let fits = basis.kg * protein_per_kg * 4.0 + 1.0 < basis.expenditure
+                && [(2000.0, 80.0)].contains(&(expenditure, kg));
+            assert_eq!(basis.macros_fit(), fits);
+            grams(basis.mean())
         };
         // 1.8 * 80; 30 % are 600 kcal; 2000 - 576 - 67 * 9 = 821 kcal are left.
         assert_eq!(on(2000.0, 80.0, 1.8, 30), [2000, 144, 205, 67]);
@@ -343,6 +439,41 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_number_is_stepped_to_the_ends_of_its_range() {
+        let all = |number, up| {
+            let start = Choice::new(Goal::Lose(0.5));
+            let steps = std::iter::successors(Some(start), |c| c.stepped(number, up));
+            let steps: Vec<Choice> = steps.collect();
+            assert!(steps.iter().all(Choice::is_valid));
+            (steps.len() - 1, steps[steps.len() - 1].clone())
+        };
+        let (count, last) = all(Number::WeeklyPercent, true);
+        assert_eq!((count, last.goal), (10, Goal::Lose(1.0)));
+        assert_eq!(all(Number::WeeklyPercent, false).1.goal, Goal::Lose(0.25));
+        let (count, last) = all(Number::Floor, false);
+        assert_eq!((count, last.floor), (6, 1200));
+        assert_eq!(all(Number::Floor, true).0, 0);
+        assert_eq!(all(Number::ProteinPerKg, true).1.protein_per_kg, 2.2);
+        assert_eq!(all(Number::ProteinPerKg, false).1.protein_per_kg, 1.2);
+        assert_eq!(all(Number::FatPercent, true).1.fat_percent, 50);
+        let (count, last) = all(Number::HigherPercent, true);
+        assert_eq!((count, last.higher_percent), (6, 50));
+        assert_eq!(all(Number::HigherPercent, false).1.higher_percent, 5);
+    }
+
+    #[test]
+    fn at_most_three_days_are_higher() {
+        use Weekday::{Monday, Saturday, Sunday, Tuesday};
+        let toggle = |choice: Choice, day| choice.toggled(day);
+        let mut three = [Sunday, Monday, Saturday].into_iter();
+        let three = three.try_fold(Choice::new(Goal::Hold), toggle).unwrap();
+        assert_eq!(three.higher_days, [Monday, Saturday, Sunday]);
+        assert_eq!(three.toggled(Tuesday), None);
+        let two = three.toggled(Saturday).unwrap();
+        assert_eq!(two.higher_days, [Monday, Sunday]);
     }
 
     #[test]

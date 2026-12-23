@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Expenditure and targets
@@ -10,14 +10,14 @@ Hugin learns how many calories you burn from what you log and weigh, and propose
 
 Days that count
 - A past day with at least one entry counts, unless it is marked incomplete. An empty day counts only when marked as fasted. Today never counts.
-- A day below half the median of the other counted days asks once on Food whether it is incomplete, for the last 28 days. Any day can be marked or unmarked by hand.
+- A day below half the median of the other counted days asks once on Food whether it is incomplete, for the last 28 days. It asks only once there is a goal, one day at a time, and a tap on the question opens the day. Any past day can be marked or unmarked by hand below its meals: as incomplete, or as fasted when it is empty.
 
 Expenditure `E`, checked every Monday
 - Window: from the day of the last weigh-in back 28 days, at most to the first food day or weigh-in. `n` days long, `c` of them count, the weigh-in day itself does not.
 - `raw = mean kcal of the counted days - 7700 * trend change / n`, with the trend from spec 001.
 - `new E = E + c / 28 * (raw - E)`, moved by at most 150 kcal.
 - `E` is held when `n < 14`, `c < 10`, fewer than 4 of the last 7 days count, or the last weigh-in is over 7 days old.
-- Each Monday uses only what is known of the days before it. Missed Mondays are checked in order when the app opens, as if it had been opened on each. A Monday that changed `E` is never checked again: later corrections count from the next one. A held Monday is checked again until a later change of `E`.
+- Each Monday uses only what is known of the days before it. Missed Mondays are checked in order when the app opens, as if it had been opened on each, also after an import. A Monday that changed `E` is never checked again: later corrections count from the next one. A held Monday is checked again until a later change of `E`.
 - It starts at the average of Garmin's total calories over the last 28 days, if at least 14 exist, or at a typed number. It can be overwritten at any time, and the target follows at once. It stays between 1,000 and 6,000 kcal.
 
 Goal and target
@@ -34,19 +34,22 @@ Higher days
 - The targets screen shows the seven days as bars. A change applies from today, past days keep theirs.
 
 Weekly proposal
-- On Monday a card on Today and Food proposes the new target with the reason ("2,080 kcal, 60 less: you burn a bit less than estimated"). Accept or keep; without an answer the old target stays and the proposal ends with the week. A held `E` proposes nothing, nor does a target less than 50 kcal from the current one; `E` still moves, so small changes add up.
+- On Monday a card on Today and Food proposes the new target with the reason ("2,080 kcal, 60 less: you burn less than estimated", or that the weight has changed). Accept or keep; without an answer the old target stays and the proposal ends with the week. A held `E` proposes nothing, nor does a target less than 50 kcal from the current one; `E` still moves, so small changes add up.
 - Changing macros or higher days does not accept a proposal; a new goal, floor or typed `E` replaces it.
 - Each accepted target applies from that day, past days keep theirs.
 
 Screens
 - Food and Today show the target, what is left and the macro targets as designed. Over the target the bar is full and says "120 over".
-- Tapping the totals on Food opens the targets screen: goal, target, macros, `E` with its course over time, and its state: "Start estimate", "Learning, 6 of 10 days logged", "Paused: no weight for 7 days".
+- Without a goal both look as before, with a "Set a goal" button. Days before the first goal show no target.
+- Tapping the totals on Food opens the targets screen: goal, target, macros, higher days, and `E` with its course over time and where it comes from: "Start estimate" or "Learned". Each card opens a sheet that shows what a change leads to before it is saved.
+- The state of `E` is the first that applies: "Paused: no weight logged yet", "Paused: no weight for 7 days", "Learning, food and weight cover 9 of 14 days", "Learning, 6 of 10 days logged", "Paused: 2 of the last 7 days logged, 4 are needed", "Learning, checked every Monday".
+- Before the first goal the targets screen asks for a weight and `E`, then for the goal.
 - For four weeks after a goal change it says that water weight can shift the estimate.
 
 ## Acceptance
 
-- [ ] Setting a goal shows targets on Food and Today at once; a Monday proposal can be accepted and declined.
-- [ ] Rust tests cover the formula with a worked example, each hold rule, the cap, incomplete and fasted days, every limit, higher days and their floor, macros that do not fit, and past targets.
+- [x] Setting a goal shows targets on Food and Today at once; a Monday proposal can be accepted and declined.
+- [x] Rust tests cover the formula with a worked example, each hold rule, the cap, incomplete and fasted days, every limit, higher days and their floor, macros that do not fit, and past targets.
 
 ## Out of scope
 

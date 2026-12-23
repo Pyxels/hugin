@@ -76,6 +76,9 @@ object ChartMark {
     val plot = 180.dp
     val ring = 36.dp
     val ringLine = 4.dp
+    val ringLarge = 116.dp
+    val week = 64.dp
+    val weekWidth = 24.dp
     const val FILL_ALPHA = 0.1f
     const val DOT_ALPHA = 0.5f
 }

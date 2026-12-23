@@ -31,7 +31,6 @@ import de.hugin.app.HabitTimer
 import de.hugin.app.LogMessage
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
-import de.hugin.app.query
 import de.hugin.app.ui.components.BottomBar
 import de.hugin.app.ui.components.Tab
 import de.hugin.app.ui.food.AddFoodScreen
@@ -60,6 +59,7 @@ import de.hugin.app.ui.settings.FoodDataScreen
 import de.hugin.app.ui.settings.GarminScreen
 import de.hugin.app.ui.settings.SettingsScreen
 import de.hugin.app.ui.settings.YourDataScreen
+import de.hugin.app.ui.targets.TargetsScreen
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.today.TodayScreen
 import de.hugin.app.ui.weight.WeightScreen
@@ -71,6 +71,7 @@ import de.hugin.bridge.FoodLookup
 import java.io.Serializable
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlinx.coroutines.ensureActive
 
 /** Today is at the bottom of the back stack, another tab over it, and the others over a tab. */
 private sealed interface Screen : Serializable {
@@ -107,6 +108,8 @@ private sealed interface Screen : Serializable {
         Screen
 
     data class Adjust(val target: ToAdjust) : Screen
+
+    data object Targets : Screen
 
     data object Weight : Screen
 
@@ -149,7 +152,7 @@ fun App(
     habitToOpen: HabitOnDay?,
     onHabitOpened: () -> Unit,
 ) {
-    val opened = core.query {}
+    val now = core.timeOfBegunDay()
     val failure by core.failure.collectAsStateWithLifecycle()
     LifecycleResumeEffect(core) {
         core.retry()
@@ -170,9 +173,10 @@ fun App(
         )
         return
     }
-    if (opened != null) {
+    if (now != null) {
         Screens(
             core,
+            now,
             foodLogger,
             productFinder,
             backup,
@@ -187,6 +191,7 @@ fun App(
 @Composable
 private fun Screens(
     core: Core,
+    now: LocalDateTime,
     foodLogger: FoodLogger,
     productFinder: ProductFinder,
     backup: Backup,
@@ -195,7 +200,6 @@ private fun Screens(
     habitToOpen: HabitOnDay?,
     onHabitOpened: () -> Unit,
 ) {
-    val now = currentTime()
     val today = now.toLocalDate()
     val timer = rememberTimerControls(core, habitTimer, today)
 
@@ -294,6 +298,7 @@ private fun Screens(
                         openTab(Tab.Food)
                     },
                     onOpenHealth = { openTab(Tab.Health) },
+                    onOpenTargets = { open(Screen.Targets) },
                     onOpenWeight = { open(Screen.Weight) },
                     onOpenHabit = { id, day -> habitSheet = HabitOnDay(id, day) },
                     onOpenHabits = { openTab(Tab.Habits) },
@@ -309,6 +314,7 @@ private fun Screens(
                     bottomBar = { bottomBar(Tab.Food) },
                     onAdd = { day, meal -> open(Screen.AddFood(MealOnDay(day, meal))) },
                     onOpen = { id, day -> entrySheet = EntryOnDay(id, day) },
+                    onOpenTargets = { open(Screen.Targets) },
                     onSaveAsRecipe = { day, meal ->
                         open(Screen.RecipeForm(null, MealOnDay(day, meal), isMeal = true))
                     },
@@ -401,6 +407,13 @@ private fun Screens(
                     onOpenActivities = { open(Screen.Activities) },
                 )
             Screen.Activities -> ActivitiesScreen(core, onBack = back)
+            Screen.Targets ->
+                TargetsScreen(
+                    core = core,
+                    today = today,
+                    onBack = back,
+                    onLogWeight = { weightSheet = today },
+                )
             Screen.Weight ->
                 WeightScreen(
                     core = core,
@@ -504,6 +517,31 @@ private fun Screens(
         }
     }
     DiscardTimerDialog(timer)
+}
+
+/**
+ * The time once the core has begun its day; null until then. At midnight the old day stays until
+ * the new one has begun, so that no screen reads targets that are about to change.
+ */
+@Composable
+private fun Core.timeOfBegunDay(): LocalDateTime? {
+    val now = currentTime()
+    var shown by remember { mutableStateOf<LocalDateTime?>(null) }
+    LaunchedEffect(now) {
+        val today = now.toLocalDate()
+        if (shown?.toLocalDate() != today) {
+            try {
+                write { it.beginDay(today) }
+            } catch (e: BridgeException) {
+                ensureActive()
+                fail(e)
+                return@LaunchedEffect
+            }
+            ensureActive()
+        }
+        shown = now
+    }
+    return shown
 }
 
 /** The time, read every minute and whenever the clock is set, so a new day shows at midnight. */

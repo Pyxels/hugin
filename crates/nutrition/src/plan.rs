@@ -75,9 +75,7 @@ fn trend_kg(store: &Store) -> Result<Option<f64>, TargetError> {
     Ok(Trend::of(&weight::entries(store)?).map(|trend| trend.current()))
 }
 
-/// Sets what the target follows from, from `today` on. A new goal or floor takes the expenditure
-/// and weight of today. Any other change keeps those of the target, so that it does not accept a
-/// proposal on the way.
+/// Sets what the target follows from, from `today` on.
 pub fn choose(
     store: &Store,
     new_id: fn() -> Uuid,
@@ -85,28 +83,41 @@ pub fn choose(
     today: Date,
     choice: Choice,
 ) -> Result<(), TargetError> {
+    let tx = store.conn().unchecked_transaction()?;
+    let (basis, current) = decide(store, today, choice)?;
+    if expenditure::latest(&tx, today)?.is_none() {
+        expenditure::write(&tx, new_id(), now, &current)?;
+    }
+    write(&tx, new_id(), now, today, &basis)?;
+    Ok(tx.commit()?)
+}
+
+/// What [`choose`] would lead to.
+pub fn preview(store: &Store, today: Date, choice: Choice) -> Result<Outlook, TargetError> {
+    let (basis, current) = decide(store, today, choice)?;
+    Ok(Outlook::of(&basis, current.kcal))
+}
+
+/// What the target follows from after `choice`, and the expenditure of today. A new goal or floor
+/// takes that expenditure and the weight of today. Any other change keeps those of the target, so
+/// that it does not accept a proposal on the way.
+fn decide(store: &Store, today: Date, choice: Choice) -> Result<(Basis, Expenditure), TargetError> {
     if !choice.is_valid() {
         return Err(TargetError::OutOfRange);
     }
-    let tx = store.conn().unchecked_transaction()?;
-    let same_target = basis(&tx, today)?
+    let current = start(store.conn(), today)?.ok_or(TargetError::NoExpenditure)?;
+    let same_target = basis(store.conn(), today)?
         .filter(|old| old.choice.goal == choice.goal && old.choice.floor == choice.floor);
     let basis = if let Some(old) = same_target {
         Basis { choice, ..old }
     } else {
-        let kg = trend_kg(store)?.ok_or(TargetError::NoWeight)?;
-        let start = start(&tx, today)?.ok_or(TargetError::NoExpenditure)?;
-        if expenditure::latest(&tx, today)?.is_none() {
-            expenditure::write(&tx, new_id(), now, &start)?;
-        }
         Basis {
             choice,
-            expenditure: start.kcal,
-            kg,
+            expenditure: current.kcal,
+            kg: trend_kg(store)?.ok_or(TargetError::NoWeight)?,
         }
     };
-    write(&tx, new_id(), now, today, &basis)?;
-    Ok(tx.commit()?)
+    Ok((basis, current))
 }
 
 /// Sets the expenditure by hand, also before there is a goal. The target follows from `today` on.
@@ -140,6 +151,10 @@ pub struct Day {
     pub target: Target,
     /// In kcal, below 0 when more was eaten.
     pub left: i32,
+    /// How much of the target is eaten, from 0 to 1.
+    pub share: f64,
+    /// The same of protein, carbs and fat.
+    pub macro_shares: [f64; 3],
 }
 
 /// None before the first goal.
@@ -148,30 +163,79 @@ pub fn day(store: &Store, day: Date) -> Result<Option<Day>, TargetError> {
         return Ok(None);
     };
     let target = basis.on(day.weekday());
-    let eaten = log::summary(store, day)?.map_or(0.0, |totals| totals.kcal);
+    let totals = log::summary(store, day)?;
+    let [kcal, protein, carbs, fat] =
+        totals.map_or([0.0; 4], |t| [t.kcal, t.protein, t.carbs, t.fat]);
     Ok(Some(Day {
         target,
-        left: target.kcal as i32 - eaten.round() as i32,
+        left: target.kcal as i32 - kcal.round() as i32,
+        share: share_of(kcal, target.kcal),
+        macro_shares: [
+            share_of(protein, target.protein),
+            share_of(carbs, target.carbs),
+            share_of(fat, target.fat),
+        ],
     }))
+}
+
+fn share_of(eaten: f64, target: u32) -> f64 {
+    if target == 0 {
+        return if eaten > 0.0 { 1.0 } else { 0.0 };
+    }
+    (eaten / f64::from(target)).min(1.0)
+}
+
+/// Whether there is a goal, also for days before the first.
+pub fn has_goal(store: &Store, today: Date) -> Result<bool, TargetError> {
+    Ok(basis(store.conn(), today)?.is_some())
+}
+
+/// What a choice leads to.
+#[derive(Debug, PartialEq)]
+pub struct Outlook {
+    /// The mean of the week.
+    pub mean: Target,
+    pub limit: Option<Limit>,
+    /// The change the target leads to with the expenditure of today, to 0.01 kg and below 0 for a
+    /// loss.
+    pub weekly_kg: f64,
+    /// Whether protein and fat are those chosen.
+    pub macros_fit: bool,
+    /// How much more the higher days get in percent, if the floor allows less than chosen.
+    pub higher_limit: Option<u32>,
+    /// From Monday on.
+    pub week: [(Weekday, Target); 7],
+}
+
+impl Outlook {
+    fn of(basis: &Basis, expenditure: f64) -> Self {
+        let (kcal, limit) = basis.kcal();
+        let weekly_kg = weekly_kg(kcal, expenditure);
+        let mut weekday = Weekday::Monday.cycle_forward();
+        Self {
+            mean: basis.mean(),
+            limit,
+            // Adding 0 makes 0 of -0.
+            weekly_kg: (weekly_kg * 100.0).round() / 100.0 + 0.0,
+            macros_fit: basis.macros_fit(),
+            higher_limit: Some(basis.higher_percent())
+                .filter(|percent| *percent < basis.choice.higher_percent),
+            week: std::array::from_fn(|_| {
+                let day = weekday.next().unwrap_or(Weekday::Monday);
+                (day, basis.on(day))
+            }),
+        }
+    }
 }
 
 /// The targets screen.
 #[derive(Debug, PartialEq)]
 pub struct Screen {
     pub choice: Choice,
-    /// The mean of the week.
-    pub kcal: u32,
-    pub limit: Option<Limit>,
-    /// The change the target leads to with the expenditure of today, below 0 for a loss.
-    pub weekly_kg: f64,
-    /// The same in percent of the trend weight.
-    pub weekly_percent: f64,
-    /// How much more the higher days get, in percent: less than chosen if the floor limits it.
-    pub higher_percent: u32,
-    /// From Monday on.
-    pub week: [(Weekday, Target); 7],
-    /// Oldest first, the last one holds today.
-    pub course: Vec<Expenditure>,
+    pub outlook: Outlook,
+    /// The one of today.
+    pub expenditure: Expenditure,
+    pub chart: expenditure::Chart,
     /// Why the expenditure cannot be learned right now.
     pub hold: Option<Hold>,
     /// Whether the goal changed in the last four weeks.
@@ -181,28 +245,20 @@ pub struct Screen {
 /// None before the first goal.
 pub fn screen(store: &Store, today: Date) -> Result<Option<Screen>, TargetError> {
     let all = all(store.conn(), today)?;
-    let course = expenditure::course(store.conn(), today)?;
-    let (Some((_, basis)), Some(current)) = (all.last(), course.last()) else {
+    let mut course = expenditure::course(store.conn(), today)?;
+    let chart = expenditure::chart(&course, today);
+    let (Some((_, basis)), Some(expenditure), Some(chart)) = (all.last(), course.pop(), chart)
+    else {
         return Ok(None);
     };
-    let (kcal, limit) = basis.kcal();
-    let weekly_kg = weekly_kg(kcal, current.kcal);
-    let mut weekday = Weekday::Monday.cycle_forward();
     Ok(Some(Screen {
         choice: basis.choice.clone(),
-        kcal,
-        limit,
-        weekly_kg,
-        weekly_percent: weekly_kg / basis.kg * 100.0,
-        higher_percent: basis.higher_percent(),
-        week: std::array::from_fn(|_| {
-            let day = weekday.next().unwrap_or(Weekday::Monday);
-            (day, basis.on(day))
-        }),
+        outlook: Outlook::of(basis, expenditure.kcal),
+        expenditure,
+        chart,
         hold: expenditure::hold(store, today)?,
         is_goal_new: goal_since(&all)
             .is_some_and(|since| today < since.saturating_add(WATER_DAYS.days())),
-        course,
     }))
 }
 
@@ -214,6 +270,15 @@ fn goal_since(all: &[(Date, Basis)]) -> Option<Date> {
     same.last().map(|(day, _)| *day)
 }
 
+/// Why another target is proposed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reason {
+    BurnsLess,
+    BurnsMore,
+    /// The expenditure alone would change the target the other way.
+    Weight,
+}
+
 /// Another target, from the check of this week's Monday.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Proposal {
@@ -221,9 +286,11 @@ pub struct Proposal {
     pub limit: Option<Limit>,
     /// The target it replaces.
     pub kcal_before: u32,
-    pub expenditure: f64,
-    /// The one the target there is follows from.
-    pub expenditure_before: f64,
+    /// From that one to the new, below 0 when it is less.
+    pub change: i32,
+    /// Whether they are the mean of a week with higher days.
+    pub is_mean: bool,
+    pub reason: Reason,
 }
 
 /// None when there is nothing to answer: the check was held, is answered or changes the target
@@ -262,20 +329,27 @@ fn proposed(conn: &Connection, today: Date) -> Result<Option<(Proposal, Basis)>,
     };
     let (kcal_before, _) = old.kcal();
     let expenditure_before = old.expenditure;
+    let is_mean = !old.choice.higher_days.is_empty();
     let new = Basis {
         expenditure: check.kcal,
         kg,
         ..old
     };
     let (kcal, limit) = new.kcal();
+    let change = kcal as i32 - kcal_before as i32;
     let proposal = Proposal {
         kcal,
         limit,
         kcal_before,
-        expenditure: check.kcal,
-        expenditure_before,
+        change,
+        is_mean,
+        reason: match (change < 0, check.kcal < expenditure_before) {
+            (true, true) => Reason::BurnsLess,
+            (false, false) => Reason::BurnsMore,
+            _ => Reason::Weight,
+        },
     };
-    Ok((kcal.abs_diff(kcal_before) >= LEAST_CHANGE).then_some((proposal, new)))
+    Ok((change.unsigned_abs() >= LEAST_CHANGE).then_some((proposal, new)))
 }
 
 /// What the target of `day` follows from, None before the first.
@@ -383,8 +457,11 @@ mod tests {
         // 2400 - 0.4 * 1100 = 1960, and 2337.857 - 0.3995 * 1100 = 1898.4.
         let proposal = proposal(&f.store, date(22)).unwrap().unwrap();
         assert_eq!((proposal.kcal, proposal.kcal_before), (1900, 1960));
-        assert_eq!(proposal.expenditure.round(), 2338.0);
-        assert_eq!(proposal.expenditure_before, 2400.0);
+        assert_eq!(proposal.change, -60);
+        assert_eq!(
+            (proposal.reason, proposal.is_mean),
+            (Reason::BurnsLess, false)
+        );
         assert_eq!(kcal(&f, 22), 1960);
 
         for _ in 0..2 {
@@ -434,7 +511,11 @@ mod tests {
                 ..set_by_hand(date(n), kcal, Origin::Learned)
             };
             expenditure::write(f.store.conn(), Uuid::now_v7(), 1, &checked).unwrap();
-            proposed_kcal(&f, n)
+            let proposal = proposal(&f.store, date(n)).unwrap()?;
+            let up = proposal.kcal > proposal.kcal_before;
+            assert_eq!(proposal.reason == Reason::BurnsMore, up);
+            assert!(proposal.is_mean);
+            Some(proposal.kcal)
         };
         // The rounded targets count: 2360, 2440, then 2350 and 2450.
         assert_eq!((check(7, 2355.0), check(14, 2444.9)), (None, None));
@@ -454,6 +535,22 @@ mod tests {
         // 2450 * (7 - 1.2) / 6 = 2368.3 and 2450 * 1.2 = 2940.
         assert_eq!((kcal(&f, 35), kcal(&f, 41)), (2370, 2940));
         assert_eq!((check(42, 2490.0), check(49, 2500.0)), (None, Some(2500)));
+    }
+
+    #[test]
+    fn a_lighter_body_can_outweigh_a_lower_expenditure() {
+        let f = Fixture::new(3800.0);
+        f.weigh(0, 90.0);
+        f.choose(0, Choice::new(Goal::Lose(1.0)));
+        let checked = Expenditure {
+            kg: Some(80.0),
+            ..set_by_hand(date(7), 3790.0, Origin::Learned)
+        };
+        expenditure::write(f.store.conn(), Uuid::now_v7(), 1, &checked).unwrap();
+        // Three quarters of 3800, more than 3800 - 0.9 * 1100; then 3790 - 0.8 * 1100.
+        let proposal = proposal(&f.store, date(7)).unwrap().unwrap();
+        assert_eq!((proposal.kcal_before, proposal.kcal), (2850, 2910));
+        assert_eq!(proposal.reason, Reason::Weight);
     }
 
     #[test]
@@ -489,6 +586,11 @@ mod tests {
         assert_eq!(week, [1960, 1960, 2350, 1890]);
         let left = |n| day(&f.store, date(n)).unwrap().unwrap().left;
         assert_eq!((left(15), left(22)), (-340, 2350));
+        let share = |n| day(&f.store, date(n)).unwrap().unwrap().share;
+        assert_eq!((share(15), share(22)), (1.0, 0.0));
+        assert_eq!((share_of(50.0, 200), share_of(0.0, 0)), (0.25, 0.0));
+        assert_eq!(share_of(1.0, 0), 1.0);
+        assert!(has_goal(&f.store, date(0)).unwrap() && !has_goal(&f.store, date(-1)).unwrap());
     }
 
     #[test]
@@ -500,22 +602,32 @@ mod tests {
     }
 
     #[test]
+    fn a_preview_is_what_the_choice_then_leads_to() {
+        let f = checked();
+        let mut same_goal = Choice::new(Goal::Lose(0.5));
+        same_goal.higher_days = vec![Weekday::Sunday];
+        for (choice, kcal) in [(same_goal, 1960), (Choice::new(Goal::Hold), 2340)] {
+            let preview = preview(&f.store, date(21), choice.clone()).unwrap();
+            assert_eq!(preview.mean.kcal, kcal);
+            f.choose(21, choice);
+            let screen = screen(&f.store, date(21)).unwrap().unwrap();
+            assert_eq!(screen.outlook, preview);
+        }
+    }
+
+    #[test]
     fn the_screen_shows_the_resulting_rate_and_a_new_goal() {
         let f = checked();
         let at = |n| screen(&f.store, date(n)).unwrap().unwrap();
-        let screen = at(21);
-        assert_eq!(
-            (screen.kcal, screen.limit, screen.course.len()),
-            (1960, None, 2)
-        );
-        // (1960 - 2337.857) / 1100, of 80 kg.
-        assert_eq!((screen.weekly_kg * 1000.0).round(), -344.0);
-        assert_eq!((screen.weekly_percent * 1000.0).round(), -429.0);
-        assert_eq!(
-            screen.week[0].1,
-            day(&f.store, date(21)).unwrap().unwrap().target
-        );
-        assert_eq!(screen.hold, None);
+        let Screen { outlook, .. } = at(21);
+        assert_eq!((outlook.mean.kcal, outlook.limit), (1960, None));
+        assert_eq!(at(21).expenditure.kcal.round(), 2338.0);
+        // (1960 - 2337.857) / 1100
+        assert_eq!(outlook.weekly_kg, -0.34);
+        assert_eq!((outlook.macros_fit, outlook.higher_limit), (true, None));
+        let today = day(&f.store, date(21)).unwrap().unwrap().target;
+        assert_eq!(outlook.week[0].1, today);
+        assert_eq!(at(21).hold, None);
 
         let mut choice = Choice::new(Goal::Lose(0.5));
         choice.fat_percent = 40;

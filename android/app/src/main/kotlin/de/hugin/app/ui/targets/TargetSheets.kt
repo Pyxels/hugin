@@ -1,0 +1,343 @@
+package de.hugin.app.ui.targets
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import de.hugin.app.Core
+import de.hugin.app.R
+import de.hugin.app.query
+import de.hugin.app.ui.components.BigNumberField
+import de.hugin.app.ui.components.HuginSheet
+import de.hugin.app.ui.components.PillPicker
+import de.hugin.app.ui.components.StepButton
+import de.hugin.app.ui.components.WeekdayPicker
+import de.hugin.app.ui.components.rememberSheetWriter
+import de.hugin.app.ui.components.selected
+import de.hugin.app.ui.habits.FieldLabel
+import de.hugin.app.ui.short
+import de.hugin.app.ui.text
+import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.BridgeException
+import de.hugin.bridge.TargetChoice
+import de.hugin.bridge.TargetGoal
+import de.hugin.bridge.TargetNumber
+import de.hugin.bridge.TargetOutlook
+import de.hugin.bridge.aimTarget
+import de.hugin.bridge.stepTarget
+import de.hugin.bridge.toggleHigherDay
+import java.time.DayOfWeek
+import java.time.LocalDate
+import kotlin.math.roundToInt
+
+private val ChoiceSaver =
+    listSaver<TargetChoice, Any>(
+        save = {
+            listOf(
+                it.goal,
+                it.weeklyPercent,
+                it.floor.toInt(),
+                it.proteinPerKg,
+                it.fatPercent.toInt(),
+                ArrayList(it.higherDays),
+                it.higherPercent.toInt(),
+            )
+        },
+        restore = { saved ->
+            TargetChoice(
+                goal = saved[0] as TargetGoal,
+                weeklyPercent = saved[1] as Double,
+                floor = (saved[2] as Int).toUInt(),
+                proteinPerKg = saved[3] as Double,
+                fatPercent = (saved[4] as Int).toUInt(),
+                higherDays = (saved[5] as List<*>).map { it as DayOfWeek },
+                higherPercent = (saved[6] as Int).toUInt(),
+            )
+        },
+    )
+
+/** To lose, hold or gain, how fast, and what no target goes below. */
+@Composable
+fun GoalSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () -> Unit) {
+    ChoiceSheet(
+        core,
+        R.string.target_goal,
+        choice,
+        today,
+        onClose,
+        fields = { draft, onChange ->
+            PillPicker(
+                TargetGoal.entries,
+                draft.goal,
+                label = { stringResource(it.label) },
+                onPick = { if (it != draft.goal) onChange(aimTarget(draft, it)) },
+            )
+            if (draft.goal != TargetGoal.HOLD) {
+                Stepper(
+                    R.string.target_rate,
+                    stringResource(R.string.target_percent, draft.weeklyPercent.short()),
+                    draft,
+                    TargetNumber.WEEKLY_PERCENT,
+                    onChange,
+                )
+            }
+            Stepper(
+                R.string.target_floor,
+                stringResource(R.string.food_kcal, draft.floor.toDouble()),
+                draft,
+                TargetNumber.FLOOR,
+                onChange,
+            )
+        },
+        result = { draft, outlook ->
+            FieldLabel(stringResource(draft.dailyLabel))
+            Text(
+                stringResource(R.string.food_kcal, outlook.kcal.toDouble()),
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            Note(outlook.rateText())
+            outlook.limit?.let { Note(stringResource(it.text)) }
+        },
+    )
+}
+
+/** How much protein and fat. */
+@Composable
+fun MacrosSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () -> Unit) {
+    ChoiceSheet(
+        core,
+        R.string.target_macros,
+        choice,
+        today,
+        onClose,
+        fields = { draft, onChange ->
+            Stepper(
+                R.string.target_protein,
+                stringResource(R.string.target_protein_value, draft.proteinPerKg.short()),
+                draft,
+                TargetNumber.PROTEIN_PER_KG,
+                onChange,
+            )
+            Stepper(
+                R.string.target_fat,
+                stringResource(R.string.target_percent, draft.fatPercent.toString()),
+                draft,
+                TargetNumber.FAT_PERCENT,
+                onChange,
+            )
+            Note(stringResource(R.string.target_carbs_rest))
+        },
+        result = { _, outlook -> Macros(outlook) },
+    )
+}
+
+/** Which days get more, and how much. */
+@Composable
+fun HigherDaysSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () -> Unit) {
+    ChoiceSheet(
+        core,
+        R.string.target_higher,
+        choice,
+        today,
+        onClose,
+        fields = { draft, onChange ->
+            Note(stringResource(R.string.target_higher_about))
+            WeekdayPicker(
+                draft.higherDays,
+                onToggle = { day -> toggleHigherDay(draft, day)?.let(onChange) },
+                isEnabled = { toggleHigherDay(draft, it) != null },
+            )
+            if (draft.higherDays.isNotEmpty()) {
+                Stepper(
+                    R.string.target_higher_percent,
+                    stringResource(R.string.target_percent, draft.higherPercent.toString()),
+                    draft,
+                    TargetNumber.HIGHER_PERCENT,
+                    onChange,
+                )
+            }
+        },
+        result = { _, outlook ->
+            outlook.higherLimitText()?.let { Note(it) }
+            WeekBars(outlook)
+        },
+    )
+}
+
+/** What the choice of a sheet would lead to, or why it cannot be made. */
+private class Preview(val outlook: TargetOutlook?, val problem: BridgeException?)
+
+/** Changes a draft of the [choice] with [fields], shows what it leads to and saves it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChoiceSheet(
+    core: Core,
+    @StringRes title: Int,
+    choice: TargetChoice,
+    today: LocalDate,
+    onClose: () -> Unit,
+    fields: @Composable (TargetChoice, onChange: (TargetChoice) -> Unit) -> Unit,
+    result: @Composable (TargetChoice, TargetOutlook) -> Unit,
+) {
+    var draft by rememberSaveable(stateSaver = ChoiceSaver) { mutableStateOf(choice) }
+    val writer = rememberSheetWriter(core, onClose)
+    val preview =
+        core
+            .query(draft, today) { hugin ->
+                try {
+                    Preview(hugin.targetPreview(draft, today), null)
+                } catch (e: BridgeException.TargetWithoutWeight) {
+                    Preview(null, e)
+                } catch (e: BridgeException.TargetWithoutExpenditure) {
+                    Preview(null, e)
+                }
+            }
+            ?.value ?: return
+    HuginSheet(onClose, writer.state) {
+        SheetTitle(title)
+        fields(draft) {
+            // What is saved stays in the sheet while it closes.
+            if (!writer.isWriting) {
+                draft = it
+                writer.error = null
+            }
+        }
+        preview.outlook?.let { result(draft, it) }
+        (writer.error ?: preview.problem)?.let { ErrorText(it) }
+        SaveButton(enabled = preview.outlook != null) {
+            val saved = draft
+            writer.writeAndClose { it.chooseTarget(saved, today) }
+        }
+    }
+}
+
+/** Up to four digits, while typing. */
+private val KcalInput = Regex("""\d{0,4}""")
+
+/** The expenditure, typed by hand; [kcal] is the one there is. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExpenditureSheet(
+    core: Core,
+    kcal: Double?,
+    isStart: Boolean,
+    today: LocalDate,
+    onClose: () -> Unit,
+) {
+    val initial = rememberSaveable { kcal?.roundToInt()?.toString().orEmpty() }
+    val isFirst = rememberSaveable { isStart }
+    var input by
+        rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(selected(initial)) }
+    val writer = rememberSheetWriter(core, onClose)
+    // The number there is stays as it is, not rounded as shown.
+    val typed = input.text.takeIf { it != initial }?.toDoubleOrNull()
+    fun save() {
+        if (typed != null) writer.writeAndClose { it.setExpenditure(typed, today) }
+    }
+    HuginSheet(onClose, writer.state) {
+        SheetTitle(R.string.targets_burned)
+        BigNumberField(
+            writer.state,
+            input,
+            KcalInput,
+            stringResource(R.string.food_kcal_unit),
+            isError = writer.error != null,
+            onChange = {
+                if (it.text != input.text) writer.error = null
+                input = it
+            },
+            onDone = ::save,
+            Modifier.fillMaxWidth(),
+        )
+        writer.error?.let { ErrorText(it) }
+        Note(
+            stringResource(
+                if (isFirst) R.string.expenditure_about_start else R.string.expenditure_about
+            )
+        )
+        SaveButton(enabled = typed != null, ::save)
+    }
+}
+
+@Composable
+private fun SheetTitle(@StringRes text: Int) {
+    Text(
+        stringResource(text),
+        Modifier.semantics { heading() },
+        style = MaterialTheme.typography.titleLarge,
+    )
+}
+
+@Composable
+private fun ErrorText(error: BridgeException) {
+    Text(
+        error.text(),
+        Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.error,
+        textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+@Composable
+private fun SaveButton(enabled: Boolean, onClick: () -> Unit) {
+    Button(
+        onClick,
+        Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
+        enabled = enabled,
+    ) {
+        Text(stringResource(R.string.save))
+    }
+}
+
+/** A [number] of the [draft] with its [value] as shown, and buttons that step it in its range. */
+@Composable
+private fun Stepper(
+    @StringRes name: Int,
+    value: String,
+    draft: TargetChoice,
+    number: TargetNumber,
+    onChange: (TargetChoice) -> Unit,
+) {
+    val label = stringResource(name)
+    val less = stepTarget(draft, number, false)
+    val more = stepTarget(draft, number, true)
+    FieldLabel(label)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        StepButton(
+            R.drawable.ic_minus,
+            stringResource(R.string.step_less, label),
+            enabled = less != null,
+            onStep = { less?.let(onChange) },
+        )
+        Text(
+            value,
+            Modifier.weight(1f),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.headlineSmall,
+        )
+        StepButton(
+            R.drawable.ic_plus,
+            stringResource(R.string.step_more, label),
+            enabled = more != null,
+            onStep = { more?.let(onChange) },
+        )
+    }
+}

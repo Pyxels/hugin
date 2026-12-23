@@ -79,6 +79,8 @@ pub struct Expenditure {
 /// Why the expenditure cannot be learned from the days so far.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hold {
+    /// None at all.
+    NeverWeighed,
     /// None in the last 7 days.
     NoWeight,
     /// Too few of the days count.
@@ -103,7 +105,7 @@ struct Evidence {
 /// What is known on `day` from these weights and the food of the days before it.
 fn evidence(food: &Counted, weights: &[Entry], day: Date) -> Result<Evidence, Hold> {
     let (Some(first), Some(last)) = (weights.first(), weights.last()) else {
-        return Err(Hold::NoWeight);
+        return Err(Hold::NeverWeighed);
     };
     if days_between(last.day, day) > FRESH_WEIGHT_DAYS {
         return Err(Hold::NoWeight);
@@ -114,18 +116,18 @@ fn evidence(food: &Counted, weights: &[Entry], day: Date) -> Result<Evidence, Ho
     let counted = food.between(start, last.day);
     let recent = food.between(day.saturating_sub(7.days()), day).len() as u32;
     match counted.len() as u32 {
+        _ if days < 14 => Err(Hold::ShortWindow { days, needed: 14 }),
         counted @ ..10 => Err(Hold::FewDays {
             counted,
             needed: 10,
         }),
-        _ if days < 14 => Err(Hold::ShortWindow { days, needed: 14 }),
         _ if recent < 4 => Err(Hold::FewRecentDays {
             counted: recent,
             needed: 4,
         }),
         _ => {
             // There is at least one weight.
-            let trend = Trend::of(weights).ok_or(Hold::NoWeight)?;
+            let trend = Trend::of(weights).ok_or(Hold::NeverWeighed)?;
             Ok(Evidence {
                 days,
                 trend_change: trend.change_since(start),
@@ -228,6 +230,40 @@ pub(crate) fn course(conn: &Connection, today: Date) -> Result<Vec<Expenditure>,
     let mut stmt = conn.prepare(sql)?;
     let rows = stmt.query_map([today], read)?;
     Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// The course as one value per day, for a chart.
+#[derive(Debug, PartialEq)]
+pub struct Chart {
+    pub start: Date,
+    pub values: Vec<f64>,
+    /// The hundreds its scale runs between.
+    pub low: f64,
+    pub high: f64,
+}
+
+/// `course` is what [`course`] returned for `today`.
+pub(crate) fn chart(course: &[Expenditure], today: Date) -> Option<Chart> {
+    let start = course.first()?.day;
+    let ends = course.iter().skip(1).map(|next| next.day);
+    let ends = ends.chain([today.saturating_add(1.days())]);
+    let held = course.iter().zip(ends);
+    let values = held.flat_map(|(from, end)| {
+        std::iter::repeat_n(from.kcal, days_between(from.day, end).max(0) as usize)
+    });
+    let kcal = || course.iter().map(|e| e.kcal / 100.0);
+    let mut low = kcal().fold(f64::INFINITY, f64::min).floor() * 100.0;
+    let mut high = kcal().fold(f64::NEG_INFINITY, f64::max).ceil() * 100.0;
+    if low == high {
+        low -= 100.0;
+        high += 100.0;
+    }
+    Some(Chart {
+        start,
+        values: values.collect(),
+        low,
+        high,
+    })
 }
 
 fn read(row: &Row<'_>) -> rusqlite::Result<Expenditure> {
@@ -341,7 +377,7 @@ mod tests {
     fn a_check_is_held_without_enough_days_or_weights() {
         let food = |f: &Fixture, days| f.eat_daily(days, 2000.0);
         let weights = |f: &Fixture, days| f.weigh_daily(days, 80.0);
-        assert_eq!(held(|f| food(f, 0..28)), Some(Hold::NoWeight));
+        assert_eq!(held(|f| food(f, 0..28)), Some(Hold::NeverWeighed));
 
         // The last weight is 8 days old, then 7.
         let weighed_until = |end| {
@@ -366,6 +402,16 @@ mod tests {
         };
         assert_eq!(weighed_from(14), Some(short));
         assert_eq!(weighed_from(13), None);
+        // Weighed once on day 21: the weights are what is missing, not logged days.
+        let weighed_once = held(|f| {
+            food(f, 20..28);
+            weights(f, 21..22);
+        });
+        let none = Hold::ShortWindow {
+            days: 0,
+            needed: 14,
+        };
+        assert_eq!(weighed_once, Some(none));
         // The food log can be the shorter one.
         let new_log = held(|f| {
             food(f, 14..28);
@@ -467,6 +513,33 @@ mod tests {
         f.eat_daily(28..35, 2000.0);
         f.catch_up(35);
         assert_eq!(f.expenditure(28) - f.expenditure(35), 150.0);
+    }
+
+    #[test]
+    fn the_chart_holds_a_value_until_the_next_one() {
+        let at = |n, kcal| Expenditure {
+            day: day(n),
+            kcal,
+            origin: Origin::Learned,
+            kg: None,
+            is_kept: false,
+        };
+        let course = [at(0, 2400.0), at(3, 2337.9)];
+        let chart = |course, today| chart(course, day(today)).unwrap();
+        assert_eq!(
+            chart(&course, 4),
+            Chart {
+                start: day(0),
+                values: vec![2400.0, 2400.0, 2400.0, 2337.9, 2337.9],
+                low: 2300.0,
+                high: 2400.0,
+            }
+        );
+        let flat = chart(&course[..1], 0);
+        assert_eq!(
+            (flat.values, flat.low, flat.high),
+            (vec![2400.0], 2300.0, 2500.0)
+        );
     }
 
     #[test]

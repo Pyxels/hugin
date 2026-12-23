@@ -32,10 +32,14 @@ import androidx.compose.ui.res.stringResource
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.CardsBelow
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.shortWithWeekday
+import de.hugin.app.ui.targets.DoubtCard
+import de.hugin.app.ui.targets.MarkCard
+import de.hugin.app.ui.targets.ProposalCard
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -52,12 +56,13 @@ fun FoodScreen(
     bottomBar: @Composable () -> Unit,
     onAdd: (LocalDate, Meal) -> Unit,
     onOpen: (entryId: String, LocalDate) -> Unit,
+    onOpenTargets: () -> Unit,
     onSaveAsRecipe: (LocalDate, Meal) -> Unit,
 ) {
     // Null is today, also after midnight.
     var picked by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     val day = picked?.takeIf { it < today } ?: today
-    val loaded = core.query(day) { it.foodDay(day) }
+    val loaded = core.query(day, today) { it.foodDay(day, today) }
     Scaffold(bottomBar = bottomBar) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
         val log = loaded?.value ?: return@Scaffold
@@ -71,14 +76,20 @@ fun FoodScreen(
             MainHeader(stringResource(R.string.food)) {
                 DayPicker(day, today, onPick = { picked = it.takeIf { day -> day < today } })
             }
-            TotalsCard(log.totals)
-            log.meals.forEach { meal ->
-                MealCard(
-                    meal,
-                    onAdd = { onAdd(day, meal.meal) },
-                    onOpen = { onOpen(it.id, day) },
-                    onSaveAsRecipe = { onSaveAsRecipe(day, meal.meal) },
-                )
+            val proposal = log.proposal?.takeIf { day == today }
+            CardsBelow(listOf(proposal, log.doubt)) {
+                proposal?.let { ProposalCard(core, it) }
+                log.doubt?.let { DoubtCard(core, it, today, onOpen = { picked = it.day }) }
+                DayTotalsCard(log, onOpenTargets)
+                log.meals.forEach { meal ->
+                    MealCard(
+                        meal,
+                        onAdd = { onAdd(day, meal.meal) },
+                        onOpen = { onOpen(it.id, day) },
+                        onSaveAsRecipe = { onSaveAsRecipe(day, meal.meal) },
+                    )
+                }
+                if (log.hasGoal && day < today) MarkCard(core, log, day, today)
             }
         }
     }

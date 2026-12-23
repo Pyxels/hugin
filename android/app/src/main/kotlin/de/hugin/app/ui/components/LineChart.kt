@@ -1,9 +1,12 @@
 package de.hugin.app.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -16,12 +19,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import de.hugin.app.ui.oneDecimal
+import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.ChartDot
 import de.hugin.bridge.ChartLine
 import de.hugin.bridge.HealthTrend
+import java.time.LocalDate
 
 /** A trend at a glance: the line over a light fill, with a marker on the last value. */
 @Composable
@@ -66,12 +71,17 @@ fun SmallSparkline(trend: HealthTrend, modifier: Modifier = Modifier) {
 
 /** A trend line with the single values it comes from as [dots], and its scale at the end. */
 @Composable
-fun LineChart(line: ChartLine, dots: List<ChartDot>, modifier: Modifier = Modifier) {
+fun LineChart(
+    line: ChartLine,
+    dots: List<ChartDot>,
+    modifier: Modifier = Modifier,
+    label: (Double) -> String = Double::oneDecimal,
+) {
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.bodySmall.copy(color = Palette.muted)
     Canvas(modifier.fillMaxWidth().height(ChartMark.plot)) {
         val ticks = listOf(line.high, (line.high + line.low) / 2, line.low)
-        val labels = ticks.map { measurer.measure(it.oneDecimal(), labelStyle) }
+        val labels = ticks.map { measurer.measure(label(it), labelStyle) }
         val labelHeight = labels.maxOf { it.size.height }
         val right = size.width - labels.maxOf { it.size.width } - Space.gap.toPx()
         val inset = ChartMark.marker.toPx() / 2
@@ -92,6 +102,24 @@ fun LineChart(line: ChartLine, dots: List<ChartDot>, modifier: Modifier = Modifi
         drawLine(plot.path())
         drawMarker(plot.end)
     }
+}
+
+/** The first and the last day under a [LineChart]. */
+@Composable
+fun ChartDays(start: LocalDate, end: LocalDate) {
+    val isOneDay = start == end
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isOneDay) Arrangement.End else Arrangement.SpaceBetween,
+    ) {
+        if (!isOneDay) DayLabel(start)
+        DayLabel(end)
+    }
+}
+
+@Composable
+private fun DayLabel(day: LocalDate) {
+    Text(day.short(), color = Palette.muted, style = MaterialTheme.typography.bodySmall)
 }
 
 /** Where the values of [line] land in [area]. A single value sits at the end. */

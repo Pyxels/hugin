@@ -16,6 +16,11 @@ fun BridgeException.text(): String =
         is BridgeException.HabitNoWeekday -> stringResource(R.string.habit_no_weekday)
         is BridgeException.HabitNumberOutOfRange ->
             stringResource(R.string.habit_out_of_range, low.toInt(), high.toInt())
+        is BridgeException.TargetWithoutWeight -> stringResource(R.string.target_without_weight)
+        is BridgeException.TargetWithoutExpenditure ->
+            stringResource(R.string.target_without_expenditure)
+        is BridgeException.ExpenditureOutOfRange ->
+            stringResource(R.string.expenditure_out_of_range, low, high)
         is BridgeException.UnknownFood -> stringResource(R.string.food_unknown)
         is BridgeException.FoodNameMissing -> stringResource(R.string.food_name_missing)
         is BridgeException.FoodValueOutOfRange ->

@@ -26,7 +26,7 @@ import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import kotlinx.coroutines.delay
 
-private const val DISABLED_ALPHA = 0.38f
+internal const val DISABLED_ALPHA = 0.38f
 private const val HOLD_MILLIS = 400L
 private const val REPEAT_MILLIS = 80L
 

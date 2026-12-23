@@ -2,10 +2,11 @@
 
 use hugin_nutrition::code::Code;
 use hugin_nutrition::food::{self, FoodError, FoodId};
-use hugin_nutrition::{log, search};
+use hugin_nutrition::{days, log, plan, search};
 use jiff::civil::{Date, Time};
 use uuid::Uuid;
 
+use crate::target::{self, DayDoubt, DayMark, DayTarget, TargetProposal};
 use crate::{BridgeError, Hugin, now};
 
 // A `String` in Kotlin, such as "bls:C133000".
@@ -132,9 +133,27 @@ pub struct FoodDraft {
     pub values: FoodValues,
 }
 
+/// The food of the day on Today.
+#[derive(uniffi::Record)]
+pub struct FoodCard {
+    /// None without entries.
+    pub totals: Option<FoodTotals>,
+    /// None without a goal.
+    pub target: Option<DayTarget>,
+    pub proposal: Option<TargetProposal>,
+}
+
 #[derive(uniffi::Record)]
 pub struct FoodDay {
     pub totals: FoodTotals,
+    /// None on days before the first goal.
+    pub target: Option<DayTarget>,
+    pub has_goal: bool,
+    /// The one of today, whatever day this is.
+    pub proposal: Option<TargetProposal>,
+    /// The day to ask about here.
+    pub doubt: Option<DayDoubt>,
+    pub mark: Option<DayMark>,
     /// All four, also without entries.
     pub meals: Vec<MealLog>,
 }
@@ -221,16 +240,26 @@ pub fn start_amount(base: FoodBase, portion: Option<FoodPortion>) -> FoodAmount 
 
 #[uniffi::export]
 impl Hugin {
-    /// The card on Today, None without entries.
-    pub fn food_card(&self, today: Date) -> Result<Option<FoodTotals>, BridgeError> {
-        Ok(log::summary(&self.store(), today)?.map(Into::into))
+    pub fn food_card(&self, today: Date) -> Result<FoodCard, BridgeError> {
+        let store = self.store();
+        Ok(FoodCard {
+            totals: log::summary(&store, today)?.map(Into::into),
+            target: plan::day(&store, today)?.map(Into::into),
+            proposal: target::proposal(&store, today)?,
+        })
     }
 
-    pub fn food_day(&self, day: Date) -> Result<FoodDay, BridgeError> {
-        let day = log::day(&self.store(), day)?;
+    pub fn food_day(&self, day: Date, today: Date) -> Result<FoodDay, BridgeError> {
+        let store = self.store();
+        let log = log::day(&store, day)?;
         Ok(FoodDay {
-            totals: day.totals.into(),
-            meals: day.meals.into_iter().map(Into::into).collect(),
+            totals: log.totals.into(),
+            target: plan::day(&store, day)?.map(Into::into),
+            has_goal: plan::has_goal(&store, today)?,
+            proposal: target::proposal(&store, today)?,
+            doubt: days::question(&store, today, day)?.map(Into::into),
+            mark: days::marked(&store, day)?.map(Into::into),
+            meals: log.meals.into_iter().map(Into::into).collect(),
         })
     }
 

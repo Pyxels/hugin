@@ -27,8 +27,8 @@ Logging
 
 Food screen
 - The bottom bar gets the Food tab: the day's totals, then the four meals with their entries. Arrows go to other days, not into the future.
-- Tapping an entry changes its amount or meal, or deletes it. Tapping the totals shows fibre, sugar and salt, marked as incomplete when a food lacks the value.
-- Until targets exist (own spec) no target, ring or "left" is shown.
+- Tapping an entry changes its amount or meal, or deletes it. The arrow on the totals shows fibre, sugar and salt, marked as incomplete when a food lacks the value.
+- Targets are in their own spec.
 
 Today
 - A card with the day's calories and macros opens Food.

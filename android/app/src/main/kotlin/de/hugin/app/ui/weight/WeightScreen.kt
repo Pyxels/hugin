@@ -26,13 +26,13 @@ import androidx.compose.ui.res.stringResource
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.ChartDays
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.LineChart
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.cardRow
-import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
@@ -134,19 +134,7 @@ private fun WeightRange.label() =
 @Composable
 private fun TrendChart(chart: WeightChart) {
     LineChart(chart.trend, chart.entries)
-    val isOneDay = chart.start == chart.end
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isOneDay) Arrangement.End else Arrangement.SpaceBetween,
-    ) {
-        if (!isOneDay) DateLabel(chart.start)
-        DateLabel(chart.end)
-    }
-}
-
-@Composable
-private fun DateLabel(day: LocalDate) {
-    Text(day.short(), color = Palette.muted, style = MaterialTheme.typography.bodySmall)
+    ChartDays(chart.start, chart.end)
 }
 
 @Composable

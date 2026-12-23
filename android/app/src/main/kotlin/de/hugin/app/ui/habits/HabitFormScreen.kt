@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -41,8 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,10 +52,8 @@ import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.SubHeader
-import de.hugin.app.ui.letter
-import de.hugin.app.ui.long
+import de.hugin.app.ui.components.WeekdayPicker
 import de.hugin.app.ui.text
-import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -70,7 +65,6 @@ import de.hugin.bridge.HabitKind
 import de.hugin.bridge.HabitNumber
 import de.hugin.bridge.HabitSchedule
 import de.hugin.bridge.HabitSource
-import java.time.DayOfWeek
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
@@ -326,8 +320,8 @@ private fun Form(
                     Rhythm.Weekdays ->
                         WeekdayPicker(
                             weekdays,
-                            onChange = {
-                                weekdays = it
+                            onToggle = {
+                                weekdays = if (it in weekdays) weekdays - it else weekdays + it
                                 error = null
                             },
                         )
@@ -467,40 +461,6 @@ private fun IconPicker(selected: HabitIcon, onPick: (HabitIcon) -> Unit) {
                             tint = if (isSelected) Palette.onAccent else Palette.muted,
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WeekdayPicker(selected: List<DayOfWeek>, onChange: (List<DayOfWeek>) -> Unit) {
-    Row(Modifier.fillMaxWidth()) {
-        DayOfWeek.entries.forEach { day ->
-            val isSelected = day in selected
-            Box(
-                Modifier.weight(1f)
-                    .heightIn(min = Space.touchTarget)
-                    .clip(CircleShape)
-                    .toggleable(isSelected, role = Role.Checkbox) {
-                        onChange(if (it) selected + day else selected - day)
-                    }
-                    .semantics { contentDescription = day.long() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier.size(ChartMark.ring)
-                        .background(
-                            if (isSelected) Palette.accent else Palette.track,
-                            CircleShape,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        day.letter(),
-                        color = if (isSelected) Palette.onAccent else Palette.muted,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
                 }
             }
         }
