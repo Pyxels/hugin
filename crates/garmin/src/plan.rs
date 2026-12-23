@@ -39,7 +39,9 @@ impl Kind {
     fn max_days(self) -> i32 {
         match self {
             Self::Sleep => 31,
-            Self::Daily | Self::Hrv | Self::Activities => 365,
+            // A whole year can be more than the 1 MiB Garmin manages to answer.
+            Self::Daily => 180,
+            Self::Hrv | Self::Activities => 365,
         }
     }
 }

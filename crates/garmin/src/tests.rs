@@ -280,7 +280,7 @@ fn the_import_goes_back_until_two_years_without_data() {
     }
     // Without the token and the pages after the first.
     let year = first.from.saturating_sub(1.year());
-    assert!(done.iter().filter(|(_, part)| part.to >= year).count() <= 16);
+    assert!(done.iter().filter(|(_, part)| part.to >= year).count() <= 17);
 }
 
 #[test]

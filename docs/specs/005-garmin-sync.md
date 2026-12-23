@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Garmin sync
@@ -28,10 +28,10 @@ Sync
 
 ## Acceptance
 
-- [ ] With a real key, the last weeks appear first and the older years follow, also after closing the app midway.
-- [ ] A normal sync takes at most five requests, a year of history about twenty.
-- [ ] Syncing twice changes nothing; the key, the token and health data appear in no log.
-- [ ] Rust tests cover parsing with missing fields, resuming the import, deletion by absence, incomplete pages and the error cases, with made-up records only.
+- [x] With a real key, the last weeks appear first and the older years follow, also after closing the app midway.
+- [x] A normal sync takes at most five requests, a year of history about twenty.
+- [x] Syncing twice changes nothing; the key, the token and health data appear in no log.
+- [x] Rust tests cover parsing with missing fields, resuming the import, deletion by absence, incomplete pages and the error cases, with made-up records only.
 
 ## Out of scope
 

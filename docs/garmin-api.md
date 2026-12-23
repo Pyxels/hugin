@@ -16,7 +16,7 @@ What the import relies on, as of December 2026. Official: [FAQ](https://develope
 
 | Data | Path | Range |
 | --- | --- | --- |
-| Daily | `/usersummary-service/v2/dailysummaries?startDate=&endDate=` | 1 year |
+| Daily | `/usersummary-service/v2/dailysummaries?startDate=&endDate=` | 1 year, but an answer above about 1 MiB fails with an empty 500 |
 | Sleep | `/sleep-service/sleep/dailySleepSummariesByDate?startDate=&endDate=` | 31 days |
 | HRV | `/hrv-service/hrv/daily/{from}/{to}` | 1 year* |
 | Activities | `/activitylist-service/activities/search/activities?startDate=&endDate=&start=&limit=` | paged |
