@@ -13,7 +13,10 @@ use crate::state::{
     failed, finished, imported, progress, reached, stuck, succeeded, synced, unanswered,
 };
 use crate::tables::{delete, missing, oldest_data, save};
-use crate::{Failure, Import, KeyHint, KeyState, MIGRATIONS, Status, Trigger, key_hint, status};
+use crate::{
+    Failure, Import, KeyHint, KeyState, MIGRATIONS, Status, Trigger, has_fetched_activities,
+    has_fetched_sleep, key_hint, last_night, more_numbers, numbers, status, week,
+};
 
 const HOUR: i64 = 3_600_000;
 const TODAY: Date = date(2026, 12, 20);
@@ -681,4 +684,141 @@ fn the_key_hint_starts_a_week_before_the_end() {
     assert_eq!(hint(date(2026, 12, 19)), Some(KeyHint::Expired));
     let rejected = key_hint(date(2027, 6, 1), true, TODAY);
     assert_eq!(rejected, Some(KeyHint::Rejected));
+}
+
+fn save_sleep(store: &Store, day: &str, record: Value) {
+    let mut record = record;
+    record["calendarDate"] = json!(day);
+    save(store.conn(), Kind::Sleep, &[record]).unwrap();
+}
+
+#[test]
+fn the_latest_night_of_seven_days_is_shown() {
+    let store = store();
+    assert_eq!(last_night(&store, TODAY).unwrap(), None);
+    let night = |minutes: i64| json!({ "sleepTimeSeconds": minutes * 60 + 59 });
+    save_sleep(&store, "2026-12-13", night(500));
+    assert_eq!(last_night(&store, TODAY).unwrap(), None);
+    save_sleep(&store, "2026-12-14", night(400));
+    save_sleep(&store, "2026-12-18", night(420));
+    // Neither a record without sleep nor a day to come is a night.
+    save_sleep(&store, "2026-12-19", json!({ "sleepTimeSeconds": 0 }));
+    save_sleep(&store, "2026-12-20", json!({ "napTimeSeconds": 1500 }));
+    save_sleep(&store, "2026-12-21", night(450));
+
+    let shown = last_night(&store, TODAY).unwrap().unwrap();
+    assert_eq!((shown.day, shown.minutes), (date(2026, 12, 18), 420));
+    assert_eq!((shown.nap_minutes, shown.deep_minutes), (None, None));
+    assert_eq!((shown.times, shown.score), (None, None));
+}
+
+#[test]
+fn the_week_has_every_day_and_one_scale() {
+    let store = store();
+    save_sleep(&store, "2026-12-13", json!({ "sleepTimeSeconds": 60_000 }));
+    let night = json!({ "sleepTimeSeconds": 21_600, "sleepNeed": { "actual": 480 } });
+    save_sleep(&store, "2026-12-14", night);
+    save_sleep(&store, "2026-12-20", json!({ "sleepTimeSeconds": 14_400 }));
+
+    let week = week(&store, TODAY).unwrap();
+    let days: Vec<_> = week.iter().map(|night| night.day.day()).collect();
+    assert_eq!(days, [14, 15, 16, 17, 18, 19, 20]);
+    let share = |length: Option<crate::Length>| length.map(|l| l.share);
+    assert_eq!(share(week[0].asleep), Some(0.75));
+    assert_eq!(share(week[0].needed), Some(1.0));
+    assert_eq!((week[1].asleep, week[1].needed), (None, None));
+    assert_eq!(share(week[6].asleep), Some(0.5));
+    assert_eq!(week[6].needed, None);
+}
+
+#[test]
+fn a_number_missing_today_is_the_latest_with_its_day() {
+    let store = store();
+    let conn = store.conn();
+    let day = |day: &str, steps: Value, goal: Value, pulse: Value| {
+        json!({
+            "calendarDate": day,
+            "movement": { "steps": { "value": steps, "goal": goal } },
+            "heartRate": { "restingValue": pulse },
+        })
+    };
+    let records = [
+        day("2026-12-13", json!(1), json!(1), json!(40)),
+        day("2026-12-16", json!(3000), json!(6000), json!(52)),
+        day("2026-12-18", json!(9000), json!(8000), json!(50)),
+        day("2026-12-20", json!(null), json!(9000), json!(0)),
+    ];
+    save(conn, Kind::Daily, &records).unwrap();
+
+    let shown = numbers(&store, TODAY).unwrap();
+    let steps = shown.steps.unwrap();
+    assert_eq!((steps.day, steps.value), (date(2026, 12, 18), 9000));
+    assert_eq!(
+        steps.share,
+        Some(1.0),
+        "of its own day's goal, at most all of it"
+    );
+    let pulse = shown.resting_heart_rate;
+    assert_eq!(pulse.latest.unwrap().day, date(2026, 12, 18));
+    let values = [None, None, Some(52), None, Some(50), None, None];
+    assert_eq!(pulse.values, values);
+    assert_eq!((pulse.low, pulse.high), (48.0, 54.0));
+    assert_eq!(shown.body_battery, None);
+
+    // Two days earlier it was another day's goal.
+    let steps = numbers(&store, date(2026, 12, 17)).unwrap().steps.unwrap();
+    assert_eq!((steps.value, steps.share), (3000, Some(0.5)));
+    // A goal Garmin left out is not made up.
+    save(
+        conn,
+        Kind::Daily,
+        &[day("2026-12-20", json!(0), json!(null), json!(null))],
+    )
+    .unwrap();
+    let steps = numbers(&store, TODAY).unwrap().steps.unwrap();
+    assert_eq!((steps.value, steps.share), (0, None));
+}
+
+#[test]
+fn active_calories_compare_with_the_thirty_days_before() {
+    let store = store();
+    let save_kcal = |day: Date, kcal: i64| {
+        let record =
+            json!({ "calendarDate": day.to_string(), "calories": { "burnedActive": kcal } });
+        save(store.conn(), Kind::Daily, &[record]).unwrap();
+    };
+    let shown = || more_numbers(&store, TODAY).unwrap().active_kcal.unwrap();
+    save_kcal(TODAY, 150);
+    assert_eq!(shown().share, None, "nothing to compare with");
+    save_kcal(date(2026, 11, 19), 9000);
+    assert_eq!(shown().share, None, "too long ago");
+    save_kcal(date(2026, 11, 20), 400);
+    save_kcal(date(2026, 12, 19), 200);
+    // Neither do days without a value or without the watch count, nor does the day itself.
+    save_kcal(date(2026, 12, 18), 0);
+    assert_eq!((shown().whole, shown().share), (Some(300), Some(0.5)));
+}
+
+#[test]
+fn nothing_is_only_said_to_be_missing_once_its_kind_was_fetched() {
+    let store = store();
+    let conn = store.conn();
+    let fetched = |today| {
+        (
+            has_fetched_sleep(&store, today).unwrap(),
+            has_fetched_activities(&store, today).unwrap(),
+        )
+    };
+    let two_weeks = sync_range(TODAY, None);
+    synced(conn, Kind::Daily, two_weeks, None).unwrap();
+    synced(conn, Kind::Activities, two_weeks, None).unwrap();
+    // Sleep failed, and older activities are still to come.
+    assert_eq!(fetched(TODAY), (false, false));
+
+    synced(conn, Kind::Sleep, two_weeks, None).unwrap();
+    assert_eq!(fetched(TODAY), (true, false));
+    import(&store, TODAY, usize::MAX);
+    assert_eq!(fetched(TODAY), (true, true));
+    // The next night is not there yet.
+    assert!(!fetched(date(2026, 12, 21)).0);
 }

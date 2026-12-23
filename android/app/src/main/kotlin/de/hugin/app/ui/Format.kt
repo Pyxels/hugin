@@ -5,6 +5,8 @@ import java.text.DecimalFormatSymbols
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -16,6 +18,8 @@ private val Symbols = DecimalFormatSymbols(AppLocale)
 private val DayAndMonth = DateTimeFormatter.ofPattern("EEEE, d MMMM", AppLocale)
 private val DayMonthYear = DateTimeFormatter.ofPattern("d MMM yyyy", AppLocale)
 private val DayAndTime = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", AppLocale)
+private val HourMinute = DateTimeFormatter.ofPattern("HH:mm", AppLocale)
+private val MonthYear = DateTimeFormatter.ofPattern("MMMM yyyy", AppLocale)
 private val WeekdayDayMonth = DateTimeFormatter.ofPattern("EEE, d MMM", AppLocale)
 private val WeekdayDayMonthYear = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", AppLocale)
 
@@ -31,6 +35,18 @@ fun LocalDate.short(): String = format(DayMonthYear)
 /** 23 Dec 2026, 14:05, from UTC milliseconds */
 fun dayAndTime(millis: Long): String =
     Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(DayAndTime)
+
+/** 14:05 when it was [today], else like [dayAndTime] */
+fun timeOrDay(millis: Long, today: LocalDate): String {
+    val at = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+    return if (at.toLocalDate() == today) at.toLocalTime().short() else dayAndTime(millis)
+}
+
+/** 14:05 */
+fun LocalTime.short(): String = format(HourMinute)
+
+/** December 2026 */
+fun YearMonth.long(): String = format(MonthYear)
 
 /** Wed, 23 Dec 2026 */
 fun LocalDate.withWeekday(): String = format(WeekdayDayMonthYear)

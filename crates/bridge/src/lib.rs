@@ -8,6 +8,7 @@ mod backup;
 mod food;
 mod garmin;
 mod habits;
+mod health;
 mod weight;
 
 use std::path::Path;

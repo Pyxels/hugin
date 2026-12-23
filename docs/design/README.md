@@ -26,8 +26,9 @@ Settings is a list of groups: a card each with title, a short state line (`error
 - Every number has a mark that reads at a glance: a ring or bar for progress to a target, a sparkline for a trend, a split bar for a mix, seven dots for a habit's last week.
 - The accent is for progress, the current tab and actions. It never encodes a category.
 - Macros are always protein, carbs, fat in that order and in their own colours, with the name beside the mark.
-- Sleep stages are one blue from dark (deep) to light (REM), awake is grey, always with a legend.
+- Sleep stages are one blue from dark (deep) to light (REM), awake is grey, always with a legend. A mark across a night's bar is the sleep needed.
 - Text is `text` or `muted`, never a chart colour.
+- A line breaks where a day has no value. A value from before today says its day.
 - A habit dot is filled for done, a ring for missed, `track` for not due.
 - Marks follow `chart` in the tokens: thin bars with a rounded end, 2 dp lines, a gap between touching segments.
 - The mock-ups use 44 px buttons; the app uses `touchTarget`.

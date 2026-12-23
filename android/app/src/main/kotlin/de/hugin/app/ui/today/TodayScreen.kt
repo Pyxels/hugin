@@ -2,7 +2,11 @@ package de.hugin.app.ui.today
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,9 +24,12 @@ import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.food.FoodCard
 import de.hugin.app.ui.habits.HabitsCard
+import de.hugin.app.ui.health.NumbersCard
+import de.hugin.app.ui.health.SmallSleepCard
 import de.hugin.app.ui.long
 import de.hugin.app.ui.settings.ExportReminderCard
 import de.hugin.app.ui.settings.GarminHintCard
+import de.hugin.app.ui.settings.garminKeyHint
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.weight.WeightCard
 import java.time.LocalDate
@@ -35,6 +42,7 @@ fun TodayScreen(
     now: LocalDateTime,
     bottomBar: @Composable () -> Unit,
     onOpenFood: () -> Unit,
+    onOpenHealth: () -> Unit,
     onOpenWeight: () -> Unit,
     onOpenHabit: (id: String, day: LocalDate) -> Unit,
     onOpenHabits: () -> Unit,
@@ -46,18 +54,17 @@ fun TodayScreen(
     val today = now.toLocalDate()
     val food = core.query(today) { it.foodCard(today) }
     val weight = core.query(today) { it.weightCard(today) }
+    val health = core.query(today) { it.healthCards(today) }
     val habits = core.query(today) { it.habitsCard(today) }
     val reminder = core.query(today) { it.exportReminder(today) }
     val garminState by garmin.state.collectAsStateWithLifecycle()
     val keyExpiresOn = garminState?.expiresOn
-    val keyHint =
-        core.query(keyExpiresOn, today) { hugin ->
-            keyExpiresOn?.let { hugin.garminKeyHint(it, today) }
-        }
+    val keyHint = core.garminKeyHint(keyExpiresOn, today)
     Scaffold(bottomBar = bottomBar) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
         if (food == null || weight == null || habits == null) return@Scaffold
-        if (reminder == null || garminState == null || keyHint == null) return@Scaffold
+        if (health == null || reminder == null) return@Scaffold
+        if (garminState == null || keyHint == null) return@Scaffold
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -81,7 +88,19 @@ fun TodayScreen(
                 )
             }
             FoodCard(food.value, onOpenFood)
-            WeightCard(weight.value, onOpenWeight)
+            if (keyExpiresOn != null || health.value.hasData) {
+                Row(
+                    Modifier.height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(Space.gap),
+                ) {
+                    val half = Modifier.weight(1f).fillMaxHeight()
+                    SmallSleepCard(health.value, today, onOpenHealth, half)
+                    WeightCard(weight.value, onOpenWeight, half)
+                }
+                NumbersCard(health.value.numbers, today, onOpenHealth)
+            } else {
+                WeightCard(weight.value, onOpenWeight)
+            }
             HabitsCard(
                 habits.value,
                 onTick = { habit, done ->

@@ -29,6 +29,7 @@ import de.hugin.app.ui.theme.Space
 fun MainHeader(
     title: String,
     subtitle: String? = null,
+    isError: Boolean = false,
     action: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -44,7 +45,11 @@ fun MainHeader(
                 style = MaterialTheme.typography.headlineMedium,
             )
             subtitle?.let {
-                Text(it, color = Palette.muted, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    it,
+                    color = if (isError) Palette.error else Palette.muted,
+                    style = MaterialTheme.typography.titleSmall,
+                )
             }
         }
         action()

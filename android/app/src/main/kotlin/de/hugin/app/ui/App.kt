@@ -41,6 +41,8 @@ import de.hugin.app.ui.food.MealOnDay
 import de.hugin.app.ui.habits.HabitFormScreen
 import de.hugin.app.ui.habits.HabitSheet
 import de.hugin.app.ui.habits.HabitsScreen
+import de.hugin.app.ui.health.ActivitiesScreen
+import de.hugin.app.ui.health.HealthScreen
 import de.hugin.app.ui.settings.FoodDataScreen
 import de.hugin.app.ui.settings.GarminScreen
 import de.hugin.app.ui.settings.SettingsScreen
@@ -61,6 +63,10 @@ private sealed interface Screen : Serializable {
     data object Food : Screen
 
     data object Habits : Screen
+
+    data object Health : Screen
+
+    data object Activities : Screen
 
     /** [meal] is null while the clock decides. */
     data class AddFood(val meal: MealOnDay?) : Screen
@@ -88,7 +94,8 @@ private data class HabitOnDay(val id: String, val day: LocalDate) : Serializable
 /** The food the amount sheet asks about, and where it is logged. */
 private data class FoodToLog(val id: String, val meal: MealOnDay) : Serializable
 
-private fun Screen.isTab() = this == Screen.Today || this == Screen.Food || this == Screen.Habits
+private fun Screen.isTab() =
+    this == Screen.Today || this == Screen.Food || this == Screen.Habits || this == Screen.Health
 
 /** Opens the core, then shows the screens, or what went wrong until the app comes back. */
 @Composable
@@ -147,6 +154,7 @@ private fun Screens(core: Core, foodLogger: FoodLogger, backup: Backup, garmin: 
                 Tab.Today -> listOf(Screen.Today)
                 Tab.Food -> listOf(Screen.Today, Screen.Food)
                 Tab.Habits -> listOf(Screen.Today, Screen.Habits)
+                Tab.Health -> listOf(Screen.Today, Screen.Health)
             }
         )
     val back = { if (stack.size > 1) show(stack.dropLast(1)) }
@@ -174,6 +182,7 @@ private fun Screens(core: Core, foodLogger: FoodLogger, backup: Backup, garmin: 
                         states.removeState(Screen.Food.toString())
                         openTab(Tab.Food)
                     },
+                    onOpenHealth = { openTab(Tab.Health) },
                     onOpenWeight = { open(Screen.Weight) },
                     onOpenHabit = { id, day -> habitSheet = HabitOnDay(id, day) },
                     onOpenHabits = { openTab(Tab.Habits) },
@@ -219,6 +228,16 @@ private fun Screens(core: Core, foodLogger: FoodLogger, backup: Backup, garmin: 
                     onEdit = { open(Screen.HabitForm(it)) },
                     onNew = { open(Screen.HabitForm(id = null)) },
                 )
+            Screen.Health ->
+                HealthScreen(
+                    core = core,
+                    garmin = garmin,
+                    today = today,
+                    bottomBar = { bottomBar(Tab.Health) },
+                    onOpenGarmin = { open(Screen.Garmin) },
+                    onOpenActivities = { open(Screen.Activities) },
+                )
+            Screen.Activities -> ActivitiesScreen(core, onBack = back)
             Screen.Weight ->
                 WeightScreen(
                     core = core,

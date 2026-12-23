@@ -62,7 +62,7 @@ fun SettingsScreen(
     }
 }
 
-/** What a [GroupRow] says about its group. */
+/** What a [GroupRow] says about its group, or a header about the sync. */
 class GroupLine(val text: String, val isError: Boolean)
 
 @Composable

@@ -8,10 +8,13 @@ Point the app at it: sed -i -e 's#https://personal.connectapi.garmin.com#http://
 Keys:                whatever starts with "good" is accepted.
 Change how it acts:  curl localhost:8099/mode/<modes joined with +>, until the next change:
                      ok, reject (401), 429, 500 (empty, as behind a VPN), nosleep (500 for sleep),
-                     slow (8 s for each request), notuploaded (the watch last did yesterday at 17:00)
+                     slow (8 s for each request but the sign-in), notuploaded (the watch last did yesterday at 17:00)
+After a 500, opening the app does not sync for an hour: use the button.
+The watch was not worn four days ago, and two days ago there was only a nap.
 It prints every request without its key or token.
 """
 
+import calendar
 import json
 import time
 from datetime import date, datetime, timedelta
@@ -24,31 +27,84 @@ PAGE = 20
 modes = {"ok"}
 
 
+def missing(day, every):
+    """Whether Garmin left a value out on this day, which happens to each of them."""
+    return day.toordinal() % every == 0
+
+
+def is_unworn(day):
+    return day == date.today() - timedelta(4)
+
+
 def daily(day):
-    return {
+    n = day.toordinal()
+    if is_unworn(day):
+        return {
+            "calendarDate": str(day),
+            "movement": {"steps": {"value": 0, "goal": 8000}},
+            "calories": {"burnedActive": 0, "burnedTotal": 1900},
+        }
+    record = {
         "calendarDate": str(day),
-        "movement": {"steps": {"value": 5000 + day.toordinal() * 37 % 6000, "goal": 8000}},
-        "heartRate": {"restingValue": 50 + day.day % 7},
-        "stress": {"avgLevel": 25 + day.day % 9},
-        "calories": {"burnedActive": 400, "burnedTotal": 2400},
+        "movement": {"steps": {"value": 5000 + n * 37 % 6000, "goal": 8000}},
+        "heartRate": {} if missing(day, 11) else {"restingValue": 50 + n * 5 % 7},
+        "stress": {"avgLevel": -1 if missing(day, 13) else 25 + n % 9},
+        "calories": {"burnedActive": 300 + n * 53 % 500, "burnedTotal": 2400},
     }
+    if not missing(day, 17):
+        record["bodyBattery"] = {"latestValue": 20 + n * 31 % 70}
+    return record
 
 
 def sleep(day):
-    return {"calendarDate": str(day), "sleepTimeSeconds": 25000 + day.day * 120}
+    n = day.toordinal()
+    if day == date.today() - timedelta(2):
+        return {"calendarDate": str(day), "sleepTimeSeconds": 0, "napTimeSeconds": 1500}
+    deep, light, rem, awake = 4000 + n * 7 % 2000, 14000 + n * 131 % 3000, 5400, 900
+    asleep = deep + light + rem
+    # The wall clock written as if it were UTC.
+    woke = calendar.timegm((day.year, day.month, day.day, 7, n % 60, 0))
+    record = {
+        "calendarDate": str(day),
+        "sleepTimeSeconds": asleep,
+        "napTimeSeconds": 1500 if missing(day, 5) else 0,
+        "deepSleepSeconds": deep,
+        "lightSleepSeconds": light,
+        "remSleepSeconds": rem,
+        "awakeSleepSeconds": awake,
+        "sleepStartTimestampLocal": (woke - asleep - awake) * 1000,
+        "sleepEndTimestampLocal": woke * 1000,
+        "sleepScores": {} if missing(day, 19) else {"overall": {"value": 60 + n % 35}},
+    }
+    if not missing(day, 12):
+        record["sleepNeed"] = {"actual": 440 + n % 5 * 15}
+    return record
 
 
 def hrv(day):
-    return {"calendarDate": str(day), "lastNightAvg": 60 + day.day % 9}
+    return {"calendarDate": str(day), "lastNightAvg": None if missing(day, 9) else 60 + day.day % 9}
+
+
+SPORTS = [
+    ("trail_running", 8200, 2760),
+    ("strength_training", None, 3120),
+    ("lap_swimming", 850, 1500),
+    ("road_biking", 42300, 5400),
+    ("walking", 3100, 2400),
+    ("yoga", 0, 1800),
+]
 
 
 def activity(day):
+    kind, metres, seconds = SPORTS[day.toordinal() // 2 % len(SPORTS)]
     return {
         "activityId": day.toordinal(),
-        "activityName": "Run",
-        "activityType": {"typeKey": "running"},
+        "activityName": "Made up",
+        "activityType": {"typeKey": kind},
         "startTimeLocal": f"{day} 18:00:00",
-        "duration": 1800,
+        "duration": seconds,
+        "distance": metres,
+        "calories": None if missing(day, 21) else seconds / 6,
     }
 
 
@@ -79,13 +135,13 @@ def answer(path, query):
     if "dailysummaries" in path:
         return {"data": [daily(d) | chronology(d) for d in days]}
     if "dailySleepSummariesByDate" in path:
-        return {"data": [sleep(d) for d in days]}
+        return {"data": [sleep(d) for d in days if not is_unworn(d)]}
     if "/hrv/daily/" in path:
-        return {"hrvSummaries": [hrv(d) for d in days]}
+        return {"hrvSummaries": [hrv(d) for d in days if not is_unworn(d)]}
     if "/search/activities" in path:
-        wednesdays = [activity(d) for d in reversed(days) if d.weekday() == 2]
+        every_other = [activity(d) for d in reversed(days) if d.toordinal() % 2]
         start = int(query["start"])
-        return wednesdays[start : start + PAGE]
+        return every_other[start : start + PAGE]
     return None
 
 
@@ -96,7 +152,7 @@ class Garmin(BaseHTTPRequestHandler):
             modes.clear()
             modes.update(url.path.removeprefix("/mode/").split("+"))
             return self.reply(200)
-        if "slow" in modes:
+        if "slow" in modes and not url.path.endswith("/personal-api-key/token"):
             time.sleep(8)
         if "429" in modes:
             return self.reply(429)

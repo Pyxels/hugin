@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.R
+import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.Sparkline
 import de.hugin.app.ui.theme.IconSize
@@ -23,24 +24,9 @@ import kotlin.math.abs
 
 /** Weight on Today, [card] null without entries. */
 @Composable
-fun WeightCard(card: WeightCard?, onClick: () -> Unit) {
-    HuginCard(onClick = onClick) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(Space.tight),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_weight),
-                contentDescription = null,
-                Modifier.size(IconSize.small),
-                tint = Palette.muted,
-            )
-            Text(
-                stringResource(R.string.weight_trend),
-                color = Palette.muted,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
+fun WeightCard(card: WeightCard?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    HuginCard(modifier, onClick) {
+        CardLabel(R.drawable.ic_weight, stringResource(R.string.weight_trend))
         if (card == null) {
             Text(
                 stringResource(R.string.weight_none),

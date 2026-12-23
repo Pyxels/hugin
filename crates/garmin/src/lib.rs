@@ -11,6 +11,7 @@ mod record;
 mod state;
 mod sync;
 mod tables;
+mod view;
 
 pub use client::{Client, Token};
 pub use failure::{Failure, GarminError};
@@ -19,6 +20,10 @@ pub use plan::Trigger;
 pub use state::{Import, KeyState, Status, status};
 pub use sync::{PAUSE, Synced, check_key, import_step, key_stored, sync};
 pub use tables::holding;
+pub use view::{
+    Activity, Latest, Length, MoreNumbers, Night, Numbers, Sport, Trend, WeekNight, activities,
+    has_data, has_fetched_activities, has_fetched_sleep, last_night, more_numbers, numbers, week,
+};
 
 /// Each record is stored whole in `raw`, next to the values Hugin uses. Local times are the wall
 /// clock where they were recorded. `garmin_kind` holds how far each kind of data is: `synced_day`

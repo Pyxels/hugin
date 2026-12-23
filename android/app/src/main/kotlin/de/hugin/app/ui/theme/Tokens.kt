@@ -61,6 +61,10 @@ object ChartMark {
     val segmentGap = 2.dp
     val grid = 1.dp
     val sparkline = 30.dp
+    val sparklineSmall = 18.dp
+    val night = 48.dp
+    val nightWidth = 16.dp
+    val nightMark = 24.dp
     val plot = 180.dp
     val ring = 36.dp
     val ringLine = 4.dp

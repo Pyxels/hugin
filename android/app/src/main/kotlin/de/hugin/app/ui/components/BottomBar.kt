@@ -34,9 +34,10 @@ enum class Tab(@param:DrawableRes val icon: Int, @param:StringRes val label: Int
     Today(R.drawable.ic_today, R.string.tab_today),
     Food(R.drawable.ic_food, R.string.food),
     Habits(R.drawable.ic_habits, R.string.habits),
+    Health(R.drawable.ic_heart, R.string.health),
 }
 
-/** The tabs around the centre "+". Health comes beside Habits with its feature. */
+/** The tabs around the centre "+". */
 @Composable
 fun BottomBar(current: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit) {
     Surface(color = Palette.surface, shadowElevation = Space.lift) {
@@ -56,7 +57,10 @@ fun BottomBar(current: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit) {
                 color = Palette.accent,
                 contentColor = Palette.onAccent,
             )
-            Row(Modifier.weight(1f)) { TabButton(Tab.Habits, current, onTab) }
+            Row(Modifier.weight(1f)) {
+                TabButton(Tab.Habits, current, onTab)
+                TabButton(Tab.Health, current, onTab)
+            }
         }
     }
 }

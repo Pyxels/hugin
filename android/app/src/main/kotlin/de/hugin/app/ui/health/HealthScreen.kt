@@ -1,0 +1,107 @@
+package de.hugin.app.ui.health
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.hugin.app.Core
+import de.hugin.app.Garmin
+import de.hugin.app.R
+import de.hugin.app.query
+import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.MainHeader
+import de.hugin.app.ui.components.RoundButton
+import de.hugin.app.ui.settings.GarminHintCard
+import de.hugin.app.ui.settings.garminKeyHint
+import de.hugin.app.ui.settings.syncLine
+import de.hugin.app.ui.theme.Palette
+import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.GarminKeyHint
+import de.hugin.bridge.SyncTrigger
+import java.time.LocalDate
+
+/** Last night, the daily numbers and the latest activities. */
+@Composable
+fun HealthScreen(
+    core: Core,
+    garmin: Garmin,
+    today: LocalDate,
+    bottomBar: @Composable () -> Unit,
+    onOpenGarmin: () -> Unit,
+    onOpenActivities: () -> Unit,
+) {
+    val screen = core.query(today) { it.healthScreen(today) }?.value
+    val status = core.query(today) { it.garminStatus(today) }?.value
+    val garminState by garmin.state.collectAsStateWithLifecycle()
+    val hint = core.garminKeyHint(garminState?.expiresOn, today)
+    Scaffold(bottomBar = bottomBar) { padding ->
+        // Composed with its cards only: an empty column would forget how far it was scrolled.
+        val state = garminState
+        if (screen == null || status == null || state == null || hint == null) return@Scaffold
+        val hasKey = state.expiresOn != null
+        Column(
+            Modifier.fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(Space.screen),
+            verticalArrangement = Arrangement.spacedBy(Space.gap),
+        ) {
+            val isRejected = hint.value == GarminKeyHint.Rejected
+            val line = syncLine(state, status, today, isRejectionShown = isRejected)
+            MainHeader(stringResource(R.string.health), line.text, line.isError) {
+                if (hasKey) {
+                    RoundButton(
+                        R.drawable.ic_sync,
+                        stringResource(R.string.garmin_sync),
+                        { garmin.sync(SyncTrigger.BUTTON) },
+                        enabled = !state.isSyncing,
+                    )
+                }
+            }
+            hint.value?.let { GarminHintCard(it, onOpen = onOpenGarmin) }
+            if (!hasKey) ConnectCard(onOpenGarmin)
+            if (hasKey || screen.cards.hasData) {
+                SleepCard(screen.cards, screen.week, today)
+                AllNumbersCard(screen.cards.numbers, screen.moreNumbers, today)
+                ActivitiesCard(
+                    screen.activities,
+                    today,
+                    none = noneText(screen.hasFetchedActivities, R.string.activities_none),
+                    onOpenActivities,
+                )
+            }
+        }
+    }
+}
+
+/** Says what the screen is for without a key. */
+@Composable
+private fun ConnectCard(onOpenGarmin: () -> Unit) {
+    HuginCard {
+        Text(stringResource(R.string.health_connect), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(R.string.health_connect_about),
+            color = Palette.muted,
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Button(
+            onOpenGarmin,
+            Modifier.padding(top = Space.gap).fillMaxWidth().heightIn(min = Space.touchTarget),
+        ) {
+            Text(stringResource(R.string.garmin_enter_key))
+        }
+    }
+}

@@ -21,6 +21,7 @@ import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.ChartDot
 import de.hugin.bridge.ChartLine
+import de.hugin.bridge.HealthTrend
 
 /** A trend at a glance: the line over a light fill, with a marker on the last value. */
 @Composable
@@ -29,8 +30,37 @@ fun Sparkline(line: ChartLine, modifier: Modifier = Modifier) {
         val inset = ChartMark.marker.toPx() / 2
         val plot = Plot(line, Rect(0f, inset, size.width - inset, size.height - inset))
         drawFill(plot)
-        drawLine(plot)
-        drawMarker(plot)
+        drawLine(plot.path())
+        drawMarker(plot.end)
+    }
+}
+
+/** The last days as a thin line, broken where one has no value, with a marker on the latest. */
+@Composable
+fun SmallSparkline(trend: HealthTrend, modifier: Modifier = Modifier) {
+    Canvas(modifier.fillMaxWidth().height(ChartMark.sparklineSmall)) {
+        val inset = ChartMark.marker.toPx() / 2
+        val width = size.width - 2 * inset
+        val height = size.height - 2 * inset
+        val points =
+            trend.values.mapIndexed { i, value ->
+                value?.let {
+                    val y = (trend.high - it.toDouble()) / (trend.high - trend.low)
+                    Offset(
+                        inset + width * i / trend.values.lastIndex,
+                        inset + height * y.toFloat(),
+                    )
+                }
+            }
+        val path = Path()
+        points.forEachIndexed { i, point ->
+            if (point == null) return@forEachIndexed
+            if (points.getOrNull(i - 1) == null) path.moveTo(point.x, point.y)
+            // Also after moving there: a day between two gaps is a dot.
+            path.lineTo(point.x, point.y)
+        }
+        drawLine(path)
+        points.lastOrNull { it != null }?.let { drawMarker(it) }
     }
 }
 
@@ -59,8 +89,8 @@ fun LineChart(line: ChartLine, dots: List<ChartDot>, modifier: Modifier = Modifi
             val center = Offset(plot.x(it.index.toInt()), plot.y(it.value))
             drawCircle(Palette.outline, ChartMark.dot.toPx() / 2, center, ChartMark.DOT_ALPHA)
         }
-        drawLine(plot)
-        drawMarker(plot)
+        drawLine(plot.path())
+        drawMarker(plot.end)
     }
 }
 
@@ -91,14 +121,14 @@ private fun DrawScope.drawFill(plot: Plot) {
     drawPath(fill, Palette.accent, alpha = ChartMark.FILL_ALPHA)
 }
 
-private fun DrawScope.drawLine(plot: Plot) {
+private fun DrawScope.drawLine(path: Path) {
     val stroke = Stroke(ChartMark.line.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-    drawPath(plot.path(), Palette.accent, style = stroke)
+    drawPath(path, Palette.accent, style = stroke)
 }
 
 /** A gap in the surface colour keeps the marker apart from the line. */
-private fun DrawScope.drawMarker(plot: Plot) {
+private fun DrawScope.drawMarker(center: Offset) {
     val radius = ChartMark.marker.toPx() / 2
-    drawCircle(Palette.surface, radius + ChartMark.segmentGap.toPx() / 2, plot.end)
-    drawCircle(Palette.accent, radius - ChartMark.segmentGap.toPx() / 2, plot.end)
+    drawCircle(Palette.surface, radius + ChartMark.segmentGap.toPx() / 2, center)
+    drawCircle(Palette.accent, radius - ChartMark.segmentGap.toPx() / 2, center)
 }

@@ -5,12 +5,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import de.hugin.app.Core
+import de.hugin.app.Loaded
 import de.hugin.app.R
+import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.theme.Palette
 import de.hugin.bridge.GarminKeyHint
+import java.time.LocalDate
 
-/** Says on Today that the Garmin key needs attention. */
+/** Says on Today and Health that the Garmin key needs attention. */
 @Composable
 fun GarminHintCard(hint: GarminKeyHint, onOpen: () -> Unit) {
     HuginCard(onClick = onOpen) {
@@ -22,6 +26,11 @@ fun GarminHintCard(hint: GarminKeyHint, onOpen: () -> Unit) {
         )
     }
 }
+
+/** Why the key needs attention, null inside without a reason or a key. */
+@Composable
+fun Core.garminKeyHint(expiresOn: LocalDate?, today: LocalDate): Loaded<GarminKeyHint?>? =
+    query(expiresOn, today) { hugin -> expiresOn?.let { hugin.garminKeyHint(it, today) } }
 
 @Composable
 fun GarminKeyHint.text(): String =

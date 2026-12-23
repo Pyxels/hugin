@@ -43,6 +43,7 @@ import de.hugin.app.ui.short
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
+import de.hugin.app.ui.timeOrDay
 import de.hugin.bridge.GarminImport
 import de.hugin.bridge.GarminKeyHint
 import de.hugin.bridge.GarminProblem
@@ -65,29 +66,43 @@ fun GarminScreen(core: Core, garmin: Garmin, today: LocalDate, onBack: () -> Uni
     }
 }
 
-/** How the sync is, for the list of the settings. Null until it is read. */
+/** How the sync and the key are, for the list of the settings. Null until it is read. */
 @Composable
 fun garminLine(core: Core, state: GarminState, today: LocalDate): GroupLine? {
-    val expiresOn = state.expiresOn
     val status = core.query(today) { it.garminStatus(today) }?.value
-    val hint =
-        core.query(expiresOn, today) { hugin -> expiresOn?.let { hugin.garminKeyHint(it, today) } }
+    val hint = core.garminKeyHint(state.expiresOn, today)
     if (status == null || hint == null) return null
+    val line = syncLine(state, status, today)
+    val attention = hint.value?.text()?.takeUnless { state.isSyncing || line.isError }
+    return attention?.let { GroupLine(it, isError = true) } ?: line
+}
+
+/** The last sync, or why it failed. */
+@Composable
+fun syncLine(
+    state: GarminState,
+    status: GarminStatus,
+    today: LocalDate,
+    isRejectionShown: Boolean = false,
+): GroupLine {
     val syncedAt = status.syncedAt
+    val problem = status.problem
     val error =
         when {
             state.isKeyUnreadable -> stringResource(R.string.garmin_line_key_unreadable)
-            expiresOn == null || state.isSyncing -> null
+            state.expiresOn == null || state.isSyncing -> null
             state.syncError != null -> stringResource(R.string.garmin_line_failed)
-            else -> status.problem?.line() ?: hint.value?.text()
+            problem == GarminProblem.KeyRejected && isRejectionShown ->
+                stringResource(R.string.garmin_line_failed)
+            else -> problem?.line()
         }
     val text =
         when {
             error != null -> error
-            expiresOn == null -> stringResource(R.string.garmin_no_key)
+            state.expiresOn == null -> stringResource(R.string.garmin_no_key)
             state.isSyncing -> stringResource(R.string.garmin_syncing)
             syncedAt == null -> stringResource(R.string.garmin_never_synced)
-            else -> stringResource(R.string.garmin_synced, dayAndTime(syncedAt))
+            else -> stringResource(R.string.garmin_synced, timeOrDay(syncedAt, today))
         }
     return GroupLine(text, isError = error != null)
 }
@@ -243,7 +258,7 @@ private fun KeyCard(
     onEnter: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    val hint = core.query(expiresOn, today) { it.garminKeyHint(expiresOn, today) }
+    val hint = core.garminKeyHint(expiresOn, today)
     var removing by rememberSaveable { mutableStateOf(false) }
     HuginCard {
         Text(

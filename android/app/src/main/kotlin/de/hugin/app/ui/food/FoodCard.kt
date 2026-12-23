@@ -19,6 +19,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import de.hugin.app.R
+import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
@@ -31,22 +32,7 @@ import de.hugin.bridge.FoodTotals
 @Composable
 fun FoodCard(totals: FoodTotals?, onClick: () -> Unit) {
     HuginCard(onClick = onClick) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(Space.tight),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_food),
-                contentDescription = null,
-                Modifier.size(IconSize.small),
-                tint = Palette.muted,
-            )
-            Text(
-                stringResource(R.string.food),
-                color = Palette.muted,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
+        CardLabel(R.drawable.ic_food, stringResource(R.string.food))
         if (totals == null) {
             Text(
                 stringResource(R.string.food_none_today),
