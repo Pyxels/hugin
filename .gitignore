@@ -1,0 +1,16 @@
+.direnv/
+target/
+.pre-commit-config.yaml
+.claude/settings.local.json
+.claude/worktrees/
+
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+
+# Signing keys and secrets stay outside the repository
+*.jks
+*.keystore
+.env

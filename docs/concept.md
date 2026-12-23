@@ -1,0 +1,40 @@
+# Hugin concept
+
+Personal dashboard for one person on one Android phone. English, metric, 24 h clock. All data stays on the phone.
+
+## MVP
+
+### Garmin
+
+- Imports from the Garmin Connect Personal API (pull only, with an API key from the Garmin Connect settings).
+- Sleep: duration, stages, score, bed and wake time.
+- Daily metrics: steps, resting heart rate, HRV, stress, Body Battery, active calories.
+- Activity summaries: type, duration, distance, heart rate, calories. No FIT files, maps or per-second charts.
+- Sync runs in the background and on demand.
+
+### Nutrition
+
+- A food log per day with energy and macros.
+- Foods come from a barcode scan or search in Open Food Facts (cached on the phone), the bundled BLS 4.0 generic foods (German names), own foods and recipes, and AI logging: a photo or text sent to the Claude API with the user's own key.
+- Body weight is entered by hand. Hugin shows a smoothed trend weight.
+- Adaptive expenditure: estimated from logged intake and the weight trend; the calorie target follows it weekly.
+- The app credits the Max Rubner-Institut for the BLS data (CC BY 4.0).
+
+### Habits
+
+- Yes/no, counted and timed habits.
+- Schedules: daily, chosen weekdays, n times per week, every n days.
+- A habit can complete itself from imported Garmin data (steps, sleep, a workout).
+- Streaks and a history calendar.
+
+### Data
+
+- Export of the whole database to one file, and import of it.
+
+## Later, not now
+
+Finances, journal and mood, training plan, insights across modules, a server with sync and a web client.
+
+## Open
+
+Navigation, the home dashboard and every screen come from the design brainstorm (`docs/design/brief.md`).

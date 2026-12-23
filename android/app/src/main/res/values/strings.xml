@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hugin</string>
+    <string name="status_title">Core</string>
+    <string name="status_module">%1$s: schema step %2$d</string>
+    <string name="status_failed">The core did not open: %1$s</string>
+</resources>

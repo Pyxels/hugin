@@ -1,0 +1,38 @@
+name: ci
+on:
+  push:
+    branches: [master]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      # Keeps the dev shell (toolchain, Android SDK and NDK) in the Actions cache
+      - uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.lock', 'nix/**') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.cargo/registry
+            target
+          key: build-${{ hashFiles('Cargo.lock', 'android/gradle/libs.versions.toml') }}
+          restore-keys: build-
+      # The pull request is squashed: its title becomes the commit release-please reads
+      - name: Conventional Commit title
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: nix develop -c cz check --message "$TITLE"
+      - run: nix develop -c just check

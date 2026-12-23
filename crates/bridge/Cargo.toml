@@ -1,0 +1,20 @@
+[package]
+name = "hugin-bridge"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+# `cdylib`: the library the app loads. `lib`: for tests.
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+hugin-garmin = { path = "../garmin" }
+hugin-habits = { path = "../habits" }
+hugin-nutrition = { path = "../nutrition" }
+hugin-store.workspace = true
+thiserror.workspace = true
+uniffi.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,10 @@
+# Android app
+
+- Kotlin shows what the core returns and decides nothing: no calculations, no SQL, no HTTP. A new capability starts in a Rust crate.
+- Every core call goes through `Core.read` or `Core.write`; screens query again on `Core.changes`.
+- The bindings (`de.hugin.bridge`) are generated on every build. Never edit or commit them.
+- Every UI string is a string resource. Colours, type and spacing come from `ui/theme`, never raw values in a screen.
+- Screens follow `docs/design/`. A screen without a design is derived from the designed ones.
+- No DI framework, no Google Play Services.
+- SDK, NDK and ABI versions live in `nix/android.nix`, library versions in `gradle/libs.versions.toml`.
+- Secrets (Garmin key, Claude API key) are stored encrypted with the Android Keystore and handed to the core per call.

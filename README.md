@@ -1,0 +1,13 @@
+# Hugin
+
+Personal dashboard for one Android phone: Garmin health data, calorie tracking, habits. Rust core, Compose UI.
+
+## Develop
+
+Needs nix (flakes) and direnv. `direnv allow`, then `just` lists the recipes: `just check` is the gate, `just install` puts the debug build on a phone connected over adb.
+
+With Claude Code: `/spec <idea>` writes a spec, `/implement docs/specs/<file>` builds it. The rules are in `CLAUDE.md`.
+
+## Cloud sessions
+
+Paste `nix/cloud-setup.sh` into the setup script of the Claude Code cloud environment and allow `dl.google.com` (the Android SDK) next to the package manager defaults.
