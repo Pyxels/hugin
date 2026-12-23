@@ -2,6 +2,9 @@
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
+# The emulator, never a connected phone unless asked: `ANDROID_SERIAL=<serial> just run`
+export ANDROID_SERIAL := env("ANDROID_SERIAL", "emulator-5554")
+
 _default:
     @{{ just_executable() }} --list
 
@@ -53,7 +56,7 @@ emulator-stop:
     echo "The emulator is still running." >&2
     exit 1
 
-# Waits for the connected phone or emulator, installs the debug build next to the released app, starts it and saves target/screenshot.png
+# Waits for the emulator, installs the debug build next to the released app, starts it and saves target/screenshot.png
 run:
     for _ in {1..45}; do [ "$(timeout 5 adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
     adb get-state > /dev/null
@@ -62,8 +65,8 @@ run:
     sleep 1
     adb exec-out screencap -p > target/screenshot.png
 
-# Taps the element with exactly this text or content description, the nth from the top if several match; scrolls down to find it
-tap text n="1":
+# Taps the element with exactly this text or content description, the nth in a list of all matches if there are several; scrolls down to find it
+tap text n="":
     #!/usr/bin/env bash
     set -euo pipefail
     last=""
@@ -78,6 +81,11 @@ tap text n="1":
     if [ -z "$bounds" ]; then
         echo "Not found: {{ text }}. On screen now:" >&2
         grep -oP '(text|content-desc)="\K[^"]+' <<< "$screen" >&2 || true
+        exit 1
+    fi
+    if [ "$(wc -l <<< "$bounds")" -gt 1 ]; then
+        echo "Several match, choose one with \`just tap '{{ text }}' <n>\`:" >&2
+        nl <<< "$bounds" >&2
         exit 1
     fi
     read -r left top right bottom <<< "$(tr -c '0-9\n' ' ' <<< "$bounds")"
@@ -97,6 +105,7 @@ clock time="":
 
 # Runs SQL on the debug app's database on the emulator and restarts the app
 seed sql:
+    @adb -s emulator-5554 shell am force-stop com.android.documentsui # a file picker left open would cover the app
     @adb -s emulator-5554 shell am force-stop de.hugin.app.debug
     @adb -s emulator-5554 root > /dev/null
     @adb -s emulator-5554 wait-for-device
