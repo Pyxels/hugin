@@ -8,6 +8,7 @@ use crate::HabitError;
 use crate::edit::Draft;
 use crate::history::{self, Habit, monday};
 use crate::rule::{Icon, Kind, Schedule};
+use crate::streak::{DayState, Dot, Streak, Streaks};
 
 /// The habits of a day, in order of creation.
 #[derive(Debug, PartialEq)]
@@ -30,6 +31,20 @@ pub struct Row {
     pub amount: Option<Amount>,
     /// How far the day is, or the week of a habit due n times a week. None without a bar.
     pub share: Option<f64>,
+    /// The last seven days up to today, whatever the day of the row.
+    pub dots: Vec<Dot>,
+    pub progress: Progress,
+}
+
+/// What stands next to the dots.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Progress {
+    /// Up to today, whatever the day of the row.
+    Streak(Streak),
+    /// Of a day that is partly done, rounded down.
+    Percent(u32),
+    /// Of a habit due `times` a week, while the week of the row has fewer done days.
+    Week { done: u32, times: u32 },
 }
 
 #[derive(Debug, PartialEq)]
@@ -64,8 +79,15 @@ pub struct Detail {
     pub schedule: Schedule,
     pub amount: u32,
     pub done: bool,
+    pub skipped: bool,
     /// How far the amount is, up to 1.
     pub share: f64,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct CalendarDay {
+    pub day: Date,
+    pub state: DayState,
 }
 
 #[derive(Debug, PartialEq)]
@@ -125,10 +147,34 @@ pub fn detail(store: &Store, id: &str, day: Date) -> Result<Option<Detail>, Habi
             schedule: rule.schedule,
             amount: habit.amount(day),
             done: habit.is_done(day),
+            skipped: habit.skips.contains(&day),
             share: share(habit.amount(day), rule.kind.target()),
             name: habit.name.clone(),
             icon: habit.icon,
         }
+    }))
+}
+
+/// None once the habit is deleted.
+pub fn streaks(store: &Store, id: &str, today: Date) -> Result<Option<Streaks>, HabitError> {
+    Ok(history::find(store.conn(), id)?.map(|habit| habit.streaks(today)))
+}
+
+/// Every day of the month `day` is in. None once the habit is deleted.
+pub fn month(
+    store: &Store,
+    id: &str,
+    day: Date,
+    today: Date,
+) -> Result<Option<Vec<CalendarDay>>, HabitError> {
+    let days = day.first_of_month().series(1.day());
+    let days = days.take(day.days_in_month() as usize);
+    Ok(history::find(store.conn(), id)?.map(|habit| {
+        days.map(|day| CalendarDay {
+            day,
+            state: habit.state(day, today),
+        })
+        .collect()
     }))
 }
 
@@ -167,6 +213,14 @@ fn row(habit: &Habit, day: Date, today: Date) -> Row {
             measured.then(|| share(amount, rule.kind.target())),
         ),
     };
+    let progress = match rule.schedule {
+        _ if started => Progress::Percent(amount * 100 / rule.kind.target()),
+        Schedule::TimesAWeek(times) if habit.done_in_week(day) < times => Progress::Week {
+            done: habit.done_in_week(day),
+            times,
+        },
+        _ => Progress::Streak(habit.streaks(today).current),
+    };
     Row {
         id: habit.id.clone(),
         name: habit.name.clone(),
@@ -178,6 +232,8 @@ fn row(habit: &Habit, day: Date, today: Date) -> Row {
             kind: rule.kind.clone(),
         }),
         share,
+        dots: habit.dots(today),
+        progress,
     }
 }
 
@@ -188,8 +244,9 @@ fn share(part: u32, whole: u32) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixture::{Fixture, draft, pages};
     use crate::rule::Weekdays;
-    use crate::{archive, clear, complete, create, delete, restore, set_amount, update};
+    use crate::{archive, create, delete, restore};
     use jiff::civil::{Weekday, date};
     use uuid::Uuid;
 
@@ -198,61 +255,7 @@ mod tests {
         date(2026, 3, 2).saturating_add(n.days())
     }
 
-    fn pages(target: u32) -> Kind {
-        Kind::Count {
-            target,
-            unit: "pages".to_owned(),
-        }
-    }
-
-    fn draft(kind: Kind, schedule: Schedule) -> Draft {
-        Draft {
-            name: "Read".to_owned(),
-            icon: Icon::Book,
-            kind,
-            schedule,
-        }
-    }
-
-    /// One habit in its own database.
-    struct Fixture {
-        store: Store,
-        id: String,
-    }
-
     impl Fixture {
-        fn new(created: i32, kind: Kind, schedule: Schedule) -> Self {
-            let store = Store::open_in_memory(&[crate::MIGRATIONS]).unwrap();
-            create(&store, Uuid::now_v7, 1, on(created), draft(kind, schedule)).unwrap();
-            let id = history::all(store.conn()).unwrap().remove(0).id;
-            Self { store, id }
-        }
-
-        fn tick(&self, n: i32) {
-            complete(&self.store, Uuid::now_v7, 1, on(99), &self.id, on(n)).unwrap();
-        }
-
-        fn clear(&self, n: i32) {
-            clear(&self.store, 1, on(99), &self.id, on(n)).unwrap();
-        }
-
-        fn amount(&self, n: i32, amount: u32) -> Result<(), HabitError> {
-            set_amount(
-                &self.store,
-                Uuid::now_v7,
-                1,
-                on(99),
-                &self.id,
-                on(n),
-                amount,
-            )
-        }
-
-        fn change(&self, today: i32, kind: Kind, schedule: Schedule) {
-            let draft = draft(kind, schedule);
-            update(&self.store, Uuid::now_v7, 1, on(today), &self.id, draft).unwrap();
-        }
-
         /// One mark per day: `x` done, `o` due and open, `.` not due, `-` archived.
         fn days(&self, days: std::ops::Range<i32>, today: i32) -> String {
             days.map(|n| {
@@ -266,19 +269,13 @@ mod tests {
             })
             .collect()
         }
-
-        fn row(&self, n: i32) -> Row {
-            let mut day = day(&self.store, on(n), on(n)).unwrap();
-            day.due.append(&mut day.not_due);
-            day.due.remove(0)
-        }
     }
 
     #[test]
     fn daily_and_weekdays_are_due_from_the_day_of_creation() {
-        let daily = Fixture::new(2, Kind::YesNo, Schedule::Daily);
-        daily.tick(0);
-        daily.tick(4);
+        let daily = Fixture::new(on, 2, Kind::YesNo, Schedule::Daily);
+        daily.tick(&[0]);
+        daily.tick(&[4]);
         assert_eq!(daily.days(0..7, 5), "x.ooxoo");
         daily.clear(4);
         assert_eq!(daily.days(0..7, 5), "x.ooooo");
@@ -288,40 +285,40 @@ mod tests {
             Weekday::Monday,
             Weekday::Wednesday,
         ]));
-        let weekdays = Fixture::new(0, Kind::YesNo, days);
-        weekdays.tick(1);
+        let weekdays = Fixture::new(on, 0, Kind::YesNo, days);
+        weekdays.tick(&[1]);
         assert_eq!(weekdays.days(-7..14, 5), ".......oxo...oo.o...o");
     }
 
     #[test]
     fn times_a_week_are_due_until_the_week_has_them() {
-        let habit = Fixture::new(0, Kind::YesNo, Schedule::TimesAWeek(2));
+        let habit = Fixture::new(on, 0, Kind::YesNo, Schedule::TimesAWeek(2));
         assert_eq!(habit.days(0..9, 3), "...oooooo");
-        habit.tick(0);
+        habit.tick(&[0]);
         assert_eq!(habit.days(0..9, 3), "x..oooooo");
-        habit.tick(3);
+        habit.tick(&[3]);
         // The next week starts over.
         assert_eq!(habit.days(0..9, 3), "x..x...oo");
         // A Sunday belongs to the week before.
-        habit.tick(6);
-        habit.tick(7);
+        habit.tick(&[6]);
+        habit.tick(&[7]);
         assert_eq!(habit.days(6..11, 8), "xxooo");
-        assert_eq!(habit.row(8).share, Some(0.5));
+        assert_eq!(habit.row(8, 8).share, Some(0.5));
         // More than asked is still done.
-        assert_eq!(habit.row(6).share, Some(1.0));
+        assert_eq!(habit.row(6, 6).share, Some(1.0));
     }
 
     #[test]
     fn every_n_days_counts_from_the_last_time() {
-        let habit = Fixture::new(1, Kind::YesNo, Schedule::EveryDays(3));
+        let habit = Fixture::new(on, 1, Kind::YesNo, Schedule::EveryDays(3));
         assert_eq!(habit.days(0..5, 1), ".oooo");
-        habit.tick(1);
+        habit.tick(&[1]);
         // Overdue on days 4 and 5, done late on 6.
         assert_eq!(habit.days(1..8, 7), "x..oooo");
-        habit.tick(6);
+        habit.tick(&[6]);
         assert_eq!(habit.days(1..11, 7), "x..oox..oo");
         // Filling in day 4 leaves day 5 free, and 6 was early.
-        habit.tick(4);
+        habit.tick(&[4]);
         assert_eq!(habit.days(1..11, 7), "x..x.x..oo");
         habit.clear(6);
         assert_eq!(habit.days(1..11, 7), "x..x..oooo");
@@ -329,21 +326,21 @@ mod tests {
 
     #[test]
     fn every_n_days_counts_from_a_day_before_creation_too() {
-        let habit = Fixture::new(1, Kind::YesNo, Schedule::EveryDays(3));
-        habit.tick(-1);
+        let habit = Fixture::new(on, 1, Kind::YesNo, Schedule::EveryDays(3));
+        habit.tick(&[-1]);
         assert_eq!(habit.days(-1..4, 1), "x..oo");
         // A part of the target is not a time done.
-        let partly = Fixture::new(1, pages(10), Schedule::EveryDays(3));
+        let partly = Fixture::new(on, 1, pages(10), Schedule::EveryDays(3));
         partly.amount(1, 9).unwrap();
         assert_eq!(partly.days(0..4, 1), ".ooo");
     }
 
     #[test]
     fn a_changed_rule_leaves_the_past_days() {
-        let habit = Fixture::new(0, pages(10), Schedule::Daily);
-        habit.tick(0);
+        let habit = Fixture::new(on, 0, pages(10), Schedule::Daily);
+        habit.tick(&[0]);
         habit.amount(1, 9).unwrap();
-        habit.tick(3);
+        habit.tick(&[3]);
         habit.change(
             3,
             pages(20),
@@ -351,50 +348,50 @@ mod tests {
         );
         assert_eq!(habit.days(0..7, 3), "xooo...");
         // The day of the change keeps its amount under the new target.
-        assert_eq!(habit.row(3).share, Some(0.5));
+        assert_eq!(habit.row(3, 3).share, Some(0.5));
         // Changing it again on the same day replaces the rule.
         habit.change(3, pages(5), Schedule::Daily);
         assert_eq!(habit.days(0..7, 3), "xooxooo");
         // A backfilled day is measured by the rule it had.
-        habit.tick(2);
-        assert_eq!(habit.row(2).amount.unwrap().amount, 10);
+        habit.tick(&[2]);
+        assert_eq!(habit.row(2, 2).amount.unwrap().amount, 10);
     }
 
     #[test]
     fn a_change_on_the_first_day_leaves_the_days_ticked_before_it() {
-        let habit = Fixture::new(3, pages(10), Schedule::Daily);
-        habit.tick(1);
+        let habit = Fixture::new(on, 3, pages(10), Schedule::Daily);
+        habit.tick(&[1]);
         habit.change(3, pages(20), Schedule::Daily);
         habit.change(3, pages(30), Schedule::Daily);
         assert_eq!(habit.days(0..5, 3), ".x.oo");
-        assert_eq!(habit.row(1).amount.unwrap().kind, pages(10));
-        assert_eq!(habit.row(3).amount.unwrap().kind, pages(30));
+        assert_eq!(habit.row(1, 1).amount.unwrap().kind, pages(10));
+        assert_eq!(habit.row(3, 3).amount.unwrap().kind, pages(30));
     }
 
     #[test]
     fn a_changed_type_keeps_the_day_done_or_clears_it() {
         let minutes = Kind::Timed { minutes: 20 };
-        let habit = Fixture::new(0, pages(10), Schedule::Daily);
+        let habit = Fixture::new(on, 0, pages(10), Schedule::Daily);
         habit.amount(0, 9).unwrap();
         habit.change(0, Kind::YesNo, Schedule::Daily);
         assert_eq!(habit.days(0..1, 0), "o");
-        habit.tick(0);
+        habit.tick(&[0]);
         habit.change(0, minutes.clone(), Schedule::Daily);
         let amount = Amount {
             amount: 20,
             kind: minutes,
         };
-        assert_eq!(habit.row(0).amount, Some(amount));
+        assert_eq!(habit.row(0, 0).amount, Some(amount));
     }
 
     #[test]
     fn archiving_hides_from_today_until_restored() {
-        let habit = Fixture::new(0, Kind::YesNo, Schedule::Daily);
+        let habit = Fixture::new(on, 0, Kind::YesNo, Schedule::Daily);
         let set = |n, archived| {
             let call = if archived { archive } else { restore };
             call(&habit.store, Uuid::now_v7, 1, on(n), &habit.id).unwrap();
         };
-        habit.tick(0);
+        habit.tick(&[0]);
         set(2, true);
         assert_eq!(habit.days(0..5, 2), "xo---");
         let today = day(&habit.store, on(2), on(2)).unwrap();
@@ -409,23 +406,23 @@ mod tests {
         assert_eq!(habit.days(0..6, 4), "xo--oo");
 
         // Archived on the day it was created: the days before stay.
-        let habit = Fixture::new(3, Kind::YesNo, Schedule::Daily);
+        let habit = Fixture::new(on, 3, Kind::YesNo, Schedule::Daily);
         archive(&habit.store, Uuid::now_v7, 1, on(3), &habit.id).unwrap();
         assert_eq!(habit.days(0..5, 3), "...--");
         restore(&habit.store, Uuid::now_v7, 1, on(4), &habit.id).unwrap();
         assert_eq!(habit.days(0..6, 4), "...-oo");
-        habit.tick(1);
+        habit.tick(&[1]);
         assert_eq!(habit.days(0..6, 4), ".x.-oo");
     }
 
     #[test]
     fn a_week_counts_what_is_due_or_done_up_to_today() {
-        let habit = Fixture::new(1, Kind::YesNo, Schedule::Daily);
+        let habit = Fixture::new(on, 1, Kind::YesNo, Schedule::Daily);
         let store = &habit.store;
         let weekly = draft(pages(10), Schedule::TimesAWeek(1));
         create(store, Uuid::now_v7, 1, on(1), weekly).unwrap();
-        habit.tick(0);
-        habit.tick(3);
+        habit.tick(&[0]);
+        habit.tick(&[3]);
         let week = week(store, on(5), on(3)).unwrap();
         assert_eq!((week[0].day, week[6].day), (on(0), on(6)));
         let counts: Vec<_> = week.iter().map(|d| (d.done, d.total)).collect();
@@ -436,26 +433,26 @@ mod tests {
 
     #[test]
     fn a_row_shows_the_amount_the_week_or_the_schedule() {
-        let habit = Fixture::new(0, pages(10), Schedule::TimesAWeek(3));
-        habit.tick(0);
+        let habit = Fixture::new(on, 0, pages(10), Schedule::TimesAWeek(3));
+        habit.tick(&[0]);
         let shown = |row: Row| (row.amount.map(|a| a.amount), row.share);
-        assert_eq!(shown(habit.row(1)), (None, Some(1.0 / 3.0)));
+        assert_eq!(shown(habit.row(1, 1)), (None, Some(1.0 / 3.0)));
         habit.amount(1, 4).unwrap();
-        assert_eq!(shown(habit.row(1)), (Some(4), Some(0.4)));
+        assert_eq!(shown(habit.row(1, 1)), (Some(4), Some(0.4)));
         habit.amount(1, 14).unwrap();
-        assert_eq!(shown(habit.row(1)), (None, Some(2.0 / 3.0)));
+        assert_eq!(shown(habit.row(1, 1)), (None, Some(2.0 / 3.0)));
 
-        let habit = Fixture::new(0, pages(10), Schedule::EveryDays(3));
-        assert_eq!(shown(habit.row(0)), (Some(0), Some(0.0)));
+        let habit = Fixture::new(on, 0, pages(10), Schedule::EveryDays(3));
+        assert_eq!(shown(habit.row(0, 0)), (Some(0), Some(0.0)));
         habit.amount(0, 25).unwrap();
-        assert_eq!(shown(habit.row(0)), (Some(25), Some(1.0)));
-        assert_eq!(shown(habit.row(1)), (None, Some(0.0)));
+        assert_eq!(shown(habit.row(0, 0)), (Some(25), Some(1.0)));
+        assert_eq!(shown(habit.row(1, 1)), (None, Some(0.0)));
     }
 
     #[test]
     fn a_deleted_habit_is_gone() {
-        let habit = Fixture::new(0, Kind::YesNo, Schedule::Daily);
-        habit.tick(0);
+        let habit = Fixture::new(on, 0, Kind::YesNo, Schedule::Daily);
+        habit.tick(&[0]);
         delete(&habit.store, 2, &habit.id).unwrap();
         assert_eq!(habit.days(0..2, 1), "--");
         assert_eq!(form(&habit.store, &habit.id, on(0)).unwrap(), None);
@@ -463,7 +460,7 @@ mod tests {
 
     #[test]
     fn only_a_complete_habit_and_a_past_amount_are_saved() {
-        let habit = Fixture::new(0, pages(10), Schedule::Daily);
+        let habit = Fixture::new(on, 0, pages(10), Schedule::Daily);
         let store = &habit.store;
         let try_create = |draft| create(store, Uuid::now_v7, 1, on(0), draft).unwrap_err();
         let nameless = Draft {
@@ -496,6 +493,6 @@ mod tests {
         assert!(matches!(habit.amount(100, 1), Err(HabitError::FutureDay)));
         habit.amount(0, 7).unwrap();
         habit.amount(0, 0).unwrap();
-        assert_eq!(habit.row(0).amount.unwrap().amount, 0);
+        assert_eq!(habit.row(0, 0).amount.unwrap().amount, 0);
     }
 }

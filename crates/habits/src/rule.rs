@@ -60,6 +60,11 @@ pub enum Schedule {
 }
 
 impl Schedule {
+    /// Whether it asks for a number of days a week, not for days.
+    pub(crate) fn is_weekly(self) -> bool {
+        matches!(self, Self::TimesAWeek(_))
+    }
+
     fn checked(self) -> Result<Self, HabitError> {
         Ok(match self {
             Self::Weekdays(Weekdays::NONE) => return Err(HabitError::NoWeekday),

@@ -121,12 +121,27 @@ pub fn complete(
     write_day(store, new_id, now, today, &habit, day, amount)
 }
 
+/// Empties `day`: neither an amount nor a skip is left.
 pub fn clear(store: &Store, now: i64, today: Date, id: &str, day: Date) -> Result<(), HabitError> {
     not_in_future(day, today)?;
     clear_day(store.conn(), now, id, day)
 }
 
-/// Gives `day` an amount; 0 clears it.
+/// Makes `day` ask for nothing, in place of the amount it had. [`clear`] takes it back.
+pub fn skip(
+    store: &Store,
+    new_id: fn() -> Uuid,
+    now: i64,
+    today: Date,
+    id: &str,
+    day: Date,
+) -> Result<(), HabitError> {
+    not_in_future(day, today)?;
+    let habit = existing(store.conn(), id)?;
+    upsert_day(store.conn(), new_id(), now, &habit.id, day, 0, true)
+}
+
+/// Gives `day` an amount; 0 clears the one it had, but no skip.
 pub fn set_amount(
     store: &Store,
     new_id: fn() -> Uuid,
@@ -152,13 +167,30 @@ fn write_day(
     not_in_future(day, today)?;
     in_range(amount, habit.rule(day).kind.amounts())?;
     if amount == 0 {
+        if habit.skips.contains(&day) {
+            return Ok(());
+        }
         return clear_day(store.conn(), now, &habit.id, day);
     }
-    store.conn().execute(
-        "INSERT INTO habit_day (id, habit_id, day, amount, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
+    upsert_day(store.conn(), new_id(), now, &habit.id, day, amount, false)
+}
+
+fn upsert_day(
+    conn: &Connection,
+    id: Uuid,
+    now: i64,
+    habit_id: &str,
+    day: Date,
+    amount: u32,
+    skipped: bool,
+) -> Result<(), HabitError> {
+    conn.execute(
+        "INSERT INTO habit_day (id, habit_id, day, amount, skipped, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT (habit_id, day) DO UPDATE SET
-            amount = excluded.amount, updated_at = excluded.updated_at, deleted_at = NULL",
-        (new_id().to_string(), &habit.id, day, amount, now),
+            amount = excluded.amount, skipped = excluded.skipped,
+            updated_at = excluded.updated_at, deleted_at = NULL",
+        (id.to_string(), habit_id, day, amount, skipped, now),
     )?;
     Ok(())
 }
@@ -240,7 +272,7 @@ fn change_rule(
                  WHERE habit_id = ?3 AND day = ?4 AND deleted_at IS NULL",
                 (rule.kind.target(), now, &habit.id, today),
             )?;
-        } else {
+        } else if habit.amount(today) > 0 {
             clear_day(conn, now, &habit.id, today)?;
         }
     }

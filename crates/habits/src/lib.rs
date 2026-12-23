@@ -3,19 +3,30 @@
 use hugin_store::{Holding, Migrations, Store};
 
 mod edit;
+#[cfg(test)]
+mod fixture;
 mod history;
 mod rule;
+mod streak;
 mod view;
 
-pub use edit::{Draft, archive, clear, complete, create, delete, restore, set_amount, update};
+pub use edit::{
+    Draft, archive, clear, complete, create, delete, restore, set_amount, skip, update,
+};
 pub use rule::{Icon, Kind, Number, Schedule, Weekdays};
-pub use view::{Amount, Archived, Day, Detail, Form, Row, WeekDay, day, detail, form, week};
+pub use streak::{DayState, Dot, Streak, Streaks};
+pub use view::{
+    Amount, Archived, CalendarDay, Day, Detail, Form, Progress, Row, WeekDay, day, detail, form,
+    month, streaks, week,
+};
 
 /// `habit_rule` keeps what a habit asked for: a rule holds from its day until the next one, and
-/// the first also before its day. `habit_day` keeps what was done on a day.
+/// the first also before its day. `habit_day` keeps what was done on a day, or that it was
+/// skipped: then its amount is 0.
 pub const MIGRATIONS: Migrations = Migrations {
     module: "habits",
-    steps: &["CREATE TABLE habit (
+    steps: &[
+        "CREATE TABLE habit (
             id TEXT PRIMARY KEY,
             name TEXT NOT NULL,
             icon TEXT NOT NULL,
@@ -45,7 +56,9 @@ pub const MIGRATIONS: Migrations = Migrations {
             updated_at INTEGER NOT NULL,
             deleted_at INTEGER,
             UNIQUE (habit_id, day)
-        ) STRICT"],
+        ) STRICT",
+        "ALTER TABLE habit_day ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0",
+    ],
 };
 
 /// The habits, archived ones included.

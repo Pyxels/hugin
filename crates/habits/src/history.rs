@@ -1,6 +1,7 @@
 //! A habit with every rule it had and every day it was worked on, and what follows from them.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ops::RangeInclusive;
 
 use jiff::ToSpan;
 use jiff::civil::Date;
@@ -17,6 +18,9 @@ pub(crate) struct Habit {
     /// By the day they hold from, never empty.
     pub rules: Vec<(Date, Rule)>,
     pub amounts: BTreeMap<Date, u32>,
+    pub skips: BTreeSet<Date>,
+    /// The days whose amount reaches the target of their rule.
+    pub done: BTreeSet<Date>,
 }
 
 impl Habit {
@@ -31,13 +35,18 @@ impl Habit {
     }
 
     pub fn is_done(&self, day: Date) -> bool {
-        self.amount(day) >= self.rule(day).kind.target()
+        self.done.contains(&day)
     }
 
     /// Whether `day` asks for the habit. A day it is done on can be due or not.
     pub fn is_due(&self, day: Date, today: Date) -> bool {
+        day >= self.created && self.asks(day, today)
+    }
+
+    /// Whether the rule of `day` asks for the habit, also before the day it was created.
+    pub fn asks(&self, day: Date, today: Date) -> bool {
         let rule = self.rule(day);
-        if rule.archived || day < self.created {
+        if rule.archived || self.skips.contains(&day) {
             return false;
         }
         match rule.schedule {
@@ -46,8 +55,7 @@ impl Habit {
             // Any day would have done, so a past one was never missed.
             Schedule::TimesAWeek(n) => day >= today && self.done_in_week(day) < n,
             Schedule::EveryDays(n) => {
-                let mut before = self.amounts.range(..day).rev().map(|(day, _)| *day);
-                let last_done = before.find(|day| self.is_done(*day));
+                let last_done = self.done.range(..day).next_back();
                 last_done.is_none_or(|last| last.saturating_add((n as i32).days()) <= day)
             }
         }
@@ -55,14 +63,18 @@ impl Habit {
 
     /// How many days of the week `day` is in are done.
     pub fn done_in_week(&self, day: Date) -> u32 {
-        let monday = monday(day);
-        let week = self.amounts.range(monday..=monday.saturating_add(6.days()));
-        week.filter(|(day, _)| self.is_done(**day)).count() as u32
+        self.done.range(week(day)).count() as u32
     }
 }
 
 pub(crate) fn monday(day: Date) -> Date {
     day.saturating_sub(i32::from(day.weekday().to_monday_zero_offset()).days())
+}
+
+/// Monday to Sunday of the week `day` is in.
+pub(crate) fn week(day: Date) -> RangeInclusive<Date> {
+    let monday = monday(day);
+    monday..=monday.saturating_add(6.days())
 }
 
 /// Every habit, in order of creation: the ids are UUIDv7.
@@ -78,11 +90,19 @@ pub(crate) fn all(conn: &Connection) -> Result<Vec<Habit>, HabitError> {
     }
 
     let mut amounts: HashMap<String, BTreeMap<Date, u32>> = HashMap::new();
-    let mut stmt =
-        conn.prepare("SELECT habit_id, day, amount FROM habit_day WHERE deleted_at IS NULL")?;
-    for row in stmt.query_map((), |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))? {
-        let (id, day, amount) = row?;
-        amounts.entry(id).or_default().insert(day, amount);
+    let mut skips: HashMap<String, BTreeSet<Date>> = HashMap::new();
+    let mut stmt = conn
+        .prepare("SELECT habit_id, day, amount, skipped FROM habit_day WHERE deleted_at IS NULL")?;
+    let days = stmt.query_map((), |row| {
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+    })?;
+    for row in days {
+        let (id, day, amount, skipped) = row?;
+        if skipped {
+            skips.entry(id).or_default().insert(day);
+        } else {
+            amounts.entry(id).or_default().insert(day, amount);
+        }
     }
 
     let mut stmt = conn.prepare(
@@ -90,16 +110,24 @@ pub(crate) fn all(conn: &Connection) -> Result<Vec<Habit>, HabitError> {
     )?;
     let habits = stmt.query_map((), |row| {
         let id: String = row.get(0)?;
-        Ok(Habit {
+        let mut habit = Habit {
             rules: rules
                 .remove(&id)
                 .ok_or(rusqlite::Error::QueryReturnedNoRows)?,
             amounts: amounts.remove(&id).unwrap_or_default(),
+            skips: skips.remove(&id).unwrap_or_default(),
+            done: BTreeSet::new(),
             id,
             name: row.get(1)?,
             icon: row.get(2)?,
             created: row.get(3)?,
-        })
+        };
+        let done = habit.amounts.iter().filter(|(day, amount)| {
+            let target = habit.rule(**day).kind.target();
+            **amount >= target
+        });
+        habit.done = done.map(|(day, _)| *day).collect();
+        Ok(habit)
     })?;
     Ok(habits.collect::<Result<_, _>>()?)
 }
