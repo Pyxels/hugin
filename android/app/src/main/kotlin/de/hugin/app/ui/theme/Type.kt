@@ -47,7 +47,7 @@ val HuginTypography =
         headlineSmall = style(24, FontWeight.ExtraBold, -0.01), // number
         titleLarge = style(20, FontWeight.ExtraBold, -0.01), // subtitle
         titleMedium = style(15, FontWeight.ExtraBold), // heading
-        titleSmall = Base.titleSmall.copy(fontFamily = Manrope),
+        titleSmall = style(14, FontWeight.Normal), // line
         bodyLarge = style(15, FontWeight.SemiBold), // body
         bodyMedium = style(13, FontWeight.SemiBold), // label
         bodySmall = style(12, FontWeight.Normal), // caption

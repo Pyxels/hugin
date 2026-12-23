@@ -118,6 +118,7 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
     }
 
     fun step(up: Boolean) {
+        if (writing) return
         val next = input.text.toDoubleOrNull()?.let { stepWeight(it, up) } ?: return
         input = selected(next)
         typed = true
@@ -253,7 +254,7 @@ private fun BridgeException.text(): String =
     when (this) {
         is BridgeException.WeightOutOfRange -> stringResource(R.string.weight_out_of_range)
         is BridgeException.FutureDay -> stringResource(R.string.weight_future_day)
-        is BridgeException.Store -> stringResource(R.string.weight_save_failed, v1)
+        is BridgeException.Store -> stringResource(R.string.weight_failed, v1)
     }
 
 /** The Material picker counts in UTC days. */

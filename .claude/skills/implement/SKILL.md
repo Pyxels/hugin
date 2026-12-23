@@ -7,11 +7,10 @@ disable-model-invocation: true
 
 Implement the spec `$ARGUMENTS`.
 
-1. Read the spec, `docs/architecture.md`, `docs/decisions.md` and the designs the spec names. Stop if its status is not `ready` or it contradicts a decision.
-2. Branch from `master` as `feat/<spec-name>` and set the spec to `status: in-progress`.
-3. Implement from the inside out: module crate, bridge, screen.
-4. Run `just check` until it passes.
-5. Run the `reviewer` agent on the branch and fix its findings, until it reports `CLEAN`.
-6. Set the spec to `status: done` with its acceptance boxes ticked, push, and open a PR. Its title is the Conventional Commit that lands; its description says what changed and why, names the spec and lists what to try on the phone.
+1. Start the `implementer` agent with the spec.
+2. Start the `reviewer` agent on the branch, with the screenshot paths. Send its findings to the same implementer until it reports `CLEAN`.
+3. Look at the screenshots yourself and show them to the user with the judgment calls and what was not checked.
+4. Set the spec to `status: done` with its acceptance boxes ticked, push, and open a PR. Its title is the Conventional Commit that lands; its description says what changed and why, names the spec and lists what to try on the phone.
+5. Suggest fixes for the friction the agents reported.
 
-Decide small things yourself. Ask only when the spec leaves a product question open or a decision would have to change.
+Pass a question on to the user only when the spec leaves a product question open or a decision would have to change.

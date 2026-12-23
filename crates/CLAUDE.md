@@ -1,6 +1,6 @@
 # Rust core
 
-- A module crate (`garmin`, `nutrition`, `habits`) depends on `hugin-store` only, never on another module; `just check` fails otherwise. Only `bridge` knows every module.
+- A module crate (`garmin`, `nutrition`, `habits`) depends on no workspace crate but `hugin-store`, never on another module; `just check` fails otherwise. Only `bridge` knows every module.
 - A module owns its tables: its SQL lives in its crate and schema changes are new entries in its `MIGRATIONS`. A step that is on `master` is never edited.
 - Calculations are pure functions: the clock, random ids and I/O are parameters, never read inside.
 - Network clients live in the module crates and are blocking. No async runtime.

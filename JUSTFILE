@@ -13,11 +13,15 @@ check:
     cargo test --workspace
     cd android && gradle --console=plain lintDebug assembleDebug
 
+# Formats everything; `check` fails on a file a hook had to change
+fmt:
+    prek run --all-files > /dev/null || prek run --all-files
+
 # Release APK, signed with the release key when set, else the debug key: android/app/build/outputs/apk/release
 apk:
     cd android && gradle --console=plain assembleRelease
 
-# Starts the emulator in the background, headless unless other flags are given; the first run downloads it and creates its device. `adb emu kill` stops it
+# Runs the emulator until `just emulator-stop`, headless unless other flags are given; the first run downloads it and creates its device
 emulator *flags="-no-window":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -27,16 +31,48 @@ emulator *flags="-no-window":
         image="$(cd "$ANDROID_HOME/system-images" && echo */*/*)"
         echo no | "$out/bin/avdmanager" create avd -n hugin -d pixel_8 -k "system-images;${image//\//;}" > /dev/null
     fi
-    if ! adb devices | grep -q "^emulator-5554"; then
-        nohup "$out/bin/emulator" -avd hugin -port 5554 {{ flags }} > /dev/null 2>&1 &
+    if pgrep -f -- "-avd hugin" > /dev/null; then
+        echo "The emulator already runs."
+        exit 0
     fi
-    adb -s emulator-5554 wait-for-device
-    until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
-    echo "The emulator runs as emulator-5554."
+    rm -rf ~/.android/avd/hugin.avd/*.lock
+    # Resumed from a snapshot it shuts itself down within a minute
+    exec "$out/bin/emulator" -avd hugin -port 5554 -no-snapshot {{ flags }}
 
-# Installs the debug build on the connected phone or emulator, next to the released app, starts it and saves target/screenshot.png
+# Stops the emulator and waits until it is gone
+emulator-stop:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    timeout 5 adb -s emulator-5554 emu kill > /dev/null 2>&1 || true
+    for _ in {1..30}; do
+        pgrep -f -- "-avd hugin" > /dev/null || exit 0
+        sleep 1
+    done
+    echo "The emulator is still running." >&2
+    exit 1
+
+# Waits for the connected phone or emulator, installs the debug build next to the released app, starts it and saves target/screenshot.png
 run:
+    for _ in {1..45}; do [ "$(timeout 5 adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+    adb get-state > /dev/null
     cd android && gradle --console=plain -q installDebug
     adb shell am start -W -n de.hugin.app.debug/de.hugin.app.MainActivity > /dev/null
     sleep 1
     adb exec-out screencap -p > target/screenshot.png
+
+# Taps the first element with exactly this text or content description
+tap text:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    bounds="$(timeout 20 adb exec-out uiautomator dump /dev/tty | grep -oP '<node[^>]*(text|content-desc)="\Q{{ text }}\E"[^>]*bounds="\K[^"]*' | head -n 1 || true)"
+    [ -n "$bounds" ] || { echo "Not on screen: {{ text }}" >&2; exit 1; }
+    read -r left top right bottom <<< "$(tr -c '0-9\n' ' ' <<< "$bounds")"
+    adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
+
+# Runs SQL on the debug app's database on the emulator and restarts the app
+seed sql:
+    adb -s emulator-5554 shell am force-stop de.hugin.app.debug
+    adb -s emulator-5554 root > /dev/null
+    adb -s emulator-5554 wait-for-device
+    adb -s emulator-5554 shell "sqlite3 /data/data/de.hugin.app.debug/files/hugin.db" <<< {{ quote(sql) }}
+    adb -s emulator-5554 shell am start -W -n de.hugin.app.debug/de.hugin.app.MainActivity > /dev/null

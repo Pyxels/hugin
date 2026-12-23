@@ -14,6 +14,7 @@ object Palette {
     val outline = Color(0xFF6F7C75)
     val accent = Color(0xFF0F766E)
     val onAccent = Color(0xFFFFFFFF)
+    val error = Color(0xFFB3261E)
     val protein = Color(0xFF00B894)
     val carbs = Color(0xFFF47230)
     val fat = Color(0xFF257DE0)

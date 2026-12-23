@@ -32,6 +32,8 @@ private val Colors =
         surfaceContainer = Palette.surface,
         surfaceContainerHigh = Palette.surface,
         surfaceContainerHighest = Palette.surface,
+        error = Palette.error,
+        onError = Palette.onAccent,
         outline = Palette.outline,
         outlineVariant = Palette.track,
     )

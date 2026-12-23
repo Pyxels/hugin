@@ -39,7 +39,7 @@ fun MainHeader(title: String, subtitle: String) {
                 Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineMedium,
             )
-            Text(subtitle, color = Palette.muted, style = MaterialTheme.typography.bodyMedium)
+            Text(subtitle, color = Palette.muted, style = MaterialTheme.typography.titleSmall)
         }
     }
 }

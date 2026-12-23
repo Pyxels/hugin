@@ -33,5 +33,5 @@
     <string name="weight_delete_question">Delete %1$.1f kg from %2$s?</string>
     <string name="weight_out_of_range">Enter a weight between 20 and 300 kg</string>
     <string name="weight_future_day">This day is still to come</string>
-    <string name="weight_save_failed">Not saved: %1$s</string>
+    <string name="weight_failed">That did not work: %1$s</string>
 </resources>

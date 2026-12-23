@@ -101,6 +101,8 @@ android {
     }
 }
 
+kotlin { compilerOptions { allWarningsAsErrors = true } }
+
 /**
  * Runs android/build-rust.sh, which writes into [outputDir]. Always runs: cargo knows what changed.
  */

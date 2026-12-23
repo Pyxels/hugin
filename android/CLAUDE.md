@@ -1,11 +1,11 @@
 # Android app
 
 - Kotlin shows what the core returns and decides nothing: no calculations, no SQL, no HTTP. A new capability starts in a Rust crate.
-- Screens read with `Core.query`, which reads again after every write; writes go through `Core.write`.
+- Screens read with `Core.query`, which reads again after every write; writes go through `Core.write`. Pure bridge functions that read no data may be called directly.
 - The bindings (`de.hugin.bridge`) are generated on every build. Never edit or commit them.
 - Every UI string is a string resource. Colours, type and spacing come from `ui/theme`, never raw values in a screen.
 - Screens follow `docs/design/`. A screen without a design is derived from the designed ones.
 - No DI framework, no Google Play Services.
 - SDK, NDK and ABI versions live in `nix/android.nix`, library versions in `gradle/libs.versions.toml`.
 - Secrets (Garmin key, Claude API key) are stored encrypted with the Android Keystore and handed to the core per call.
-- After a UI change in a local session, look at it: `just emulator`, then `just run` and read `target/screenshot.png`; `adb shell input` taps and types. Cloud sessions have no emulator.
+- After a UI change in a local session, look at it: `just emulator` as a background task (it runs until `just emulator-stop`), `just run`, then read `target/screenshot.png`. `just tap <text>` and `adb shell input text` operate the app, `just seed <sql>` loads made-up data. For the on-screen keyboard: `adb shell settings put secure show_ime_with_hard_keyboard 1`. Cloud sessions have no emulator.
