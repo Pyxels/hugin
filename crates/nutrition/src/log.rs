@@ -6,7 +6,7 @@ use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, Value
 use rusqlite::{Connection, Params, Row, params};
 use uuid::Uuid;
 
-use crate::food::{self, Amount, Food, FoodError, FoodId, GRAM, Portion, Portions, Values};
+use crate::food::{self, Amount, Food, FoodError, FoodId, GRAM, Portion, Values};
 use crate::recipe::{self, IN_ENTRY, Ingredient, RecipeError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,6 +151,13 @@ pub struct MealLog {
     pub entries: Vec<Entry>,
 }
 
+impl MealLog {
+    /// Whether it is worth saving as a recipe.
+    pub fn makes_recipe(&self) -> bool {
+        self.entries.len() > 1
+    }
+}
+
 pub fn day(store: &Store, day: Date) -> Result<Day, FoodError> {
     let mut meals = Meal::ALL.map(|meal| (meal, Vec::new(), Vec::new()));
     let mut all = Vec::new();
@@ -265,7 +272,8 @@ pub enum Adjusted {
     RecipeKept,
 }
 
-/// Logs a recipe with other ingredients, their values as they are given.
+/// Logs a recipe with other ingredients. Their foods and portions count as they are now, so that
+/// one that changed since they were read is not taken for an adjustment.
 pub fn add_adjusted(
     store: &Store,
     id: Uuid,
@@ -276,7 +284,12 @@ pub fn add_adjusted(
 ) -> Result<Adjusted, RecipeError> {
     let tx = store.conn().unchecked_transaction()?;
     insert(&tx, id, now, today, new)?;
-    let adjusted = replace(&tx, now, &id.to_string(), adjustment)?;
+    let given = adjustment.ingredients.iter().cloned();
+    let adjustment = Adjustment {
+        ingredients: given.map(|i| i.current(&tx)).collect::<Result<_, _>>()?,
+        ..*adjustment
+    };
+    let adjusted = replace(&tx, now, &id.to_string(), &adjustment)?;
     tx.commit()?;
     Ok(adjusted)
 }
@@ -353,22 +366,18 @@ pub fn sheet(store: &Store, id: &str) -> Result<Option<Sheet>, FoodError> {
     let Some(entry) = one(store.conn(), id)? else {
         return Ok(None);
     };
-    let used = entry.amount.portion.clone();
-    let all = Portions::all(store.conn())?;
-    let mut portions = all.of(&entry.food).to_vec();
+    let used = entry.amount.portion.as_ref();
+    let mut portions = food::portions(store, &entry.food, used)?;
     if matches!(entry.food.id, FoodId::Recipe(_)) {
         // The weight the recipe has now is not that of what was eaten.
         let sql = "SELECT gram FROM food_entry WHERE id = ?1";
         let gram: Option<f64> = store.conn().query_row(sql, [id], |row| row.get(0))?;
-        portions.retain(|portion| portion.name != GRAM);
-        portions.extend(gram.map(|size| Portion {
+        portions.retain(|portion| portion.name != GRAM || Some(portion) == used);
+        let gram = gram.map(|size| Portion {
             name: GRAM.to_owned(),
             size,
-        }));
-    }
-    if let Some(used) = used {
-        portions.retain(|portion| *portion != used);
-        portions.insert(0, used);
+        });
+        portions.extend(gram.filter(|gram| Some(gram) != used));
     }
     Ok(Some(Sheet {
         ingredients: recipe::ingredients_of(store.conn(), IN_ENTRY, id)?,

@@ -26,14 +26,20 @@ import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.rememberSheetWriter
 import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.FoodAmount
 import de.hugin.bridge.FoodEntrySheet
 import de.hugin.bridge.Meal
 import de.hugin.bridge.startAmount
 
-/** Changes the amount or meal of something logged, or deletes it. */
+/** Changes the amount or meal of something logged, or deletes it. Leads to adjusting a recipe. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FoodEntrySheet(core: Core, id: String, onClose: () -> Unit) {
+fun FoodEntrySheet(
+    core: Core,
+    id: String,
+    onAdjust: (Meal, FoodAmount) -> Unit,
+    onClose: () -> Unit,
+) {
     val loaded = core.query(id) { it.foodEntrySheet(id) }?.value
     // The sheet closes as it was: what a write changed or deleted never shows in it.
     var first by remember { mutableStateOf<FoodEntrySheet?>(null) }
@@ -74,6 +80,7 @@ fun FoodEntrySheet(core: Core, id: String, onClose: () -> Unit) {
             },
             onDone = ::save,
         )
+        if (food.isRecipe) AdjustButton(amount, writer) { onAdjust(meal, it) }
         Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
             DeleteButton { deleting = true }
             Button(

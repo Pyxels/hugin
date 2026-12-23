@@ -10,11 +10,13 @@ import de.hugin.app.R
 import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.withWeekday
+import de.hugin.bridge.Food
 import de.hugin.bridge.FoodAmount
 import de.hugin.bridge.FoodBase
 import de.hugin.bridge.FoodPortion
 import de.hugin.bridge.Meal
 import de.hugin.bridge.amountTotal
+import de.hugin.bridge.isGram
 import java.io.Serializable
 import java.time.LocalDate
 
@@ -83,10 +85,11 @@ private fun Resources.size(base: FoodBase, size: Double): String =
             )
     }
 
-/** 1 medium, 150 g */
-fun Resources.amount(base: FoodBase, amount: FoodAmount): String {
+/** 1 medium, 150 g of the [food] with this id */
+fun Resources.amount(food: String, base: FoodBase, amount: FoodAmount): String {
     val total = size(base, amountTotal(amount))
     val portion = amount.portion ?: return total
+    if (isGram(food, portion)) return size(FoodBase.GRAM, amount.quantity)
     return getString(
         R.string.food_amount_of_portion,
         amount.quantity.short(),
@@ -96,5 +99,6 @@ fun Resources.amount(base: FoodBase, amount: FoodAmount): String {
 }
 
 /** medium, 150 g */
-fun Resources.portion(base: FoodBase, portion: FoodPortion): String =
-    getString(R.string.food_portion, portion.name, size(base, portion.size))
+fun Resources.portion(food: Food, portion: FoodPortion): String =
+    if (isGram(food.id, portion)) portion.name
+    else getString(R.string.food_portion, portion.name, size(food.base, portion.size))

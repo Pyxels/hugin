@@ -15,12 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import de.hugin.app.R
 import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.PillPicker
+import de.hugin.app.ui.components.SwitchRow
 import de.hugin.app.ui.duration
 import de.hugin.app.ui.health.icon
 import de.hugin.app.ui.theme.IconSize
@@ -241,26 +240,12 @@ fun SourceFields(
 /** The switch for the imported days before today. */
 @Composable
 fun CountEarlierSwitch(isOn: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth()
-            .heightIn(min = Space.touchTarget)
-            .toggleable(isOn, role = Role.Switch, onValueChange = onChange),
-        horizontalArrangement = Arrangement.spacedBy(Space.gap),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                stringResource(R.string.habit_count_earlier),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Text(
-                stringResource(R.string.habit_count_earlier_about),
-                color = Palette.muted,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        Switch(isOn, onCheckedChange = null)
-    }
+    SwitchRow(
+        stringResource(R.string.habit_count_earlier),
+        stringResource(R.string.habit_count_earlier_about),
+        isOn,
+        onChange,
+    )
 }
 
 @Composable

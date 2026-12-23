@@ -18,10 +18,12 @@ private val SettleTime = 600.milliseconds
 /** What the Add food screen says about the last log. */
 sealed interface LogMessage {
     class Logged(
+        val food: String,
         val name: String,
         val base: FoodBase,
         val amount: FoodAmount,
         val entryId: String,
+        val updatedRecipe: Boolean = false,
     ) : LogMessage
 
     class Refused(val error: BridgeException) : LogMessage
@@ -39,13 +41,19 @@ class FoodLogger(private val core: Core) {
         private set
 
     /** Logs with [call], which returns the id of the entry. */
-    fun log(name: String, base: FoodBase, amount: FoodAmount, call: (Hugin) -> String) {
+    fun log(
+        food: String,
+        name: String,
+        base: FoodBase,
+        amount: FoodAmount,
+        call: (Hugin) -> String,
+    ) {
         if (isSettling) return
         isSettling = true
         scope.launch {
             message =
                 try {
-                    LogMessage.Logged(name, base, amount, core.write(call))
+                    LogMessage.Logged(food, name, base, amount, core.write(call))
                 } catch (e: BridgeException) {
                     LogMessage.Refused(e)
                 }

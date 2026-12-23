@@ -47,11 +47,15 @@ fun FoodCard(totals: FoodTotals?, onClick: () -> Unit) {
     }
 }
 
-/** The totals of a day on the Food screen. A tap shows fibre, sugar and salt too. */
+/**
+ * The totals of a day, a recipe or an entry of one. A tap shows fibre, sugar and salt too. [header]
+ * says what they are for.
+ */
 @Composable
-fun TotalsCard(totals: FoodTotals) {
+fun TotalsCard(totals: FoodTotals, header: @Composable () -> Unit = {}) {
     var showsAll by rememberSaveable { mutableStateOf(false) }
     HuginCard(onClick = { showsAll = !showsAll }) {
+        header()
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

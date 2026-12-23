@@ -54,7 +54,7 @@ impl Ingredient {
 
     /// With the food and the size of the portion as they are now, or as they last were. Unchanged
     /// if the food has another base by now, for which the amount means nothing.
-    fn current(self, conn: &Connection) -> Result<Self, FoodError> {
+    pub(crate) fn current(self, conn: &Connection) -> Result<Self, FoodError> {
         let food = food::last_known(conn, &self.food.id)?;
         let Some(food) = food.filter(|food| food.base == self.food.base) else {
             return Ok(self);
@@ -124,9 +124,10 @@ impl Draft {
         })
     }
 
-    /// None without a weight.
+    /// None without a weight, or while it is 0.
     pub fn totals_per_100_g(&self) -> Option<Totals> {
         self.weight
+            .filter(|weight| *weight > 0.0)
             .map(|weight| Totals::of(&times(&self.ingredients, 100.0 / weight)))
     }
 
@@ -844,6 +845,27 @@ mod tests {
         assert_eq!(done.unwrap(), Adjusted::Done);
         // Half the cheese, and 20 g apple for each of the 2 portions.
         assert_eq!(in_recipe(&store, &pasta), [400.0, 100.0, 40.0]);
+    }
+
+    #[test]
+    fn a_portion_resized_while_adjusting_is_no_change_to_the_recipe() {
+        let store = store();
+        let egg = own(&store, "Egg", 150.0, None);
+        let apple = own(&store, "Apple", 60.0, None);
+        save_portion(&store, &egg, "medium", 50.0);
+        let snack = vec![
+            ingredient(&store, &egg, of(2.0, "medium", 50.0)),
+            ingredient(&store, &apple, plain(100.0)),
+        ];
+        let snack = save(&store, &draft(snack, 1.0, None));
+        let mut eaten_now = food::sheet(&store, &snack).unwrap().unwrap().ingredients;
+        save_portion(&store, &egg, "medium", 100.0);
+        eaten_now[1].amount.quantity = 50.0;
+        let (id, new) = (Uuid::now_v7(), new(&snack, plain(1.0)));
+        log::add_adjusted(&store, id, 1, TODAY, &new, &adjustment(&eaten_now, true)).unwrap();
+        assert_eq!(in_recipe(&store, &snack), [2.0, 50.0]);
+        // 200 g egg and 50 g apple.
+        assert_eq!(eaten(&store, &id.to_string()), 330.0);
     }
 
     #[test]

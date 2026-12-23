@@ -117,7 +117,10 @@ fun PortionDialog(
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
                 if (portion != null) DeleteButton { deleting = true }
-                val next = size.toDoubleOrNull()?.let { FoodPortion(name, it) }
+                // The field shows a rounded size
+                val next =
+                    if (portion != null && size == portion.size.asInput()) portion
+                    else size.toDoubleOrNull()?.let { FoodPortion(name, it) }
                 Button(
                     { if (next != null) write({ it.savePortion(food.id, next) }, onSaved) },
                     Modifier.weight(1f).heightIn(min = Space.touchTarget),

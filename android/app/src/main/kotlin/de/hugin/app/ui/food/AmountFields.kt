@@ -32,10 +32,12 @@ import de.hugin.bridge.Food
 import de.hugin.bridge.FoodAmount
 import de.hugin.bridge.FoodPortion
 import de.hugin.bridge.amountValues
+import de.hugin.bridge.checkAmount
 
-/** An amount while it is typed. */
-class AmountInput private constructor(text: String, portion: FoodPortion?) {
-    constructor(amount: FoodAmount) : this(amount.quantity.asInput(), amount.portion)
+/** An amount while it is typed. Until it is changed it stays the [start], not rounded as shown. */
+class AmountInput
+private constructor(private var start: FoodAmount, text: String, portion: FoodPortion?) {
+    constructor(amount: FoodAmount) : this(amount, amount.quantity.asInput(), amount.portion)
 
     var typed by mutableStateOf(selected(text))
     var portion by mutableStateOf(portion)
@@ -43,10 +45,15 @@ class AmountInput private constructor(text: String, portion: FoodPortion?) {
 
     /** Null while the field holds no number. */
     val amount: FoodAmount?
-        get() = typed.text.toDoubleOrNull()?.let { FoodAmount(it, portion) }
+        get() {
+            val isStart = typed.text == start.quantity.asInput() && portion == start.portion
+            return if (isStart) start
+            else typed.text.toDoubleOrNull()?.let { FoodAmount(it, portion) }
+        }
 
     /** Starts again from [amount], selected, so that typing replaces it. */
     fun set(amount: FoodAmount) {
+        start = amount
         typed = selected(amount.quantity.asInput())
         portion = amount.portion
     }
@@ -54,18 +61,41 @@ class AmountInput private constructor(text: String, portion: FoodPortion?) {
     companion object {
         val Saver =
             listSaver<AmountInput, Any?>(
-                save = { listOf(it.typed.text, it.portion?.name, it.portion?.size) },
-                restore = { (text, name, size) ->
-                    val portion = name?.let { FoodPortion(it as String, size as Double) }
-                    AmountInput(text as String, portion)
+                save = {
+                    val start = it.start
+                    listOf(
+                        start.quantity,
+                        start.portion?.name,
+                        start.portion?.size,
+                        it.typed.text,
+                        it.portion?.name,
+                        it.portion?.size,
+                    )
+                },
+                restore = { saved ->
+                    val start = FoodAmount(saved[0] as Double, portion(saved[1], saved[2]))
+                    AmountInput(start, saved[3] as String, portion(saved[4], saved[5]))
                 },
             )
+
+        private fun portion(name: Any?, size: Any?): FoodPortion? = name?.let {
+            FoodPortion(it as String, size as Double)
+        }
     }
 }
 
 @Composable
 fun rememberAmountInput(amount: FoodAmount): AmountInput =
     rememberSaveable(saver = AmountInput.Saver) { AmountInput(amount) }
+
+/** Why nothing can be done with the amount, or null. */
+fun FoodAmount.problem(): BridgeException? =
+    try {
+        checkAmount(this)
+        null
+    } catch (e: BridgeException) {
+        e
+    }
 
 /**
  * The number, the unit it counts, one of [portions] or that of [food], and what the amount holds.
@@ -111,7 +141,7 @@ fun AmountFields(
     PillFlow(
         listOf(null) + portions,
         input.portion,
-        label = { it?.let { portion -> resources.portion(food.base, portion) } ?: unit },
+        label = { it?.let { portion -> resources.portion(food, portion) } ?: unit },
         onPick = onUnit,
         more = more,
     )

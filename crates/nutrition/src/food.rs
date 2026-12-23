@@ -27,6 +27,8 @@ pub enum FoodError {
     UnknownFood,
     #[error("a food or portion needs a name")]
     NameMissing,
+    #[error("the name {GRAM} is taken by the grams of a recipe")]
+    NameTaken,
     #[error("a value is negative, or higher than {kcal} kcal or {grams} g")]
     ValueOutOfRange { kcal: f64, grams: f64 },
     #[error("an amount is more than 0 and at most {MOST}")]
@@ -248,7 +250,8 @@ impl Amount {
         self.quantity * self.portion.as_ref().map_or(1.0, |p| p.size)
     }
 
-    pub(crate) fn check(&self) -> Result<(), FoodError> {
+    /// Whether it can be logged.
+    pub fn check(&self) -> Result<(), FoodError> {
         if self.quantity <= 0.0 {
             return Err(FoodError::AmountOutOfRange);
         }
@@ -443,8 +446,13 @@ pub(crate) fn again(entry: &log::Entry, food: &Food, portions: &[Portion]) -> Op
     amount.check().is_ok().then_some(amount)
 }
 
+/// Whether a portion with this name is the gram of a recipe, which comes from its weight.
+pub fn is_gram(food: &FoodId, portion: &str) -> bool {
+    portion == GRAM && matches!(food, FoodId::Recipe(_))
+}
+
 /// Gives a food a portion, or the one it has under this name another size. Returns it as saved.
-/// Grams of a recipe come from its weight, so [`GRAM`] is no name for a portion of one.
+/// The name of the gram of a recipe is taken.
 pub fn save_portion(
     store: &Store,
     id: Uuid,
@@ -454,8 +462,8 @@ pub fn save_portion(
 ) -> Result<Portion, FoodError> {
     let name = name(&portion.name)?;
     check_size(portion.size)?;
-    if name == GRAM && matches!(food, FoodId::Recipe(_)) {
-        return Err(FoodError::NameMissing);
+    if is_gram(food, name) {
+        return Err(FoodError::NameTaken);
     }
     let base = base(store.conn(), food)?;
     let tx = store.conn().unchecked_transaction()?;
@@ -532,6 +540,17 @@ impl Portions {
         let portions = self.0.get(&(food.id.clone(), food.base));
         portions.map_or(&[], Vec::as_slice)
     }
+}
+
+/// What an amount of a food can be changed to: the portion it has, then the others its food has now.
+pub fn portions(
+    store: &Store,
+    food: &Food,
+    used: Option<&Portion>,
+) -> Result<Vec<Portion>, FoodError> {
+    let all = Portions::all(store.conn())?;
+    let others = all.of(food).iter().filter(|portion| Some(*portion) != used);
+    Ok(used.into_iter().chain(others).cloned().collect())
 }
 
 /// The food as it is now. One that a newer BLS no longer has is as it was last logged.

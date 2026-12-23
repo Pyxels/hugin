@@ -11,6 +11,7 @@ mod habit_timer;
 mod habits;
 mod health;
 mod product;
+mod recipe;
 mod weight;
 
 use std::path::Path;
@@ -73,6 +74,12 @@ pub enum BridgeError {
     UnknownFood,
     #[error("the food or portion has no name")]
     FoodNameMissing,
+    #[error("the portion has the name of the grams of a recipe")]
+    PortionNameTaken,
+    #[error("the recipe has no ingredients")]
+    RecipeNoIngredients,
+    #[error("a recipe cannot hold a recipe")]
+    RecipeInside,
     #[error("a value is not between 0 and {kcal} kcal or {grams} g")]
     FoodValueOutOfRange { kcal: f64, grams: f64 },
     #[error("the amount is out of range")]

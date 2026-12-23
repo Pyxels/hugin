@@ -91,6 +91,39 @@ class SheetWriter(
     }
 }
 
+/** Closes a sheet that hands over its result without a write. */
+@OptIn(ExperimentalMaterial3Api::class)
+class SheetCloser(
+    val state: SheetState,
+    private val scope: CoroutineScope,
+    private val onClose: () -> Unit,
+) {
+    private var isClosing = false
+
+    /** Calls [handOver] once, also after a double tap. */
+    fun close(handOver: () -> Unit) {
+        if (isClosing) return
+        isClosing = true
+        handOver()
+        scope.launch {
+            try {
+                state.hide()
+            } finally {
+                onClose()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun rememberSheetCloser(onClose: () -> Unit): SheetCloser {
+    val state = rememberHuginSheetState()
+    val scope = rememberCoroutineScope()
+    val close by rememberUpdatedState(onClose)
+    return remember { SheetCloser(state, scope) { close() } }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun rememberSheetWriter(core: Core, onClose: () -> Unit): SheetWriter {

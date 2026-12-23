@@ -28,16 +28,21 @@ import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.RoundButton
+import de.hugin.app.ui.components.SheetWriter
 import de.hugin.app.ui.components.rememberSheetWriter
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.Food
 import de.hugin.bridge.FoodAmount
 import de.hugin.bridge.FoodPortion
+import de.hugin.bridge.isGram
 import de.hugin.bridge.startAmount
 import java.time.LocalDate
 
-/** Asks how much of a food to log. Its portions are added and changed here too. */
+/**
+ * Asks how much of a food to log. Its portions are added and changed here too. Leads to its form
+ * and to adjusting a recipe.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogFoodSheet(
@@ -45,7 +50,8 @@ fun LogFoodSheet(
     id: String,
     meal: MealOnDay,
     today: LocalDate,
-    onEditFood: () -> Unit,
+    onEditFood: (isRecipe: Boolean) -> Unit,
+    onAdjust: (FoodAmount) -> Unit,
     onLogged: (Food, FoodAmount, entryId: String) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -86,18 +92,22 @@ fun LogFoodSheet(
                 )
                 if (meal.day != today) OtherDay(meal.day)
             }
-            if (food.isOwn || food.isProduct) {
+            if (food.isOwn || food.isProduct || food.isRecipe) {
                 RoundButton(
                     R.drawable.ic_pencil,
                     stringResource(
-                        if (food.isOwn) R.string.food_own_edit else R.string.product_correct
+                        when {
+                            food.isOwn -> R.string.food_own_edit
+                            food.isRecipe -> R.string.recipe_edit
+                            else -> R.string.product_correct
+                        }
                     ),
-                    onEditFood,
+                    { onEditFood(food.isRecipe) },
                     color = Palette.track,
                 )
             }
         }
-        if (sheet.isDoubtful) Doubt(onEditFood)
+        if (sheet.isDoubtful) Doubt { onEditFood(food.isRecipe) }
         AmountFields(
             writer.state,
             food,
@@ -108,15 +118,18 @@ fun LogFoodSheet(
             onUnit = { startFrom(it) },
             onDone = ::log,
         ) {
-            input.portion?.let {
-                TextButton({ editedPortion = it }) {
-                    Text(stringResource(R.string.food_portion_edit))
+            input.portion
+                ?.takeUnless { isGram(food.id, it) }
+                ?.let {
+                    TextButton({ editedPortion = it }) {
+                        Text(stringResource(R.string.food_portion_edit))
+                    }
                 }
-            }
             TextButton({ creatingPortion = true }) {
                 Text(stringResource(R.string.food_portion_new))
             }
         }
+        if (food.isRecipe) AdjustButton(amount, writer, onAdjust)
         Button(
             ::log,
             Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
@@ -140,17 +153,34 @@ fun LogFoodSheet(
     }
 }
 
-/** The kcal of a product and its macros contradict each other. */
+/** Leads from the [amount] in a sheet to the ingredients in it, if it can be logged. */
 @Composable
-private fun Doubt(onCorrect: () -> Unit) {
+fun AdjustButton(amount: FoodAmount?, writer: SheetWriter, onAdjust: (FoodAmount) -> Unit) {
+    TextButton(
+        {
+            val problem = amount?.problem()
+            if (problem != null) writer.error = problem else amount?.let(onAdjust)
+        },
+        Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
+        enabled = amount != null,
+    ) {
+        Text(stringResource(R.string.adjust))
+    }
+}
+
+/** The kcal of a product and its macros contradict each other. The button needs [onCorrect]. */
+@Composable
+fun Doubt(onCorrect: (() -> Unit)? = null) {
     Surface(shape = MaterialTheme.shapes.small, color = Palette.track) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Space.card, vertical = Space.gap)) {
             Text(
                 stringResource(R.string.product_doubtful),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            TextButton(onCorrect, contentPadding = PaddingValues()) {
-                Text(stringResource(R.string.product_correct))
+            if (onCorrect != null) {
+                TextButton(onCorrect, contentPadding = PaddingValues()) {
+                    Text(stringResource(R.string.product_correct))
+                }
             }
         }
     }

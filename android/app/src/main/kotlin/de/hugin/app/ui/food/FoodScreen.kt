@@ -51,7 +51,8 @@ fun FoodScreen(
     today: LocalDate,
     bottomBar: @Composable () -> Unit,
     onAdd: (LocalDate, Meal) -> Unit,
-    onOpen: (entryId: String) -> Unit,
+    onOpen: (entryId: String, LocalDate) -> Unit,
+    onSaveAsRecipe: (LocalDate, Meal) -> Unit,
 ) {
     // Null is today, also after midnight.
     var picked by rememberSaveable { mutableStateOf<LocalDate?>(null) }
@@ -72,7 +73,12 @@ fun FoodScreen(
             }
             TotalsCard(log.totals)
             log.meals.forEach { meal ->
-                MealCard(meal, onAdd = { onAdd(day, meal.meal) }, onOpen = { onOpen(it.id) })
+                MealCard(
+                    meal,
+                    onAdd = { onAdd(day, meal.meal) },
+                    onOpen = { onOpen(it.id, day) },
+                    onSaveAsRecipe = { onSaveAsRecipe(day, meal.meal) },
+                )
             }
         }
     }
@@ -102,7 +108,12 @@ private fun DayPicker(day: LocalDate, today: LocalDate, onPick: (LocalDate) -> U
 }
 
 @Composable
-private fun MealCard(log: MealLog, onAdd: () -> Unit, onOpen: (FoodEntry) -> Unit) {
+private fun MealCard(
+    log: MealLog,
+    onAdd: () -> Unit,
+    onOpen: (FoodEntry) -> Unit,
+    onSaveAsRecipe: () -> Unit,
+) {
     val name = stringResource(log.meal.label)
     HuginCard(
         contentPadding =
@@ -153,6 +164,11 @@ private fun MealCard(log: MealLog, onAdd: () -> Unit, onOpen: (FoodEntry) -> Uni
         } else {
             MacroBar(log.shares)
             Column { log.entries.forEach { entry -> EntryRow(entry, onClick = { onOpen(entry) }) } }
+            if (log.makesRecipe) {
+                TextButton(onSaveAsRecipe, contentPadding = PaddingValues()) {
+                    Text(stringResource(R.string.recipe_save_meal))
+                }
+            }
         }
     }
 }
@@ -169,8 +185,9 @@ private fun EntryRow(entry: FoodEntry, onClick: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(entry.name, style = MaterialTheme.typography.bodyLarge)
+            val amount = LocalResources.current.amount(entry.food, entry.base, entry.amount)
             Text(
-                LocalResources.current.amount(entry.base, entry.amount),
+                if (entry.isRecipe) stringResource(R.string.recipe_entry, amount) else amount,
                 color = Palette.muted,
                 style = MaterialTheme.typography.bodySmall,
             )

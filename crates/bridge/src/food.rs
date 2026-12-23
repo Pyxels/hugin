@@ -60,6 +60,7 @@ pub struct Food {
     pub is_own: bool,
     /// Of Open Food Facts.
     pub is_product: bool,
+    pub is_recipe: bool,
     pub name: String,
     pub base: FoodBase,
     /// For 100 g, 100 ml or one portion.
@@ -94,6 +95,7 @@ pub struct FoundFood {
     pub is_own: bool,
     /// Of Open Food Facts.
     pub is_product: bool,
+    pub is_recipe: bool,
     pub name: String,
     pub base: FoodBase,
     pub kcal: f64,
@@ -142,12 +144,16 @@ pub struct MealLog {
     pub meal: Meal,
     pub kcal: f64,
     pub shares: MacroShares,
+    /// Whether to offer saving it as a recipe.
+    pub makes_recipe: bool,
     pub entries: Vec<FoodEntry>,
 }
 
 #[derive(uniffi::Record)]
 pub struct FoodEntry {
     pub id: String,
+    pub food: FoodId,
+    pub is_recipe: bool,
     pub name: String,
     pub base: FoodBase,
     pub amount: FoodAmount,
@@ -193,6 +199,18 @@ pub fn amount_values(food: Food, amount: FoodAmount) -> AmountValues {
 #[uniffi::export]
 pub fn amount_total(amount: FoodAmount) -> f64 {
     food::Amount::from(amount).total()
+}
+
+/// Whether an amount can be logged.
+#[uniffi::export]
+pub fn check_amount(amount: FoodAmount) -> Result<(), BridgeError> {
+    Ok(food::Amount::from(amount).check()?)
+}
+
+/// Whether `portion` is the gram of a recipe with a weight, not one of the user's.
+#[uniffi::export]
+pub fn is_gram(food: FoodId, portion: FoodPortion) -> bool {
+    food::is_gram(&food, &portion.name)
 }
 
 /// What a sheet starts from when another unit is picked: `portion`, or the unit of the food.
@@ -323,6 +341,7 @@ impl From<FoodError> for BridgeError {
             FoodError::Sqlite(e) => Self::Store(e.to_string()),
             FoodError::UnknownFood => Self::UnknownFood,
             FoodError::NameMissing => Self::FoodNameMissing,
+            FoodError::NameTaken => Self::PortionNameTaken,
             FoodError::ValueOutOfRange { kcal, grams } => Self::FoodValueOutOfRange { kcal, grams },
             FoodError::AmountOutOfRange => Self::AmountOutOfRange,
             FoodError::FutureDay => Self::FutureDay,
@@ -415,6 +434,7 @@ impl From<food::Food> for Food {
         Self {
             is_own: matches!(food.id, FoodId::Own(_)),
             is_product: matches!(food.id, FoodId::Off(_)),
+            is_recipe: matches!(food.id, FoodId::Recipe(_)),
             id: food.id,
             name: food.name,
             base: food.base.into(),
@@ -486,6 +506,7 @@ impl From<search::Found> for FoundFood {
         Self {
             is_own: matches!(food.id, FoodId::Own(_)),
             is_product: matches!(food.id, FoodId::Off(_)),
+            is_recipe: matches!(food.id, FoodId::Recipe(_)),
             id: food.id,
             name: food.name,
             base: food.base.into(),
@@ -502,6 +523,7 @@ impl From<log::MealLog> for MealLog {
             meal: log.meal.into(),
             kcal: log.totals.kcal,
             shares: log.totals.shares().into(),
+            makes_recipe: log.makes_recipe(),
             entries: log.entries.into_iter().map(Into::into).collect(),
         }
     }
@@ -512,7 +534,9 @@ impl From<log::Entry> for FoodEntry {
         Self {
             kcal: entry.values().kcal,
             id: entry.id,
+            is_recipe: matches!(entry.food.id, FoodId::Recipe(_)),
             name: entry.food.name,
+            food: entry.food.id,
             base: entry.food.base.into(),
             amount: entry.amount.into(),
         }

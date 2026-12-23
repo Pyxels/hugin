@@ -1,5 +1,7 @@
 package de.hugin.app.ui.components
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,7 +74,7 @@ fun BigNumberField(
     )
 }
 
-/** One of several numbers of a form. Selected when it gets the focus. */
+/** One of several numbers of a form. Selected when it gets the focus and by every tap. */
 @Composable
 fun DecimalField(
     text: String,
@@ -87,6 +89,12 @@ fun DecimalField(
     var focused by remember { mutableStateOf(false) }
     // After the tap that brought the focus has placed the cursor.
     LaunchedEffect(focused) { if (focused) field = selected(text) }
+    val interactions = remember { MutableInteractionSource() }
+    LaunchedEffect(interactions) {
+        interactions.interactions.collect {
+            if (it is PressInteraction.Release) field = selected(field.text)
+        }
+    }
     OutlinedTextField(
         field,
         {
@@ -103,6 +111,7 @@ fun DecimalField(
         singleLine = true,
         keyboardOptions =
             KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = imeAction),
+        interactionSource = interactions,
         shape = MaterialTheme.shapes.small,
     )
 }

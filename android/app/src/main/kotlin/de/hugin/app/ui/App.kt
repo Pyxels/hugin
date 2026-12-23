@@ -36,6 +36,8 @@ import de.hugin.app.ui.components.BottomBar
 import de.hugin.app.ui.components.Tab
 import de.hugin.app.ui.food.AddFoodScreen
 import de.hugin.app.ui.food.AddSheet
+import de.hugin.app.ui.food.AdjustScreen
+import de.hugin.app.ui.food.AdjustedEntry
 import de.hugin.app.ui.food.BarcodeScreen
 import de.hugin.app.ui.food.FoodEntrySheet
 import de.hugin.app.ui.food.FoodFormScreen
@@ -43,6 +45,10 @@ import de.hugin.app.ui.food.FoodScreen
 import de.hugin.app.ui.food.LogFoodSheet
 import de.hugin.app.ui.food.MealOnDay
 import de.hugin.app.ui.food.ProductStart
+import de.hugin.app.ui.food.RecipeFormScreen
+import de.hugin.app.ui.food.RecipeKeptDialog
+import de.hugin.app.ui.food.RecipesScreen
+import de.hugin.app.ui.food.ToAdjust
 import de.hugin.app.ui.habits.DiscardTimerDialog
 import de.hugin.app.ui.habits.HabitFormScreen
 import de.hugin.app.ui.habits.HabitSheet
@@ -58,7 +64,9 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.today.TodayScreen
 import de.hugin.app.ui.weight.WeightScreen
 import de.hugin.app.ui.weight.WeightSheet
+import de.hugin.bridge.Adjusted
 import de.hugin.bridge.BridgeException
+import de.hugin.bridge.FoodBase
 import de.hugin.bridge.FoodLookup
 import java.io.Serializable
 import java.time.LocalDate
@@ -88,6 +96,18 @@ private sealed interface Screen : Serializable {
     data class FoodForm(val id: String?, val meal: MealOnDay, val start: ProductStart? = null) :
         Screen
 
+    /** [meal] is where Plus logs to. */
+    data class Recipes(val meal: MealOnDay) : Screen
+
+    /**
+     * [id] is null for a new recipe. Saving opens the sheet to log it to [meal], unless it [isMeal]
+     * itself that becomes the recipe.
+     */
+    data class RecipeForm(val id: String?, val meal: MealOnDay, val isMeal: Boolean = false) :
+        Screen
+
+    data class Adjust(val target: ToAdjust) : Screen
+
     data object Weight : Screen
 
     data object Settings : Screen
@@ -104,6 +124,9 @@ private sealed interface Screen : Serializable {
 
 /** What the habit sheet shows. The day stays when midnight passes. */
 data class HabitOnDay(val id: String, val day: LocalDate) : Serializable
+
+/** The entry of the food log in the sheet. */
+private data class EntryOnDay(val id: String, val day: LocalDate) : Serializable
 
 /** The food the amount sheet asks about, and where it is logged. */
 private data class FoodToLog(val id: String, val meal: MealOnDay) : Serializable
@@ -179,7 +202,8 @@ private fun Screens(
     var stack by rememberSaveable { mutableStateOf<List<Screen>>(listOf(Screen.Today)) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var foodSheet by rememberSaveable { mutableStateOf<FoodToLog?>(null) }
-    var entrySheet by rememberSaveable { mutableStateOf<String?>(null) }
+    var entrySheet by rememberSaveable { mutableStateOf<EntryOnDay?>(null) }
+    var recipeKept by rememberSaveable { mutableStateOf(false) }
     var weightSheet by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     var habitSheet by rememberSaveable { mutableStateOf<HabitOnDay?>(null) }
     LaunchedEffect(habitToOpen) {
@@ -225,6 +249,22 @@ private fun Screens(
             }
             is FoodLookup.Form -> openForm(meal, ProductStart(found.code, found.prefill))
         }
+    fun onAdjusted(entry: AdjustedEntry, target: ToAdjust) {
+        back()
+        val isKept = entry.adjusted == Adjusted.RECIPE_KEPT
+        recipeKept = isKept
+        if (target.isLogged) return
+        foodLogger.offerUndo(
+            LogMessage.Logged(
+                entry.recipe,
+                entry.name,
+                FoodBase.PORTION,
+                target.amount,
+                entry.entryId,
+                updatedRecipe = entry.updatesRecipe && !isKept,
+            )
+        )
+    }
     val openData = {
         backup.clear()
         open(Screen.YourData)
@@ -268,7 +308,10 @@ private fun Screens(
                     today = today,
                     bottomBar = { bottomBar(Tab.Food) },
                     onAdd = { day, meal -> open(Screen.AddFood(MealOnDay(day, meal))) },
-                    onOpen = { entrySheet = it },
+                    onOpen = { id, day -> entrySheet = EntryOnDay(id, day) },
+                    onSaveAsRecipe = { day, meal ->
+                        open(Screen.RecipeForm(null, MealOnDay(day, meal), isMeal = true))
+                    },
                 )
             is Screen.AddFood ->
                 AddFoodScreen(
@@ -286,6 +329,7 @@ private fun Screens(
                     onFound = ::openFound,
                     onBarcode = { meal -> open(Screen.Barcode(meal)) },
                     onNewFood = { meal -> open(Screen.FoodForm(null, meal)) },
+                    onRecipes = { meal -> open(Screen.Recipes(meal)) },
                 )
             is Screen.Barcode ->
                 BarcodeScreen(
@@ -305,6 +349,37 @@ private fun Screens(
                         back()
                         foodSheet = FoodToLog(it, screen.meal)
                     },
+                )
+            is Screen.Recipes ->
+                RecipesScreen(
+                    core = core,
+                    logger = foodLogger,
+                    meal = screen.meal,
+                    today = today,
+                    onBack = back,
+                    onOpen = { foodSheet = FoodToLog(it, screen.meal) },
+                    onNew = { open(Screen.RecipeForm(null, screen.meal)) },
+                )
+            is Screen.RecipeForm ->
+                RecipeFormScreen(
+                    core = core,
+                    finder = productFinder,
+                    id = screen.id,
+                    meal = screen.meal.takeIf { screen.isMeal },
+                    onBack = back,
+                    onSaved = {
+                        back()
+                        if (!screen.isMeal) foodSheet = FoodToLog(it, screen.meal)
+                    },
+                )
+            is Screen.Adjust ->
+                AdjustScreen(
+                    core = core,
+                    finder = productFinder,
+                    target = screen.target,
+                    today = today,
+                    onBack = back,
+                    onSaved = { onAdjusted(it, screen.target) },
                 )
             Screen.Habits ->
                 HabitsScreen(
@@ -378,18 +453,38 @@ private fun Screens(
                 id = id,
                 meal = meal,
                 today = today,
-                onEditFood = {
+                onEditFood = { isRecipe ->
                     foodSheet = null
-                    open(Screen.FoodForm(id, meal))
+                    open(if (isRecipe) Screen.RecipeForm(id, meal) else Screen.FoodForm(id, meal))
+                },
+                onAdjust = { amount ->
+                    foodSheet = null
+                    open(Screen.Adjust(ToAdjust(id, isLogged = false, meal, amount)))
                 },
                 onLogged = { food, amount, entryId ->
-                    foodLogger.offerUndo(LogMessage.Logged(food.name, food.base, amount, entryId))
+                    foodLogger.offerUndo(
+                        LogMessage.Logged(food.id, food.name, food.base, amount, entryId)
+                    )
                 },
                 onClose = { foodSheet = null },
             )
         }
     }
-    entrySheet?.let { key(it) { FoodEntrySheet(core, it, onClose = { entrySheet = null }) } }
+    entrySheet?.let { (id, day) ->
+        key(id) {
+            FoodEntrySheet(
+                core = core,
+                id = id,
+                onAdjust = { meal, amount ->
+                    entrySheet = null
+                    val target = ToAdjust(id, isLogged = true, MealOnDay(day, meal), amount)
+                    open(Screen.Adjust(target))
+                },
+                onClose = { entrySheet = null },
+            )
+        }
+    }
+    if (recipeKept) RecipeKeptDialog(onClose = { recipeKept = false })
     weightSheet?.let { WeightSheet(core, it, today, onClose = { weightSheet = null }) }
     habitSheet?.let { (id, day) ->
         key(id) {
