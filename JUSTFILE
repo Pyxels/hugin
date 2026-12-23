@@ -5,6 +5,8 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 # The emulator, never a connected phone unless asked: `ANDROID_SERIAL=<serial> just run`
 export ANDROID_SERIAL := env("ANDROID_SERIAL", "emulator-5554")
 
+open := "am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n de.hugin.app.debug/de.hugin.app.MainActivity"
+
 _default:
     @{{ just_executable() }} --list
 
@@ -67,10 +69,11 @@ emulator-stop:
 
 # Waits for the emulator, installs the debug build next to the released app, starts it and saves target/screenshot.png
 run:
+    @command -v gradle > /dev/null || { echo "Not in the dev shell: nix develop -c just run" >&2; exit 1; }
     for _ in {1..45}; do [ "$(timeout 5 adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
     adb get-state > /dev/null
     cd android && gradle --console=plain -q installDebug
-    adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n de.hugin.app.debug/de.hugin.app.MainActivity > /dev/null
+    adb shell {{ open }} > /dev/null
     sleep 1
     adb exec-out screencap -p > target/screenshot.png
 
@@ -101,6 +104,13 @@ tap text n="" scroll="":
     read -r left top right bottom <<< "$(tr -c '0-9\n' ' ' <<< "$bounds")"
     adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
 
+# Taps a field like `just tap`, types into it and hides the keyboard: `just type <field> <text>`, ASCII only
+type field text n="": (tap field n)
+    @sleep 0.5
+    @adb shell "input text $(printf %q {{ quote(replace(text, " ", "%s")) }})"
+    @sleep 0.5
+    @{{ just_executable() }} hide-keyboard
+
 # Hides the on-screen keyboard; does nothing when there is none, unlike the back key
 hide-keyboard:
     @if adb shell dumpsys input_method | grep -q mInputShown=true; then adb shell input keyevent BACK; fi
@@ -130,4 +140,21 @@ seed sql:
     @adb -s emulator-5554 root > /dev/null
     @adb -s emulator-5554 wait-for-device
     @adb -s emulator-5554 shell "sqlite3 /data/data/de.hugin.app.debug/files/hugin.db" <<< {{ quote(sql) }}
-    @adb -s emulator-5554 shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n de.hugin.app.debug/de.hugin.app.MainActivity > /dev/null
+    @adb -s emulator-5554 shell {{ open }} > /dev/null
+
+# Kills the debug app in the background, as the system does when memory is short, and opens it again
+kill:
+    @adb -s emulator-5554 shell input keyevent HOME
+    @sleep 2
+    @adb -s emulator-5554 shell am kill de.hugin.app.debug
+    @sleep 1
+    @if adb -s emulator-5554 shell pidof de.hugin.app.debug > /dev/null; then echo "The app is still running." >&2; exit 1; fi
+    @adb -s emulator-5554 shell {{ open }} > /dev/null
+
+# Turns the emulator's screen: 0 is upright, 1 is on its side
+rotate side:
+    @adb -s emulator-5554 shell "settings put system accelerometer_rotation 0; settings put system user_rotation {{ side }}"
+
+# Sets the emulator's font size, such as 1.5; 1 is normal
+font scale:
+    @adb -s emulator-5554 shell settings put system font_scale {{ scale }}
