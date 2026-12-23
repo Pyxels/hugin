@@ -31,7 +31,9 @@ import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.GarminKeyHint
 import de.hugin.bridge.SyncTrigger
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 /** Last night, the daily numbers and the latest activities. */
 @Composable
@@ -45,12 +47,14 @@ fun HealthScreen(
 ) {
     val screen = core.query(today) { it.healthScreen(today) }?.value
     val status = core.query(today) { it.garminStatus(today) }?.value
+    val watchData = core.query(status?.syncedAt) { it.oldWatchData(utcOffset(status?.syncedAt)) }
     val garminState by garmin.state.collectAsStateWithLifecycle()
     val hint = core.garminKeyHint(garminState?.expiresOn, today)
     Scaffold(bottomBar = bottomBar) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
         val state = garminState
-        if (screen == null || status == null || state == null || hint == null) return@Scaffold
+        if (screen == null || status == null || state == null || hint == null || watchData == null)
+            return@Scaffold
         val hasKey = state.expiresOn != null
         Column(
             Modifier.fillMaxSize()
@@ -60,7 +64,7 @@ fun HealthScreen(
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
             val isRejected = hint.value == GarminKeyHint.Rejected
-            val line = syncLine(state, status, today, isRejectionShown = isRejected)
+            val line = syncLine(state, status, today, isRejected, watchData.value)
             MainHeader(stringResource(R.string.health), line.text, line.isError) {
                 if (hasKey) {
                     RoundButton(
@@ -85,6 +89,12 @@ fun HealthScreen(
             }
         }
     }
+}
+
+/** Of the phone at that instant, in seconds. */
+private fun utcOffset(millis: Long?): Int {
+    val at = millis?.let(Instant::ofEpochMilli) ?: Instant.now()
+    return ZoneId.systemDefault().rules.getOffset(at).totalSeconds
 }
 
 /** Says what the screen is for without a key. */

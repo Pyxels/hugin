@@ -1,11 +1,13 @@
 //! How far the sync and the import are.
 
 use hugin_store::{Store, metric};
-use jiff::ToSpan;
-use jiff::civil::Date;
-use rusqlite::Connection;
+use jiff::civil::{Date, DateTime};
+use jiff::tz::Offset;
+use jiff::{Timestamp, ToSpan};
+use rusqlite::{Connection, OptionalExtension};
 
 use crate::plan::{Kind, Range, next_import};
+use crate::record;
 use crate::tables::oldest_data;
 use crate::{Failure, GarminError};
 
@@ -191,6 +193,28 @@ fn watch_reached(conn: &Connection, day: Date) -> rusqlite::Result<bool> {
         [day],
         |row| row.get(0),
     )
+}
+
+/// Until when the watch had sent its data, if that was more than 3 hours before the last sync.
+/// The watch tells the wall clock, so `offset` is that of the phone at the last sync.
+pub fn old_watch_data(conn: &Connection, offset: Offset) -> rusqlite::Result<Option<DateTime>> {
+    let latest: Option<(Option<i64>, String)> = conn
+        .query_row(
+            "SELECT synced_at, raw FROM garmin_day, garmin_sync ORDER BY day DESC LIMIT 1",
+            (),
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let Some((Some(synced_at), raw)) = latest else {
+        return Ok(None);
+    };
+    let until = serde_json::from_str(&raw)
+        .ok()
+        .and_then(|day| record::time(&day, "/wellnessChronology/endTimestampLocal"));
+    let old = Timestamp::from_millisecond(synced_at)
+        .ok()
+        .map(|at| offset.to_datetime(at).saturating_sub(3.hours()));
+    Ok(until.filter(|until| old.is_some_and(|old| *until < old)))
 }
 
 /// Notes that the import has `range`, unless an export was restored meanwhile.

@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread;
 
 use hugin_garmin::{self as garmin, Client, Failure, GarminError, Import, KeyHint};
-use jiff::civil::Date;
+use jiff::civil::{Date, Time};
+use jiff::tz::Offset;
 
 use crate::{BridgeError, Hugin, now};
 
@@ -45,6 +46,13 @@ pub struct GarminStatus {
     /// Why the last sync or import failed.
     pub problem: Option<GarminProblem>,
     pub import: GarminImport,
+}
+
+/// The wall clock when the watch last sent data.
+#[derive(uniffi::Record)]
+pub struct WatchData {
+    pub day: Date,
+    pub time: Time,
 }
 
 #[derive(uniffi::Enum)]
@@ -130,6 +138,18 @@ impl Hugin {
                 Import::Done => GarminImport::Done,
             },
         })
+    }
+
+    /// Until when there is data of the watch, if that is long before the last sync.
+    /// `utc_offset` is that of the phone at the last sync, in seconds.
+    pub fn old_watch_data(&self, utc_offset: i32) -> Result<Option<WatchData>, BridgeError> {
+        let offset = Offset::from_seconds(utc_offset).unwrap_or(Offset::UTC);
+        let until =
+            garmin::old_watch_data(self.store().conn(), offset).map_err(GarminError::from)?;
+        Ok(until.map(|until| WatchData {
+            day: until.date(),
+            time: until.time(),
+        }))
     }
 
     /// Why the stored key needs attention, if it does.

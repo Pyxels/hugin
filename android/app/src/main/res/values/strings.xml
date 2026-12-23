@@ -292,6 +292,7 @@
     <string name="garmin_key_remove">Remove</string>
     <string name="garmin_key_remove_question">Remove the Garmin key? The imported data stays, but nothing new is fetched.</string>
     <string name="garmin_synced">Last sync: %1$s</string>
+    <string name="garmin_watch_data">Watch data until %1$s</string>
     <string name="garmin_never_synced">Not synced yet</string>
     <string name="garmin_sync">Sync now</string>
     <string name="garmin_syncing">Syncing\u2026</string>

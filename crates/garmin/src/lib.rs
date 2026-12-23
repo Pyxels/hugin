@@ -17,7 +17,7 @@ pub use client::{Client, Token};
 pub use failure::{Failure, GarminError};
 pub use key::{KeyHint, Validity, key_hint};
 pub use plan::Trigger;
-pub use state::{Import, KeyState, Status, status};
+pub use state::{Import, KeyState, Status, old_watch_data, status};
 pub use sync::{PAUSE, Synced, check_key, import_step, key_stored, sync};
 pub use tables::holding;
 pub use view::{

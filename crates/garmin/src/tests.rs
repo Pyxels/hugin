@@ -3,6 +3,7 @@
 use hugin_store::{Migrations, Store, metric};
 use jiff::ToSpan;
 use jiff::civil::{Date, date};
+use jiff::tz::offset;
 use serde_json::{Value, json};
 
 use crate::client::{Token, jwt};
@@ -15,7 +16,7 @@ use crate::state::{
 use crate::tables::{delete, missing, oldest_data, save};
 use crate::{
     Failure, Import, KeyHint, KeyState, MIGRATIONS, Status, Trigger, has_fetched_activities,
-    has_fetched_sleep, key_hint, last_night, more_numbers, numbers, status, week,
+    has_fetched_sleep, key_hint, last_night, more_numbers, numbers, old_watch_data, status, week,
 };
 
 const HOUR: i64 = 3_600_000;
@@ -485,6 +486,40 @@ fn a_day_is_complete_once_the_watch_uploaded_all_of_it_or_a_day_later() {
     imported(conn, Kind::Daily, older).unwrap();
     let all = Some(older.from..TODAY);
     assert_eq!(complete(metric::INTENSITY_MINUTES), all);
+}
+
+#[test]
+fn watch_data_is_old_3_hours_before_the_last_sync() {
+    let store = store();
+    let conn = store.conn();
+    let old = |hours| old_watch_data(conn, offset(hours)).unwrap();
+    assert_eq!(old(1), None);
+    save(
+        conn,
+        Kind::Daily,
+        &[uploaded(TODAY, "2026-12-20T08:39:00.0")],
+    )
+    .unwrap();
+    assert_eq!(old(1), None);
+
+    // 11:39 in UTC+1.
+    let at = date(2026, 12, 20).at(10, 39, 0, 0);
+    let synced_at = offset(0).to_timestamp(at).unwrap().as_millisecond();
+    finished(conn, true, synced_at).unwrap();
+    assert_eq!(old(1), None);
+    assert_eq!(old(2), Some(date(2026, 12, 20).at(8, 39, 0, 0)));
+    finished(conn, true, synced_at + 60_000).unwrap();
+    assert_eq!(old(1), Some(date(2026, 12, 20).at(8, 39, 0, 0)));
+
+    // Only the latest day counts.
+    let day = TODAY.tomorrow().unwrap();
+    save(
+        conn,
+        Kind::Daily,
+        &[json!({ "calendarDate": day.to_string() })],
+    )
+    .unwrap();
+    assert_eq!(old(1), None);
 }
 
 #[test]

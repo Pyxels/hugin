@@ -181,7 +181,7 @@ fn whole(v: &Value, path: &str) -> Option<i64> {
     number(v, path).map(|n| n.round() as i64)
 }
 
-fn time(v: &Value, path: &str) -> Option<DateTime> {
+pub(crate) fn time(v: &Value, path: &str) -> Option<DateTime> {
     let from_ms = |ms| {
         let at = Timestamp::from_millisecond(ms).ok()?;
         Some(TimeZone::UTC.to_datetime(at))

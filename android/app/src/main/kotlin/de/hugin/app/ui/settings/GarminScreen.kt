@@ -40,6 +40,7 @@ import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.dayAndTime
 import de.hugin.app.ui.short
+import de.hugin.app.ui.shortWithWeekday
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -50,6 +51,7 @@ import de.hugin.bridge.GarminProblem
 import de.hugin.bridge.GarminStatus
 import de.hugin.bridge.KeyValidity
 import de.hugin.bridge.SyncTrigger
+import de.hugin.bridge.WatchData
 import java.time.LocalDate
 
 /** The key, the sync and how far the import of the history is. */
@@ -77,13 +79,14 @@ fun garminLine(core: Core, state: GarminState, today: LocalDate): GroupLine? {
     return attention?.let { GroupLine(it, isError = true) } ?: line
 }
 
-/** The last sync, or why it failed. */
+/** The last sync, or why it failed. [oldWatchData] is shown in place of the last sync. */
 @Composable
 fun syncLine(
     state: GarminState,
     status: GarminStatus,
     today: LocalDate,
     isRejectionShown: Boolean = false,
+    oldWatchData: WatchData? = null,
 ): GroupLine {
     val syncedAt = status.syncedAt
     val problem = status.problem
@@ -102,10 +105,15 @@ fun syncLine(
             state.expiresOn == null -> stringResource(R.string.garmin_no_key)
             state.isSyncing -> stringResource(R.string.garmin_syncing)
             syncedAt == null -> stringResource(R.string.garmin_never_synced)
+            oldWatchData != null ->
+                stringResource(R.string.garmin_watch_data, oldWatchData.text(today))
             else -> stringResource(R.string.garmin_synced, timeOrDay(syncedAt, today))
         }
     return GroupLine(text, isError = error != null)
 }
+
+private fun WatchData.text(today: LocalDate): String =
+    if (day == today) time.short() else "${day.shortWithWeekday()}, ${time.short()}"
 
 @Composable
 private fun GarminProblem.line(): String =
