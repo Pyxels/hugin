@@ -33,7 +33,7 @@
     android = import ./nix/android.nix {inherit pkgs;};
     rust = pkgs.rust-bin.stable.latest.default.override {
       extensions = ["rust-src" "rust-analyzer"];
-      targets = [android.rustTarget];
+      targets = android.rustTargets;
     };
   in {
     checks.${system}.git-hooks = import ./nix/git-hooks.nix {inherit git-hooks system pkgs rust;};
@@ -42,6 +42,8 @@
       inherit pkgs rust android;
       git-hooks = self.checks.${system}.git-hooks;
     };
+
+    packages.${system}.emulator = import ./nix/emulator.nix {inherit pkgs;};
 
     formatter.${system} = pkgs.alejandra;
   };

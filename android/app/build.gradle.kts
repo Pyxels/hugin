@@ -29,6 +29,10 @@ check(releaseKeySet || releaseKey.none(String::isNotEmpty)) {
 
 val appMinSdk = 28
 
+// The phone gets every build, the emulator (`just emulator`) debug builds only.
+val releaseAbis = listOf(env("HUGIN_ABI"))
+val debugAbis = releaseAbis + env("HUGIN_EMULATOR_ABI")
+
 val (sdkMajor, sdkMinor) = env("HUGIN_COMPILE_SDK").split('.').map(String::toInt)
 
 android {
@@ -43,7 +47,6 @@ android {
         targetSdk = sdkMajor
         versionCode = appVersionCode
         versionName = appVersion
-        ndk { abiFilters += env("HUGIN_ABI") }
     }
 
     signingConfigs {
@@ -59,8 +62,12 @@ android {
 
     buildTypes {
         // Installs next to the released app, so a development build never touches real data.
-        debug { applicationIdSuffix = ".debug" }
+        debug {
+            applicationIdSuffix = ".debug"
+            ndk { abiFilters += debugAbis }
+        }
         release {
+            ndk { abiFilters += releaseAbis }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -114,7 +121,7 @@ abstract class RustBuild : Exec() {
 
 androidComponents {
     onVariants { variant ->
-        val abi = env("HUGIN_ABI")
+        val release = variant.buildType == "release"
         val bindings =
             tasks.register<RustBuild>("${variant.name}RustBindings") {
                 workingDir = rootDir
@@ -126,8 +133,10 @@ androidComponents {
         val library =
             tasks.register<RustBuild>("${variant.name}RustLibrary") {
                 workingDir = rootDir
-                val profile = if (variant.buildType == "release") "release" else "dev"
-                arguments.set(listOf("library", profile, "<dir>", abi, appMinSdk.toString()))
+                arguments.set(
+                    listOf("library", if (release) "release" else "dev", "<dir>", "$appMinSdk") +
+                        if (release) releaseAbis else debugAbis
+                )
                 doFirst { outputDir.get().asFile.deleteRecursively() }
             }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(library, RustBuild::outputDir)

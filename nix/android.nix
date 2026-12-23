@@ -19,7 +19,8 @@ in rec {
   # Gradle would fetch its own aapt2 from Maven, which does not run on NixOS-style systems.
   aapt2 = "${sdk}/build-tools/${buildToolsVersion}/aapt2";
   packages = [composition.androidsdk];
-  # The phone. An emulator would add x86_64-linux-android here and in the app's ABI list.
-  rustTarget = "aarch64-linux-android";
+  # The phone gets every build, the emulator (`just emulator`) debug builds only.
   abi = "arm64-v8a";
+  emulatorAbi = "x86_64";
+  rustTargets = ["aarch64-linux-android" "x86_64-linux-android"];
 }
