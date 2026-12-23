@@ -230,6 +230,7 @@ impl Hugin {
             now(),
             today,
             draft.into(),
+            false,
         )?)
     }
 
@@ -277,7 +278,7 @@ impl Hugin {
         if done {
             habits::complete(&store, Uuid::now_v7, now(), today, &id, day)?;
         } else {
-            habits::clear(&store, now(), today, &id, day)?;
+            habits::clear(&store, Uuid::now_v7, now(), today, &id, day)?;
         }
         Ok(())
     }
@@ -360,6 +361,7 @@ impl From<habits::Draft> for HabitDraft {
 impl From<HabitDraft> for habits::Draft {
     fn from(draft: HabitDraft) -> Self {
         Self {
+            source: None,
             name: draft.name,
             icon: draft.icon.into(),
             kind: draft.kind.into(),

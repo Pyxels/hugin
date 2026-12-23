@@ -1,14 +1,16 @@
 //! A habit with every rule it had and every day it was worked on, and what follows from them.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 
+use hugin_store::metric;
 use jiff::ToSpan;
 use jiff::civil::Date;
 use rusqlite::{Connection, Row};
 
 use crate::HabitError;
 use crate::rule::{Icon, Rule, RuleColumns, Schedule};
+use crate::source::{Origin, Source};
 use crate::timer;
 
 pub(crate) struct Habit {
@@ -16,10 +18,17 @@ pub(crate) struct Habit {
     pub name: String,
     pub icon: Icon,
     pub created: Date,
+    /// Whether Garmin also fills the days before `created`.
+    pub counts_earlier: bool,
     /// By the day they hold from, never empty.
     pub rules: Vec<(Date, Rule)>,
+    /// By hand and from Garmin.
     pub amounts: BTreeMap<Date, u32>,
     pub skips: BTreeSet<Date>,
+    /// The days entered by hand: with an amount, also of 0, or skipped.
+    pub by_hand: BTreeSet<Date>,
+    /// The days that a sync has completed, by the key of the source.
+    complete: HashMap<&'static str, Range<Date>>,
     /// The days whose amount reaches the target of their rule, if need be with the banked time of
     /// the timer.
     pub done: BTreeSet<Date>,
@@ -38,6 +47,31 @@ impl Habit {
 
     pub fn is_done(&self, day: Date) -> bool {
         self.done.contains(&day)
+    }
+
+    /// What fills `day` unless it is entered by hand.
+    pub fn source(&self, day: Date) -> Option<&Source> {
+        let rule = self.rule(day);
+        let counts = !rule.archived && (day >= self.created || self.counts_earlier);
+        rule.source.as_ref().filter(|_| counts)
+    }
+
+    pub fn origin(&self, day: Date) -> Origin {
+        let Some(source) = self.source(day) else {
+            return Origin::Hand;
+        };
+        if self.by_hand.contains(&day) {
+            return Origin::HandOverGarmin;
+        }
+        let complete = self.complete.get(source.complete_key());
+        Origin::Garmin {
+            so_far: !complete.is_some_and(|days| days.contains(&day)),
+        }
+    }
+
+    /// Whether Garmin may still fill `day`, so that it is not missed even when it is past.
+    pub fn is_pending(&self, day: Date) -> bool {
+        self.origin(day) == Origin::Garmin { so_far: true }
     }
 
     /// Whether `day` asks for the habit. A day it is done on can be due or not.
@@ -63,6 +97,33 @@ impl Habit {
         }
     }
 
+    /// Adds what Garmin says about the days that are not entered by hand.
+    fn read_sources(&mut self, conn: &Connection) -> rusqlite::Result<()> {
+        let mut first = if self.counts_earlier {
+            Date::MIN
+        } else {
+            self.created
+        };
+        for (n, (_, rule)) in self.rules.iter().enumerate() {
+            let next = self.rules.get(n + 1).map(|(from, _)| *from);
+            let last = next.map_or(Date::MAX, |next| next.saturating_sub(1.day()));
+            if let Some(source) = rule.source.as_ref().filter(|_| !rule.archived) {
+                for (day, value) in metric::days(conn, &source.key(), first, last)? {
+                    if !self.by_hand.contains(&day) {
+                        let amount = source.amount(value).min(*rule.kind.amounts().end());
+                        self.amounts.insert(day, amount);
+                    }
+                }
+                let key = source.complete_key();
+                if let Some(days) = metric::complete(conn, key)? {
+                    self.complete.insert(key, days);
+                }
+            }
+            first = next.map_or(first, |next| next.max(first));
+        }
+        Ok(())
+    }
+
     /// How many days of the week `day` is in are done.
     pub fn done_in_week(&self, day: Date) -> u32 {
         self.done.range(week(day)).count() as u32
@@ -83,7 +144,8 @@ pub(crate) fn week(day: Date) -> RangeInclusive<Date> {
 pub(crate) fn all(conn: &Connection) -> Result<Vec<Habit>, HabitError> {
     let mut rules: HashMap<String, Vec<(Date, Rule)>> = HashMap::new();
     let mut stmt = conn.prepare(
-        "SELECT habit_id, from_day, kind, target, unit, schedule, schedule_value, archived
+        "SELECT habit_id, from_day, kind, target, unit, schedule, schedule_value, source,
+            workout, workout_minutes, archived
          FROM habit_rule WHERE deleted_at IS NULL ORDER BY from_day",
     )?;
     for row in stmt.query_map((), |row| Ok((row.get(0)?, row.get(1)?, rule(row)?)))? {
@@ -93,13 +155,15 @@ pub(crate) fn all(conn: &Connection) -> Result<Vec<Habit>, HabitError> {
 
     let mut amounts: HashMap<String, BTreeMap<Date, u32>> = HashMap::new();
     let mut skips: HashMap<String, BTreeSet<Date>> = HashMap::new();
+    let mut by_hand: HashMap<String, BTreeSet<Date>> = HashMap::new();
     let mut stmt = conn
         .prepare("SELECT habit_id, day, amount, skipped FROM habit_day WHERE deleted_at IS NULL")?;
     let days = stmt.query_map((), |row| {
         Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
     })?;
     for row in days {
-        let (id, day, amount, skipped) = row?;
+        let (id, day, amount, skipped): (String, _, _, _) = row?;
+        by_hand.entry(id.clone()).or_default().insert(day);
         if skipped {
             skips.entry(id).or_default().insert(day);
         } else {
@@ -109,7 +173,8 @@ pub(crate) fn all(conn: &Connection) -> Result<Vec<Habit>, HabitError> {
 
     let mut timer = timer::current(conn)?;
     let mut stmt = conn.prepare(
-        "SELECT id, name, icon, created_day FROM habit WHERE deleted_at IS NULL ORDER BY id",
+        "SELECT id, name, icon, created_day, counts_earlier FROM habit
+         WHERE deleted_at IS NULL ORDER BY id",
     )?;
     let habits = stmt.query_map((), |row| {
         let id: String = row.get(0)?;
@@ -119,12 +184,16 @@ pub(crate) fn all(conn: &Connection) -> Result<Vec<Habit>, HabitError> {
                 .ok_or(rusqlite::Error::QueryReturnedNoRows)?,
             amounts: amounts.remove(&id).unwrap_or_default(),
             skips: skips.remove(&id).unwrap_or_default(),
+            by_hand: by_hand.remove(&id).unwrap_or_default(),
+            complete: HashMap::new(),
             done: BTreeSet::new(),
             id,
             name: row.get(1)?,
             icon: row.get(2)?,
             created: row.get(3)?,
+            counts_earlier: row.get(4)?,
         };
+        habit.read_sources(conn)?;
         let done = habit.amounts.iter().filter(|(day, amount)| {
             let target = habit.rule(**day).kind.target();
             **amount >= target
@@ -152,6 +221,9 @@ fn rule(row: &Row<'_>) -> rusqlite::Result<Rule> {
         unit: row.get("unit")?,
         schedule: row.get("schedule")?,
         schedule_value: row.get("schedule_value")?,
+        source: row.get("source")?,
+        workout: row.get("workout")?,
+        workout_minutes: row.get("workout_minutes")?,
     };
     Ok(columns.rule(row.get("archived")?)?)
 }

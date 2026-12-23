@@ -1,6 +1,6 @@
 //! What the tests of this crate share.
 
-use hugin_store::Store;
+use hugin_store::{Store, metric};
 use jiff::civil::Date;
 use uuid::Uuid;
 
@@ -22,6 +22,7 @@ pub fn draft(kind: Kind, schedule: Schedule) -> Draft {
         icon: Icon::Book,
         kind,
         schedule,
+        source: None,
     }
 }
 
@@ -35,9 +36,13 @@ pub struct Fixture {
 
 impl Fixture {
     pub fn new(date: fn(i32) -> Date, created: i32, kind: Kind, schedule: Schedule) -> Self {
-        let store = Store::open_in_memory(&[crate::MIGRATIONS]).unwrap();
+        Self::with(date, created, draft(kind, schedule), false)
+    }
+
+    pub fn with(date: fn(i32) -> Date, created: i32, draft: Draft, count_earlier: bool) -> Self {
+        let store = Store::open_in_memory(&[metric::MIGRATIONS, crate::MIGRATIONS]).unwrap();
         let today = date(created);
-        create(&store, Uuid::now_v7, 1, today, draft(kind, schedule)).unwrap();
+        create(&store, Uuid::now_v7, 1, today, draft, count_earlier).unwrap();
         let id = crate::history::all(store.conn()).unwrap().remove(0).id;
         Self { store, id, date }
     }
@@ -51,7 +56,8 @@ impl Fixture {
     }
 
     pub fn clear(&self, n: i32) {
-        clear(&self.store, 1, (self.date)(99), &self.id, (self.date)(n)).unwrap();
+        let (today, day) = ((self.date)(99), (self.date)(n));
+        clear(&self.store, Uuid::now_v7, 1, today, &self.id, day).unwrap();
     }
 
     pub fn amount(&self, n: i32, amount: u32) -> Result<(), HabitError> {

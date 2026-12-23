@@ -18,7 +18,7 @@ Import
 - Daily summaries, sleep, HRV and activities. Each Garmin record is stored complete, one per day or activity, next to the values Hugin uses. Every field may be missing.
 - The first import goes back through everything, newest first, continues where it stopped, and ends after two years in a row without data. Its progress shows in the Garmin settings.
 - Sleep belongs to the day Garmin gives it, the day of waking up.
-- Published to `daily_metric`: steps, sleep, resting heart rate, HRV, stress, Body Battery, active and total calories, intensity minutes, floors.
+- Published to `daily_metric`: steps, sleep, resting heart rate, HRV, stress, Body Battery, active and total calories, intensity minutes, floors, workouts.
 
 Sync
 - In the background with any network, every 3 hours; Settings offers 1, 3, 6 and 12 hours and off. Also on opening the app when the last sync is over an hour old, and by button, whatever the setting. Only one runs at a time.

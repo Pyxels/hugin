@@ -1,6 +1,7 @@
 //! How far the sync and the import are.
 
-use hugin_store::Store;
+use hugin_store::{Store, metric};
+use jiff::ToSpan;
 use jiff::civil::Date;
 use rusqlite::Connection;
 
@@ -157,7 +158,7 @@ pub(crate) fn synced(
     range: Range,
     before: Option<Date>,
 ) -> rusqlite::Result<()> {
-    match before {
+    let noted = match before {
         None => conn.execute(
             "INSERT OR IGNORE INTO garmin_kind (kind, synced_day, reached) VALUES (?1, ?2, ?3)",
             (kind.name(), range.to, range.from),
@@ -167,15 +168,45 @@ pub(crate) fn synced(
             (range.to, kind.name(), before),
         )?,
     };
+    if noted == 0 {
+        return Ok(());
+    }
+    let until = if watch_reached(conn, range.to)? {
+        range.to
+    } else {
+        range.to.saturating_sub(1.day())
+    };
+    for key in kind.metrics() {
+        let from = metric::complete(conn, key)?.map_or(range.from, |days| days.start);
+        metric::set_complete(conn, key, from..until)?;
+    }
     Ok(())
+}
+
+/// Whether the watch had uploaded the day before `day` to its end.
+fn watch_reached(conn: &Connection, day: Date) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM garmin_day WHERE day >= date(?1, '-1 day')
+             AND json_extract(raw, '$.wellnessChronology.endTimestampLocal') >= ?1)",
+        [day],
+        |row| row.get(0),
+    )
 }
 
 /// Notes that the import has `range`, unless an export was restored meanwhile.
 pub(crate) fn imported(conn: &Connection, kind: Kind, range: Range) -> rusqlite::Result<()> {
-    conn.execute(
+    let noted = conn.execute(
         "UPDATE garmin_kind SET reached = ?1 WHERE kind = ?2 AND reached = date(?3, '+1 day')",
         (range.from, kind.name(), range.to),
     )?;
+    if noted == 0 {
+        return Ok(());
+    }
+    for key in kind.metrics() {
+        if let Some(days) = metric::complete(conn, key)? {
+            metric::set_complete(conn, key, range.from..days.end)?;
+        }
+    }
     Ok(())
 }
 

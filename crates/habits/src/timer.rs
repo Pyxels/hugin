@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::HabitError;
 use crate::edit::{existing, upsert_day};
 use crate::history::{self, Habit};
-use crate::rule::{Icon, Kind, Number};
+use crate::rule::{Icon, Number};
 
 const MINUTE: i64 = 60_000;
 
@@ -124,7 +124,7 @@ pub fn start(
     let tx = store.conn().unchecked_transaction()?;
     let habit = existing(&tx, habit_id)?;
     let rule = habit.rule(today);
-    if rule.archived || !matches!(rule.kind, Kind::Timed { .. }) {
+    if rule.archived || !rule.is_timed_by_hand() {
         return Err(rusqlite::Error::QueryReturnedNoRows.into());
     }
     match current(&tx)? {
@@ -277,7 +277,7 @@ mod tests {
     use super::*;
     use crate::fixture::{Fixture, draft, pages};
     use crate::{
-        Schedule, archive, clear, complete, create, delete, detail, set_amount, skip, update,
+        Kind, Schedule, archive, clear, complete, create, delete, detail, set_amount, skip, update,
     };
     use jiff::civil::{Time, date};
     use jiff::tz::TimeZone;
@@ -551,7 +551,7 @@ mod tests {
         assert_eq!(habit.logged(2), (20, true));
 
         habit.start(at("10:00"), 2);
-        clear(&habit.store, now, today, &habit.id, today).unwrap();
+        clear(&habit.store, Uuid::now_v7, now, today, &habit.id, today).unwrap();
         assert!(!habit.has_timer());
         assert_eq!(habit.logged(2), (0, false));
 
@@ -594,7 +594,7 @@ mod tests {
     fn starting_another_habit_logs_the_first() {
         let habit = stretch(20);
         let draft = draft(minutes(30), Schedule::Daily);
-        create(&habit.store, Uuid::now_v7, 1, march(2), draft).unwrap();
+        create(&habit.store, Uuid::now_v7, 1, march(2), draft, false).unwrap();
         let second = history::all(habit.store.conn()).unwrap().remove(1).id;
 
         habit.start(at("10:00"), 2);

@@ -26,7 +26,7 @@ pub enum DayState {
     Done,
     /// Due or not.
     PartlyDone,
-    /// Due and still to be done.
+    /// Due and still to be done, or past and not completed by a sync yet.
     Open,
     Missed,
     Skipped,
@@ -38,7 +38,7 @@ pub enum DayState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Dot {
     Done,
-    /// Due and not done: missed, or still open today.
+    /// Due and not done: missed or still open.
     Ring,
     /// Not due or skipped.
     Track,
@@ -73,7 +73,7 @@ impl Habit {
                 }
             } else if self.is_done(day) {
                 run += 1;
-            } else if day < today && self.asks(day, today) {
+            } else if day < today && self.asks(day, today) && !self.is_pending(day) {
                 run = 0;
             }
             if run_is_weekly == weekly {
@@ -87,8 +87,8 @@ impl Habit {
         }
     }
 
-    /// Whether the week `day` is in did not ask for all its days: one was skipped or archived, or
-    /// the habit was created in it.
+    /// Whether the week `day` is in did not ask for all its days: one was skipped or archived,
+    /// or the habit was created in it. Or whether Garmin may still fill one.
     fn may_fall_short(&self, day: Date) -> bool {
         let week = week(day);
         week.contains(&self.created)
@@ -97,7 +97,7 @@ impl Habit {
                 .start()
                 .series(1.day())
                 .take(7)
-                .any(|day| self.rule(day).archived)
+                .any(|day| self.rule(day).archived || self.is_pending(day))
     }
 
     pub fn state(&self, day: Date, today: Date) -> DayState {
@@ -111,7 +111,7 @@ impl Habit {
             DayState::Skipped
         } else if !self.is_due(day, today) {
             DayState::NotDue
-        } else if day < today {
+        } else if day < today && !self.is_pending(day) {
             DayState::Missed
         } else {
             DayState::Open

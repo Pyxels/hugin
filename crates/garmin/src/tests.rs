@@ -1,6 +1,6 @@
 //! Made-up records only.
 
-use hugin_store::{Store, metric};
+use hugin_store::{Migrations, Store, metric};
 use jiff::ToSpan;
 use jiff::civil::{Date, date};
 use serde_json::{Value, json};
@@ -12,7 +12,7 @@ use crate::record::{Activity, Day, Hrv, Sleep, list, records};
 use crate::state::{
     failed, finished, imported, progress, reached, stuck, succeeded, synced, unanswered,
 };
-use crate::tables::{missing, oldest_data, save};
+use crate::tables::{delete, missing, oldest_data, save};
 use crate::{Failure, Import, KeyHint, KeyState, MIGRATIONS, Status, Trigger, key_hint, status};
 
 const HOUR: i64 = 3_600_000;
@@ -400,6 +400,132 @@ fn only_activities_missing_from_the_range_are_deleted() {
     assert!(gone(&[all[3].clone(), json!({ "odd": 1 })]).is_empty());
     assert_eq!(gone(&all[3..4]), [3]);
     assert_eq!(gone(&[]), [3, 4]);
+}
+
+fn activity(id: i64, day: &str, kind: &str, seconds: f64) -> Value {
+    let start = format!("{day} 08:00:00");
+    json!({
+        "activityId": id, "startTimeLocal": start, "activityType": { "typeKey": kind },
+        "duration": seconds,
+    })
+}
+
+#[test]
+fn workouts_are_published_as_the_longest_of_each_type() {
+    let store = store();
+    let conn = store.conn();
+    let (first, second) = (date(2026, 12, 1), date(2026, 12, 2));
+    let running = metric::workout("running");
+    let all = [
+        activity(1, "2026-12-01", "running", 1799.0),
+        activity(2, "2026-12-01", "running", 1799.6),
+        activity(3, "2026-12-01", "yoga", 3600.0),
+        json!({ "activityId": 4, "startTimeLocal": "2026-12-02 08:00:00" }),
+        json!({ "activityId": 5 }),
+    ];
+    for _ in 0..2 {
+        save(conn, Kind::Activities, &all).unwrap();
+    }
+    assert_eq!(published(&store, &running), [(first, 30.0)]);
+    let any = |store: &Store| published(store, metric::WORKOUT);
+    assert_eq!(any(&store), [(first, 60.0), (second, 0.0)]);
+    assert_eq!(
+        metric::workout_types(conn).unwrap(),
+        ["running", "yoga"].map(str::to_owned)
+    );
+
+    // Garmin corrects the type of one and the day of another, and a third is deleted.
+    let corrected = [
+        activity(2, "2026-12-01", "walking", 1799.6),
+        activity(3, "2026-12-02", "yoga", 3600.0),
+    ];
+    save(conn, Kind::Activities, &corrected).unwrap();
+    assert_eq!(published(&store, &running), [(first, 29.0)]);
+    assert_eq!(any(&store), [(first, 30.0), (second, 60.0)]);
+    delete(conn, &[1, 2]).unwrap();
+    assert_eq!(published(&store, &running), []);
+    assert_eq!(any(&store), [(second, 60.0)]);
+}
+
+/// A daily record up to the last upload of the watch.
+fn uploaded(day: Date, end: &str) -> Value {
+    json!({
+        "calendarDate": day.to_string(), "wellnessChronology": { "endTimestampLocal": end },
+    })
+}
+
+#[test]
+fn a_day_is_complete_once_the_watch_uploaded_all_of_it_or_a_day_later() {
+    let store = store();
+    let conn = store.conn();
+    let complete = |key| metric::complete(conn, key).unwrap();
+    assert_eq!(complete(metric::STEPS), None);
+    let yesterday = date(2026, 12, 19);
+    let first = sync_range(TODAY, None);
+    let sync = |before| synced(conn, Kind::Daily, first, before).unwrap();
+    sync(None);
+    assert_eq!(complete(metric::STEPS), Some(first.from..yesterday));
+    assert_eq!(complete(metric::WORKOUT), None);
+    for (day, end, until) in [
+        (yesterday, "2026-12-19T22:10:00.0", yesterday),
+        (yesterday, "2026-12-20T00:00:00.0", TODAY),
+        (yesterday, "2026-12-19T22:10:00.0", yesterday),
+        (TODAY, "2026-12-20T08:39:00.0", TODAY),
+    ] {
+        save(conn, Kind::Daily, &[uploaded(day, end)]).unwrap();
+        sync(Some(TODAY));
+        assert_eq!(complete(metric::STEPS), Some(first.from..until), "{end}");
+    }
+
+    // The import only adds older days.
+    let older = range(date(2026, 6, 1), date(2026, 12, 6));
+    imported(conn, Kind::Daily, older).unwrap();
+    let all = Some(older.from..TODAY);
+    assert_eq!(complete(metric::INTENSITY_MINUTES), all);
+}
+
+#[test]
+fn an_older_database_publishes_what_it_has() {
+    for end in ["2026-12-19T22:10:00.0", "2026-12-20T00:00:00.0"] {
+        upgrade(uploaded(date(2026, 12, 19), end));
+    }
+}
+
+/// Compares the same records in a database of before and in a new one.
+fn upgrade(day: Value) {
+    let new = store();
+    let old = Store::open_in_memory(&[
+        metric::MIGRATIONS,
+        Migrations {
+            module: "garmin",
+            steps: &MIGRATIONS.steps[..1],
+        },
+    ])
+    .unwrap();
+    let all = [
+        activity(1, "2026-12-01", "running", 1799.6),
+        activity(2, "2026-12-01", "yoga", 3600.0),
+        activity(3, "2026-12-02", "running", 59.0),
+        json!({ "activityId": 4, "startTimeLocal": "2026-12-01 08:00:00" }),
+        json!({ "activityId": 5 }),
+    ];
+    for store in [&new, &old] {
+        save(store.conn(), Kind::Activities, &all).unwrap();
+        save(store.conn(), Kind::Daily, std::slice::from_ref(&day)).unwrap();
+        first_sync(store);
+    }
+    old.conn()
+        .execute_batch("DELETE FROM daily_metric; DELETE FROM metric_complete")
+        .unwrap();
+    old.conn().execute_batch(MIGRATIONS.steps[1]).unwrap();
+    for key in ["workout", "workout:running", "workout:yoga"] {
+        assert_eq!(published(&old, key), published(&new, key));
+    }
+    for key in Kind::ALL.iter().flat_map(|kind| kind.metrics()) {
+        let complete = |store: &Store| metric::complete(store.conn(), key).unwrap();
+        assert!(complete(&old).is_some());
+        assert_eq!(complete(&old), complete(&new), "{key}");
+    }
 }
 
 /// Collects all pages of a list that is `lists[n]` at request n and the last one from then on.

@@ -6,6 +6,7 @@ use jiff::civil::Weekday;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 
 use crate::HabitError;
+use crate::source::Source;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Kind {
@@ -108,26 +109,44 @@ fn bit(day: Weekday) -> u8 {
 pub(crate) struct Rule {
     pub kind: Kind,
     pub schedule: Schedule,
+    /// None by hand.
+    pub source: Option<Source>,
     pub archived: bool,
 }
 
 impl Rule {
-    pub fn new(kind: Kind, schedule: Schedule) -> Result<Self, HabitError> {
+    /// A source sets the type; only the target of `kind` is then used.
+    pub fn new(kind: Kind, schedule: Schedule, source: Option<Source>) -> Result<Self, HabitError> {
+        let kind = match &source {
+            Some(source) => source.kind(kind.target()),
+            None => kind,
+        };
+        source.as_ref().map_or(Ok(()), Source::check)?;
         Ok(Self {
             kind: kind.checked()?,
             schedule: schedule.checked()?,
+            source,
             archived: false,
         })
     }
+
+    /// Whether a timer can fill it.
+    pub fn is_timed_by_hand(&self) -> bool {
+        self.source.is_none() && matches!(self.kind, Kind::Timed { .. })
+    }
 }
 
-/// How a rule is stored: `kind`, `target` and `unit`, `schedule` and `schedule_value`.
+/// How a rule is stored: `kind`, `target` and `unit`, `schedule` and `schedule_value`, `source`,
+/// which is null by hand, with the type and minutes a workout has to have.
 pub(crate) struct RuleColumns {
     pub kind: String,
     pub target: u32,
     pub unit: String,
     pub schedule: String,
     pub schedule_value: u32,
+    pub source: Option<String>,
+    pub workout: Option<String>,
+    pub workout_minutes: Option<u32>,
 }
 
 impl From<&Rule> for RuleColumns {
@@ -143,7 +162,21 @@ impl From<&Rule> for RuleColumns {
             Schedule::TimesAWeek(n) => ("times_a_week", n),
             Schedule::EveryDays(n) => ("every_days", n),
         };
+        let source = rule.source.as_ref().map(|source| match source {
+            Source::Steps => "steps",
+            Source::Sleep => "sleep",
+            Source::IntensityMinutes => "intensity_minutes",
+            Source::Floors => "floors",
+            Source::Workout { .. } => "workout",
+        });
+        let (workout, workout_minutes) = match &rule.source {
+            Some(Source::Workout { kind, minutes }) => (kind.clone(), *minutes),
+            _ => (None, None),
+        };
         Self {
+            source: source.map(str::to_owned),
+            workout,
+            workout_minutes,
             kind: kind.to_owned(),
             target: rule.kind.target(),
             unit: unit.to_owned(),
@@ -173,9 +206,22 @@ impl RuleColumns {
             "every_days" => Schedule::EveryDays(self.schedule_value),
             _ => return Err(FromSqlError::InvalidType),
         };
+        let source = match self.source.as_deref() {
+            None => None,
+            Some("steps") => Some(Source::Steps),
+            Some("sleep") => Some(Source::Sleep),
+            Some("intensity_minutes") => Some(Source::IntensityMinutes),
+            Some("floors") => Some(Source::Floors),
+            Some("workout") => Some(Source::Workout {
+                kind: self.workout,
+                minutes: self.workout_minutes,
+            }),
+            Some(_) => return Err(FromSqlError::InvalidType),
+        };
         Ok(Rule {
             kind,
             schedule,
+            source,
             archived,
         })
     }
@@ -204,7 +250,7 @@ impl Number {
         }
     }
 
-    fn check(self, value: u32) -> Result<u32, HabitError> {
+    pub(crate) fn check(self, value: u32) -> Result<u32, HabitError> {
         in_range(value, self.limits())
     }
 

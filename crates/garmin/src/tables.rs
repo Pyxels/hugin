@@ -1,6 +1,6 @@
 //! Stores the records. A record fetched again replaces the one before.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use hugin_store::{Holding, Store, metric};
 use jiff::civil::Date;
@@ -94,6 +94,7 @@ fn save_hrv(conn: &Connection, h: &Hrv, raw: &str) -> rusqlite::Result<()> {
 }
 
 fn save_activity(conn: &Connection, a: &Activity, raw: &str) -> rusqlite::Result<()> {
+    let before = activity_day(conn, a.id)?;
     conn.execute(
         "INSERT OR REPLACE INTO garmin_activity (id, day, started_local, type, name, seconds,
              metres, kcal, raw)
@@ -110,6 +111,25 @@ fn save_activity(conn: &Connection, a: &Activity, raw: &str) -> rusqlite::Result
             raw,
         ),
     )?;
+    publish_workouts(conn, before.into_iter().chain(a.day).collect())
+}
+
+fn activity_day(conn: &Connection, id: i64) -> rusqlite::Result<Option<Date>> {
+    let mut stmt = conn.prepare("SELECT day FROM garmin_activity WHERE id = ?1")?;
+    let mut days = stmt.query_map([id], |row| row.get(0))?;
+    Ok(days.next().transpose()?.flatten())
+}
+
+/// Publishes the stored activities of these days anew. One without a duration has 0 minutes.
+fn publish_workouts(conn: &Connection, days: BTreeSet<Date>) -> rusqlite::Result<()> {
+    let mut stmt = conn.prepare(
+        "SELECT type, CAST(round(coalesce(seconds, 0)) AS INTEGER) / 60
+         FROM garmin_activity WHERE day = ?1",
+    )?;
+    for day in days {
+        let workouts = stmt.query_map([day], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        metric::publish_workouts(conn, day, &workouts.collect::<rusqlite::Result<Vec<_>>>()?)?;
+    }
     Ok(())
 }
 
@@ -133,10 +153,12 @@ pub(crate) fn missing(
 }
 
 pub(crate) fn delete(conn: &Connection, activities: &[i64]) -> rusqlite::Result<()> {
+    let mut days = BTreeSet::new();
     for id in activities {
+        days.extend(activity_day(conn, *id)?);
         conn.execute("DELETE FROM garmin_activity WHERE id = ?1", [id])?;
     }
-    Ok(())
+    publish_workouts(conn, days)
 }
 
 /// The first day with anything measured. Records that are empty or only hold estimates do not

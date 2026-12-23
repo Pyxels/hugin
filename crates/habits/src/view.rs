@@ -1,6 +1,6 @@
 //! What the screens show of the habits.
 
-use hugin_store::Store;
+use hugin_store::{Store, metric};
 use jiff::ToSpan;
 use jiff::civil::Date;
 
@@ -8,6 +8,7 @@ use crate::HabitError;
 use crate::edit::Draft;
 use crate::history::{self, Habit, monday};
 use crate::rule::{Icon, Kind, Schedule};
+use crate::source::Origin;
 use crate::streak::{DayState, Dot, Streak, Streaks};
 
 /// The habits of a day, in order of creation.
@@ -29,6 +30,7 @@ pub struct Row {
     pub schedule: Schedule,
     /// Counted and timed habits, where it says more than the schedule.
     pub amount: Option<Amount>,
+    pub origin: Origin,
     /// How far the day is, or the week of a habit due n times a week. None without a bar.
     pub share: Option<f64>,
     /// The last seven days up to today, whatever the day of the row.
@@ -80,6 +82,7 @@ pub struct Detail {
     pub amount: u32,
     pub done: bool,
     pub skipped: bool,
+    pub origin: Origin,
     /// How far the amount is, up to 1.
     pub share: f64,
 }
@@ -149,6 +152,7 @@ pub fn detail(store: &Store, id: &str, day: Date) -> Result<Option<Detail>, Habi
             done: habit.is_done(day),
             // A timer can make a skipped day done, and takes the skip back when it is logged.
             skipped: habit.skips.contains(&day) && !habit.is_done(day),
+            origin: habit.origin(day),
             share: share(habit.amount(day), rule.kind.target()),
             name: habit.name.clone(),
             icon: habit.icon,
@@ -188,11 +192,17 @@ pub fn form(store: &Store, id: &str, today: Date) -> Result<Option<Form>, HabitE
             draft: Draft {
                 kind: rule.kind.clone(),
                 schedule: rule.schedule,
+                source: rule.source.clone(),
                 name: habit.name.clone(),
                 icon: habit.icon,
             },
         }
     }))
+}
+
+/// The imported types of workouts as Garmin names them, those of the most days first.
+pub fn workout_types(store: &Store) -> Result<Vec<String>, HabitError> {
+    Ok(metric::workout_types(store.conn())?)
 }
 
 /// Whether a habit is among those a day is measured by.
@@ -232,6 +242,7 @@ fn row(habit: &Habit, day: Date, today: Date) -> Row {
             amount,
             kind: rule.kind.clone(),
         }),
+        origin: habit.origin(day),
         share,
         dots: habit.dots(today),
         progress,
@@ -421,7 +432,7 @@ mod tests {
         let habit = Fixture::new(on, 1, Kind::YesNo, Schedule::Daily);
         let store = &habit.store;
         let weekly = draft(pages(10), Schedule::TimesAWeek(1));
-        create(store, Uuid::now_v7, 1, on(1), weekly).unwrap();
+        create(store, Uuid::now_v7, 1, on(1), weekly, false).unwrap();
         habit.tick(&[0]);
         habit.tick(&[3]);
         let week = week(store, on(5), on(3)).unwrap();
@@ -456,6 +467,8 @@ mod tests {
         habit.tick(&[0]);
         delete(&habit.store, 2, &habit.id).unwrap();
         assert_eq!(habit.days(0..2, 1), "--");
+        // Clearing it does nothing.
+        habit.clear(0);
         assert_eq!(form(&habit.store, &habit.id, on(0)).unwrap(), None);
     }
 
@@ -463,7 +476,7 @@ mod tests {
     fn only_a_complete_habit_and_a_past_amount_are_saved() {
         let habit = Fixture::new(on, 0, pages(10), Schedule::Daily);
         let store = &habit.store;
-        let try_create = |draft| create(store, Uuid::now_v7, 1, on(0), draft).unwrap_err();
+        let try_create = |draft| create(store, Uuid::now_v7, 1, on(0), draft, false).unwrap_err();
         let nameless = Draft {
             name: " ".to_owned(),
             ..draft(Kind::YesNo, Schedule::Daily)

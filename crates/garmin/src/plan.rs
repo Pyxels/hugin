@@ -1,5 +1,6 @@
 //! What to fetch next, and whether to.
 
+use hugin_store::metric;
 use jiff::ToSpan;
 use jiff::civil::Date;
 
@@ -32,6 +33,25 @@ impl Kind {
             Self::Sleep => "sleep",
             Self::Hrv => "hrv",
             Self::Activities => "activities",
+        }
+    }
+
+    /// The keys it publishes.
+    pub fn metrics(self) -> &'static [&'static str] {
+        match self {
+            Self::Daily => &[
+                metric::STEPS,
+                metric::FLOORS,
+                metric::RESTING_HEART_RATE,
+                metric::STRESS,
+                metric::BODY_BATTERY,
+                metric::ACTIVE_KCAL,
+                metric::TOTAL_KCAL,
+                metric::INTENSITY_MINUTES,
+            ],
+            Self::Sleep => &[metric::SLEEP_MINUTES],
+            Self::Hrv => &[metric::HRV],
+            Self::Activities => &[metric::WORKOUT],
         }
     }
 

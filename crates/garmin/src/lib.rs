@@ -27,7 +27,8 @@ pub use tables::holding;
 /// The key and the token are never stored: an export holds the whole database.
 pub const MIGRATIONS: Migrations = Migrations {
     module: "garmin",
-    steps: &["CREATE TABLE garmin_day (
+    steps: &[
+        "CREATE TABLE garmin_day (
             day TEXT PRIMARY KEY,
             steps INTEGER,
             steps_goal INTEGER,
@@ -86,7 +87,34 @@ pub const MIGRATIONS: Migrations = Migrations {
             wait_until INTEGER,
             key_rejected INTEGER NOT NULL DEFAULT 0
         ) STRICT;
-        INSERT INTO garmin_sync (id) VALUES (1)"],
+        INSERT INTO garmin_sync (id) VALUES (1)",
+        // Publishes what was imported before: the workouts, and which days are complete.
+        "INSERT INTO daily_metric (day, key, value)
+            SELECT day, 'workout', CAST(round(max(coalesce(seconds, 0))) AS INTEGER) / 60
+            FROM garmin_activity WHERE day IS NOT NULL GROUP BY day
+            UNION ALL
+            SELECT day, 'workout:' || type,
+                CAST(round(max(coalesce(seconds, 0))) AS INTEGER) / 60
+            FROM garmin_activity WHERE day IS NOT NULL AND type IS NOT NULL GROUP BY day, type;
+        INSERT INTO metric_complete (key, from_day, until_day)
+            SELECT key, reached, iif(
+                EXISTS (SELECT 1 FROM garmin_day WHERE day >= date(synced_day, '-1 day')
+                    AND json_extract(raw, '$.wellnessChronology.endTimestampLocal') >= synced_day),
+                synced_day, date(synced_day, '-1 day'))
+            FROM garmin_kind JOIN (
+                SELECT 'daily' AS of_kind, 'steps' AS key
+                UNION ALL SELECT 'daily', 'floors'
+                UNION ALL SELECT 'daily', 'resting_heart_rate'
+                UNION ALL SELECT 'daily', 'stress'
+                UNION ALL SELECT 'daily', 'body_battery'
+                UNION ALL SELECT 'daily', 'active_kcal'
+                UNION ALL SELECT 'daily', 'total_kcal'
+                UNION ALL SELECT 'daily', 'intensity_minutes'
+                UNION ALL SELECT 'sleep', 'sleep_minutes'
+                UNION ALL SELECT 'hrv', 'hrv'
+                UNION ALL SELECT 'activities', 'workout'
+            ) ON of_kind = kind",
+    ],
 };
 
 #[cfg(test)]

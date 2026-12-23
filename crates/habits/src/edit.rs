@@ -9,6 +9,7 @@ use uuid::Uuid;
 use crate::HabitError;
 use crate::history::{self, Habit};
 use crate::rule::{Icon, Kind, Rule, RuleColumns, Schedule, in_range};
+use crate::source::Source;
 use crate::timer;
 
 /// A habit as the form holds it.
@@ -18,6 +19,8 @@ pub struct Draft {
     pub icon: Icon,
     pub kind: Kind,
     pub schedule: Schedule,
+    /// None by hand. It sets the type of the habit, so only the target of `kind` is used.
+    pub source: Option<Source>,
 }
 
 impl Draft {
@@ -29,27 +32,37 @@ impl Draft {
     }
 }
 
+/// `count_earlier` lets a source also fill the days before today.
 pub fn create(
     store: &Store,
     new_id: fn() -> Uuid,
     now: i64,
     today: Date,
     draft: Draft,
+    count_earlier: bool,
 ) -> Result<(), HabitError> {
     let name = draft.name()?;
-    let rule = Rule::new(draft.kind.clone(), draft.schedule)?;
+    let rule = Rule::new(draft.kind.clone(), draft.schedule, draft.source.clone())?;
     let tx = store.conn().unchecked_transaction()?;
     let id = new_id().to_string();
     tx.execute(
-        "INSERT INTO habit (id, name, icon, created_day, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        (&id, name, draft.icon.name(), today, now),
+        "INSERT INTO habit (id, name, icon, created_day, counts_earlier, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        (
+            &id,
+            name,
+            draft.icon.name(),
+            today,
+            count_earlier && rule.source.is_some(),
+            now,
+        ),
     )?;
     write_rule(&tx, new_id(), now, &id, today, &rule)?;
     Ok(tx.commit()?)
 }
 
-/// Changes a habit; its type, target and schedule from `today` on. Its timer goes on, but is
-/// stopped and logged when the habit is no longer timed.
+/// Changes a habit; its type, target, schedule and source from `today` on. Its timer goes on,
+/// but is stopped and logged when the habit is no longer timed by hand.
 pub fn update(
     store: &Store,
     new_id: fn() -> Uuid,
@@ -59,10 +72,10 @@ pub fn update(
     draft: Draft,
 ) -> Result<(), HabitError> {
     let name = draft.name()?;
-    let rule = Rule::new(draft.kind.clone(), draft.schedule)?;
+    let rule = Rule::new(draft.kind.clone(), draft.schedule, draft.source.clone())?;
     let tx = store.conn().unchecked_transaction()?;
     if let Some(timer) = timer::of_habit(&tx, id)? {
-        if matches!(rule.kind, Kind::Timed { .. }) {
+        if rule.is_timed_by_hand() {
             timer::bank(&tx, now, &timer)?;
         } else {
             timer::log(&tx, new_id, now, &timer)?;
@@ -134,12 +147,34 @@ pub fn complete(
     Ok(tx.commit()?)
 }
 
-/// Empties `day`: neither an amount, a skip nor a timer is left.
-pub fn clear(store: &Store, now: i64, today: Date, id: &str, day: Date) -> Result<(), HabitError> {
+/// Empties `day`: neither an amount, a skip nor a timer is left. Garmin no longer fills it, unless
+/// it was a skip that is taken back.
+pub fn clear(
+    store: &Store,
+    new_id: fn() -> Uuid,
+    now: i64,
+    today: Date,
+    id: &str,
+    day: Date,
+) -> Result<(), HabitError> {
     not_in_future(day, today)?;
     let tx = store.conn().unchecked_transaction()?;
-    clear_day(&tx, now, id, day)?;
+    let habit = history::find(&tx, id)?;
+    if habit.is_some_and(|h| h.source(day).is_some() && !h.skips.contains(&day)) {
+        upsert_day(&tx, new_id(), now, id, day, 0, false)?;
+    } else {
+        clear_day(&tx, now, id, day)?;
+    }
     timer::end_day(&tx, id, day)?;
+    Ok(tx.commit()?)
+}
+
+/// Drops what was entered by hand on a day Garmin fills, so that it does again.
+pub fn use_garmin(store: &Store, now: i64, id: &str, day: Date) -> Result<(), HabitError> {
+    let tx = store.conn().unchecked_transaction()?;
+    if existing(&tx, id)?.source(day).is_some() {
+        clear_day(&tx, now, id, day)?;
+    }
     Ok(tx.commit()?)
 }
 
@@ -191,10 +226,10 @@ fn write_day(
 ) -> Result<(), HabitError> {
     not_in_future(day, today)?;
     in_range(amount, habit.rule(day).kind.amounts())?;
-    if amount == 0 {
-        if habit.skips.contains(&day) {
-            return Ok(());
-        }
+    if amount == 0 && habit.skips.contains(&day) {
+        return Ok(());
+    }
+    if amount == 0 && habit.source(day).is_none() {
         return clear_day(conn, now, &habit.id, day);
     }
     upsert_day(conn, new_id(), now, &habit.id, day, amount, false)
@@ -274,12 +309,12 @@ fn change_rule(
     if *old == rule {
         return Ok(());
     }
-    // The first rule also covers the days before it. It stays for them if one was ticked, and
-    // when archiving, which hides none of them.
+    // The first rule also covers the days before it. It stays for them if one was ticked or
+    // Garmin fills them, and when archiving, which hides none of them.
     let first = habit.rules[0].0;
     let ticked = habit.amounts.range(..today).next().is_some();
     let archiving = rule.archived && !old.archived;
-    if first >= today && (ticked || archiving) {
+    if first >= today && (ticked || habit.counts_earlier || archiving) {
         conn.execute(
             "UPDATE habit_rule SET from_day = ?1, updated_at = ?2
              WHERE habit_id = ?3 AND from_day = ?4",
@@ -292,15 +327,15 @@ fn change_rule(
         write_rule(conn, new_id(), now, &habit.id, *from, &rule)?;
     }
 
-    // An amount of another type means nothing: pages are not minutes. Done stays done.
-    if std::mem::discriminant(&old.kind) != std::mem::discriminant(&rule.kind) {
-        if habit.is_done(today) {
-            conn.execute(
-                "UPDATE habit_day SET amount = ?1, updated_at = ?2
-                 WHERE habit_id = ?3 AND day = ?4 AND deleted_at IS NULL",
-                (rule.kind.target(), now, &habit.id, today),
-            )?;
-        } else if habit.amount(today) > 0 {
+    // An amount of another type or source means nothing: pages are not minutes. Done stays done,
+    // but what one source made done is up to the next one.
+    let same_type = std::mem::discriminant(&old.kind) == std::mem::discriminant(&rule.kind);
+    if !same_type || old.source != rule.source {
+        let stays = habit.by_hand.contains(&today) || rule.source.is_none();
+        if habit.is_done(today) && stays {
+            let target = rule.kind.target();
+            upsert_day(conn, new_id(), now, &habit.id, today, target, false)?;
+        } else if !habit.skips.contains(&today) {
             clear_day(conn, now, &habit.id, today)?;
         }
     }
@@ -319,12 +354,14 @@ fn write_rule(
     conn.execute(
         "INSERT INTO habit_rule
             (id, habit_id, from_day, kind, target, unit, schedule, schedule_value, archived,
-             updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             updated_at, source, workout, workout_minutes)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
          ON CONFLICT (habit_id, from_day) DO UPDATE SET
             kind = excluded.kind, target = excluded.target, unit = excluded.unit,
             schedule = excluded.schedule, schedule_value = excluded.schedule_value,
-            archived = excluded.archived, updated_at = excluded.updated_at",
+            archived = excluded.archived, updated_at = excluded.updated_at,
+            source = excluded.source, workout = excluded.workout,
+            workout_minutes = excluded.workout_minutes",
         (
             id.to_string(),
             habit_id,
@@ -336,6 +373,9 @@ fn write_rule(
             columns.schedule_value,
             rule.archived,
             now,
+            columns.source,
+            columns.workout,
+            columns.workout_minutes,
         ),
     )?;
     Ok(())

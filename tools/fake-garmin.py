@@ -8,13 +8,13 @@ Point the app at it: sed -i -e 's#https://personal.connectapi.garmin.com#http://
 Keys:                whatever starts with "good" is accepted.
 Change how it acts:  curl localhost:8099/mode/<modes joined with +>, until the next change:
                      ok, reject (401), 429, 500 (empty, as behind a VPN), nosleep (500 for sleep),
-                     slow (8 s for each request)
+                     slow (8 s for each request), notuploaded (the watch last did yesterday at 17:00)
 It prints every request without its key or token.
 """
 
 import json
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlparse
 
@@ -52,6 +52,18 @@ def activity(day):
     }
 
 
+def uploaded():
+    """When the watch last uploaded."""
+    now = datetime.now().replace(second=0, microsecond=0)
+    return (now - timedelta(1)).replace(hour=17, minute=0) if "notuploaded" in modes else now
+
+
+def chronology(day):
+    """How far the record of a day goes."""
+    end = min(datetime(day.year, day.month, day.day) + timedelta(1), uploaded())
+    return {"wellnessChronology": {"endTimestampLocal": f"{end.isoformat()}.0"}}
+
+
 def answer(path, query):
     """The body for a data request, or None for a path Garmin does not have."""
     if "/hrv/daily/" in path:
@@ -60,10 +72,12 @@ def answer(path, query):
         first, last = query["startDate"], query["endDate"]
     first, last = date.fromisoformat(first), date.fromisoformat(last)
     day = max(first, FIRST_DAY)
-    last = min(last, date.today())
+    last = min(last, uploaded().date())
+    if "notuploaded" in modes and "/search/activities" in path:
+        last = min(last, uploaded().date() - timedelta(1))  # They start at 18:00.
     days = [day + timedelta(n) for n in range((last - day).days + 1)]
     if "dailysummaries" in path:
-        return {"data": [daily(d) for d in days]}
+        return {"data": [daily(d) | chronology(d) for d in days]}
     if "dailySleepSummariesByDate" in path:
         return {"data": [sleep(d) for d in days]}
     if "/hrv/daily/" in path:
