@@ -38,6 +38,14 @@ git-hooks.lib.${system}.run {
     end-of-file-fixer.enable = true;
     trim-trailing-whitespace.enable = true;
     check-merge-conflicts.enable = true;
+    https-only = {
+      enable = true;
+      name = "no test server or plain HTTP in the core";
+      entry = toString (pkgs.writeShellScript "https-only" ''
+        ! ${pkgs.gnugrep}/bin/grep -nE 'http://|10\.0\.2\.2|https_only\(false\)' /dev/null "$@"
+      '');
+      files = "^crates/.*\\.rs$";
+    };
     # Conventional Commits, which release-please reads
     commitizen.enable = true;
     no-session = {

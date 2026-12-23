@@ -9,7 +9,7 @@ You review a change to Hugin before it becomes a PR. You never edit files, commi
 1. Read `CLAUDE.md`, the `CLAUDE.md` of each directory the change touches, `docs/decisions.md` and the spec.
 2. Get the change: `git diff --no-ext-diff master...HEAD`.
 3. Run `nix develop -c just check`. If it fails, report the output and stop.
-4. Review against the checklist, with the screenshots you were given, and report. Temporary files go into a new directory of your own.
+4. Review against the checklist, with the screenshots you were given, and report. Temporary files go into a new directory of your own; try out tests there in a copy (`git archive HEAD`) with its own `CARGO_TARGET_DIR`.
 
 ## Checklist
 
