@@ -35,6 +35,7 @@ import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.cardRow
+import de.hugin.app.ui.duration
 import de.hugin.app.ui.long
 import de.hugin.app.ui.shortWithWeekday
 import de.hugin.app.ui.theme.IconSize

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.R
+import de.hugin.app.ui.duration
 import de.hugin.app.ui.long
 import de.hugin.app.ui.short
 import de.hugin.bridge.HabitIcon
@@ -33,7 +34,7 @@ fun HabitSchedule.text(): String =
             pluralStringResource(R.plurals.habit_every_days, days.toInt(), days.toInt())
     }
 
-/** 4 of 10 pages; null for a yes/no habit. */
+/** 4 of 10 pages, 4 of 20 min or 45 min of 1 h 30; null for a yes/no habit. */
 @Composable
 fun HabitKind.amountText(amount: UInt): String? =
     when (this) {
@@ -41,7 +42,9 @@ fun HabitKind.amountText(amount: UInt): String? =
         is HabitKind.Count ->
             stringResource(R.string.habit_count_amount, amount.toInt(), target.toInt(), unit)
         is HabitKind.Timed ->
-            stringResource(R.string.habit_minutes_amount, amount.toInt(), minutes.toInt())
+            if (maxOf(amount, minutes) < 60u)
+                stringResource(R.string.habit_minutes_amount, amount.toInt(), minutes.toInt())
+            else stringResource(R.string.habit_amount_of, duration(amount), duration(minutes))
     }
 
 /** 12 days */

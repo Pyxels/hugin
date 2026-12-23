@@ -10,6 +10,7 @@ use crate::history::{self, Habit, monday};
 use crate::rule::{Icon, Kind, Schedule};
 use crate::source::Origin;
 use crate::streak::{DayState, Dot, Streak, Streaks};
+use crate::timer;
 
 /// The habits of a day, in order of creation.
 #[derive(Debug, PartialEq)]
@@ -19,6 +20,18 @@ pub struct Day {
     pub not_due: Vec<Row>,
     /// Archived today, whatever the day.
     pub archived: Vec<Archived>,
+}
+
+/// The habits of today on their card.
+#[derive(Debug, PartialEq)]
+pub struct Card {
+    /// Due or done, and last one that is neither but has a timer.
+    pub habits: Vec<Row>,
+    pub done: u32,
+    /// How many are due or done.
+    pub total: u32,
+    /// Whether there is any habit that is not archived.
+    pub any: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -31,6 +44,8 @@ pub struct Row {
     /// Counted and timed habits, where it says more than the schedule.
     pub amount: Option<Amount>,
     pub origin: Origin,
+    /// Whether a timer can fill it.
+    pub can_be_timed: bool,
     /// How far the day is, or the week of a habit due n times a week. None without a bar.
     pub share: Option<f64>,
     /// The last seven days up to today, whatever the day of the row.
@@ -83,6 +98,8 @@ pub struct Detail {
     pub done: bool,
     pub skipped: bool,
     pub origin: Origin,
+    /// Whether a timer can fill it.
+    pub can_be_timed: bool,
     /// How far the amount is, up to 1.
     pub share: f64,
 }
@@ -120,6 +137,24 @@ pub fn day(store: &Store, day: Date, today: Date) -> Result<Day, HabitError> {
     })
 }
 
+pub fn card(store: &Store, today: Date) -> Result<Card, HabitError> {
+    let Day { due, not_due, .. } = day(store, today, today)?;
+    let timed = timer::current(store.conn())?.map(|timer| timer.habit_id);
+    Ok(Card {
+        done: due.iter().filter(|row| row.done).count() as u32,
+        total: due.len() as u32,
+        any: !(due.is_empty() && not_due.is_empty()),
+        habits: due
+            .into_iter()
+            .chain(
+                not_due
+                    .into_iter()
+                    .filter(|row| timed.as_ref() == Some(&row.id)),
+            )
+            .collect(),
+    })
+}
+
 /// The week `day` is in, from Monday. The days after `today` are still empty.
 pub fn week(store: &Store, day: Date, today: Date) -> Result<Vec<WeekDay>, HabitError> {
     let habits = history::all(store.conn())?;
@@ -153,6 +188,7 @@ pub fn detail(store: &Store, id: &str, day: Date) -> Result<Option<Detail>, Habi
             // A timer can make a skipped day done, and takes the skip back when it is logged.
             skipped: habit.skips.contains(&day) && !habit.is_done(day),
             origin: habit.origin(day),
+            can_be_timed: rule.can_be_timed(),
             share: share(habit.amount(day), rule.kind.target()),
             name: habit.name.clone(),
             icon: habit.icon,
@@ -243,6 +279,7 @@ fn row(habit: &Habit, day: Date, today: Date) -> Row {
             kind: rule.kind.clone(),
         }),
         origin: habit.origin(day),
+        can_be_timed: rule.can_be_timed(),
         share,
         dots: habit.dots(today),
         progress,

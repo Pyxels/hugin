@@ -124,7 +124,7 @@ pub fn start(
     let tx = store.conn().unchecked_transaction()?;
     let habit = existing(&tx, habit_id)?;
     let rule = habit.rule(today);
-    if rule.archived || !rule.is_timed_by_hand() {
+    if !rule.can_be_timed() {
         return Err(rusqlite::Error::QueryReturnedNoRows.into());
     }
     match current(&tx)? {
@@ -277,7 +277,8 @@ mod tests {
     use super::*;
     use crate::fixture::{Fixture, draft, pages};
     use crate::{
-        Kind, Schedule, archive, clear, complete, create, delete, detail, set_amount, skip, update,
+        Kind, Schedule, archive, card, clear, complete, create, delete, detail, set_amount, skip,
+        update,
     };
     use jiff::civil::{Time, date};
     use jiff::tz::TimeZone;
@@ -348,6 +349,22 @@ mod tests {
             let detail = detail(&self.store, &self.id, march(day)).unwrap().unwrap();
             (detail.amount, detail.done)
         }
+    }
+
+    #[test]
+    fn the_card_of_today_also_has_a_timed_habit_that_is_not_due() {
+        let habit = Fixture::new(march, 2, minutes(20), Schedule::EveryDays(3));
+        let monday = march(2);
+        complete(&habit.store, Uuid::now_v7, 1, monday, &habit.id, monday).unwrap();
+        let card = |habit: &Fixture| {
+            let card = card(&habit.store, march(3)).unwrap();
+            (card.habits.len(), card.done, card.total, card.any)
+        };
+        assert_eq!(card(&habit), (0, 0, 0, true));
+        habit.start(on(3, "10:00"), 3);
+        assert_eq!(card(&habit), (1, 0, 0, true));
+        habit.stop(on(3, "10:20"));
+        assert_eq!(card(&habit), (1, 1, 1, true));
     }
 
     #[test]

@@ -24,11 +24,3 @@ fun LocalDate.named(today: LocalDate): String =
 @Composable
 fun noneText(isFetched: Boolean, @StringRes none: Int): String =
     stringResource(if (isFetched) none else R.string.health_not_fetched)
-
-/** 7 h 05, or 25 min */
-@Composable
-fun duration(minutes: UInt): String {
-    val total = minutes.toInt()
-    return if (total < 60) stringResource(R.string.duration_minutes, total)
-    else stringResource(R.string.duration_hours, total / 60, total % 60)
-}

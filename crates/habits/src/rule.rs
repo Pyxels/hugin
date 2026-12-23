@@ -131,8 +131,8 @@ impl Rule {
     }
 
     /// Whether a timer can fill it.
-    pub fn is_timed_by_hand(&self) -> bool {
-        self.source.is_none() && matches!(self.kind, Kind::Timed { .. })
+    pub fn can_be_timed(&self) -> bool {
+        !self.archived && self.source.is_none() && matches!(self.kind, Kind::Timed { .. })
     }
 }
 

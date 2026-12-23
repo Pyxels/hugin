@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +27,7 @@ import de.hugin.app.Backup
 import de.hugin.app.Core
 import de.hugin.app.FoodLogger
 import de.hugin.app.Garmin
+import de.hugin.app.HabitTimer
 import de.hugin.app.LogMessage
 import de.hugin.app.R
 import de.hugin.app.query
@@ -38,9 +40,11 @@ import de.hugin.app.ui.food.FoodFormScreen
 import de.hugin.app.ui.food.FoodScreen
 import de.hugin.app.ui.food.LogFoodSheet
 import de.hugin.app.ui.food.MealOnDay
+import de.hugin.app.ui.habits.DiscardTimerDialog
 import de.hugin.app.ui.habits.HabitFormScreen
 import de.hugin.app.ui.habits.HabitSheet
 import de.hugin.app.ui.habits.HabitsScreen
+import de.hugin.app.ui.habits.rememberTimerControls
 import de.hugin.app.ui.health.ActivitiesScreen
 import de.hugin.app.ui.health.HealthScreen
 import de.hugin.app.ui.settings.FoodDataScreen
@@ -89,7 +93,7 @@ private sealed interface Screen : Serializable {
 }
 
 /** What the habit sheet shows. The day stays when midnight passes. */
-private data class HabitOnDay(val id: String, val day: LocalDate) : Serializable
+data class HabitOnDay(val id: String, val day: LocalDate) : Serializable
 
 /** The food the amount sheet asks about, and where it is logged. */
 private data class FoodToLog(val id: String, val meal: MealOnDay) : Serializable
@@ -97,17 +101,29 @@ private data class FoodToLog(val id: String, val meal: MealOnDay) : Serializable
 private fun Screen.isTab() =
     this == Screen.Today || this == Screen.Food || this == Screen.Habits || this == Screen.Health
 
-/** Opens the core, then shows the screens, or what went wrong until the app comes back. */
+/**
+ * Opens the core, then shows the screens, or what went wrong until the app comes back.
+ * [habitToOpen] was tapped in a notification.
+ */
 @Composable
-fun App(core: Core, foodLogger: FoodLogger, backup: Backup, garmin: Garmin) {
+fun App(
+    core: Core,
+    foodLogger: FoodLogger,
+    backup: Backup,
+    garmin: Garmin,
+    habitTimer: HabitTimer,
+    habitToOpen: HabitOnDay?,
+    onHabitOpened: () -> Unit,
+) {
     val opened = core.query {}
     val failure by core.failure.collectAsStateWithLifecycle()
     LifecycleResumeEffect(core) {
         core.retry()
         onPauseOrDispose {}
     }
-    LifecycleStartEffect(garmin) {
+    LifecycleStartEffect(garmin, habitTimer) {
         garmin.onAppShown()
+        habitTimer.onShown()
         onStopOrDispose { garmin.onAppHidden() }
     }
     failure?.let {
@@ -120,13 +136,24 @@ fun App(core: Core, foodLogger: FoodLogger, backup: Backup, garmin: Garmin) {
         )
         return
     }
-    if (opened != null) Screens(core, foodLogger, backup, garmin)
+    if (opened != null) {
+        Screens(core, foodLogger, backup, garmin, habitTimer, habitToOpen, onHabitOpened)
+    }
 }
 
 @Composable
-private fun Screens(core: Core, foodLogger: FoodLogger, backup: Backup, garmin: Garmin) {
+private fun Screens(
+    core: Core,
+    foodLogger: FoodLogger,
+    backup: Backup,
+    garmin: Garmin,
+    habitTimer: HabitTimer,
+    habitToOpen: HabitOnDay?,
+    onHabitOpened: () -> Unit,
+) {
     val now = currentTime()
     val today = now.toLocalDate()
+    val timer = rememberTimerControls(core, habitTimer, today)
 
     var stack by rememberSaveable { mutableStateOf<List<Screen>>(listOf(Screen.Today)) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -134,6 +161,12 @@ private fun Screens(core: Core, foodLogger: FoodLogger, backup: Backup, garmin: 
     var entrySheet by rememberSaveable { mutableStateOf<String?>(null) }
     var weightSheet by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     var habitSheet by rememberSaveable { mutableStateOf<HabitOnDay?>(null) }
+    LaunchedEffect(habitToOpen) {
+        if (habitToOpen != null) {
+            habitSheet = habitToOpen
+            onHabitOpened()
+        }
+    }
     // Keeps the scroll position and choices of the screens under the current one, and of the tabs.
     val states = rememberSaveableStateHolder()
 
@@ -175,6 +208,7 @@ private fun Screens(core: Core, foodLogger: FoodLogger, backup: Backup, garmin: 
                 TodayScreen(
                     core = core,
                     garmin = garmin,
+                    timer = timer,
                     now = now,
                     bottomBar = { bottomBar(Tab.Today) },
                     onOpenFood = {
@@ -222,6 +256,7 @@ private fun Screens(core: Core, foodLogger: FoodLogger, backup: Backup, garmin: 
             Screen.Habits ->
                 HabitsScreen(
                     core = core,
+                    timer = timer,
                     today = today,
                     bottomBar = { bottomBar(Tab.Habits) },
                     onOpen = { id, day -> habitSheet = HabitOnDay(id, day) },
@@ -302,19 +337,23 @@ private fun Screens(core: Core, foodLogger: FoodLogger, backup: Backup, garmin: 
     entrySheet?.let { key(it) { FoodEntrySheet(core, it, onClose = { entrySheet = null }) } }
     weightSheet?.let { WeightSheet(core, it, today, onClose = { weightSheet = null }) }
     habitSheet?.let { (id, day) ->
-        HabitSheet(
-            core = core,
-            id = id,
-            day = day,
-            today = today,
-            onPickDay = { habitSheet = HabitOnDay(id, it) },
-            onEdit = {
-                habitSheet = null
-                open(Screen.HabitForm(id))
-            },
-            onClose = { habitSheet = null },
-        )
+        key(id) {
+            HabitSheet(
+                core = core,
+                timer = timer,
+                id = id,
+                day = day,
+                today = today,
+                onPickDay = { habitSheet = HabitOnDay(id, it) },
+                onEdit = {
+                    habitSheet = null
+                    open(Screen.HabitForm(id))
+                },
+                onClose = { habitSheet = null },
+            )
+        }
     }
+    DiscardTimerDialog(timer)
 }
 
 /** The time, read every minute and whenever the clock is set, so a new day shows at midnight. */

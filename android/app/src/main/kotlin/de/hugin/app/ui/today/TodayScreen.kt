@@ -24,6 +24,7 @@ import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.food.FoodCard
 import de.hugin.app.ui.habits.HabitsCard
+import de.hugin.app.ui.habits.TimerControls
 import de.hugin.app.ui.health.NumbersCard
 import de.hugin.app.ui.health.SmallSleepCard
 import de.hugin.app.ui.long
@@ -39,6 +40,7 @@ import java.time.LocalDateTime
 fun TodayScreen(
     core: Core,
     garmin: Garmin,
+    timer: TimerControls,
     now: LocalDateTime,
     bottomBar: @Composable () -> Unit,
     onOpenFood: () -> Unit,
@@ -103,8 +105,9 @@ fun TodayScreen(
             }
             HabitsCard(
                 habits.value,
+                timer,
                 onTick = { habit, done ->
-                    core.send { it.tickHabit(habit.id, habits.value.day, done, today) }
+                    timer.tick(habit.id, habits.value.day, done)
                 },
                 onOpen = { onOpenHabit(it.id, habits.value.day) },
                 onOpenAll = onOpenHabits,

@@ -7,6 +7,7 @@
 mod backup;
 mod food;
 mod garmin;
+mod habit_timer;
 mod habits;
 mod health;
 mod weight;

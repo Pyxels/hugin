@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import de.hugin.app.R
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.ProgressBar
 import de.hugin.app.ui.components.SegmentBar
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
@@ -27,10 +28,11 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.HabitRow
 import de.hugin.bridge.HabitsCard
 
-/** The habits due or done today, on Today. */
+/** The habits due or done today, on Today, and one whose timer runs. */
 @Composable
 fun HabitsCard(
     card: HabitsCard,
+    timer: TimerControls,
     onTick: (HabitRow, Boolean) -> Unit,
     onOpen: (HabitRow) -> Unit,
     onOpenAll: () -> Unit,
@@ -63,14 +65,17 @@ fun HabitsCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Label()
-            SegmentBar(card.done.toInt(), card.habits.size, Modifier.weight(1f))
-            Text(
-                stringResource(R.string.habits_done, card.done.toInt(), card.habits.size),
-                style = MaterialTheme.typography.labelLarge,
-            )
+            SegmentBar(card.done.toInt(), card.total.toInt(), Modifier.weight(1f))
+            if (card.total > 0u) {
+                Text(
+                    stringResource(R.string.habits_done, card.done.toInt(), card.total.toInt()),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
         }
         Column {
             card.habits.forEach { habit ->
+                val running = timer.of(habit.id, card.day)
                 Row(
                     Modifier.fillMaxWidth()
                         .clip(CircleShape)
@@ -86,15 +91,24 @@ fun HabitsCard(
                         onTick = { onTick(habit, it) },
                         size = IconSize.circleSmall,
                     )
-                    Text(
-                        habit.name,
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(habit.name, style = MaterialTheme.typography.bodyLarge)
+                        if (running != null) {
+                            TimerText(running)
+                            ProgressBar(running.share, Modifier.padding(vertical = Space.tight))
+                        }
+                    }
+                    if (running != null) {
+                        TimerButtons(running, timer)
+                        return@Row
+                    }
+                    if (habit.canStartTimer) {
+                        StartTimerButton(habit.name) { timer.onStart(habit.id) }
+                    }
                     HabitDots(habit.dots)
                     Text(
                         habit.progress.shortText(),
-                        Modifier.widthIn(min = ChartMark.streakWidth),
+                        Modifier.padding(start = Space.tight).widthIn(min = ChartMark.streakWidth),
                         textAlign = TextAlign.End,
                         style = MaterialTheme.typography.labelLarge,
                     )

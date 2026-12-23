@@ -75,7 +75,7 @@ pub fn update(
     let rule = Rule::new(draft.kind.clone(), draft.schedule, draft.source.clone())?;
     let tx = store.conn().unchecked_transaction()?;
     if let Some(timer) = timer::of_habit(&tx, id)? {
-        if rule.is_timed_by_hand() {
+        if rule.can_be_timed() {
             timer::bank(&tx, now, &timer)?;
         } else {
             timer::log(&tx, new_id, now, &timer)?;

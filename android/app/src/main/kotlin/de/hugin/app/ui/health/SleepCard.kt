@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import de.hugin.app.R
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.duration
 import de.hugin.app.ui.letter
 import de.hugin.app.ui.long
 import de.hugin.app.ui.short

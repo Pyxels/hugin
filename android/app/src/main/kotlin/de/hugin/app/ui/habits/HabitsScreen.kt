@@ -53,6 +53,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun HabitsScreen(
     core: Core,
+    timer: TimerControls,
     today: LocalDate,
     bottomBar: @Composable () -> Unit,
     onOpen: (id: String, day: LocalDate) -> Unit,
@@ -113,9 +114,8 @@ fun HabitsScreen(
             }
             habitRows(
                 habits,
-                onTick = { row, done ->
-                    core.send { it.tickHabit(row.id, habits.day, done, today) }
-                },
+                timer,
+                onTick = { row, done -> timer.tick(row.id, habits.day, done) },
                 onOpen = { onOpen(it.id, habits.day) },
                 onNew = onNew,
             )
@@ -135,6 +135,7 @@ fun HabitsScreen(
 
 private fun LazyListScope.habitRows(
     habits: HabitsDay,
+    timer: TimerControls,
     onTick: (HabitRow, Boolean) -> Unit,
     onOpen: (HabitRow) -> Unit,
     onNew: () -> Unit,
@@ -149,7 +150,7 @@ private fun LazyListScope.habitRows(
     }
     val row =
         @Composable { habit: HabitRow ->
-            HabitCard(habit, habits.canTick, { onTick(habit, it) }, { onOpen(habit) })
+            HabitCard(habit, habits, timer, { onTick(habit, it) }, { onOpen(habit) })
         }
     items(habits.due, key = { it.id }) { row(it) }
     if (habits.notDue.isNotEmpty()) {
@@ -194,10 +195,12 @@ private fun SectionTitle(text: String) {
 @Composable
 private fun HabitCard(
     habit: HabitRow,
-    canTick: Boolean,
+    day: HabitsDay,
+    timer: TimerControls,
     onTick: (Boolean) -> Unit,
     onOpen: () -> Unit,
 ) {
+    val running = timer.of(habit.id, day.day)
     HuginCard(
         onClick = onOpen,
         contentPadding =
@@ -212,37 +215,54 @@ private fun HabitCard(
             horizontalArrangement = Arrangement.spacedBy(Space.tight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HabitCircle(habit.name, habit.done, canTick, onTick)
+            HabitCircle(habit.name, habit.done, day.canTick, onTick)
             Column(Modifier.weight(1f)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(Space.gap),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        habit.name,
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    HabitDots(habit.dots)
-                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(Space.tight),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SmallIcon(habit.icon.drawable)
-                    Text(
-                        habit.amount?.let { it.kind.amountText(it.amount) }
-                            ?: habit.schedule.text(),
-                        Modifier.weight(1f),
-                        color = Palette.muted,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(habit.progress.text(), style = MaterialTheme.typography.labelLarge)
+                    Column(Modifier.weight(1f)) {
+                        Text(habit.name, style = MaterialTheme.typography.titleMedium)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(Space.tight),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            SmallIcon(habit.icon.drawable)
+                            if (running != null) TimerText(running) else StateText(habit)
+                        }
+                    }
+                    if (running != null) {
+                        TimerButtons(running, timer)
+                    } else {
+                        if (habit.canStartTimer) {
+                            StartTimerButton(habit.name) { timer.onStart(habit.id) }
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            HabitDots(habit.dots)
+                            Text(
+                                habit.progress.text(),
+                                Modifier.padding(top = Space.tight),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
                 }
-                habit.share?.let { ProgressBar(it, Modifier.padding(top = Space.tight)) }
+                (running?.share ?: habit.share)?.let {
+                    ProgressBar(it, Modifier.padding(top = Space.tight))
+                }
             }
         }
     }
+}
+
+/** The amount, or the schedule where that says more. */
+@Composable
+private fun StateText(habit: HabitRow) {
+    Text(
+        habit.amount?.let { it.kind.amountText(it.amount) } ?: habit.schedule.text(),
+        color = Palette.muted,
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 @Composable

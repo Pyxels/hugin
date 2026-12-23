@@ -8,11 +8,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -62,6 +61,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun HabitSheet(
     core: Core,
+    timer: TimerControls,
     id: String,
     day: LocalDate,
     today: LocalDate,
@@ -71,8 +71,9 @@ fun HabitSheet(
 ) {
     val habit = core.query(id, day, today) { it.habitSheet(id, day, today) }?.value ?: return
     val streaks = core.query(id, today) { it.habitStreaks(id, today) }?.value ?: return
-    // What is being typed stays until the circle or a skip replaces it.
-    var typed by remember(habit.day) { mutableStateOf<String?>(null) }
+    val running = timer.of(id, habit.day)
+    // What is being typed stays until the circle, a skip or the end of the timer replaces it.
+    var typed by remember(habit.day, running?.id) { mutableStateOf<String?>(null) }
     val sheet = rememberHuginSheetState(opensHalf = true)
     val scope = rememberCoroutineScope()
     HuginSheet(onClose, sheet) {
@@ -96,12 +97,10 @@ fun HabitSheet(
         DayRow(
             habit,
             onTick = { done ->
-                typed = null
-                core.send { it.tickHabit(id, habit.day, done, today) }
+                timer.tick(id, habit.day, done) { typed = null }
             },
             onSkip = { skipped ->
-                typed = null
-                core.send { it.skipHabit(id, habit.day, skipped, today) }
+                timer.skip(id, habit.day, skipped) { typed = null }
             },
         )
         habit.kind.amountText(habit.amount)?.let { amount ->
@@ -121,8 +120,17 @@ fun HabitSheet(
                 enabled = habit.canTick,
                 max = maxHabitNumber(number),
             )
-            ProgressBar(habit.share)
-            Text(amount, color = Palette.muted, style = MaterialTheme.typography.bodyMedium)
+            if (running == null) {
+                ProgressBar(habit.share)
+                Text(amount, color = Palette.muted, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        if (running != null) {
+            TimerPanel(running, timer, habit.day)
+        } else if (habit.canStartTimer) {
+            Button({ timer.onStart(id) }, Modifier.fillMaxWidth().heightIn(Space.touchTarget)) {
+                IconAndText(R.drawable.ic_play, stringResource(R.string.timer_start))
+            }
         }
         if (!habit.canTick) {
             Text(
@@ -201,10 +209,10 @@ private fun SkipButton(skipped: Boolean, onClick: () -> Unit) {
         border = BorderStroke(Space.border, Palette.outline),
         contentPadding = PaddingValues(horizontal = Space.card),
     ) {
-        if (!skipped) {
-            Icon(painterResource(R.drawable.ic_skip), null, Modifier.size(IconSize.small))
-            Spacer(Modifier.width(Space.tight))
+        if (skipped) {
+            Text(stringResource(R.string.habit_unskip))
+        } else {
+            IconAndText(R.drawable.ic_skip, stringResource(R.string.habit_skip))
         }
-        Text(stringResource(if (skipped) R.string.habit_unskip else R.string.habit_skip))
     }
 }

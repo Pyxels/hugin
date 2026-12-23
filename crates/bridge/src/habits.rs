@@ -9,9 +9,11 @@ use crate::{BridgeError, Hugin, now};
 #[derive(uniffi::Record)]
 pub struct HabitsCard {
     pub day: Date,
-    /// Due or done today.
+    /// Due or done today, and one whose timer runs.
     pub habits: Vec<HabitRow>,
     pub done: u32,
+    /// How many are due or done.
+    pub total: u32,
     /// Whether there is any habit that is not archived.
     pub any: bool,
 }
@@ -41,6 +43,8 @@ pub struct HabitRow {
     /// The last seven days up to today, whatever the day of the row.
     pub dots: Vec<HabitDot>,
     pub progress: HabitProgress,
+    /// Whether a timer can be started: only for today.
+    pub can_start_timer: bool,
 }
 
 #[derive(uniffi::Enum)]
@@ -104,6 +108,8 @@ pub struct HabitSheet {
     pub share: f64,
     /// False for a future day.
     pub can_tick: bool,
+    /// Only for today.
+    pub can_start_timer: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -209,12 +215,13 @@ pub fn max_habit_number(number: HabitNumber) -> u32 {
 #[uniffi::export]
 impl Hugin {
     pub fn habits_card(&self, today: Date) -> Result<HabitsCard, BridgeError> {
-        let day = habits::day(&self.store(), today, today)?;
+        let card = habits::card(&self.store(), today)?;
         Ok(HabitsCard {
             day: today,
-            done: day.due.iter().filter(|row| row.done).count() as u32,
-            any: !(day.due.is_empty() && day.not_due.is_empty()),
-            habits: rows(day.due),
+            habits: rows(card.habits, true),
+            done: card.done,
+            total: card.total,
+            any: card.any,
         })
     }
 
@@ -223,8 +230,8 @@ impl Hugin {
         Ok(HabitsDay {
             day,
             can_tick: day <= today,
-            due: rows(habits.due),
-            not_due: rows(habits.not_due),
+            due: rows(habits.due, day == today),
+            not_due: rows(habits.not_due, day == today),
             archived: habits.archived.into_iter().map(Into::into).collect(),
         })
     }
@@ -263,6 +270,7 @@ impl Hugin {
             skipped: d.skipped,
             share: d.share,
             can_tick: day <= today,
+            can_start_timer: d.can_be_timed && day == today,
         }))
     }
 
@@ -404,8 +412,26 @@ impl Hugin {
     }
 }
 
-fn rows(rows: Vec<habits::Row>) -> Vec<HabitRow> {
-    rows.into_iter().map(Into::into).collect()
+fn rows(rows: Vec<habits::Row>, are_today: bool) -> Vec<HabitRow> {
+    rows.into_iter().map(|r| row(r, are_today)).collect()
+}
+
+fn row(row: habits::Row, is_today: bool) -> HabitRow {
+    HabitRow {
+        id: row.id,
+        name: row.name,
+        icon: row.icon.into(),
+        done: row.done,
+        schedule: row.schedule.into(),
+        amount: row.amount.map(|a| HabitAmount {
+            amount: a.amount,
+            kind: a.kind.into(),
+        }),
+        share: row.share,
+        dots: row.dots.into_iter().map(Into::into).collect(),
+        progress: row.progress.into(),
+        can_start_timer: row.can_be_timed && is_today,
+    }
 }
 
 impl From<HabitError> for BridgeError {
@@ -417,25 +443,6 @@ impl From<HabitError> for BridgeError {
             HabitError::NoWeekday => Self::HabitNoWeekday,
             HabitError::OutOfRange { low, high } => Self::HabitNumberOutOfRange { low, high },
             HabitError::FutureDay => Self::FutureDay,
-        }
-    }
-}
-
-impl From<habits::Row> for HabitRow {
-    fn from(row: habits::Row) -> Self {
-        Self {
-            id: row.id,
-            name: row.name,
-            icon: row.icon.into(),
-            done: row.done,
-            schedule: row.schedule.into(),
-            amount: row.amount.map(|a| HabitAmount {
-                amount: a.amount,
-                kind: a.kind.into(),
-            }),
-            share: row.share,
-            dots: row.dots.into_iter().map(Into::into).collect(),
-            progress: row.progress.into(),
         }
     }
 }

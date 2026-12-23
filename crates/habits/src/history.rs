@@ -6,7 +6,7 @@ use std::ops::{Range, RangeInclusive};
 use hugin_store::metric;
 use jiff::ToSpan;
 use jiff::civil::Date;
-use rusqlite::{Connection, Row};
+use rusqlite::{Connection, Row, params_from_iter};
 
 use crate::HabitError;
 use crate::rule::{Icon, Rule, RuleColumns, Schedule};
@@ -142,13 +142,27 @@ pub(crate) fn week(day: Date) -> RangeInclusive<Date> {
 
 /// Every habit, in order of creation: the ids are UUIDv7.
 pub(crate) fn all(conn: &Connection) -> Result<Vec<Habit>, HabitError> {
+    read(conn, None)
+}
+
+/// None once it is deleted.
+pub(crate) fn find(conn: &Connection, id: &str) -> Result<Option<Habit>, HabitError> {
+    Ok(read(conn, Some(id))?.pop())
+}
+
+/// Every habit, or only the one with the id `only`.
+fn read(conn: &Connection, only: Option<&str>) -> Result<Vec<Habit>, HabitError> {
+    let and_is = |column: &str| only.map_or(String::new(), |_| format!("AND {column} = ?1"));
     let mut rules: HashMap<String, Vec<(Date, Rule)>> = HashMap::new();
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare(&format!(
         "SELECT habit_id, from_day, kind, target, unit, schedule, schedule_value, source,
             workout, workout_minutes, archived
-         FROM habit_rule WHERE deleted_at IS NULL ORDER BY from_day",
-    )?;
-    for row in stmt.query_map((), |row| Ok((row.get(0)?, row.get(1)?, rule(row)?)))? {
+         FROM habit_rule WHERE deleted_at IS NULL {} ORDER BY from_day",
+        and_is("habit_id"),
+    ))?;
+    for row in stmt.query_map(params_from_iter(only), |row| {
+        Ok((row.get(0)?, row.get(1)?, rule(row)?))
+    })? {
         let (id, from, rule) = row?;
         rules.entry(id).or_default().push((from, rule));
     }
@@ -156,9 +170,11 @@ pub(crate) fn all(conn: &Connection) -> Result<Vec<Habit>, HabitError> {
     let mut amounts: HashMap<String, BTreeMap<Date, u32>> = HashMap::new();
     let mut skips: HashMap<String, BTreeSet<Date>> = HashMap::new();
     let mut by_hand: HashMap<String, BTreeSet<Date>> = HashMap::new();
-    let mut stmt = conn
-        .prepare("SELECT habit_id, day, amount, skipped FROM habit_day WHERE deleted_at IS NULL")?;
-    let days = stmt.query_map((), |row| {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT habit_id, day, amount, skipped FROM habit_day WHERE deleted_at IS NULL {}",
+        and_is("habit_id"),
+    ))?;
+    let days = stmt.query_map(params_from_iter(only), |row| {
         Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
     })?;
     for row in days {
@@ -172,11 +188,12 @@ pub(crate) fn all(conn: &Connection) -> Result<Vec<Habit>, HabitError> {
     }
 
     let mut timer = timer::current(conn)?;
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare(&format!(
         "SELECT id, name, icon, created_day, counts_earlier FROM habit
-         WHERE deleted_at IS NULL ORDER BY id",
-    )?;
-    let habits = stmt.query_map((), |row| {
+         WHERE deleted_at IS NULL {} ORDER BY id",
+        and_is("id"),
+    ))?;
+    let habits = stmt.query_map(params_from_iter(only), |row| {
         let id: String = row.get(0)?;
         let mut habit = Habit {
             rules: rules
@@ -207,11 +224,6 @@ pub(crate) fn all(conn: &Connection) -> Result<Vec<Habit>, HabitError> {
         Ok(habit)
     })?;
     Ok(habits.collect::<Result<_, _>>()?)
-}
-
-/// None once it is deleted.
-pub(crate) fn find(conn: &Connection, id: &str) -> Result<Option<Habit>, HabitError> {
-    Ok(all(conn)?.into_iter().find(|habit| habit.id == id))
 }
 
 fn rule(row: &Row<'_>) -> rusqlite::Result<Rule> {
