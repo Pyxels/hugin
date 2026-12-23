@@ -2,7 +2,7 @@
 
 What the import relies on, as of December 2026. Official: [FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/), [Swagger](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/), [Python client](https://github.com/garmin/connect-personal-api-python). Points marked * come from other users, not from Garmin.
 
-**Development and tests use made-up records, never the API.** Rate limits are unpublished. Never commit or log a real response, the key or the token (it holds account ids).
+**Development and tests use made-up records (`tools/fake-garmin.py`), never the API.** Rate limits are unpublished. Never commit or log a real response, the key or the token (it holds account ids).
 
 ## Access
 
