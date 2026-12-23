@@ -1,13 +1,13 @@
 //! Finding foods: by what is typed, else the ones logged last.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use hugin_store::Store;
 use rusqlite::Connection;
 
 use crate::bls;
-use crate::food::{self, Amount, Food, FoodError, Portions};
-use crate::{log, product};
+use crate::food::{self, Amount, Food, FoodError, FoodId, Portions};
+use crate::{log, product, recipe};
 
 /// More than anyone scrolls through. Logged foods are listed beyond it.
 const RESULTS: usize = 50;
@@ -22,7 +22,16 @@ pub struct Found {
 
 /// The foods that match `text`, the best first; without a text, the ones logged last.
 pub fn search(store: &Store, text: &str) -> Result<Vec<Found>, FoodError> {
-    let logged = logged(store.conn())?;
+    find(store, text, recipe::all(store.conn())?)
+}
+
+/// Like [`search`], but only what a recipe can hold: any food except recipes.
+pub fn search_ingredients(store: &Store, text: &str) -> Result<Vec<Found>, FoodError> {
+    find(store, text, Vec::new())
+}
+
+fn find(store: &Store, text: &str, recipes: Vec<Food>) -> Result<Vec<Found>, FoodError> {
+    let logged = logged(store.conn(), &recipes)?;
     let query = Query::new(text);
     if query.words.is_empty() {
         return Ok(logged.into_iter().take(RESULTS).collect());
@@ -30,6 +39,7 @@ pub fn search(store: &Store, text: &str) -> Result<Vec<Found>, FoodError> {
 
     let mut own = food::all_own(store.conn())?;
     own.extend(product::all(store.conn())?);
+    own.extend(recipes);
     let ids: HashSet<_> = logged.iter().map(|found| &found.food.id).collect();
     let mut hits: Vec<(Rank, &Food, Option<&Amount>)> = Vec::new();
     for found in &logged {
@@ -66,12 +76,19 @@ pub fn search(store: &Store, text: &str) -> Result<Vec<Found>, FoodError> {
         .collect())
 }
 
-/// Every food logged before, the latest first. One that was deleted since cannot be logged again.
-fn logged(conn: &Connection) -> Result<Vec<Found>, FoodError> {
+/// Every food logged before, the latest first, of the recipes only those given. One that was
+/// deleted since cannot be logged again.
+fn logged(conn: &Connection, recipes: &[Food]) -> Result<Vec<Found>, FoodError> {
+    let recipes: HashMap<_, _> = recipes.iter().map(|food| (&food.id, food)).collect();
     let portions = Portions::all(conn)?;
     let mut logged = Vec::new();
     for entry in log::last_of_each(conn)? {
-        if let Some(food) = food::find(conn, &entry.food.id)? {
+        let id = &entry.food.id;
+        let food = match id {
+            FoodId::Recipe(_) => recipes.get(id).copied().cloned(),
+            _ => food::find(conn, id)?,
+        };
+        if let Some(food) = food {
             let last = food::again(&entry, &food, portions.of(&food));
             logged.push(Found { food, last });
         }
@@ -105,7 +122,7 @@ enum Tier {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Group {
     Logged,
-    /// Own foods, and products that were scanned.
+    /// Own foods, recipes, and products that were scanned.
     Own,
     Basic,
     Dish,
@@ -358,7 +375,7 @@ fn words(text: &str) -> Vec<String> {
 }
 
 /// Lower case and without umlauts, in any of their spellings.
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     let mut folded = String::with_capacity(text.len());
     for c in text.chars().flat_map(char::to_lowercase) {
         match c {
@@ -381,7 +398,7 @@ fn fold(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::food::{Base, Draft, FoodId, Portion, Values};
+    use crate::food::{Base, Draft, Portion, Values};
     use crate::log::{Meal, New};
     use jiff::civil::date;
     use uuid::Uuid;

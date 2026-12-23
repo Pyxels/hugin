@@ -6,7 +6,8 @@ use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, Value
 use rusqlite::{Connection, Params, Row, params};
 use uuid::Uuid;
 
-use crate::food::{self, Amount, Food, FoodError, FoodId, Portion, Portions, Values};
+use crate::food::{self, Amount, Food, FoodError, FoodId, GRAM, Portion, Portions, Values};
+use crate::recipe::{self, IN_ENTRY, Ingredient, RecipeError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Meal {
@@ -83,7 +84,7 @@ pub struct Totals {
     pub salt: Sum,
 }
 
-/// A total of a value that some foods do not have.
+/// A total of a value that some foods do not have, also an ingredient of a recipe.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sum {
     /// Of the foods that have it.
@@ -92,8 +93,10 @@ pub struct Sum {
 }
 
 impl Totals {
-    fn of(entries: &[Entry]) -> Self {
-        let values: Vec<Values> = entries.iter().map(Entry::values).collect();
+    /// Also of what a recipe holds, for its form and its amount sheet.
+    pub fn of(foods: &[Ingredient]) -> Self {
+        let values = foods.iter().map(|i| i.food.values_of(&i.amount));
+        let values: Vec<Values> = values.collect();
         // From 0, as the sum of no floats is -0.
         let add = |sum, value| sum + value;
         let sum = |value: fn(&Values) -> f64| values.iter().map(value).fold(0.0, add);
@@ -109,6 +112,20 @@ impl Totals {
             fibre: sum_known(|v| v.fibre),
             sugar: sum_known(|v| v.sugar),
             salt: sum_known(|v| v.salt),
+        }
+    }
+
+    /// The values of a recipe with this in one portion. An incomplete sum is unknown.
+    pub(crate) fn values(&self) -> Values {
+        let known = |sum: Sum| sum.is_complete.then_some(sum.grams);
+        Values {
+            kcal: self.kcal,
+            protein: self.protein,
+            carbs: self.carbs,
+            fat: self.fat,
+            fibre: known(self.fibre),
+            sugar: known(self.sugar),
+            salt: known(self.salt),
         }
     }
 
@@ -135,25 +152,47 @@ pub struct MealLog {
 }
 
 pub fn day(store: &Store, day: Date) -> Result<Day, FoodError> {
-    let entries = of_day(store.conn(), day)?;
-    Ok(Day {
-        totals: Totals::of(&entries),
-        meals: Meal::ALL.map(|meal| {
-            let of_meal = entries.iter().filter(|entry| entry.meal == meal);
-            let entries: Vec<Entry> = of_meal.cloned().collect();
-            MealLog {
-                meal,
-                totals: Totals::of(&entries),
-                entries,
+    let mut meals = Meal::ALL.map(|meal| (meal, Vec::new(), Vec::new()));
+    let mut all = Vec::new();
+    for entry in of_day(store.conn(), day)? {
+        let eaten = foods(store.conn(), &entry)?;
+        all.extend_from_slice(&eaten);
+        for (meal, entries, foods) in &mut meals {
+            if *meal == entry.meal {
+                entries.push(entry.clone());
+                foods.extend_from_slice(&eaten);
             }
+        }
+    }
+    Ok(Day {
+        totals: Totals::of(&all),
+        meals: meals.map(|(meal, entries, foods)| MealLog {
+            meal,
+            totals: Totals::of(&foods),
+            entries,
         }),
     })
 }
 
+/// What was eaten with an entry: its food, or as much of the ingredients of a recipe.
+pub(crate) fn foods(conn: &Connection, entry: &Entry) -> Result<Vec<Ingredient>, FoodError> {
+    if matches!(entry.food.id, FoodId::Recipe(_)) {
+        let portion = recipe::ingredients_of(conn, IN_ENTRY, &entry.id)?;
+        return Ok(recipe::for_amount(&portion, &entry.amount));
+    }
+    Ok(vec![Ingredient {
+        food: entry.food.clone(),
+        amount: entry.amount.clone(),
+    }])
+}
+
 /// The card on Today, None without entries.
 pub fn summary(store: &Store, today: Date) -> Result<Option<Totals>, FoodError> {
-    let entries = of_day(store.conn(), today)?;
-    Ok((!entries.is_empty()).then(|| Totals::of(&entries)))
+    let mut eaten = Vec::new();
+    for entry in of_day(store.conn(), today)? {
+        eaten.extend(foods(store.conn(), &entry)?);
+    }
+    Ok((!eaten.is_empty()).then(|| Totals::of(&eaten)))
 }
 
 /// What is about to be logged.
@@ -167,18 +206,61 @@ pub struct New {
 
 /// Logs a food with the values it has now. [`delete`] undoes it by the same id.
 pub fn add(store: &Store, id: Uuid, now: i64, today: Date, new: &New) -> Result<(), FoodError> {
+    let tx = store.conn().unchecked_transaction()?;
+    insert(&tx, id, now, today, new)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Other ingredients for an entry of a recipe.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Adjustment {
+    /// All of them, for the amount of the entry, as in [`recipe::for_amount`].
+    pub ingredients: Vec<Ingredient>,
+    /// Whether the recipe gets the same change, together with earlier ones it did not get. What
+    /// did not change here stays there.
+    pub updates_recipe: bool,
+}
+
+/// What an adjustment did. The entry is saved either way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Adjusted {
+    Done,
+    /// The recipe should have changed too, but would have lost its last ingredient or got more of
+    /// one than fits.
+    RecipeKept,
+}
+
+/// Logs a recipe with other ingredients, their values as they are given.
+pub fn add_adjusted(
+    store: &Store,
+    id: Uuid,
+    now: i64,
+    today: Date,
+    new: &New,
+    adjustment: &Adjustment,
+) -> Result<Adjusted, RecipeError> {
+    let tx = store.conn().unchecked_transaction()?;
+    insert(&tx, id, now, today, new)?;
+    let adjusted = replace(&tx, now, &id.to_string(), adjustment)?;
+    tx.commit()?;
+    Ok(adjusted)
+}
+
+fn insert(conn: &Connection, id: Uuid, now: i64, today: Date, new: &New) -> Result<(), FoodError> {
     if new.day > today {
         return Err(FoodError::FutureDay);
     }
     new.amount.check()?;
-    let food = food::find(store.conn(), &new.food)?.ok_or(FoodError::UnknownFood)?;
+    let food = food::find(conn, &new.food)?.ok_or(FoodError::UnknownFood)?;
+    let recipe = recipe::find(conn, &new.food)?;
     let values = &food.values;
     let (portion, size) = portion_columns(&new.amount);
-    store.conn().execute(
+    conn.execute(
         "INSERT INTO food_entry
             (id, day, meal, food, name, base, kcal, protein, carbs, fat, fibre, sugar, salt,
-             quantity, portion_name, portion_size, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+             quantity, portion_name, portion_size, updated_at, gram)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
         params![
             id.to_string(),
             new.day,
@@ -197,8 +279,12 @@ pub fn add(store: &Store, id: Uuid, now: i64, today: Date, new: &New) -> Result<
             portion,
             size,
             now,
+            recipe.as_ref().and_then(|r| r.gram()).map(|gram| gram.size),
         ],
     )?;
+    if let Some(recipe) = recipe {
+        recipe::replace_ingredients(conn, IN_ENTRY, &id.to_string(), &recipe.portion())?;
+    }
     Ok(())
 }
 
@@ -213,21 +299,37 @@ pub struct Sheet {
     pub entry: Entry,
     /// The one it was logged with, then the others its food has now.
     pub portions: Vec<Portion>,
+    /// Of one portion of a recipe as it was logged, empty for any other food.
+    pub ingredients: Vec<Ingredient>,
 }
 
 /// None once the entry is deleted.
 pub fn sheet(store: &Store, id: &str) -> Result<Option<Sheet>, FoodError> {
-    let Some(entry) = query(store.conn(), "id = ?1", [id])?.pop() else {
+    let Some(entry) = one(store.conn(), id)? else {
         return Ok(None);
     };
     let used = entry.amount.portion.clone();
     let all = Portions::all(store.conn())?;
     let mut portions = all.of(&entry.food).to_vec();
+    if matches!(entry.food.id, FoodId::Recipe(_)) {
+        // The weight the recipe has now is not that of what was eaten.
+        let sql = "SELECT gram FROM food_entry WHERE id = ?1";
+        let gram: Option<f64> = store.conn().query_row(sql, [id], |row| row.get(0))?;
+        portions.retain(|portion| portion.name != GRAM);
+        portions.extend(gram.map(|size| Portion {
+            name: GRAM.to_owned(),
+            size,
+        }));
+    }
     if let Some(used) = used {
         portions.retain(|portion| *portion != used);
         portions.insert(0, used);
     }
-    Ok(Some(Sheet { entry, portions }))
+    Ok(Some(Sheet {
+        ingredients: recipe::ingredients_of(store.conn(), IN_ENTRY, id)?,
+        entry,
+        portions,
+    }))
 }
 
 /// Gives an entry another amount or meal. The food in it stays as it was logged.
@@ -238,9 +340,80 @@ pub fn update(
     meal: Meal,
     amount: &Amount,
 ) -> Result<(), FoodError> {
+    save(store.conn(), now, id, meal, amount)
+}
+
+/// Like [`update`], but also gives an entry of a recipe other ingredients. Those it had come with
+/// the values they were logged with.
+pub fn adjust(
+    store: &Store,
+    now: i64,
+    id: &str,
+    meal: Meal,
+    amount: &Amount,
+    adjustment: &Adjustment,
+) -> Result<Adjusted, RecipeError> {
+    let tx = store.conn().unchecked_transaction()?;
+    save(&tx, now, id, meal, amount)?;
+    let adjusted = replace(&tx, now, id, adjustment)?;
+    tx.commit()?;
+    Ok(adjusted)
+}
+
+/// Gives a saved entry of a recipe other ingredients.
+fn replace(
+    conn: &Connection,
+    now: i64,
+    id: &str,
+    adjustment: &Adjustment,
+) -> Result<Adjusted, RecipeError> {
+    recipe::check(&adjustment.ingredients)?;
+    let entry = one(conn, id)?.ok_or(FoodError::UnknownFood)?;
+    if !matches!(entry.food.id, FoodId::Recipe(_)) {
+        return Err(FoodError::UnknownFood.into());
+    }
+    let before = match recipe::original(conn, id)? {
+        Some(original) => original,
+        None => recipe::food_totals(&recipe::ingredients_of(conn, IN_ENTRY, id)?),
+    };
+    let after = recipe::for_portion(&adjustment.ingredients, &entry.amount);
+    let values = Totals::of(&after).values();
+    conn.execute(
+        "UPDATE food_entry SET kcal = ?1, protein = ?2, carbs = ?3, fat = ?4, fibre = ?5,
+            sugar = ?6, salt = ?7
+         WHERE id = ?8",
+        (
+            values.kcal,
+            values.protein,
+            values.carbs,
+            values.fat,
+            values.fibre,
+            values.sugar,
+            values.salt,
+            id,
+        ),
+    )?;
+    recipe::replace_ingredients(conn, IN_ENTRY, id, &after)?;
+    let is_repeated = adjustment.updates_recipe
+        && recipe::repeat_change(conn, now, &entry.food.id, &before, &after)?;
+    recipe::set_original(conn, id, if is_repeated { &[] } else { &before })?;
+    Ok(if adjustment.updates_recipe && !is_repeated {
+        Adjusted::RecipeKept
+    } else {
+        Adjusted::Done
+    })
+}
+
+fn save(
+    conn: &Connection,
+    now: i64,
+    id: &str,
+    meal: Meal,
+    amount: &Amount,
+) -> Result<(), FoodError> {
     amount.check()?;
     let (portion, size) = portion_columns(amount);
-    let changed = store.conn().execute(
+    let changed = conn.execute(
         "UPDATE food_entry SET meal = ?1, quantity = ?2, portion_name = ?3, portion_size = ?4,
             updated_at = ?5
          WHERE id = ?6 AND deleted_at IS NULL",
@@ -275,8 +448,12 @@ pub fn holding(store: &Store) -> Result<Holding, FoodError> {
     )?)
 }
 
-fn of_day(conn: &Connection, day: Date) -> Result<Vec<Entry>, FoodError> {
+pub(crate) fn of_day(conn: &Connection, day: Date) -> Result<Vec<Entry>, FoodError> {
     query(conn, "day = ?1 ORDER BY id", [day])
+}
+
+fn one(conn: &Connection, id: &str) -> Result<Option<Entry>, FoodError> {
+    Ok(query(conn, "id = ?1", [id])?.pop())
 }
 
 /// The latest entry of a food. The ids are UUIDv7: the highest is the latest.
@@ -300,21 +477,12 @@ fn query(conn: &Connection, filter: &str, params: impl Params) -> Result<Vec<Ent
 }
 
 fn read(row: &Row<'_>) -> rusqlite::Result<Entry> {
-    let name: Option<String> = row.get("portion_name")?;
-    let size: Option<f64> = row.get("portion_size")?;
+    let Ingredient { food, amount } = Ingredient::read(row)?;
     Ok(Entry {
         id: row.get("id")?,
         meal: row.get("meal")?,
-        food: Food {
-            id: row.get("food")?,
-            name: row.get("name")?,
-            base: row.get("base")?,
-            values: Values::read(row)?,
-        },
-        amount: Amount {
-            quantity: row.get("quantity")?,
-            portion: name.zip(size).map(|(name, size)| Portion { name, size }),
-        },
+        food,
+        amount,
     })
 }
 

@@ -13,6 +13,6 @@ Changed by `slim.py`:
 - Dried pulses, which the BLS calls only "reif", end in "reif, getrocknet" ("Linse reif, getrocknet").
 - Left out: three additives without a fat value (glutamate, E 450, E 501).
 
-A new release: run `slim.py` on it. The tests name the codes in `everyday.tsv` that are gone. Foods logged under such a code keep working from their entries.
+A new release: run `slim.py` on it. The tests name the codes in `everyday.tsv` that are gone. Foods logged under such a code keep working from their entries, and recipes keep their values.
 
 `everyday.tsv` is Hugin's own: a word and the codes of the foods meant by it, the likeliest first and raw before cooked. Add a word when its search puts the wrong food first.

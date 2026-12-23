@@ -8,6 +8,7 @@ pub mod food;
 pub mod log;
 pub mod off;
 pub mod product;
+pub mod recipe;
 mod record;
 pub mod search;
 pub mod weight;
@@ -16,6 +17,11 @@ pub mod weight;
 /// the user made of them. `serving` is the size Hugin gave the portion of that name.
 /// Portions and entries point to a food by its [`food::FoodId`], also to one of the BLS, which is
 /// not in the database. An entry also holds the food as it was when it was logged.
+/// The ingredients of a recipe, for all its portions, and of an entry of a recipe, for one portion,
+/// are part of it: they are replaced as a whole, and its `updated_at` and `deleted_at` count for
+/// them. `gram` is how much of a portion 1 g of the recipe was when it was logged.
+/// `entry_original` holds the amounts of one portion that an adjusted entry had before, until the
+/// recipe gets the same change.
 pub const MIGRATIONS: Migrations = Migrations {
     module: "nutrition",
     steps: &[
@@ -103,5 +109,58 @@ pub const MIGRATIONS: Migrations = Migrations {
             updated_at INTEGER NOT NULL,
             deleted_at INTEGER
         ) STRICT",
+        "CREATE TABLE recipe (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            portions REAL NOT NULL,
+            weight REAL,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER
+        ) STRICT;
+        CREATE TABLE recipe_ingredient (
+            owner TEXT NOT NULL REFERENCES recipe (id),
+            position INTEGER NOT NULL,
+            food TEXT NOT NULL,
+            name TEXT NOT NULL,
+            base TEXT NOT NULL,
+            kcal REAL NOT NULL,
+            protein REAL NOT NULL,
+            carbs REAL NOT NULL,
+            fat REAL NOT NULL,
+            fibre REAL,
+            sugar REAL,
+            salt REAL,
+            quantity REAL NOT NULL,
+            portion_name TEXT,
+            portion_size REAL,
+            PRIMARY KEY (owner, position)
+        ) STRICT, WITHOUT ROWID;
+        CREATE INDEX recipe_ingredient_food ON recipe_ingredient (food);
+        CREATE TABLE entry_ingredient (
+            owner TEXT NOT NULL REFERENCES food_entry (id),
+            position INTEGER NOT NULL,
+            food TEXT NOT NULL,
+            name TEXT NOT NULL,
+            base TEXT NOT NULL,
+            kcal REAL NOT NULL,
+            protein REAL NOT NULL,
+            carbs REAL NOT NULL,
+            fat REAL NOT NULL,
+            fibre REAL,
+            sugar REAL,
+            salt REAL,
+            quantity REAL NOT NULL,
+            portion_name TEXT,
+            portion_size REAL,
+            PRIMARY KEY (owner, position)
+        ) STRICT, WITHOUT ROWID;
+        CREATE TABLE entry_original (
+            owner TEXT NOT NULL REFERENCES food_entry (id),
+            food TEXT NOT NULL,
+            base TEXT NOT NULL,
+            amount REAL NOT NULL,
+            PRIMARY KEY (owner, food, base)
+        ) STRICT, WITHOUT ROWID;
+        ALTER TABLE food_entry ADD COLUMN gram REAL",
     ],
 };

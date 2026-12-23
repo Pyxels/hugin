@@ -1,4 +1,4 @@
-//! Foods and amounts of them: the BLS, own foods, products and the portions of all.
+//! Foods and amounts of them: the BLS, own foods, products, recipes and the portions of all.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -10,10 +10,14 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use uuid::Uuid;
 
 use crate::code::Code;
+use crate::recipe::{self, Ingredient};
 use crate::{bls, log, product};
 
 /// The most of a food that one entry or portion holds, in g, ml or portions.
 const MOST: f64 = 10_000.0;
+
+/// The name of the portion by which a recipe with a weight is logged in g.
+pub const GRAM: &str = "g";
 
 #[derive(Debug, thiserror::Error)]
 pub enum FoodError {
@@ -40,6 +44,7 @@ pub enum FoodId {
     Own(String),
     /// A product of Open Food Facts, by its [`crate::code::Code`].
     Off(String),
+    Recipe(String),
 }
 
 impl fmt::Display for FoodId {
@@ -48,6 +53,7 @@ impl fmt::Display for FoodId {
             Self::Bls(code) => write!(f, "bls:{code}"),
             Self::Own(id) => write!(f, "own:{id}"),
             Self::Off(code) => write!(f, "off:{code}"),
+            Self::Recipe(id) => write!(f, "recipe:{id}"),
         }
     }
 }
@@ -60,6 +66,7 @@ impl FromStr for FoodId {
             Some(("bls", code)) => Ok(Self::Bls(code.to_owned())),
             Some(("own", id)) => Ok(Self::Own(id.to_owned())),
             Some(("off", code)) => Ok(Self::Off(code.to_owned())),
+            Some(("recipe", id)) => Ok(Self::Recipe(id.to_owned())),
             _ => Err(FoodError::UnknownFood),
         }
     }
@@ -224,10 +231,12 @@ pub struct Amount {
 impl Amount {
     /// What to start from: one of a portion, else 100 g, 100 ml or one portion.
     pub fn start(base: Base, portion: Option<Portion>) -> Self {
-        Self {
-            quantity: portion.as_ref().map_or(base.size(), |_| 1.0),
-            portion,
-        }
+        let quantity = match &portion {
+            None => base.size(),
+            Some(portion) if portion.name == GRAM => 100.0,
+            Some(_) => 1.0,
+        };
+        Self { quantity, portion }
     }
 
     /// In g, ml or portions, by the base of the food.
@@ -243,7 +252,7 @@ impl Amount {
     }
 }
 
-fn check_size(size: f64) -> Result<(), FoodError> {
+pub(crate) fn check_size(size: f64) -> Result<(), FoodError> {
     let fits = size > 0.0 && size <= MOST;
     fits.then_some(()).ok_or(FoodError::AmountOutOfRange)
 }
@@ -264,7 +273,7 @@ impl Draft {
     }
 }
 
-fn name(text: &str) -> Result<&str, FoodError> {
+pub(crate) fn name(text: &str) -> Result<&str, FoodError> {
     Some(text.trim())
         .filter(|name| !name.is_empty())
         .ok_or(FoodError::NameMissing)
@@ -322,7 +331,8 @@ fn insert(
 pub fn update(store: &Store, now: i64, id: &FoodId, draft: &Draft) -> Result<(), FoodError> {
     let name = draft.check()?;
     let values = &draft.values;
-    let changed = store.conn().execute(
+    let tx = store.conn().unchecked_transaction()?;
+    let changed = tx.execute(
         "UPDATE own_food SET name = ?1, base = ?2, kcal = ?3, protein = ?4, carbs = ?5, fat = ?6,
             fibre = ?7, sugar = ?8, salt = ?9, updated_at = ?10
          WHERE id = ?11 AND deleted_at IS NULL",
@@ -340,7 +350,12 @@ pub fn update(store: &Store, now: i64, id: &FoodId, draft: &Draft) -> Result<(),
             own(id)?,
         ),
     )?;
-    (changed > 0).then_some(()).ok_or(FoodError::UnknownFood)
+    if changed == 0 {
+        return Err(FoodError::UnknownFood);
+    }
+    recipe::follow(&tx, id)?;
+    tx.commit()?;
+    Ok(())
 }
 
 /// Deletes an own food. Its entries stay.
@@ -355,7 +370,7 @@ pub fn delete(store: &Store, now: i64, id: &FoodId) -> Result<(), FoodError> {
 fn own(id: &FoodId) -> Result<&str, FoodError> {
     match id {
         FoodId::Own(id) => Ok(id),
-        FoodId::Bls(_) | FoodId::Off(_) => Err(FoodError::UnknownFood),
+        FoodId::Bls(_) | FoodId::Off(_) | FoodId::Recipe(_) => Err(FoodError::UnknownFood),
     }
 }
 
@@ -368,6 +383,8 @@ pub struct Sheet {
     pub portions: Vec<Portion>,
     /// Whether the kcal and the macros of a product clearly contradict each other.
     pub is_doubtful: bool,
+    /// Of one portion of a recipe, empty for any other food.
+    pub ingredients: Vec<Ingredient>,
 }
 
 /// The food as it is now, None once it is deleted; the form of an own food starts from it too.
@@ -377,15 +394,29 @@ pub fn sheet(store: &Store, id: &FoodId) -> Result<Option<Sheet>, FoodError> {
     };
     let portions = Portions::all(store.conn())?;
     let portions = portions.of(&food);
-    let last = log::last(store.conn(), id)?.and_then(|entry| again(&entry, &food, portions));
-    let amount = last.unwrap_or_else(|| Amount::start(food.base, portions.first().cloned()));
+    let amount = last_amount(store.conn(), &food, portions)?.unwrap_or_else(|| {
+        let first = portions.iter().find(|portion| portion.name != GRAM);
+        Amount::start(food.base, first.cloned())
+    });
     let portions = portions.to_vec();
+    let recipe = recipe::find(store.conn(), id)?;
     Ok(Some(Sheet {
         is_doubtful: product::is_doubtful(store.conn(), id)?,
+        ingredients: recipe.map(|recipe| recipe.portion()).unwrap_or_default(),
         food,
         amount,
         portions,
     }))
+}
+
+/// What Plus logs. None if it has to ask for the amount.
+pub(crate) fn last_amount(
+    conn: &Connection,
+    food: &Food,
+    portions: &[Portion],
+) -> Result<Option<Amount>, FoodError> {
+    let last = log::last(conn, &food.id)?;
+    Ok(last.and_then(|entry| again(&entry, food, portions)))
 }
 
 /// The amount of an entry for logging its food again: a portion with the size it has now, or
@@ -407,6 +438,7 @@ pub(crate) fn again(entry: &log::Entry, food: &Food, portions: &[Portion]) -> Op
 }
 
 /// Gives a food a portion, or the one it has under this name another size. Returns it as saved.
+/// Grams of a recipe come from its weight, so [`GRAM`] is no name for a portion of one.
 pub fn save_portion(
     store: &Store,
     id: Uuid,
@@ -416,14 +448,20 @@ pub fn save_portion(
 ) -> Result<Portion, FoodError> {
     let name = name(&portion.name)?;
     check_size(portion.size)?;
+    if name == GRAM && matches!(food, FoodId::Recipe(_)) {
+        return Err(FoodError::NameMissing);
+    }
     let base = base(store.conn(), food)?;
-    store.conn().execute(
+    let tx = store.conn().unchecked_transaction()?;
+    tx.execute(
         "INSERT INTO food_portion (id, food, base, name, size, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT (food, base, name) DO UPDATE SET
             size = excluded.size, updated_at = excluded.updated_at, deleted_at = NULL",
         (id.to_string(), food, base, name, portion.size, now),
     )?;
+    recipe::follow(&tx, food)?;
+    tx.commit()?;
     Ok(Portion {
         name: name.to_owned(),
         size: portion.size,
@@ -446,7 +484,19 @@ fn base(conn: &Connection, food: &FoodId) -> Result<Base, FoodError> {
     Ok(food.base)
 }
 
-/// Every portion, in order of creation.
+/// The size of a portion now, or its last one if it is deleted.
+pub(crate) fn last_size(
+    conn: &Connection,
+    food: &Food,
+    portion: &str,
+) -> Result<Option<f64>, FoodError> {
+    let sql = "SELECT size FROM food_portion WHERE food = ?1 AND base = ?2 AND name = ?3";
+    let mut stmt = conn.prepare_cached(sql)?;
+    let size = stmt.query_row((&food.id, food.base, portion), |row| row.get(0));
+    Ok(size.optional()?)
+}
+
+/// Every portion, in order of creation, the grams of a recipe last.
 pub(crate) struct Portions(HashMap<(FoodId, Base), Vec<Portion>>);
 
 impl Portions {
@@ -463,6 +513,10 @@ impl Portions {
             };
             let food = (row.get("food")?, row.get("base")?);
             portions.entry(food).or_default().push(portion);
+        }
+        for (recipe, gram) in recipe::grams(conn)? {
+            let of_recipe = portions.entry((recipe, Base::Portion)).or_default();
+            of_recipe.push(gram);
         }
         Ok(Self(portions))
     }
@@ -486,6 +540,23 @@ pub(crate) fn find(conn: &Connection, id: &FoodId) -> Result<Option<Food>, FoodE
             Ok(conn.query_row(sql, [own], read_own).optional()?)
         }
         FoodId::Off(code) => product::find(conn, code),
+        FoodId::Recipe(_) => {
+            let recipe = recipe::find(conn, id)?;
+            Ok(recipe.map(|recipe| recipe::food(id.clone(), recipe)))
+        }
+    }
+}
+
+/// An ingredient as it is now, or as it was when it was deleted. None for a code that a newer BLS
+/// no longer has.
+pub(crate) fn last_known(conn: &Connection, id: &FoodId) -> Result<Option<Food>, FoodError> {
+    match id {
+        FoodId::Bls(_) => Ok(bls::entry(id).map(|entry| entry.food.clone())),
+        FoodId::Own(own) => {
+            let mut stmt = conn.prepare_cached("SELECT * FROM own_food WHERE id = ?1")?;
+            Ok(stmt.query_row([own], read_own).optional()?)
+        }
+        FoodId::Off(_) | FoodId::Recipe(_) => find(conn, id),
     }
 }
 

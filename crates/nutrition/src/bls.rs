@@ -69,7 +69,7 @@ pub(crate) fn entry(id: &FoodId) -> Option<&'static Entry> {
             .by_code
             .get(code.as_str())
             .map(|i| &LOADED.entries[*i]),
-        FoodId::Own(_) | FoodId::Off(_) => None,
+        FoodId::Own(_) | FoodId::Off(_) | FoodId::Recipe(_) => None,
     }
 }
 

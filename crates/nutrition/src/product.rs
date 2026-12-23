@@ -9,6 +9,7 @@ use uuid::Uuid;
 use crate::code::Code;
 use crate::food::{self, Base, Draft, Food, FoodError, FoodId, Values};
 use crate::off::{self, Failure};
+use crate::recipe;
 use crate::record::Record;
 
 pub use crate::record::{Hit, Known};
@@ -223,6 +224,7 @@ fn save(
             ),
         )?;
     }
+    recipe::follow(&tx, &FoodId::Off(code.to_string()))?;
     tx.commit()?;
     Ok(true)
 }
@@ -243,7 +245,8 @@ pub fn correct(
         return Err(FoodError::UnknownFood);
     }
     let values = &draft.values;
-    store.conn().execute(
+    let tx = store.conn().unchecked_transaction()?;
+    tx.execute(
         "INSERT INTO product_correction
             (id, code, name, base, kcal, protein, carbs, fat, fibre, sugar, salt, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
@@ -267,6 +270,8 @@ pub fn correct(
             now,
         ],
     )?;
+    recipe::follow(&tx, product)?;
+    tx.commit()?;
     Ok(())
 }
 
@@ -524,6 +529,34 @@ mod tests {
         food::delete_portion(&lock(&store), 2, &id, SERVING).unwrap();
         fetch(600, Some(125.0));
         assert_eq!(amount(), Amount::start(Base::Gram, None));
+    }
+
+    #[test]
+    fn a_recipe_follows_a_refresh_and_a_correction() {
+        let store = store();
+        scan(&store, 0, Ok(Some(quark(68.0)))).unwrap();
+        let id = FoodId::Off(code().to_string());
+        let sheet = |id| food::sheet(&lock(&store), id).unwrap().unwrap();
+        let (food, amount) = (sheet(&id).food, sheet(&id).amount);
+        let recipe = recipe::Draft {
+            name: "Bowl".to_owned(),
+            ingredients: vec![recipe::Ingredient { food, amount }],
+            portions: 1.0,
+            weight: None,
+        };
+        let recipe = recipe::create(&lock(&store), Uuid::now_v7(), 1, &recipe).unwrap();
+        assert_eq!(sheet(&recipe).food.values.kcal, 170.0);
+
+        // Its one serving goes from 250 to 200 g.
+        let renewed = Record {
+            serving: Some(200.0),
+            ..quark(70.0)
+        };
+        scan(&store, 91 * DAY, Ok(Some(renewed))).unwrap();
+        assert_eq!(sheet(&recipe).food.values.kcal, 140.0);
+        let corrected = draft("Quark", 60.0);
+        correct(&lock(&store), Uuid::now_v7(), 2, &id, &corrected).unwrap();
+        assert_eq!(sheet(&recipe).food.values.kcal, 120.0);
     }
 
     #[test]
