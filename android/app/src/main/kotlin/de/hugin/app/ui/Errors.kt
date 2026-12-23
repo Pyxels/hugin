@@ -21,6 +21,11 @@ fun BridgeException.text(): String =
         is BridgeException.FoodValueOutOfRange ->
             stringResource(R.string.food_value_out_of_range, kcal, grams)
         is BridgeException.AmountOutOfRange -> stringResource(R.string.food_amount_out_of_range)
+        is BridgeException.BarcodeInvalid -> stringResource(R.string.barcode_invalid)
+        is BridgeException.ProductsOffline -> stringResource(R.string.products_offline)
+        is BridgeException.ProductsTooManyRequests ->
+            stringResource(R.string.products_too_many_requests)
+        is BridgeException.ProductsNotAnswering -> stringResource(R.string.products_not_answering)
         is BridgeException.NoSpace -> stringResource(R.string.no_space)
         is BridgeException.DataDamaged -> stringResource(R.string.export_data_damaged)
         is BridgeException.ExportNotWritten -> stringResource(R.string.export_not_written)

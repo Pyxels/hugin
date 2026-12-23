@@ -49,20 +49,56 @@ import de.hugin.bridge.BridgeException
 import de.hugin.bridge.Food
 import de.hugin.bridge.FoodBase
 import de.hugin.bridge.FoodDraft
+import de.hugin.bridge.FoodPrefill
 import de.hugin.bridge.FoodValues
+import java.io.Serializable
 import kotlinx.coroutines.launch
 
-/** Creates an own food, or changes or deletes the one with [id]. */
+/** What the form of a barcode starts with: what Open Food Facts knows. Null is unknown. */
+data class ProductStart(
+    val code: String,
+    val name: String? = null,
+    val base: FoodBase = FoodBase.GRAM,
+    val kcal: Double? = null,
+    val protein: Double? = null,
+    val carbs: Double? = null,
+    val fat: Double? = null,
+    val fibre: Double? = null,
+    val sugar: Double? = null,
+    val salt: Double? = null,
+) : Serializable {
+    constructor(
+        code: String,
+        prefill: FoodPrefill,
+    ) : this(
+        code,
+        prefill.name,
+        prefill.base,
+        prefill.kcal,
+        prefill.protein,
+        prefill.carbs,
+        prefill.fat,
+        prefill.fibre,
+        prefill.sugar,
+        prefill.salt,
+    )
+}
+
+/**
+ * Creates an own food, that of a barcode with a [start]. With an [id] it changes or deletes that
+ * own food, or corrects that product.
+ */
 @Composable
 fun FoodFormScreen(
     core: Core,
     id: String?,
+    start: ProductStart?,
     onBack: () -> Unit,
     onSaved: (id: String) -> Unit,
 ) {
     val sheet =
         if (id == null) null else (core.query(id) { it.foodSheet(id) } ?: return).value ?: return
-    Form(core, sheet?.food, sheet?.portions.orEmpty().isNotEmpty(), onBack, onSaved)
+    Form(core, sheet?.food, start, sheet?.portions.orEmpty().isNotEmpty(), onBack, onSaved)
 }
 
 /** [food] is null for a new one. */
@@ -70,20 +106,21 @@ fun FoodFormScreen(
 private fun Form(
     core: Core,
     food: Food?,
+    start: ProductStart?,
     hasPortions: Boolean,
     onBack: () -> Unit,
     onSaved: (id: String) -> Unit,
 ) {
     val values = food?.values
-    var name by rememberSaveable { mutableStateOf(food?.name.orEmpty()) }
-    var base by rememberSaveable { mutableStateOf(food?.base ?: FoodBase.GRAM) }
-    var kcal by rememberSaveable { mutableStateOf(values?.kcal.input()) }
-    var protein by rememberSaveable { mutableStateOf(values?.protein.input()) }
-    var carbs by rememberSaveable { mutableStateOf(values?.carbs.input()) }
-    var fat by rememberSaveable { mutableStateOf(values?.fat.input()) }
-    var fibre by rememberSaveable { mutableStateOf(values?.fibre.input()) }
-    var sugar by rememberSaveable { mutableStateOf(values?.sugar.input()) }
-    var salt by rememberSaveable { mutableStateOf(values?.salt.input()) }
+    var name by rememberSaveable { mutableStateOf((food?.name ?: start?.name).orEmpty()) }
+    var base by rememberSaveable { mutableStateOf(food?.base ?: start?.base ?: FoodBase.GRAM) }
+    var kcal by rememberSaveable { mutableStateOf((values?.kcal ?: start?.kcal).input()) }
+    var protein by rememberSaveable { mutableStateOf((values?.protein ?: start?.protein).input()) }
+    var carbs by rememberSaveable { mutableStateOf((values?.carbs ?: start?.carbs).input()) }
+    var fat by rememberSaveable { mutableStateOf((values?.fat ?: start?.fat).input()) }
+    var fibre by rememberSaveable { mutableStateOf((values?.fibre ?: start?.fibre).input()) }
+    var sugar by rememberSaveable { mutableStateOf((values?.sugar ?: start?.sugar).input()) }
+    var salt by rememberSaveable { mutableStateOf((values?.salt ?: start?.salt).input()) }
 
     var missesValues by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<BridgeException?>(null) }
@@ -115,7 +152,14 @@ private fun Form(
         scope.launch {
             try {
                 val id = core.write { hugin ->
-                    food?.id?.also { hugin.updateFood(it, draft) } ?: hugin.createFood(draft)
+                    when {
+                        food == null -> hugin.createFood(draft, start?.code)
+                        else -> {
+                            if (food.isProduct) hugin.correctProduct(food.id, draft)
+                            else hugin.updateFood(food.id, draft)
+                            food.id
+                        }
+                    }
                 }
                 onSaved(id)
             } catch (e: BridgeException) {
@@ -126,7 +170,7 @@ private fun Form(
     }
 
     val focus = remember { FocusRequester() }
-    LaunchedEffect(focus) { if (food == null) focus.requestFocus() }
+    LaunchedEffect(focus) { if (name.isEmpty()) focus.requestFocus() }
     Scaffold { padding ->
         Column(
             Modifier.fillMaxSize()
@@ -138,9 +182,16 @@ private fun Form(
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
             SubHeader(
-                stringResource(if (food == null) R.string.food_own_new else R.string.food_own_edit),
+                stringResource(
+                    when {
+                        food == null -> R.string.food_own_new
+                        food.isProduct -> R.string.product_correct
+                        else -> R.string.food_own_edit
+                    }
+                ),
                 onBack,
             )
+            if (start != null) Caption(stringResource(R.string.barcode_form, start.code))
             HuginCard {
                 OutlinedTextField(
                     name,
@@ -205,6 +256,7 @@ private fun Form(
                     edited()
                 }
             }
+            if (food?.isProduct == true) Caption(stringResource(R.string.product_correct_about))
             if (food != null) Caption(stringResource(R.string.food_past_days_stay))
             val problem =
                 if (missesValues) stringResource(R.string.food_values_missing) else error?.text()
@@ -217,7 +269,7 @@ private fun Form(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
-                if (food != null) DeleteButton { deleting = true }
+                if (food?.isOwn == true) DeleteButton { deleting = true }
                 Button(::save, Modifier.weight(1f).heightIn(min = Space.touchTarget)) {
                     Text(stringResource(R.string.save))
                 }

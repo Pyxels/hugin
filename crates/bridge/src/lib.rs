@@ -10,6 +10,7 @@ mod garmin;
 mod habit_timer;
 mod habits;
 mod health;
+mod product;
 mod weight;
 
 use std::path::Path;
@@ -76,6 +77,14 @@ pub enum BridgeError {
     FoodValueOutOfRange { kcal: f64, grams: f64 },
     #[error("the amount is out of range")]
     AmountOutOfRange,
+    #[error("the text is not a barcode")]
+    BarcodeInvalid,
+    #[error("no connection to Open Food Facts")]
+    ProductsOffline,
+    #[error("too many requests to Open Food Facts")]
+    ProductsTooManyRequests,
+    #[error("Open Food Facts does not answer as expected")]
+    ProductsNotAnswering,
     #[error("the phone has no space left")]
     NoSpace,
     #[error("the data is damaged")]

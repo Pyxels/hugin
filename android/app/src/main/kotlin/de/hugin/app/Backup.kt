@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -169,7 +170,7 @@ class Backup(private val core: Core, private val resolver: ContentResolver) {
             before?.join()
             _state.value =
                 try {
-                    work()
+                    work().also { ensureActive() }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

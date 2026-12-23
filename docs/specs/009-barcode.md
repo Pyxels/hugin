@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Barcode and Open Food Facts
@@ -30,8 +30,8 @@ Network
 
 ## Acceptance
 
-- [ ] A known product scans and logs offline; an unknown one is logged from the form and found on the next scan.
-- [ ] Rust tests cover parsing (kJ only, estimated, missing, per serving, drinks), the contradiction check, code validation and which copy wins, with made-up records.
+- [x] A known product scans and logs offline; an unknown one is logged from the form and found on the next scan.
+- [x] Rust tests cover parsing (kJ only, estimated, missing, per serving, drinks), the contradiction check, code validation and which copy wins, with made-up records.
 
 ## Out of scope
 

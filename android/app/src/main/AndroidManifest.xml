@@ -13,6 +13,12 @@
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
+    <!-- Reads barcodes. Without a camera the number is typed. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
+
     <!-- allowBackup off: health data never goes to a cloud backup. Hugin has its own export. -->
     <application
         android:name=".HuginApp"

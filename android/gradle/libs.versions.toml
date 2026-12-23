@@ -6,6 +6,8 @@ activity = "1.13.1"
 lifecycle = "2.11.1"
 coroutines = "1.11.0"
 jna = "5.19.1"
+camerax = "1.7.0"
+zxing-cpp = "3.2.2"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
@@ -17,6 +19,11 @@ lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 # The generated bindings call into the Rust library through JNA.
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+camera-compose = { module = "androidx.camera:camera-compose", version.ref = "camerax" }
+# Reads barcodes without Google Play Services.
+zxing-cpp = { module = "io.github.zxing-cpp:android", version.ref = "zxing-cpp" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

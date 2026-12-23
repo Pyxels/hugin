@@ -2,12 +2,15 @@ package de.hugin.app.ui.food
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -83,16 +86,20 @@ fun LogFoodSheet(
                 )
                 if (meal.day != today) OtherDay(meal.day)
             }
-            if (food.isOwn) {
+            if (food.isOwn || food.isProduct) {
                 RoundButton(
                     R.drawable.ic_pencil,
-                    stringResource(R.string.food_own_edit),
+                    stringResource(
+                        if (food.isOwn) R.string.food_own_edit else R.string.product_correct
+                    ),
                     onEditFood,
                     color = Palette.track,
                 )
             }
         }
+        if (sheet.isDoubtful) Doubt(onEditFood)
         AmountFields(
+            writer.state,
             food,
             input,
             sheet.portions,
@@ -130,5 +137,21 @@ fun LogFoodSheet(
                 editedPortion = null
             },
         )
+    }
+}
+
+/** The kcal of a product and its macros contradict each other. */
+@Composable
+private fun Doubt(onCorrect: () -> Unit) {
+    Surface(shape = MaterialTheme.shapes.small, color = Palette.track) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Space.card, vertical = Space.gap)) {
+            Text(
+                stringResource(R.string.product_doubtful),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TextButton(onCorrect, contentPadding = PaddingValues()) {
+                Text(stringResource(R.string.product_correct))
+            }
+        }
     }
 }

@@ -37,6 +37,8 @@ The core stores instants, so nothing runs while a timer does. `HabitTimer` in th
 A request carries the app name and version and either a barcode or the search text, nothing else.
 The store is not locked meanwhile, and a found product is kept in `product`, the user's correction beside it.
 
+`ProductFinder` in the app asks, once for each code the camera reads and only when a search is tapped. The camera's pictures are read on the phone and never kept.
+
 ## Claude
 
 Kotlin keeps the key, encrypted, and passes it to each call. It also scales the photo and strips its metadata; the core takes the JPEG and stores neither.

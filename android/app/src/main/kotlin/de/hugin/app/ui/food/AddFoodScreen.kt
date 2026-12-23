@@ -1,13 +1,18 @@
 package de.hugin.app.ui.food
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
@@ -52,10 +57,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.hugin.app.Core
 import de.hugin.app.FoodLogger
 import de.hugin.app.LogMessage
+import de.hugin.app.ProductFinder
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
@@ -67,6 +74,7 @@ import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.FoodBase
+import de.hugin.bridge.FoodLookup
 import de.hugin.bridge.FoundFood
 import de.hugin.bridge.Meal
 import de.hugin.bridge.mealAt
@@ -85,10 +93,13 @@ private class Results(val text: String, val foods: List<FoundFood>)
 fun AddFoodScreen(
     core: Core,
     logger: FoodLogger,
+    finder: ProductFinder,
     initialMeal: MealOnDay?,
     now: LocalDateTime,
     onClose: () -> Unit,
     onOpen: (id: String, MealOnDay) -> Unit,
+    onFound: (FoodLookup, MealOnDay) -> Unit,
+    onBarcode: (MealOnDay) -> Unit,
     onNewFood: (MealOnDay) -> Unit,
 ) {
     val today = now.toLocalDate()
@@ -96,8 +107,10 @@ fun AddFoodScreen(
     val meal = picked ?: MealOnDay(today, mealAt(now.toLocalTime()))
     var text by rememberSaveable { mutableStateOf("") }
     val results = core.query(text) { Results(text, it.searchFoods(text)) }?.value
+    val focus = LocalFocusManager.current
     val snackbar = remember { SnackbarHostState() }
     Message(logger, snackbar)
+    finder.OnFound { onFound(it, meal) }
 
     fun add(food: FoundFood) {
         val last = food.last
@@ -135,12 +148,9 @@ fun AddFoodScreen(
                         bottom = Space.screen,
                     ),
             ) {
-                item { OwnFoodButton(onClick = { onNewFood(meal) }) }
-                if (results.foods.isEmpty()) {
-                    item { NoFoods(isSearch = results.text.isNotBlank()) }
-                    return@LazyColumn
-                }
-                item { ListTitle(isSearch = results.text.isNotBlank()) }
+                item { Ways({ onBarcode(meal) }, { onNewFood(meal) }) }
+                val isSearch = results.text.isNotBlank()
+                item { if (results.foods.isEmpty()) NoFoods(isSearch) else ListTitle(isSearch) }
                 itemsIndexed(results.foods, key = { _, food -> food.id }) { index, food ->
                     FoodRow(
                         food,
@@ -148,6 +158,16 @@ fun AddFoodScreen(
                         onAdd = { add(food) },
                         onClick = { onOpen(food.id, meal) },
                         Modifier.animateItem(),
+                    )
+                }
+                if (isSearch) {
+                    productSearch(
+                        finder,
+                        results.text,
+                        onSearch = {
+                            focus.clearFocus()
+                            finder.search(results.text)
+                        },
                     )
                 }
             }
@@ -296,29 +316,33 @@ private fun SearchField(text: String, onChange: (String) -> Unit) {
     }
 }
 
+/** The other ways to a food than the search. */
 @Composable
-private fun OwnFoodButton(onClick: () -> Unit) {
-    HuginCard(
-        Modifier.padding(bottom = Space.gap),
-        onClick,
-        PaddingValues(horizontal = Space.card),
+private fun Ways(onBarcode: () -> Unit, onOwnFood: () -> Unit) {
+    Row(
+        Modifier.padding(bottom = Space.gap).height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(Space.gap),
     ) {
-        Row(
-            Modifier.heightIn(min = Space.touchTarget),
-            horizontalArrangement = Arrangement.spacedBy(Space.gap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_own_food),
-                contentDescription = null,
-                Modifier.size(IconSize.large),
-                tint = Palette.accent,
-            )
-            Text(
-                stringResource(R.string.food_own_new),
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
+        Way(R.drawable.ic_barcode, stringResource(R.string.barcode), onBarcode)
+        Way(R.drawable.ic_own_food, stringResource(R.string.food_own), onOwnFood)
+    }
+}
+
+@Composable
+private fun RowScope.Way(@DrawableRes icon: Int, text: String, onClick: () -> Unit) {
+    HuginCard(Modifier.weight(1f).fillMaxHeight(), onClick, PaddingValues(Space.gap)) {
+        Icon(
+            painterResource(icon),
+            contentDescription = null,
+            Modifier.align(Alignment.CenterHorizontally).size(IconSize.circleSmall),
+            tint = Palette.accent,
+        )
+        Text(
+            text,
+            Modifier.align(Alignment.CenterHorizontally),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 }
 
@@ -404,7 +428,14 @@ private fun FoodRow(
 /** BLS · per 100 g · last 60 g. The last amount is what Plus logs. */
 @Composable
 private fun FoundFood.source(): String {
-    val from = stringResource(if (isOwn) R.string.food_own else R.string.food_source_bls)
+    val from =
+        stringResource(
+            when {
+                isOwn -> R.string.food_own
+                isProduct -> R.string.food_source_products
+                else -> R.string.food_source_bls
+            }
+        )
     val per = stringResource(if (base == FoodBase.PORTION) base.unit else base.label)
     val last = last ?: return stringResource(R.string.food_source, from, per)
     return stringResource(

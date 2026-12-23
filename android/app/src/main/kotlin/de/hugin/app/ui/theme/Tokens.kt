@@ -50,6 +50,12 @@ object Radius {
     val barEnd = 4.dp
 }
 
+object CameraView {
+    val height = 240.dp
+    val frameLine = 2.dp
+    const val FRAME_SHARE = 0.8f
+}
+
 object ChartMark {
     val barSmall = 4.dp
     val barSmallWidth = 56.dp

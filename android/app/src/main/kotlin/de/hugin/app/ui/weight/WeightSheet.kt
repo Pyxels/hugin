@@ -110,6 +110,7 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
                 onStep = { step(up = false) },
             )
             BigNumberField(
+                writer.state,
                 input,
                 WeightInput,
                 stringResource(R.string.weight_unit),

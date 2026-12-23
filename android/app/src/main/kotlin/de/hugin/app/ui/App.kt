@@ -29,17 +29,20 @@ import de.hugin.app.FoodLogger
 import de.hugin.app.Garmin
 import de.hugin.app.HabitTimer
 import de.hugin.app.LogMessage
+import de.hugin.app.ProductFinder
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.BottomBar
 import de.hugin.app.ui.components.Tab
 import de.hugin.app.ui.food.AddFoodScreen
 import de.hugin.app.ui.food.AddSheet
+import de.hugin.app.ui.food.BarcodeScreen
 import de.hugin.app.ui.food.FoodEntrySheet
 import de.hugin.app.ui.food.FoodFormScreen
 import de.hugin.app.ui.food.FoodScreen
 import de.hugin.app.ui.food.LogFoodSheet
 import de.hugin.app.ui.food.MealOnDay
+import de.hugin.app.ui.food.ProductStart
 import de.hugin.app.ui.habits.DiscardTimerDialog
 import de.hugin.app.ui.habits.HabitFormScreen
 import de.hugin.app.ui.habits.HabitSheet
@@ -56,6 +59,7 @@ import de.hugin.app.ui.today.TodayScreen
 import de.hugin.app.ui.weight.WeightScreen
 import de.hugin.app.ui.weight.WeightSheet
 import de.hugin.bridge.BridgeException
+import de.hugin.bridge.FoodLookup
 import java.io.Serializable
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -75,8 +79,14 @@ private sealed interface Screen : Serializable {
     /** [meal] is null while the clock decides. */
     data class AddFood(val meal: MealOnDay?) : Screen
 
-    /** [id] is null for a new food. Saving opens the sheet to log it to [meal]. */
-    data class FoodForm(val id: String?, val meal: MealOnDay) : Screen
+    data class Barcode(val meal: MealOnDay) : Screen
+
+    /**
+     * [id] is null for a new food, which is that of a barcode with a [start]. Saving opens the
+     * sheet to log it to [meal].
+     */
+    data class FoodForm(val id: String?, val meal: MealOnDay, val start: ProductStart? = null) :
+        Screen
 
     data object Weight : Screen
 
@@ -109,6 +119,7 @@ private fun Screen.isTab() =
 fun App(
     core: Core,
     foodLogger: FoodLogger,
+    productFinder: ProductFinder,
     backup: Backup,
     garmin: Garmin,
     habitTimer: HabitTimer,
@@ -137,7 +148,16 @@ fun App(
         return
     }
     if (opened != null) {
-        Screens(core, foodLogger, backup, garmin, habitTimer, habitToOpen, onHabitOpened)
+        Screens(
+            core,
+            foodLogger,
+            productFinder,
+            backup,
+            garmin,
+            habitTimer,
+            habitToOpen,
+            onHabitOpened,
+        )
     }
 }
 
@@ -145,6 +165,7 @@ fun App(
 private fun Screens(
     core: Core,
     foodLogger: FoodLogger,
+    productFinder: ProductFinder,
     backup: Backup,
     garmin: Garmin,
     habitTimer: HabitTimer,
@@ -175,7 +196,10 @@ private fun Screens(
             .filterNot { it.isTab() }
             .forEach { states.removeState(it.toString()) }
         // What was logged is only news on the screen it was logged from.
-        if (stack.last() != next.last()) foodLogger.clear()
+        if (stack.last() != next.last()) {
+            foodLogger.clear()
+            productFinder.clear()
+        }
         stack = next
     }
     fun open(screen: Screen) {
@@ -191,6 +215,16 @@ private fun Screens(
             }
         )
     val back = { if (stack.size > 1) show(stack.dropLast(1)) }
+    fun openForm(meal: MealOnDay, start: ProductStart?) =
+        show(stack.filterNot { it is Screen.Barcode } + Screen.FoodForm(null, meal, start))
+    fun openFound(found: FoodLookup, meal: MealOnDay) =
+        when (found) {
+            is FoodLookup.Food -> {
+                show(stack.filterNot { it is Screen.Barcode })
+                foodSheet = FoodToLog(found.id, meal)
+            }
+            is FoodLookup.Form -> openForm(meal, ProductStart(found.code, found.prefill))
+        }
     val openData = {
         backup.clear()
         open(Screen.YourData)
@@ -200,7 +234,10 @@ private fun Screens(
             BottomBar(tab, onTab = ::openTab, onAdd = { adding = true })
         }
 
-    BackHandler(stack.size > 1, back)
+    BackHandler(stack.size > 1) {
+        // The amount sheet gets Back itself only once its window is up.
+        if (foodSheet != null) foodSheet = null else back()
+    }
     val screen = stack.last()
     states.SaveableStateProvider(screen.toString()) {
         when (screen) {
@@ -237,16 +274,32 @@ private fun Screens(
                 AddFoodScreen(
                     core = core,
                     logger = foodLogger,
+                    finder = productFinder,
                     initialMeal = screen.meal,
                     now = now,
                     onClose = back,
-                    onOpen = { id, meal -> foodSheet = FoodToLog(id, meal) },
+                    onOpen = { id, meal ->
+                        // What is still looked up must not take the place of this sheet.
+                        productFinder.clear()
+                        foodSheet = FoodToLog(id, meal)
+                    },
+                    onFound = ::openFound,
+                    onBarcode = { meal -> open(Screen.Barcode(meal)) },
                     onNewFood = { meal -> open(Screen.FoodForm(null, meal)) },
+                )
+            is Screen.Barcode ->
+                BarcodeScreen(
+                    finder = productFinder,
+                    isOpen = { stack.last() == screen },
+                    onBack = back,
+                    onFound = { openFound(it, screen.meal) },
+                    onByHand = { code -> openForm(screen.meal, code?.let { ProductStart(it) }) },
                 )
             is Screen.FoodForm ->
                 FoodFormScreen(
                     core = core,
                     id = screen.id,
+                    start = screen.start,
                     onBack = back,
                     onSaved = {
                         back()

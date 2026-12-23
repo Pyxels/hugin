@@ -14,6 +14,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -151,6 +153,7 @@ class Garmin(private val context: Context, private val core: Core) {
                 // Each step is shown before the next one.
             }
         } catch (e: BridgeException.Store) {
+            currentCoroutineContext().ensureActive()
             change { it.copy(syncError = e) }
         } catch (_: BridgeException) {
             // The core has noted it for its status.
@@ -185,6 +188,7 @@ class Garmin(private val context: Context, private val core: Core) {
                     if (keep(key, accepted)) next = SyncTrigger.BUTTON
                 }
             } catch (e: BridgeException) {
+                ensureActive()
                 change { it.copy(newKey = NewKey.Refused(e)) }
             } finally {
                 sync(next)

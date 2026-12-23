@@ -1,5 +1,6 @@
 //! The food log on Today and the Food screen, adding to it, and own foods.
 
+use hugin_nutrition::code::Code;
 use hugin_nutrition::food::{self, FoodError, FoodId};
 use hugin_nutrition::{log, search};
 use jiff::civil::{Date, Time};
@@ -57,6 +58,8 @@ pub struct MacroShares {
 pub struct Food {
     pub id: FoodId,
     pub is_own: bool,
+    /// Of Open Food Facts.
+    pub is_product: bool,
     pub name: String,
     pub base: FoodBase,
     /// For 100 g, 100 ml or one portion.
@@ -89,6 +92,8 @@ pub struct AmountValues {
 pub struct FoundFood {
     pub id: FoodId,
     pub is_own: bool,
+    /// Of Open Food Facts.
+    pub is_product: bool,
     pub name: String,
     pub base: FoodBase,
     pub kcal: f64,
@@ -103,6 +108,8 @@ pub struct FoodSheet {
     pub food: Food,
     pub amount: FoodAmount,
     pub portions: Vec<FoodPortion>,
+    /// Whether the kcal and the macros of a product clearly contradict each other.
+    pub is_doubtful: bool,
 }
 
 /// What the sheet of an entry opens with.
@@ -215,10 +222,11 @@ impl Hugin {
         Ok(found.into_iter().map(Into::into).collect())
     }
 
-    /// The food as it is now, None once it is deleted. The form of an own food starts from it too.
+    /// The food as it is now, None once it is deleted. The form that changes it starts from it too.
     pub fn food_sheet(&self, id: FoodId) -> Result<Option<FoodSheet>, BridgeError> {
         let sheet = food::sheet(&self.store(), &id)?;
         Ok(sheet.map(|sheet| FoodSheet {
+            is_doubtful: sheet.is_doubtful,
             food: sheet.food.into(),
             amount: sheet.amount.into(),
             portions: sheet.portions.into_iter().map(Into::into).collect(),
@@ -276,13 +284,14 @@ impl Hugin {
         Ok(log::delete(&self.store(), now(), &id)?)
     }
 
-    pub fn create_food(&self, draft: FoodDraft) -> Result<FoodId, BridgeError> {
-        Ok(food::create(
-            &self.store(),
-            Uuid::now_v7(),
-            now(),
-            &draft.into(),
-        )?)
+    /// The next scan finds the food by its `code`, if it has one.
+    pub fn create_food(&self, draft: FoodDraft, code: Option<Code>) -> Result<FoodId, BridgeError> {
+        let (store, id, now) = (self.store(), Uuid::now_v7(), now());
+        let draft = draft.into();
+        Ok(match code {
+            Some(code) => food::create_with_code(&store, id, now, &code, &draft)?,
+            None => food::create(&store, id, now, &draft)?,
+        })
     }
 
     pub fn update_food(&self, id: FoodId, draft: FoodDraft) -> Result<(), BridgeError> {
@@ -404,7 +413,8 @@ impl From<[f64; 3]> for MacroShares {
 impl From<food::Food> for Food {
     fn from(food: food::Food) -> Self {
         Self {
-            is_own: is_own(&food.id),
+            is_own: matches!(food.id, FoodId::Own(_)),
+            is_product: matches!(food.id, FoodId::Off(_)),
             id: food.id,
             name: food.name,
             base: food.base.into(),
@@ -422,10 +432,6 @@ impl From<Food> for food::Food {
             values: food.values.into(),
         }
     }
-}
-
-fn is_own(id: &FoodId) -> bool {
-    matches!(id, FoodId::Own(_))
 }
 
 impl From<food::Portion> for FoodPortion {
@@ -478,7 +484,8 @@ impl From<search::Found> for FoundFood {
     fn from(found: search::Found) -> Self {
         let food = found.food;
         Self {
-            is_own: is_own(&food.id),
+            is_own: matches!(food.id, FoodId::Own(_)),
+            is_product: matches!(food.id, FoodId::Off(_)),
             id: food.id,
             name: food.name,
             base: food.base.into(),

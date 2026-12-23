@@ -62,6 +62,7 @@ fun FoodEntrySheet(core: Core, id: String, onClose: () -> Unit) {
             onPick = { meal = it },
         )
         AmountFields(
+            writer.state,
             food,
             input,
             entry.portions,

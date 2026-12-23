@@ -2,8 +2,10 @@ package de.hugin.app.ui.components
 
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,6 +13,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -21,6 +25,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import de.hugin.app.ui.theme.Palette
+import kotlinx.coroutines.flow.first
 
 /** Up to five digits and two decimals, while typing. */
 val DecimalInput = Regex("""\d{0,5}(\.\d{0,2})?""")
@@ -28,9 +33,11 @@ val DecimalInput = Regex("""\d{0,5}(\.\d{0,2})?""")
 /** A [text] to start from, selected, so that typing replaces it. */
 fun selected(text: String) = TextFieldValue(text, TextRange(0, text.length))
 
-/** The one number of a sheet, large and with the keyboard open. Refuses what is not [allowed]. */
+/** The one number of a [sheet], large and with the keyboard open. Refuses what is not [allowed]. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BigNumberField(
+    sheet: SheetState,
     input: TextFieldValue,
     allowed: Regex,
     suffix: String,
@@ -40,7 +47,13 @@ fun BigNumberField(
     modifier: Modifier = Modifier,
 ) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(focus) { focus.requestFocus() }
+    LaunchedEffect(focus, sheet) {
+        // The sheet listens for Back once it is visible. If the keyboard came first, Back would
+        // close the sheet in its place.
+        snapshotFlow { sheet.isVisible }.first { it }
+        withFrameNanos {}
+        focus.requestFocus()
+    }
     OutlinedTextField(
         input,
         {
