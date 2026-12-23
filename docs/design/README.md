@@ -29,7 +29,7 @@ Settings is a list of groups: a card each with title, a short state line (`error
 - Sleep stages are one blue from dark (deep) to light (REM), awake is grey, always with a legend. A mark across a night's bar is the sleep needed.
 - Text is `text` or `muted`, never a chart colour.
 - A line breaks where a day has no value. A value from before today says its day.
-- A habit dot is filled for done, a ring for missed, `track` for not due.
+- A habit dot is filled for done, a ring for missed or still open today, `track` for not due or skipped. The calendar tells more apart: half a ring for partly done, a dashed ring for open, a stroke through skipped, always with a legend.
 - Marks follow `chart` in the tokens: thin bars with a rounded end, 2 dp lines, a gap between touching segments.
 - The mock-ups use 44 px buttons; the app uses `touchTarget`.
 - Deleting always asks for confirmation. Its button is outlined in `error` with a bin icon, left of the main action.

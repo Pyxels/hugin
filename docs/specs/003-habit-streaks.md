@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Habit streaks and history
@@ -32,8 +32,8 @@ Habit sheet
 
 ## Acceptance
 
-- [ ] Skipping, ticking or clearing any past day updates the streaks, dots and calendar at once.
-- [ ] Rust tests cover the current and best streak for each schedule, skips, late "every n days", short weeks, days before creation and rule changes.
+- [x] Skipping, ticking or clearing any past day updates the streaks, dots and calendar at once.
+- [x] Rust tests cover the current and best streak for each schedule, skips, late "every n days", short weeks, days before creation and rule changes.
 
 ## Out of scope
 

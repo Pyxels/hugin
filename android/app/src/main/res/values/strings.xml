@@ -152,6 +152,33 @@
         <item quantity="one">Every day</item>
         <item quantity="other">Every %1$d days</item>
     </plurals>
+    <plurals name="habit_streak_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="habit_streak_weeks">
+        <item quantity="one">%1$d week</item>
+        <item quantity="other">%1$d weeks</item>
+    </plurals>
+    <string name="habit_streak_days_short">%1$d d</string>
+    <string name="habit_streak_weeks_short">%1$d w</string>
+    <string name="habit_percent">%1$d %%</string>
+    <string name="habit_week_short">%1$d / %2$d</string>
+    <string name="habit_dots">Done in the last seven days: %1$d</string>
+    <string name="habit_streak">Streak</string>
+    <string name="habit_streak_best">Best</string>
+    <string name="habit_skip">Skip</string>
+    <string name="habit_unskip">Undo skip</string>
+    <string name="habit_day">%1$s: %2$s</string>
+    <string name="habit_state_done">Done</string>
+    <string name="habit_state_partly_done">Partly done</string>
+    <string name="habit_state_open">Open</string>
+    <string name="habit_state_missed">Missed</string>
+    <string name="habit_state_skipped">Skipped</string>
+    <string name="habit_state_not_due">Not due</string>
+    <string name="habit_state_future">Still to come</string>
+    <string name="month_previous">Previous month</string>
+    <string name="month_next">Next month</string>
     <string name="habit_restore">Restore</string>
     <string name="habit_archive">Archive</string>
     <string name="habit_name">Name</string>

@@ -38,6 +38,32 @@ pub struct HabitRow {
     pub amount: Option<HabitAmount>,
     /// The length of the progress bar, 0 to 1. None without a bar.
     pub share: Option<f64>,
+    /// The last seven days up to today, whatever the day of the row.
+    pub dots: Vec<HabitDot>,
+    pub progress: HabitProgress,
+}
+
+#[derive(uniffi::Enum)]
+pub enum HabitDot {
+    Done,
+    /// Due and not done: missed or still open.
+    Ring,
+    /// Not due or skipped.
+    Track,
+}
+
+/// What stands next to the dots.
+#[derive(uniffi::Enum)]
+pub enum HabitProgress {
+    Streak { streak: HabitStreak },
+    Percent { percent: u32 },
+    Week { done: u32, times: u32 },
+}
+
+#[derive(uniffi::Enum)]
+pub enum HabitStreak {
+    Days { count: u32 },
+    Weeks { count: u32 },
 }
 
 #[derive(uniffi::Record)]
@@ -73,10 +99,36 @@ pub struct HabitSheet {
     pub schedule: HabitSchedule,
     pub amount: u32,
     pub done: bool,
+    pub skipped: bool,
     /// 0 to 1.
     pub share: f64,
     /// False for a future day.
     pub can_tick: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct HabitStreaks {
+    pub current: HabitStreak,
+    pub best: HabitStreak,
+}
+
+/// A day of the calendar.
+#[derive(uniffi::Record)]
+pub struct HabitCalendarDay {
+    pub day: Date,
+    pub state: HabitDayState,
+}
+
+#[derive(uniffi::Enum)]
+pub enum HabitDayState {
+    Done,
+    PartlyDone,
+    /// Due and still to be done, today or on a past day.
+    Open,
+    Missed,
+    Skipped,
+    NotDue,
+    Future,
 }
 
 #[derive(uniffi::Record)]
@@ -208,9 +260,41 @@ impl Hugin {
             schedule: d.schedule.into(),
             amount: d.amount,
             done: d.done,
+            skipped: d.skipped,
             share: d.share,
             can_tick: day <= today,
         }))
+    }
+
+    /// None once the habit is deleted.
+    pub fn habit_streaks(
+        &self,
+        id: String,
+        today: Date,
+    ) -> Result<Option<HabitStreaks>, BridgeError> {
+        let streaks = habits::streaks(&self.store(), &id, today)?;
+        Ok(streaks.map(|s| HabitStreaks {
+            current: s.current.into(),
+            best: s.best.into(),
+        }))
+    }
+
+    /// Every day of the month `day` is in, none once the habit is deleted.
+    pub fn habit_month(
+        &self,
+        id: String,
+        day: Date,
+        today: Date,
+    ) -> Result<Vec<HabitCalendarDay>, BridgeError> {
+        let days = habits::month(&self.store(), &id, day, today)?;
+        Ok(days
+            .into_iter()
+            .flatten()
+            .map(|d| HabitCalendarDay {
+                day: d.day,
+                state: d.state.into(),
+            })
+            .collect())
     }
 
     /// None once the habit is deleted.
@@ -283,6 +367,23 @@ impl Hugin {
         Ok(())
     }
 
+    /// Makes the day ask for nothing, or takes that back.
+    pub fn skip_habit(
+        &self,
+        id: String,
+        day: Date,
+        skipped: bool,
+        today: Date,
+    ) -> Result<(), BridgeError> {
+        let store = self.store();
+        if skipped {
+            habits::skip(&store, Uuid::now_v7, now(), today, &id, day)?;
+        } else {
+            habits::clear(&store, Uuid::now_v7, now(), today, &id, day)?;
+        }
+        Ok(())
+    }
+
     pub fn set_habit_amount(
         &self,
         id: String,
@@ -333,6 +434,29 @@ impl From<habits::Row> for HabitRow {
                 kind: a.kind.into(),
             }),
             share: row.share,
+            dots: row.dots.into_iter().map(Into::into).collect(),
+            progress: row.progress.into(),
+        }
+    }
+}
+
+impl From<habits::Progress> for HabitProgress {
+    fn from(progress: habits::Progress) -> Self {
+        match progress {
+            habits::Progress::Streak(streak) => Self::Streak {
+                streak: streak.into(),
+            },
+            habits::Progress::Percent(percent) => Self::Percent { percent },
+            habits::Progress::Week { done, times } => Self::Week { done, times },
+        }
+    }
+}
+
+impl From<habits::Streak> for HabitStreak {
+    fn from(streak: habits::Streak) -> Self {
+        match streak {
+            habits::Streak::Days(count) => Self::Days { count },
+            habits::Streak::Weeks(count) => Self::Weeks { count },
         }
     }
 }
@@ -431,3 +555,6 @@ same_variants!(HabitIcon => habits::Icon:
     Check Book Run Steps Dumbbell Heart Moon Water Food Cookie Pencil Music);
 same_variants!(HabitNumber => habits::Number:
     CountTarget CountAmount MinutesTarget MinutesAmount TimesAWeek EveryDays);
+same_variants!(habits::Dot => HabitDot: Done Ring Track);
+same_variants!(habits::DayState => HabitDayState:
+    Done PartlyDone Open Missed Skipped NotDue Future);

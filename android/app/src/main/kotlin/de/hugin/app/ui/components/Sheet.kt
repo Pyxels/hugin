@@ -27,7 +27,7 @@ import de.hugin.bridge.Hugin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** A sheet over the current screen, as high as its content. */
+/** A sheet over the current screen, as high as its content, or first half as high as the screen. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HuginSheet(
@@ -48,10 +48,12 @@ fun HuginSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun rememberHuginSheetState(): SheetState =
+fun rememberHuginSheetState(opensHalf: Boolean = false): SheetState =
     rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        enabledValues =
+            if (opensHalf) SheetValue.entries.toSet()
+            else setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
 
 /** Writes what a sheet holds and closes it, or keeps it open with the [error]. */

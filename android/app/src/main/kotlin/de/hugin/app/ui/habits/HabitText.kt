@@ -10,7 +10,9 @@ import de.hugin.app.ui.long
 import de.hugin.app.ui.short
 import de.hugin.bridge.HabitIcon
 import de.hugin.bridge.HabitKind
+import de.hugin.bridge.HabitProgress
 import de.hugin.bridge.HabitSchedule
+import de.hugin.bridge.HabitStreak
 import java.time.DayOfWeek
 
 val WorkingDays = DayOfWeek.entries.take(5)
@@ -40,6 +42,41 @@ fun HabitKind.amountText(amount: UInt): String? =
             stringResource(R.string.habit_count_amount, amount.toInt(), target.toInt(), unit)
         is HabitKind.Timed ->
             stringResource(R.string.habit_minutes_amount, amount.toInt(), minutes.toInt())
+    }
+
+/** 12 days */
+@Composable
+fun HabitStreak.text(): String =
+    when (this) {
+        is HabitStreak.Days ->
+            pluralStringResource(R.plurals.habit_streak_days, count.toInt(), count.toInt())
+        is HabitStreak.Weeks ->
+            pluralStringResource(R.plurals.habit_streak_weeks, count.toInt(), count.toInt())
+    }
+
+/** 12 days, 78 % or 2 of 3 */
+@Composable
+fun HabitProgress.text(): String =
+    when (this) {
+        is HabitProgress.Streak -> streak.text()
+        is HabitProgress.Percent -> stringResource(R.string.habit_percent, percent.toInt())
+        is HabitProgress.Week -> stringResource(R.string.habits_done, done.toInt(), times.toInt())
+    }
+
+/** 12 d, 78 % or 2 / 3 */
+@Composable
+fun HabitProgress.shortText(): String =
+    when (this) {
+        is HabitProgress.Streak ->
+            when (val streak = streak) {
+                is HabitStreak.Days ->
+                    stringResource(R.string.habit_streak_days_short, streak.count.toInt())
+                is HabitStreak.Weeks ->
+                    stringResource(R.string.habit_streak_weeks_short, streak.count.toInt())
+            }
+        is HabitProgress.Percent -> text()
+        is HabitProgress.Week ->
+            stringResource(R.string.habit_week_short, done.toInt(), times.toInt())
     }
 
 @get:DrawableRes

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -15,9 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import de.hugin.app.R
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.SegmentBar
+import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -50,12 +53,12 @@ fun HabitsCard(
             PaddingValues(
                 start = Space.card - inset,
                 top = Space.card,
-                end = Space.card,
+                end = Space.card - Space.tight,
                 bottom = Space.tight,
             )
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = inset),
+            Modifier.fillMaxWidth().padding(start = inset, end = Space.tight),
             horizontalArrangement = Arrangement.spacedBy(Space.gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -69,7 +72,11 @@ fun HabitsCard(
         Column {
             card.habits.forEach { habit ->
                 Row(
-                    Modifier.fillMaxWidth().clip(CircleShape).clickable { onOpen(habit) },
+                    Modifier.fillMaxWidth()
+                        .clip(CircleShape)
+                        .clickable { onOpen(habit) }
+                        // Inside the round corners, in line with the card's label.
+                        .padding(end = Space.tight),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     HabitCircle(
@@ -83,6 +90,13 @@ fun HabitsCard(
                         habit.name,
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyLarge,
+                    )
+                    HabitDots(habit.dots)
+                    Text(
+                        habit.progress.shortText(),
+                        Modifier.widthIn(min = ChartMark.streakWidth),
+                        textAlign = TextAlign.End,
+                        style = MaterialTheme.typography.labelLarge,
                     )
                 }
             }

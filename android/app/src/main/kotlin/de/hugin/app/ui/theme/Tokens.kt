@@ -58,6 +58,8 @@ object ChartMark {
     val line = 2.dp
     val marker = 8.dp
     val dot = 4.dp
+    val dotGap = 4.dp
+    val streakWidth = 40.dp
     val segmentGap = 2.dp
     val grid = 1.dp
     val sparkline = 30.dp

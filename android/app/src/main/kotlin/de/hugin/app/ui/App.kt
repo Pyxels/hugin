@@ -307,6 +307,7 @@ private fun Screens(core: Core, foodLogger: FoodLogger, backup: Backup, garmin: 
             id = id,
             day = day,
             today = today,
+            onPickDay = { habitSheet = HabitOnDay(id, it) },
             onEdit = {
                 habitSheet = null
                 open(Screen.HabitForm(id))

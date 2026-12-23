@@ -214,7 +214,17 @@ private fun HabitCard(
         ) {
             HabitCircle(habit.name, habit.done, canTick, onTick)
             Column(Modifier.weight(1f)) {
-                Text(habit.name, style = MaterialTheme.typography.titleMedium)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Space.gap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        habit.name,
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    HabitDots(habit.dots)
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(Space.tight),
                     verticalAlignment = Alignment.CenterVertically,
@@ -223,9 +233,11 @@ private fun HabitCard(
                     Text(
                         habit.amount?.let { it.kind.amountText(it.amount) }
                             ?: habit.schedule.text(),
+                        Modifier.weight(1f),
                         color = Palette.muted,
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    Text(habit.progress.text(), style = MaterialTheme.typography.labelLarge)
                 }
                 habit.share?.let { ProgressBar(it, Modifier.padding(top = Space.tight)) }
             }
