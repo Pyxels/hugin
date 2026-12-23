@@ -27,6 +27,11 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 - A habit can complete itself from imported Garmin data (steps, sleep, a workout).
 - Streaks and a history calendar.
 
+### Check-ins
+
+- A short check-in in the morning (how you feel, pain, then a signal from last night's sleep, HRV and resting heart rate) and in the evening (what is still open, how the day was, tags, a note).
+- Past ones in a month calendar. Reminders are optional.
+
 ### Data
 
 - Export of the whole database to one file, with an optional password, and import of it, which replaces everything and can be undone for 30 days.
@@ -34,7 +39,7 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 
 ## Later, not now
 
-Finances, journal and mood, training plan, insights across modules, a server with sync and a web client.
+Finances, training plan and coach, insights across modules, a server with sync and a web client.
 
 ## Open
 
