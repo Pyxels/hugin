@@ -16,6 +16,7 @@ Personal dashboard for one person on one Android phone: Garmin health data, calo
 - Tooling comes from the flake dev shell (direnv, or `nix develop -c <command>`). A missing tool goes into `nix/devshell.nix`, never installed globally.
 - `just check` is the gate before every commit and in CI. While working, run `cargo` and `gradle` directly for the part you touch.
 - Commits are Conventional Commits with a scope and a body: `type(scope): summary`, a blank line, then a short body saying what changed and why. No one-liners, whatever a global rule says.
+- Commit messages and PR descriptions never mention a Claude session: no session link, no `Claude-Session:` trailer, no `Co-Authored-By`.
 - One change per branch, landed by a squashed PR. Never commit to `master`. The PR title is the Conventional Commit that lands, its description the body; release-please turns them into versions and `CHANGELOG.md`.
 - Tests only for pure logic in the Rust crates whose wrong result would not be obvious on screen: numbers, schedules, parsing, migrations, export. Fast, through public functions, no mocks. No Android, UI or bridge tests, no coverage goals.
 - When behaviour changes, update `docs/concept.md` or the spec in the same change.
