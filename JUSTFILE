@@ -11,7 +11,7 @@ check:
     cargo metadata --no-deps --format-version 1 | jq -e -f nix/boundaries.jq > /dev/null
     cargo clippy --workspace --all-targets -- -D warnings
     cargo test --workspace
-    cd android && gradle --console=plain lintDebug assembleDebug
+    cd android && gradle --console=plain --quiet lintDebug assembleDebug
 
 # Formats everything; `check` fails on a file a hook had to change
 fmt:
@@ -60,14 +60,26 @@ run:
     sleep 1
     adb exec-out screencap -p > target/screenshot.png
 
-# Taps the first element with exactly this text or content description
-tap text:
+# Taps the element with exactly this text or content description, the nth from the top if several match
+tap text n="1":
     #!/usr/bin/env bash
     set -euo pipefail
-    bounds="$(timeout 20 adb exec-out uiautomator dump /dev/tty | grep -oP '<node[^>]*(text|content-desc)="\Q{{ text }}\E"[^>]*bounds="\K[^"]*' | head -n 1 || true)"
+    bounds="$(timeout 20 adb exec-out uiautomator dump /dev/tty | grep -oP '<node[^>]*(text|content-desc)="\Q{{ text }}\E"[^>]*bounds="\K[^"]*' | sed -n "{{ n }}p" || true)"
     [ -n "$bounds" ] || { echo "Not on screen: {{ text }}" >&2; exit 1; }
     read -r left top right bottom <<< "$(tr -c '0-9\n' ' ' <<< "$bounds")"
     adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
+
+# Hides the on-screen keyboard; does nothing when there is none, unlike the back key
+hide-keyboard:
+    if adb shell dumpsys input_method | grep -q mInputShown=true; then adb shell input keyevent BACK; fi
+
+# Sets the emulator's clock, such as "2026-12-31 23:59:30"; without a time it follows the real one again
+clock time="":
+    adb -s emulator-5554 root > /dev/null
+    adb -s emulator-5554 wait-for-device
+    adb -s emulator-5554 shell settings put global auto_time 0
+    adb -s emulator-5554 shell "date '{{ if time == "" { datetime("%Y-%m-%d %H:%M:%S") } else { time } }}'" > /dev/null
+    adb -s emulator-5554 shell am broadcast -a android.intent.action.TIME_SET > /dev/null
 
 # Runs SQL on the debug app's database on the emulator and restarts the app
 seed sql:
