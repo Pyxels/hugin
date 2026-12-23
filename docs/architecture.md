@@ -3,7 +3,7 @@
 ## Layout
 
 - `crates/store`: the SQLite connection and the migration runner every module shares.
-- `crates/garmin`, `crates/nutrition`, `crates/habits`: one crate per module with its tables, logic and network client.
+- `crates/garmin`, `crates/nutrition`, `crates/habits`, `crates/checkins`: one crate per module with its tables, logic and network client.
 - `crates/backup`: export, import, undo and the reminder, for the whole database whatever modules it has.
 - `crates/bridge`: the UniFFI bridge (`Hugin` object), the only crate Kotlin sees.
 - `crates/bindgen`: generates the Kotlin bindings. Not part of the app.
@@ -46,7 +46,7 @@ A request carries the photo or text and Hugin's question, nothing else. The answ
 
 ## A new module
 
-A new crate with its `MIGRATIONS`, added to `MODULES` in `bridge`, and its line in `holdings` there, which an import shows. Nothing else changes.
+A new crate with its `MIGRATIONS`, added to `MODULES` in `bridge`, and its line in `holdings` there, which an import shows in `BackupSheets.kt`. Nothing else changes.
 
 ## Release
 

@@ -45,12 +45,13 @@ impl Kind {
                 metric::RESTING_HEART_RATE,
                 metric::STRESS,
                 metric::BODY_BATTERY,
+                metric::BODY_BATTERY_HIGHEST,
                 metric::ACTIVE_KCAL,
                 metric::TOTAL_KCAL,
                 metric::INTENSITY_MINUTES,
             ],
-            Self::Sleep => &[metric::SLEEP_MINUTES],
-            Self::Hrv => &[metric::HRV],
+            Self::Sleep => &[metric::SLEEP_MINUTES, metric::SLEEP_SCORE],
+            Self::Hrv => &[metric::HRV, metric::HRV_LOW, metric::HRV_HIGH],
             Self::Activities => &[metric::WORKOUT],
         }
     }

@@ -1,0 +1,163 @@
+//! Which check-in is due, and its card on Today.
+
+use hugin_store::Store;
+use jiff::civil::{Date, DateTime};
+
+use crate::{CheckInError, Signal, check_in, reminder, signal};
+
+/// The hour a day begins at: before it, it is still the evening before.
+pub(crate) const MORNING: i8 = 4;
+pub(crate) const NOON: i8 = 12;
+const EVENING: i8 = 19;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Part {
+    Morning,
+    Evening,
+}
+
+impl Part {
+    /// How it is stored.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Morning => "morning",
+            Self::Evening => "evening",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Due {
+    pub day: Date,
+    pub part: Part,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Card {
+    pub due: Due,
+    pub state: CardState,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum CardState {
+    NotBegun,
+    /// It goes on at the next open step.
+    Begun,
+    /// Finished, but last night is not here yet.
+    AwaitsNight,
+    /// Last night came after it was finished.
+    Signal(Signal),
+}
+
+/// The check-in of a local time: the morning from 4:00 until 12:00, the evening from 19:00 until
+/// 4:00.
+pub(crate) fn due(at: DateTime) -> Option<Due> {
+    let part = match at.hour() {
+        MORNING..NOON => Part::Morning,
+        NOON..EVENING => return None,
+        _ => Part::Evening,
+    };
+    Some(Due {
+        day: day_of(part, at),
+        part,
+    })
+}
+
+/// The day a check-in done at `at` counts for.
+pub fn day_of(part: Part, at: DateTime) -> Date {
+    if part == Part::Evening && at.hour() < MORNING {
+        at.date().yesterday().unwrap_or(at.date())
+    } else {
+        at.date()
+    }
+}
+
+/// The card on Today at a local time. Without a Garmin key nobody waits for the night.
+pub fn card(store: &Store, at: DateTime, has_key: bool) -> Result<Option<Card>, CheckInError> {
+    let Some(due) = due(at) else {
+        return Ok(None);
+    };
+    if reminder::is_dismissed(store, due.day, due.part)? {
+        return Ok(None);
+    }
+    let state = match check_in(store, due.day, due.part)? {
+        None => CardState::NotBegun,
+        Some(check_in) if !check_in.finished => CardState::Begun,
+        Some(check_in) if check_in.awaits_night && has_key => match signal(store, due.day)? {
+            Some(signal) => CardState::Signal(signal),
+            None => CardState::AwaitsNight,
+        },
+        Some(_) => return Ok(None),
+    };
+    Ok(Some(Card { due, state }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixture::{TODAY, publish, rated, store};
+    use crate::{delete, dismiss, finish};
+    use hugin_store::metric;
+
+    fn state(store: &Store, hour: i8, has_key: bool) -> Option<CardState> {
+        let card = card(store, TODAY.at(hour, 0, 0, 0), has_key).unwrap();
+        card.map(|card| card.state)
+    }
+
+    #[test]
+    fn a_time_belongs_to_a_morning_an_evening_or_neither() {
+        let yesterday = TODAY.yesterday().unwrap();
+        let morning = |day| Some((day, Part::Morning));
+        let evening = |day| Some((day, Part::Evening));
+        for (hour, minute, expected) in [
+            (0, 0, evening(yesterday)),
+            (3, 59, evening(yesterday)),
+            (4, 0, morning(TODAY)),
+            (11, 59, morning(TODAY)),
+            (12, 0, None),
+            (18, 59, None),
+            (19, 0, evening(TODAY)),
+            (23, 59, evening(TODAY)),
+        ] {
+            let due = due(TODAY.at(hour, minute, 0, 0)).map(|due| (due.day, due.part));
+            assert_eq!(due, expected, "{hour}:{minute}");
+        }
+    }
+
+    #[test]
+    fn a_card_goes_when_finished_or_dismissed() {
+        let store = store();
+        assert_eq!(state(&store, 20, true), Some(CardState::NotBegun));
+        rated(&store, TODAY, Part::Evening, 3);
+        assert_eq!(state(&store, 20, true), Some(CardState::Begun));
+        finish(&store, 1, TODAY, Part::Evening).unwrap();
+        assert_eq!(state(&store, 20, true), None);
+        delete(&store, 1, TODAY, &[Part::Evening]).unwrap();
+        assert_eq!(state(&store, 20, true), Some(CardState::NotBegun));
+        dismiss(&store, TODAY, Part::Evening).unwrap();
+        assert_eq!(state(&store, 20, true), None);
+
+        // The evening before has its own.
+        assert_eq!(state(&store, 2, true), Some(CardState::NotBegun));
+        assert_eq!(state(&store, 8, true), Some(CardState::NotBegun));
+    }
+
+    #[test]
+    fn a_finished_morning_waits_for_the_night() {
+        let store = store();
+        rated(&store, TODAY, Part::Morning, 3);
+        finish(&store, 1, TODAY, Part::Morning).unwrap();
+        assert_eq!(state(&store, 8, false), None, "without a key");
+        assert_eq!(state(&store, 8, true), Some(CardState::AwaitsNight));
+        publish(&store, TODAY, metric::SLEEP_MINUTES, 450);
+        assert!(matches!(
+            state(&store, 11, true),
+            Some(CardState::Signal(_))
+        ));
+        assert_eq!(state(&store, 12, true), None);
+
+        // Finished again with the night there, its result has shown the signal.
+        finish(&store, 1, TODAY, Part::Morning).unwrap();
+        assert_eq!(state(&store, 8, true), None);
+    }
+}

@@ -32,15 +32,22 @@ pub const STEPS: &str = "steps";
 pub const FLOORS: &str = "floors";
 /// Whole minutes, without naps, on the day of waking up.
 pub const SLEEP_MINUTES: &str = "sleep_minutes";
+/// Of the night, 0 to 100.
+pub const SLEEP_SCORE: &str = "sleep_score";
 /// Vigorous minutes count twice.
 pub const INTENSITY_MINUTES: &str = "intensity_minutes";
 pub const RESTING_HEART_RATE: &str = "resting_heart_rate";
 /// The average of the night, in milliseconds.
 pub const HRV: &str = "hrv";
+/// The ends of the range that is balanced for this person, on the day of the night.
+pub const HRV_LOW: &str = "hrv_low";
+pub const HRV_HIGH: &str = "hrv_high";
 /// The average of the day, 0 to 100.
 pub const STRESS: &str = "stress";
 /// The latest of the day, 0 to 100.
 pub const BODY_BATTERY: &str = "body_battery";
+/// The highest of the day so far, 0 to 100.
+pub const BODY_BATTERY_HIGHEST: &str = "body_battery_highest";
 pub const ACTIVE_KCAL: &str = "active_kcal";
 pub const TOTAL_KCAL: &str = "total_kcal";
 /// Whole minutes of the longest workout that started on the day. [`workout`] has it per type.

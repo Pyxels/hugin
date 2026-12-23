@@ -68,6 +68,7 @@ fn a_record_survives_missing_and_odd_fields() {
             resting_heart_rate: Some(51),
             stress: None,
             body_battery: None,
+            body_battery_highest: None,
             active_kcal: Some(0),
             total_kcal: None,
             moderate_minutes: None,
@@ -78,7 +79,9 @@ fn a_record_survives_missing_and_odd_fields() {
         Hrv::parse(&json!({ "calendarDate": "2026-12-01" })).unwrap(),
         Hrv {
             day: date(2026, 12, 1),
-            last_night: None
+            last_night: None,
+            balanced_low: None,
+            balanced_high: None,
         }
     );
     let bare = Activity::parse(&json!({ "activityId": "7" })).unwrap();
@@ -529,17 +532,76 @@ fn an_older_database_publishes_what_it_has() {
     }
 }
 
+/// A database that has only the first steps.
+fn before(steps: usize) -> Store {
+    let garmin = Migrations {
+        module: "garmin",
+        steps: &MIGRATIONS.steps[..steps],
+    };
+    Store::open_in_memory(&[metric::MIGRATIONS, garmin]).unwrap()
+}
+
+#[test]
+fn an_older_database_publishes_the_values_of_the_signal() {
+    let (new, old) = (store(), before(2));
+    let odd = [json!(null), json!(-1), json!("88"), json!(61.6), json!([])];
+    let mut records: Vec<_> = (1..).zip(odd).collect();
+    records.push((6, json!(74)));
+    for store in [&new, &old] {
+        for (n, value) in &records {
+            let day = format!("2026-12-{n:02}");
+            let save = |kind, record| save(store.conn(), kind, &[record]).unwrap();
+            save(
+                Kind::Daily,
+                json!({ "calendarDate": day, "bodyBattery": { "latestValue": 5, "maxValue": value } }),
+            );
+            save(
+                Kind::Sleep,
+                json!({ "calendarDate": day, "sleepScores": { "overall": { "value": value } } }),
+            );
+            save(
+                Kind::Hrv,
+                json!({
+                    "calendarDate": day, "lastNightAvg": 50,
+                    "baseline": { "balancedLow": value, "balancedUpper": 90 },
+                }),
+            );
+        }
+        save(
+            store.conn(),
+            Kind::Hrv,
+            &[json!({ "calendarDate": "2026-12-07" })],
+        )
+        .unwrap();
+        first_sync(store);
+    }
+    let keys = [
+        metric::SLEEP_SCORE,
+        metric::BODY_BATTERY_HIGHEST,
+        metric::HRV_LOW,
+        metric::HRV_HIGH,
+    ];
+    for key in keys {
+        for table in ["daily_metric", "metric_complete"] {
+            let sql = format!("DELETE FROM {table} WHERE key = ?1");
+            old.conn().execute(&sql, [key]).unwrap();
+        }
+    }
+    old.conn().execute_batch(MIGRATIONS.steps[2]).unwrap();
+    for key in keys {
+        assert_eq!(published(&old, key), published(&new, key), "{key}");
+        let complete = |store: &Store| metric::complete(store.conn(), key).unwrap();
+        assert!(complete(&old).is_some());
+        assert_eq!(complete(&old), complete(&new), "{key}");
+    }
+    let day = |n| date(2026, 12, n);
+    let low = [(day(3), 88.0), (day(4), 62.0), (day(6), 74.0)];
+    assert_eq!(published(&old, metric::HRV_LOW), low);
+}
+
 /// Compares the same records in a database of before and in a new one.
 fn upgrade(day: Value) {
-    let new = store();
-    let old = Store::open_in_memory(&[
-        metric::MIGRATIONS,
-        Migrations {
-            module: "garmin",
-            steps: &MIGRATIONS.steps[..1],
-        },
-    ])
-    .unwrap();
+    let (new, old) = (store(), before(1));
     let all = [
         activity(1, "2026-12-01", "running", 1799.6),
         activity(2, "2026-12-01", "yoga", 3600.0),
@@ -555,7 +617,9 @@ fn upgrade(day: Value) {
     old.conn()
         .execute_batch("DELETE FROM daily_metric; DELETE FROM metric_complete")
         .unwrap();
-    old.conn().execute_batch(MIGRATIONS.steps[1]).unwrap();
+    for step in &MIGRATIONS.steps[1..] {
+        old.conn().execute_batch(step).unwrap();
+    }
     for key in ["workout", "workout:running", "workout:yoga"] {
         assert_eq!(published(&old, key), published(&new, key));
     }

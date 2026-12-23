@@ -43,6 +43,7 @@ pub(crate) struct Day {
     pub resting_heart_rate: Option<i64>,
     pub stress: Option<i64>,
     pub body_battery: Option<i64>,
+    pub body_battery_highest: Option<i64>,
     pub active_kcal: Option<i64>,
     pub total_kcal: Option<i64>,
     pub moderate_minutes: Option<i64>,
@@ -63,6 +64,7 @@ impl Day {
             resting_heart_rate: whole(v, "/heartRate/restingValue"),
             stress: whole(v, "/stress/avgLevel"),
             body_battery: whole(v, "/bodyBattery/latestValue"),
+            body_battery_highest: whole(v, "/bodyBattery/maxValue"),
             active_kcal: whole(v, "/calories/burnedActive"),
             total_kcal: whole(v, "/calories/burnedTotal"),
             moderate_minutes: whole(v, "/intensityMinutes/moderate"),
@@ -118,6 +120,8 @@ impl Sleep {
 pub(crate) struct Hrv {
     pub day: Date,
     pub last_night: Option<i64>,
+    pub balanced_low: Option<i64>,
+    pub balanced_high: Option<i64>,
 }
 
 impl Hrv {
@@ -125,6 +129,8 @@ impl Hrv {
         Some(Self {
             day: day(v, &["/calendarDate"])?,
             last_night: whole(v, "/lastNightAvg"),
+            balanced_low: whole(v, "/baseline/balancedLow"),
+            balanced_high: whole(v, "/baseline/balancedUpper"),
         })
     }
 }

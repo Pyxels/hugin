@@ -120,6 +120,25 @@ pub const MIGRATIONS: Migrations = Migrations {
                 UNION ALL SELECT 'hrv', 'hrv'
                 UNION ALL SELECT 'activities', 'workout'
             ) ON of_kind = kind",
+        // Publishes the values of a morning's signal from what was imported before.
+        "INSERT INTO daily_metric (day, key, value)
+            SELECT day, 'sleep_score', score FROM garmin_sleep WHERE score IS NOT NULL
+            UNION ALL
+            SELECT day, key, round(CAST(value AS REAL)) FROM (
+                SELECT day, 'body_battery_highest' AS key,
+                    json_extract(raw, '$.bodyBattery.maxValue') AS value FROM garmin_day
+                UNION ALL SELECT day, 'hrv_low',
+                    json_extract(raw, '$.baseline.balancedLow') FROM garmin_hrv
+                UNION ALL SELECT day, 'hrv_high',
+                    json_extract(raw, '$.baseline.balancedUpper') FROM garmin_hrv
+            ) WHERE trim(value) GLOB '[0-9]*';
+        INSERT INTO metric_complete (key, from_day, until_day)
+            SELECT new_key, from_day, until_day FROM metric_complete JOIN (
+                SELECT 'body_battery' AS of_key, 'body_battery_highest' AS new_key
+                UNION ALL SELECT 'sleep_minutes', 'sleep_score'
+                UNION ALL SELECT 'hrv', 'hrv_low'
+                UNION ALL SELECT 'hrv', 'hrv_high'
+            ) ON of_key = key",
     ],
 };
 

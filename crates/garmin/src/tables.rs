@@ -51,6 +51,7 @@ fn save_day(conn: &Connection, d: &Day, raw: &str) -> rusqlite::Result<()> {
         (metric::RESTING_HEART_RATE, d.resting_heart_rate),
         (metric::STRESS, d.stress),
         (metric::BODY_BATTERY, d.body_battery),
+        (metric::BODY_BATTERY_HIGHEST, d.body_battery_highest),
         (metric::ACTIVE_KCAL, d.active_kcal),
         (metric::TOTAL_KCAL, d.total_kcal),
         (metric::INTENSITY_MINUTES, d.intensity_minutes()),
@@ -82,7 +83,9 @@ fn save_sleep(conn: &Connection, s: &Sleep, raw: &str) -> rusqlite::Result<()> {
         ),
     )?;
     let minutes = s.asleep_seconds.map(|s| (s / 60) as f64);
-    metric::publish(conn, s.day, metric::SLEEP_MINUTES, minutes)
+    metric::publish(conn, s.day, metric::SLEEP_MINUTES, minutes)?;
+    let score = s.score.map(|v| v as f64);
+    metric::publish(conn, s.day, metric::SLEEP_SCORE, score)
 }
 
 fn save_hrv(conn: &Connection, h: &Hrv, raw: &str) -> rusqlite::Result<()> {
@@ -90,7 +93,14 @@ fn save_hrv(conn: &Connection, h: &Hrv, raw: &str) -> rusqlite::Result<()> {
         "INSERT OR REPLACE INTO garmin_hrv (day, last_night, raw) VALUES (?1, ?2, ?3)",
         (h.day, h.last_night, raw),
     )?;
-    metric::publish(conn, h.day, metric::HRV, h.last_night.map(|v| v as f64))
+    for (key, value) in [
+        (metric::HRV, h.last_night),
+        (metric::HRV_LOW, h.balanced_low),
+        (metric::HRV_HIGH, h.balanced_high),
+    ] {
+        metric::publish(conn, h.day, key, value.map(|v| v as f64))?;
+    }
+    Ok(())
 }
 
 fn save_activity(conn: &Connection, a: &Activity, raw: &str) -> rusqlite::Result<()> {

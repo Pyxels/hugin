@@ -74,7 +74,7 @@ def daily(day):
         "calories": {"burnedActive": 300 + n * 53 % 500, "burnedTotal": 2400},
     }
     if not missing(day, 17):
-        record["bodyBattery"] = {"latestValue": 20 + n * 31 % 70}
+        record["bodyBattery"] = {"latestValue": 20 + n * 31 % 30, "maxValue": 45 + n * 31 % 50}
     return record
 
 
@@ -104,7 +104,11 @@ def sleep(day):
 
 
 def hrv(day):
-    return {"calendarDate": str(day), "lastNightAvg": None if missing(day, 9) else 60 + day.day % 9}
+    return {
+        "calendarDate": str(day),
+        "lastNightAvg": None if missing(day, 9) else 60 + day.day % 9,
+        "baseline": {"balancedLow": 62, "balancedUpper": 75},
+    }
 
 
 SPORTS = [

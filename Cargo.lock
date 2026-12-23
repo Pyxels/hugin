@@ -940,6 +940,7 @@ name = "hugin-bridge"
 version = "0.0.0"
 dependencies = [
  "hugin-backup",
+ "hugin-checkins",
  "hugin-garmin",
  "hugin-habits",
  "hugin-nutrition",
@@ -947,6 +948,17 @@ dependencies = [
  "jiff",
  "thiserror 2.0.23",
  "uniffi",
+ "uuid",
+]
+
+[[package]]
+name = "hugin-checkins"
+version = "0.0.0"
+dependencies = [
+ "hugin-store",
+ "jiff",
+ "rusqlite",
+ "thiserror 2.0.23",
  "uuid",
 ]
 

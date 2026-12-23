@@ -46,12 +46,13 @@ uniffi::custom_type!(Weekday, i8, {
     try_lift: |day| Ok(Weekday::from_monday_one_offset(day)?),
 });
 
-const MODULES: [Migrations; 5] = [
+const MODULES: [Migrations; 6] = [
     metric::MIGRATIONS,
     hugin_backup::MIGRATIONS,
     hugin_garmin::MIGRATIONS,
     hugin_nutrition::MIGRATIONS,
     hugin_habits::MIGRATIONS,
+    hugin_checkins::MIGRATIONS,
 ];
 
 /// What went wrong, for the screen to say in its own words.
