@@ -7,9 +7,9 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 ### Garmin
 
 - Imports from the Garmin Connect Personal API (pull only, with an API key from the Garmin Connect settings).
-- Sleep: duration, stages, score, bed and wake time.
-- Daily metrics: steps, resting heart rate, HRV, stress, Body Battery, active calories.
-- Activity summaries: type, duration, distance, heart rate, calories. No FIT files, maps or per-second charts.
+- Sleep: duration, time per stage, score, start and end, sleep need, naps shown apart.
+- Daily metrics: steps, resting heart rate, HRV, stress, Body Battery, active and total calories, intensity minutes, floors.
+- Activity summaries: type, duration, distance, heart rate, calories. Each Garmin record is kept complete for later features. No FIT files, maps or per-second charts.
 - Sync runs in the background and on demand.
 
 ### Nutrition
