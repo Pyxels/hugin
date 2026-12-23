@@ -21,7 +21,7 @@ Import
 - Published to `daily_metric`: steps, sleep, resting heart rate, HRV, stress, Body Battery, active and total calories, intensity minutes, floors.
 
 Sync
-- Every hour in the background with any network, on opening the app when the last sync is over an hour old, and by button. Only one runs at a time.
+- In the background with any network, every 3 hours; Settings offers 1, 3, 6 and 12 hours and off. Also on opening the app when the last sync is over an hour old, and by button, whatever the setting. Only one runs at a time.
 - Each sync fetches the last 14 days again and overwrites them. An activity missing from a completely fetched window was deleted in Garmin and is deleted in Hugin.
 - Hugin goes easy on Garmin: one request at a time with a pause between them, the largest range each call allows, one token reused until it expires, and no automatic retry before the next sync.
 - Failures keep the old data. The texts differ for: offline, key rejected, Garmin not answering (this includes its empty 500 behind a VPN, which never counts as a bad key), and too many requests, after which syncing waits.
