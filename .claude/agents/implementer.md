@@ -8,8 +8,8 @@ You implement one spec from `docs/specs/`.
 1. Read `CLAUDE.md`, the `CLAUDE.md` of each side, the spec, `docs/architecture.md`, `docs/decisions.md` and the designs the spec names. Stop if the spec is not `ready` or contradicts a decision.
 2. Branch from `master` as `feat/<spec-name>` and set the spec to `status: in-progress`.
 3. Build from the inside out: module crate, bridge, screen. Follow the patterns that are there.
-4. Operate every acceptance point in the emulator (`android/CLAUDE.md`), including empty and error states. Save one screenshot per changed screen as `target/screenshots/<screen>.png`, with made-up data. Stop the emulator afterwards. In a cloud session, say that this step is missing.
-5. Run `just fmt`, then `just check` until it passes, and commit. After a review, amend.
+4. Operate every acceptance point in the emulator (`android/CLAUDE.md`), including empty and error states. Save one screenshot per changed screen as `target/screenshots/<screen>.png`, with made-up data whose names fit their values. Stop the emulator afterwards. In a cloud session, say that this step is missing.
+5. Run `just fmt`, then `just check` until it passes, and commit. After a review, amend. Extra builds and copies go under `target/`, never into `/tmp`.
 
 Decide small things yourself. Stop and ask when the spec leaves a product question open or a decision would have to change.
 

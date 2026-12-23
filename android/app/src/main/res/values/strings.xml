@@ -369,7 +369,7 @@
     <string name="health_unit_ms">ms</string>
     <string name="day_yesterday">Yesterday</string>
     <string name="duration_minutes">%1$d min</string>
-    <string name="duration_hours">%1$d h %2$02d</string>
+    <string name="duration_hours">%1$d\u00A0h\u00A0%2$02d</string>
     <string name="sleep">Sleep</string>
     <string name="sleep_none">No sleep in the last 7 days</string>
     <string name="sleep_times">%1$s to %2$s</string>

@@ -1,16 +1,19 @@
 """A fake Garmin server with made-up records, to operate the sync without Garmin.
 
-Run it:              nix run nixpkgs#python3 -- tools/fake-garmin.py
+Run it:              nix run nixpkgs#python3 -- tools/fake-garmin.py [port]
 Point the app at it: sed -i -e 's#https://personal.connectapi.garmin.com#http://10.0.2.2:8099#' \\
                          -e 's/https_only(true)/https_only(false)/' crates/garmin/src/client.rs
                      then `just run`. Never commit that. `git checkout` on the file takes it back,
                      and with it every other change there that is not committed yet.
+                     `just fmt` and `just check` fail while it is in place.
 Keys:                whatever starts with "good" is accepted.
 Change how it acts:  curl localhost:8099/mode/<modes joined with +>, until the next change:
                      ok, reject (401), 429, 500 (empty, as behind a VPN), nosleep (500 for sleep),
                      slow (8 s for each request but the sign-in), notuploaded (the watch last did yesterday at 17:00),
                      corrected (1,000 steps on the last four days, their activities take 5 minutes),
-                     deleted (no activities on the last four days)
+                     deleted (no activities on the last four days),
+                     short (the records begin two weeks ago)
+After `just clock`:  curl localhost:8099/today/<YYYY-MM-DD>, to give it the same day
 After a 500, opening the app does not sync for an hour: use the button.
 The watch was not worn four days ago, and two days ago there was only a nap.
 It prints every request without its key or token.
@@ -18,6 +21,7 @@ It prints every request without its key or token.
 
 import calendar
 import json
+import sys
 import time
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,6 +31,11 @@ FIRST_DAY = date(2023, 2, 1)
 TOKEN = "made.up.token"
 PAGE = 20
 modes = {"ok"}
+clock_shift = timedelta(0)
+
+
+def today():
+    return (datetime.now() + clock_shift).date()
 
 
 def missing(day, every):
@@ -35,12 +44,11 @@ def missing(day, every):
 
 
 def is_unworn(day):
-    return day == date.today() - timedelta(4)
+    return day == today() - timedelta(4)
 
 
 def steps(day):
-    today = date.today()
-    if "corrected" in modes and today - timedelta(3) <= day <= today:
+    if "corrected" in modes and today() - timedelta(3) <= day <= today():
         return 1000
     return 5000 + day.toordinal() * 37 % 6000
 
@@ -72,7 +80,7 @@ def daily(day):
 
 def sleep(day):
     n = day.toordinal()
-    if day == date.today() - timedelta(2):
+    if day == today() - timedelta(2):
         return {"calendarDate": str(day), "sleepTimeSeconds": 0, "napTimeSeconds": 1500}
     deep, light, rem, awake = 4000 + n * 7 % 2000, 14000 + n * 131 % 3000, 5400, 900
     asleep = deep + light + rem
@@ -111,7 +119,7 @@ SPORTS = [
 
 def activity(day):
     kind, metres, seconds = SPORTS[day.toordinal() // 2 % len(SPORTS)]
-    if "corrected" in modes and day >= date.today() - timedelta(3):
+    if "corrected" in modes and day >= today() - timedelta(3):
         seconds = 300
     return {
         "activityId": day.toordinal(),
@@ -126,7 +134,7 @@ def activity(day):
 
 def uploaded():
     """When the watch last uploaded."""
-    now = datetime.now().replace(second=0, microsecond=0)
+    now = (datetime.now() + clock_shift).replace(second=0, microsecond=0)
     return (now - timedelta(1)).replace(hour=17, minute=0) if "notuploaded" in modes else now
 
 
@@ -143,7 +151,7 @@ def answer(path, query):
     else:
         first, last = query["startDate"], query["endDate"]
     first, last = date.fromisoformat(first), date.fromisoformat(last)
-    day = max(first, FIRST_DAY)
+    day = max(first, today() - timedelta(13) if "short" in modes else FIRST_DAY)
     last = min(last, uploaded().date())
     if "notuploaded" in modes and "/search/activities" in path:
         last = min(last, uploaded().date() - timedelta(1))  # They start at 18:00.
@@ -156,7 +164,7 @@ def answer(path, query):
         return {"hrvSummaries": [hrv(d) for d in days if not is_unworn(d)]}
     if "/search/activities" in path:
         if "deleted" in modes:
-            days = [d for d in days if d < date.today() - timedelta(3)]
+            days = [d for d in days if d < today() - timedelta(3)]
         every_other = [activity(d) for d in reversed(days) if d.toordinal() % 2]
         start = int(query["start"])
         return every_other[start : start + PAGE]
@@ -169,6 +177,10 @@ class Garmin(BaseHTTPRequestHandler):
         if url.path.startswith("/mode/"):
             modes.clear()
             modes.update(url.path.removeprefix("/mode/").split("+"))
+            return self.reply(200)
+        if url.path.startswith("/today/"):
+            global clock_shift
+            clock_shift = date.fromisoformat(url.path.removeprefix("/today/")) - date.today()
             return self.reply(200)
         if "slow" in modes and not url.path.endswith("/personal-api-key/token"):
             time.sleep(8)
@@ -199,5 +211,6 @@ class Garmin(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
     # The emulator reaches the host's loopback at 10.0.2.2.
-    ThreadingHTTPServer(("127.0.0.1", 8099), Garmin).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", port), Garmin).serve_forever()

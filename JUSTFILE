@@ -16,6 +16,7 @@ check:
     cargo clippy --workspace --all-targets -- -D warnings
     cargo test --workspace
     cd android && gradle --console=plain --quiet lintDebug assembleDebug
+    @echo "check passed"
 
 # Formats everything; `check` fails on a file a hook had to change
 fmt:
@@ -41,6 +42,14 @@ emulator *flags="-no-window":
         exit 0
     fi
     rm -rf ~/.android/avd/hugin.avd/*.lock
+    # A test may have left the network off
+    (
+        until [ "$(timeout 5 adb -s emulator-5554 shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
+            sleep 2
+            kill -0 $$ 2> /dev/null || exit 0
+        done
+        adb -s emulator-5554 shell "svc wifi enable; svc data enable"
+    ) &
     # Resumed from a snapshot it shuts itself down within a minute
     exec "$out/bin/emulator" -avd hugin -port 5554 -no-snapshot {{ flags }}
 
@@ -61,7 +70,7 @@ run:
     for _ in {1..45}; do [ "$(timeout 5 adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
     adb get-state > /dev/null
     cd android && gradle --console=plain -q installDebug
-    adb shell am start -W -n de.hugin.app.debug/de.hugin.app.MainActivity > /dev/null
+    adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n de.hugin.app.debug/de.hugin.app.MainActivity > /dev/null
     sleep 1
     adb exec-out screencap -p > target/screenshot.png
 
@@ -104,6 +113,10 @@ clock time="":
     @adb -s emulator-5554 shell "date '{{ if time == "" { datetime("%Y-%m-%d %H:%M:%S") } else { time } }}'" > /dev/null
     @adb -s emulator-5554 shell am broadcast -a android.intent.action.TIME_SET > /dev/null
 
+# Turns the emulator's network on or off: `just network off`
+network state:
+    @adb -s emulator-5554 shell "svc wifi {{ if state == "on" { "enable" } else { "disable" } }}; svc data {{ if state == "on" { "enable" } else { "disable" } }}"
+
 # Shows what a query finds in the debug app's database on the emulator, while the app runs
 sql query:
     @adb -s emulator-5554 root > /dev/null
@@ -117,4 +130,4 @@ seed sql:
     @adb -s emulator-5554 root > /dev/null
     @adb -s emulator-5554 wait-for-device
     @adb -s emulator-5554 shell "sqlite3 /data/data/de.hugin.app.debug/files/hugin.db" <<< {{ quote(sql) }}
-    @adb -s emulator-5554 shell am start -W -n de.hugin.app.debug/de.hugin.app.MainActivity > /dev/null
+    @adb -s emulator-5554 shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n de.hugin.app.debug/de.hugin.app.MainActivity > /dev/null
