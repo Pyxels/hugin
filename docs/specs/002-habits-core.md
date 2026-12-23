@@ -1,0 +1,50 @@
+---
+status: ready
+---
+
+# Habits core
+
+Create habits, see which are due, and tick them off on Today or the Habits screen.
+
+## Behaviour
+
+Habit
+- Has a name, an icon from a fixed set, a type and a schedule.
+- Types: yes/no; counted (whole target and a unit, "10 pages"); timed (target in minutes).
+- A changed type, target or schedule applies from today. Past days keep the rule they had.
+- Archive hides a habit from today on, keeps its history and can be undone. Delete removes both after a confirmation.
+
+Due
+- Before the day it was created a habit is never due, but can be ticked under its first rule.
+- Daily and chosen weekdays: due on those days.
+- n times per week (Monday to Sunday): due each day until n days of that week are done. A past day without it is not due.
+- Every n days: due n days after it was last done, or on the day it is created if never done. It stays due until done.
+
+Ticking
+- The circle completes the day: yes/no is done, counted and timed get the full target. Tapping a done circle clears the day.
+- Tapping the row opens the habit's screen with the amount for that day (counted and timed) and an edit button. Below the target is partial, above it is allowed.
+- Any past day can be changed, never a future one.
+
+Habits screen
+- The strip shows a week, Monday to Sunday. Each day's ring is the share of its due or done habits that are done. Swiping shows earlier weeks, tapping a day shows its habits.
+- Due and done habits come first, in order of creation, then the others under "Not due". These can be ticked too.
+- A row shows the amount or schedule, and a progress bar for counted, timed and weekly habits.
+- "New habit" and edit open the same form. Archived habits are listed at the end of the screen.
+
+Today
+- The habits card lists the habits due or done today, with circles and "2 of 4". Without habits it offers to create one.
+- The bottom bar gets the Habits tab.
+
+## Acceptance
+
+- [ ] Each type can be created with each schedule, ticked, partly done, cleared, edited, archived and deleted.
+- [ ] Today and the Habits screen always agree, also after midnight and a restart.
+- [ ] Rust tests cover what is due for each schedule, late and backfilled "every n days", the week boundary, days before creation, and rule changes keeping past days.
+
+## Out of scope
+
+- Streaks, the seven dots and the calendar; the timer; completion from Garmin data (own specs). Reminders, reordering.
+
+## Design
+
+- `screens/habits` and the card in `screens/today`. Form, habit screen and archived list: derived.
