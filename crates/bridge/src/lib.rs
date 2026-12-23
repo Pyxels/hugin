@@ -4,12 +4,23 @@
 // The UniFFI scaffolding is generated unsafe code.
 #![allow(unsafe_code)]
 
+mod weight;
+
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use hugin_store::{Migrations, Store, StoreError};
+use jiff::Timestamp;
+use jiff::civil::Date;
 
 uniffi::setup_scaffolding!();
+
+// A day is a `java.time.LocalDate` in Kotlin (uniffi.toml).
+uniffi::custom_type!(Date, String, {
+    remote,
+    lower: |day| day.to_string(),
+    try_lift: |day| Ok(day.parse()?),
+});
 
 const MODULES: [Migrations; 3] = [
     hugin_garmin::MIGRATIONS,
@@ -17,10 +28,15 @@ const MODULES: [Migrations; 3] = [
     hugin_habits::MIGRATIONS,
 ];
 
+/// What went wrong, for the screen to say in its own words.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum BridgeError {
     #[error("{0}")]
     Store(String),
+    #[error("the weight is out of range")]
+    WeightOutOfRange,
+    #[error("the day is in the future")]
+    FutureDay,
 }
 
 impl From<StoreError> for BridgeError {
@@ -29,12 +45,7 @@ impl From<StoreError> for BridgeError {
     }
 }
 
-#[derive(uniffi::Record)]
-pub struct ModuleStatus {
-    pub name: String,
-    pub schema_step: u32,
-}
-
+/// The core. Its methods are in one file per feature.
 #[derive(uniffi::Object)]
 pub struct Hugin {
     store: Mutex<Store>,
@@ -50,24 +61,15 @@ impl Hugin {
             store: Mutex::new(store),
         }))
     }
-
-    /// The modules of the core with their schema step. The walking skeleton's one screen.
-    pub fn status(&self) -> Result<Vec<ModuleStatus>, BridgeError> {
-        let store = self.store();
-        MODULES
-            .iter()
-            .map(|m| {
-                Ok(ModuleStatus {
-                    name: m.module.to_owned(),
-                    schema_step: store.step(m.module)?,
-                })
-            })
-            .collect()
-    }
 }
 
 impl Hugin {
     fn store(&self) -> MutexGuard<'_, Store> {
         self.store.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// UTC milliseconds.
+fn now() -> i64 {
+    Timestamp::now().as_millisecond()
 }

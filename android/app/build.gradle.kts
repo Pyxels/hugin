@@ -86,9 +86,11 @@ android {
     lint {
         warningsAsErrors = true
         // Version nags (dependencies are updated on purpose, not by a failing build), ChromeOS
-        // (the build is arm64 for one phone) and extraction rules (allowBackup="false" is enough).
+        // (the build is arm64 for one phone), extraction rules (allowBackup="false" is enough) and
+        // the app's own locale (the release is an APK, not a bundle split by language).
         disable +=
             listOf(
+                "AppBundleLocaleChanges",
                 "ChromeOsAbiSupport",
                 "DataExtractionRules",
                 "GradleDependency",

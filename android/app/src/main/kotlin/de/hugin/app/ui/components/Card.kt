@@ -1,0 +1,43 @@
+package de.hugin.app.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import de.hugin.app.ui.theme.Palette
+import de.hugin.app.ui.theme.Space
+
+/** A white card on the ground; the whole card is the button when it has [onClick]. */
+@Composable
+fun HuginCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = MaterialTheme.shapes.medium
+    val body =
+        @Composable {
+            Column(
+                Modifier.fillMaxWidth().padding(Space.card),
+                verticalArrangement = Arrangement.spacedBy(Space.tight),
+                content = content,
+            )
+        }
+    if (onClick == null) {
+        Surface(modifier, shape, Palette.surface, shadowElevation = Space.lift, content = body)
+    } else {
+        Surface(
+            onClick,
+            modifier,
+            shape = shape,
+            color = Palette.surface,
+            shadowElevation = Space.lift,
+            content = body,
+        )
+    }
+}

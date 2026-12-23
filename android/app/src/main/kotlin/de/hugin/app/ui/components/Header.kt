@@ -1,0 +1,78 @@
+package de.hugin.app.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import de.hugin.app.R
+import de.hugin.app.ui.theme.IconSize
+import de.hugin.app.ui.theme.Palette
+import de.hugin.app.ui.theme.Space
+
+/** The header of a main screen: the feather, the title and a line under it. */
+@Composable
+fun MainHeader(title: String, subtitle: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Space.tight),
+        horizontalArrangement = Arrangement.spacedBy(Space.gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Feather()
+        Column {
+            Text(
+                title,
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium,
+            )
+            Text(subtitle, color = Palette.muted, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** The header of a screen that opens over a main one. [action] sits at the end. */
+@Composable
+fun SubHeader(title: String, onBack: () -> Unit, action: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Space.gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RoundButton(R.drawable.ic_back, stringResource(R.string.back), onBack)
+        Text(
+            title,
+            Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.titleLarge,
+        )
+        action()
+    }
+}
+
+/** The mark fills the middle 56 of the launcher foreground's 108 units. */
+private const val FOREGROUND_TO_MARK = 108f / 56f
+
+@Composable
+private fun Feather() {
+    Box(Modifier.size(IconSize.mark), contentAlignment = Alignment.Center) {
+        Icon(
+            painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            Modifier.requiredSize(IconSize.mark * FOREGROUND_TO_MARK),
+            tint = Palette.text,
+        )
+    }
+}

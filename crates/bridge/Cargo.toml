@@ -13,8 +13,10 @@ hugin-garmin = { path = "../garmin" }
 hugin-habits = { path = "../habits" }
 hugin-nutrition = { path = "../nutrition" }
 hugin-store.workspace = true
+jiff.workspace = true
 thiserror.workspace = true
 uniffi.workspace = true
+uuid.workspace = true
 
 [lints]
 workspace = true

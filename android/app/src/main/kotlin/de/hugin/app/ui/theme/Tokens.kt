@@ -27,7 +27,17 @@ object Space {
     val screen = 16.dp
     val card = 18.dp
     val gap = 10.dp
+    val tight = 6.dp
     val touchTarget = 48.dp
+    val addButton = 56.dp
+    val lift = 1.dp
+}
+
+object IconSize {
+    val inline = 12.dp
+    val small = 16.dp
+    val large = 22.dp
+    val mark = 34.dp
 }
 
 object Radius {
@@ -41,5 +51,11 @@ object ChartMark {
     val barLarge = 10.dp
     val line = 2.dp
     val marker = 8.dp
+    val dot = 4.dp
     val segmentGap = 2.dp
+    val grid = 1.dp
+    val sparkline = 30.dp
+    val plot = 180.dp
+    const val FILL_ALPHA = 0.1f
+    const val DOT_ALPHA = 0.5f
 }

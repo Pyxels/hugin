@@ -1,9 +1,17 @@
 package de.hugin.app
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import de.hugin.bridge.BridgeException
 import de.hugin.bridge.Hugin
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.withContext
 
 /**
@@ -12,11 +20,57 @@ import kotlinx.coroutines.withContext
  */
 class Core(open: () -> Hugin) {
     private val hugin by lazy(open)
-    private val _changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val _changes =
+        MutableSharedFlow<Unit>(
+            extraBufferCapacity = 1,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
     val changes: SharedFlow<Unit> = _changes
+
+    private val _failure = MutableStateFlow<BridgeException?>(null)
+    /** The failed [query], which the app shows in place of the screens. */
+    val failure: StateFlow<BridgeException?> = _failure
+
+    fun fail(e: BridgeException) {
+        _failure.value = e
+    }
+
+    /** Clears a [failure] and lets every query read again. */
+    fun retry() {
+        if (_failure.value == null) return
+        _failure.value = null
+        _changes.tryEmit(Unit)
+    }
 
     suspend fun <T> read(call: (Hugin) -> T): T = withContext(Dispatchers.IO) { call(hugin) }
 
+    /**
+     * Announces the change inside the call, so that a caller that left meanwhile cannot lose it.
+     */
     suspend fun <T> write(call: (Hugin) -> T): T =
-        withContext(Dispatchers.IO) { call(hugin) }.also { _changes.tryEmit(Unit) }
+        withContext(Dispatchers.IO) { call(hugin).also { _changes.tryEmit(Unit) } }
+}
+
+class Loaded<T>(val value: T)
+
+/**
+ * What [call] returns, read again after every write and when [keys] change; null until the first
+ * read is back. When [keys] change, the old result stays until the new read returns. [keys] are the
+ * values [call] uses. A read that fails goes to [Core.failure].
+ */
+@Composable
+fun <T> Core.query(vararg keys: Any?, call: (Hugin) -> T): Loaded<T>? {
+    val result by
+        produceState<Loaded<T>?>(null, this, *keys) {
+            changes
+                .onSubscription { emit(Unit) }
+                .collect {
+                    try {
+                        value = Loaded(read(call))
+                    } catch (e: BridgeException) {
+                        fail(e)
+                    }
+                }
+        }
+    return result
 }

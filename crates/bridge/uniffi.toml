@@ -1,2 +1,8 @@
 [bindings.kotlin]
 package_name = "de.hugin.bridge"
+
+[bindings.kotlin.custom_types.Date]
+type_name = "LocalDate"
+imports = ["java.time.LocalDate"]
+lift = "LocalDate.parse({})"
+lower = "{}.toString()"

@@ -1,7 +1,7 @@
 # Android app
 
 - Kotlin shows what the core returns and decides nothing: no calculations, no SQL, no HTTP. A new capability starts in a Rust crate.
-- Every core call goes through `Core.read` or `Core.write`; screens query again on `Core.changes`.
+- Screens read with `Core.query`, which reads again after every write; writes go through `Core.write`.
 - The bindings (`de.hugin.bridge`) are generated on every build. Never edit or commit them.
 - Every UI string is a string resource. Colours, type and spacing come from `ui/theme`, never raw values in a screen.
 - Screens follow `docs/design/`. A screen without a design is derived from the designed ones.

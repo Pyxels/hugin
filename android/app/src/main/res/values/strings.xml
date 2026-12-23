@@ -1,7 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Hugin</string>
-    <string name="status_title">Core</string>
-    <string name="status_module">%1$s: schema step %2$d</string>
-    <string name="status_failed">The core did not open: %1$s</string>
+    <string name="read_failed">Hugin cannot read its data: %1$s</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+    <string name="delete">Delete</string>
+
+    <string name="tab_today">Today</string>
+    <string name="greeting_morning">Good morning</string>
+    <string name="greeting_afternoon">Good afternoon</string>
+    <string name="greeting_evening">Good evening</string>
+
+    <string name="weight">Weight</string>
+    <string name="weight_trend">Weight trend</string>
+    <string name="weight_none">No weight logged yet</string>
+    <string name="weight_kg">%1$.1f kg</string>
+    <string name="weight_change">%1$.1f kg per week</string>
+    <string name="weight_change_up">Up</string>
+    <string name="weight_change_down">Down</string>
+    <string name="weight_change_steady">Steady</string>
+    <string name="weight_range_month">1 month</string>
+    <string name="weight_range_three_months">3 months</string>
+    <string name="weight_range_year">1 year</string>
+    <string name="weight_range_all">All</string>
+    <string name="weight_entries">Entries</string>
+    <string name="weight_log">Log weight</string>
+    <string name="weight_less">0.1 kg less</string>
+    <string name="weight_more">0.1 kg more</string>
+    <string name="weight_unit">kg</string>
+    <string name="weight_save">Save</string>
+    <string name="weight_delete_question">Delete %1$.1f kg from %2$s?</string>
+    <string name="weight_out_of_range">Enter a weight between 20 and 300 kg</string>
+    <string name="weight_future_day">This day is still to come</string>
+    <string name="weight_save_failed">Not saved: %1$s</string>
 </resources>
