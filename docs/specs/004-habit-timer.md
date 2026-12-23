@@ -8,9 +8,9 @@ Time a habit such as "Stretch 20 min" with a timer that keeps running while the 
 
 ## Behaviour
 
-- Timed habits have a play button in their row on Today and the Habits screen, and on the habit's screen. It is shown for today only, and the circle still completes the habit in one tap.
-- While it runs, the row and the habit's screen show the running total in minutes and seconds, the filling bar, and pause and stop.
-- Stop adds the time, rounded to the nearest minute, to the amount of the day the timer was started on. Discard, on the habit's screen, ends it without logging.
+- Timed habits have a play button in their row on Today and the Habits screen, and on the habit's sheet. It is shown for today only, and the circle still completes the habit in one tap.
+- While it runs, the row and the habit's sheet show the running total in minutes and seconds, the filling bar, and pause and stop.
+- Stop adds the time, rounded to the nearest minute, to the amount of the day the timer was started on. Discard, on the habit's sheet, ends it without logging.
 - The timer counts on from what the day already has. When the total reaches the target the phone vibrates and plays the notification sound once, the habit counts as done, and the timer runs on until stopped. A habit that was already done gives no signal.
 - One timer runs at a time. Starting another stops and logs the first.
 - Completing, clearing or skipping the day by hand ends its timer without logging it.
@@ -20,7 +20,7 @@ Time a habit such as "Stretch 20 min" with a timer that keeps running while the 
 ## Acceptance
 
 - [ ] With the screen locked and the app swiped away, the signal comes within a few seconds of the target and the minutes are right.
-- [ ] Pause, stop and discard work from the row, the habit's screen and the notification, where each offers them.
+- [ ] Pause, stop and discard work from the row, the habit's sheet and the notification, where each offers them.
 - [ ] Rust tests cover the total with pauses and an earlier amount, rounding, and a timer running past midnight.
 
 ## Out of scope

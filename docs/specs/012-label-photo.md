@@ -1,0 +1,30 @@
+---
+status: ready
+---
+
+# Photograph a label
+
+Claude reads the nutrition table of a package and fills in the own-food form.
+
+## Behaviour
+
+- Settings gets a Claude section: API key, checked on saving, stored encrypted and never shown again, the model (default Claude Sonnet 5.6), and remove key. Without a key the photo buttons are hidden.
+- "Photograph label" is on the own-food form, also when a barcode was not found or a product is corrected.
+- The photo is scaled down, stripped of its metadata and sent to the Claude API with nothing about the user. The first use says so. It is deleted when the form closes.
+- Claude returns name, base, serving and the values of the form. What it cannot read stays empty. Everything can be edited, and nothing is saved without Save.
+- When kcal and macros contradict each other, the form shows the warning from spec 009.
+- Offline, key rejected, no credit, too many requests, no table found and an unusable answer have their own texts. The photo can be sent again, and typing always works.
+
+## Acceptance
+
+- [ ] A German label fills the form; the values match the package.
+- [ ] Neither key nor photo appears in a log or the export.
+- [ ] Rust tests cover reading the answer: complete, with gaps, refused, cut off, invalid.
+
+## Out of scope
+
+- Meals (013), reading labels without the internet.
+
+## Design
+
+- Button, Settings section and states: derived. Camera: as in spec 009.

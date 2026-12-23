@@ -1,0 +1,28 @@
+---
+status: ready
+---
+
+# Meals from a photo or text
+
+Describe or photograph a meal, check the list Claude makes of it, and log it.
+
+## Behaviour
+
+- "Describe" on the Add food screen takes a text, a photo or both. It needs the key from spec 012, and the same privacy rules and error texts apply.
+- Claude returns the foods with estimated grams, German names and its own values per 100 g.
+- Hugin matches each food with own foods and the BLS and uses their values. A food without a good match uses Claude's values and says "estimated by Claude".
+- A list shows every food with its match, grams and kcal. Matches can be swapped through the food search, grams changed, foods removed or added. Nothing is logged before "Log".
+- Logged foods are ordinary entries of the meal, so "Save as recipe" works. The photo is deleted after logging or cancelling.
+
+## Acceptance
+
+- [ ] "Zwei Scheiben Vollkornbrot mit Gouda" and a photo of a plate each give an editable list that can be logged.
+- [ ] Rust tests cover matching everyday foods, the fallback to Claude's values and unusable answers.
+
+## Out of scope
+
+- Keeping photos, chatting about the meal, advice.
+
+## Design
+
+- `screens/add-food`. Input and list: derived.

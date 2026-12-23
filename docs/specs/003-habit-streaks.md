@@ -9,7 +9,7 @@ See how consistent a habit is: its streak, its last seven days and a calendar to
 ## Behaviour
 
 Skip
-- Any day up to today can be skipped on the habit's screen. It then counts as not due. Skipping clears the day's amount, ticking clears the skip.
+- Any day up to today can be skipped in the habit's sheet. It then counts as not due. Skipping clears the day's amount, ticking clears the skip.
 
 Streak
 - A miss is a past day on which the habit was due and not done. Partly done is a miss. Today is never a miss.
@@ -23,8 +23,8 @@ Rows (Habits screen and Today)
 - Seven dots for the last seven days, today last: filled for done, ring for missed or still open today, `track` for not due or skipped.
 - Next to them the streak ("12 days", "4 weeks"). A partly done amount shows its share instead ("78 %"), a weekly habit its week ("2 of 3").
 
-Habit screen
-- Below the day's amount and Skip: current streak, best streak and a month calendar, Monday first, swiped to earlier months.
+Habit sheet
+- It opens with the day's amount and Skip. Dragged up it shows the current streak, best streak and a month calendar, Monday first, swiped to earlier months.
 - The calendar marks done, partly done, missed, skipped and not due by shape, not only colour, with a legend. Tapping a day selects it for the amount and Skip above.
 
 ## Acceptance
