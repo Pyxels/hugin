@@ -8,7 +8,7 @@ The look is Calm: light theme only, white cards on a soft green-grey ground, Man
 
 ## Navigation
 
-Bottom bar: Today, Food, a centre "+" that logs food, Habits, Health. Settings and later modules open from Today.
+Bottom bar: Today, Food, a centre "+" that logs food or weight, Habits, Health. Settings, weight and later modules open from Today.
 
 | Screen | File |
 | --- | --- |
