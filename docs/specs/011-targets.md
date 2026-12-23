@@ -23,7 +23,14 @@ Goal and target
 - Lose 0.25 to 1 % of the trend weight per week (default 0.5, at most 1 kg), hold, or gain 0.1 to 0.5 % (default 0.25).
 - `target = E + weekly change in kg * 1100`, rounded to 10. It is at most 25 % below `E` and not below 1,500 kcal, which can be lowered to 1,200. When a limit applies, the resulting rate is shown.
 - Protein 1.8 g per kg trend weight (1.2 to 2.2), fat 30 % of the target but at least 0.6 g per kg, carbs the rest. Protein and fat can be edited. If they do not fit, protein gives way first, down to 1.2.
-- The target is the same every day, workouts do not raise it.
+- Workouts do not raise the target.
+
+Higher days
+- Off by default. One to three weekdays can be marked, such as Saturday and Sunday, with 5 to 50 % more (default 20).
+- The other days give up the same amount, so the week's total stays: with `k` marked days and `p` more, `high = target * (1 + p)` and `low = target * (7 - k * (1 + p)) / (7 - k)`, each rounded to 10.
+- The floor holds for the low days. If they would go below it, `p` is reduced and the possible value is shown.
+- Protein is the same every day, carbs and fat move in proportion.
+- The targets screen shows the seven days as bars. A change applies from today, past days keep theirs.
 
 Weekly proposal
 - On Monday a card on Today and Food proposes the new target with the reason ("2,080 kcal, 40 less: you burn a bit less than estimated"). Accept or keep; without an answer the old target stays. A held `E` proposes nothing.
@@ -37,11 +44,11 @@ Screens
 ## Acceptance
 
 - [ ] Setting a goal shows targets on Food and Today at once; a Monday proposal can be accepted and declined.
-- [ ] Rust tests cover the formula with a worked example, each hold rule, the cap, incomplete and fasted days, every limit, macros that do not fit, and past targets.
+- [ ] Rust tests cover the formula with a worked example, each hold rule, the cap, incomplete and fasted days, every limit, higher days and their floor, macros that do not fit, and past targets.
 
 ## Out of scope
 
-- Targets per weekday, macro cycling, reminders to log.
+- A target of its own for each weekday, moving leftover calories to other days, reminders to log.
 
 ## Design
 
