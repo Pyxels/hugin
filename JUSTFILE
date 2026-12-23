@@ -65,8 +65,8 @@ run:
     sleep 1
     adb exec-out screencap -p > target/screenshot.png
 
-# Taps the element with exactly this text or content description, the nth (or `last`) in a list of all matches if there are several; scrolls down to find it
-tap text n="":
+# Taps the element with exactly this text or content description, the nth (or `last`) in a list of all matches if there are several; scrolls down to find it, unless told not to: `just tap <text> 1 stay`
+tap text n="" scroll="":
     #!/usr/bin/env bash
     set -euo pipefail
     last=""
@@ -74,7 +74,7 @@ tap text n="":
     for _ in {1..10}; do
         screen="$(timeout 20 adb exec-out uiautomator dump /dev/tty)"
         bounds="$(grep -oP '<node[^>]*(text|content-desc)="\Q{{ text }}\E"[^>]*bounds="\K[^"]*' <<< "$screen" | sed -n '{{ if n == "last" { "$" } else { n } }}p' || true)"
-        [ -z "$bounds" ] && [ "$screen" != "$last" ] || break
+        [ -z "$bounds" ] && [ "$screen" != "$last" ] && [ "{{ scroll }}" != stay ] || break
         last="$screen"
         adb shell input swipe $((width / 2)) $((height * 3 / 5)) $((width / 2)) $((height * 3 / 10)) 300
         sleep 1
@@ -94,15 +94,15 @@ tap text n="":
 
 # Hides the on-screen keyboard; does nothing when there is none, unlike the back key
 hide-keyboard:
-    if adb shell dumpsys input_method | grep -q mInputShown=true; then adb shell input keyevent BACK; fi
+    @if adb shell dumpsys input_method | grep -q mInputShown=true; then adb shell input keyevent BACK; fi
 
 # Sets the emulator's clock, such as "2026-12-31 23:59:30"; without a time it follows the real one again
 clock time="":
-    adb -s emulator-5554 root > /dev/null
-    adb -s emulator-5554 wait-for-device
-    adb -s emulator-5554 shell settings put global auto_time 0
-    adb -s emulator-5554 shell "date '{{ if time == "" { datetime("%Y-%m-%d %H:%M:%S") } else { time } }}'" > /dev/null
-    adb -s emulator-5554 shell am broadcast -a android.intent.action.TIME_SET > /dev/null
+    @adb -s emulator-5554 root > /dev/null
+    @adb -s emulator-5554 wait-for-device
+    @adb -s emulator-5554 shell settings put global auto_time 0
+    @adb -s emulator-5554 shell "date '{{ if time == "" { datetime("%Y-%m-%d %H:%M:%S") } else { time } }}'" > /dev/null
+    @adb -s emulator-5554 shell am broadcast -a android.intent.action.TIME_SET > /dev/null
 
 # Shows what a query finds in the debug app's database on the emulator, while the app runs
 sql query:
