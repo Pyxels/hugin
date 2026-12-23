@@ -1,0 +1,41 @@
+---
+status: ready
+---
+
+# Export and import
+
+Save everything in Hugin to one file, and bring it back on a new or reset phone.
+
+## Behaviour
+
+Settings opens from a button in the Today header and has a "Your data" section with export, import and the date of the last export.
+
+Export
+- Writes one consistent copy of the whole database to a place chosen in Android's file picker, named `hugin-YYYY-MM-DD`.
+- A password is optional, typed twice. With one the file is encrypted in the `age` format, without one it is a plain SQLite file. Both can be opened on a computer with common tools.
+- API keys are never in the file. The export says so, and that a forgotten password cannot be recovered.
+- The file is read back and checked before the export counts as done.
+
+Import
+- Picks a file, asks for the password if it has one, checks it, then shows its date and what it holds (days of weight, habits, food entries, Garmin data) beside what the app holds now.
+- After a confirmation it replaces everything. A file from an older version is upgraded; one from a newer version is refused with a hint to update Hugin.
+- The data from before is kept on the phone for 30 days, and "Undo import" brings it back.
+- An import that fails at any point changes nothing.
+- Keys stored in the app stay.
+
+Reminder
+- Today shows a hint when the last export, or the first entry if there was none, is over 30 days old. It opens Settings and can be put off for a week.
+
+## Acceptance
+
+- [ ] Export, reinstall, import: everything is as before, with and without a password.
+- [ ] A wrong password, a damaged file, a foreign file and a full disk each give a clear text and leave the data alone.
+- [ ] Rust tests cover the round trip, upgrading an older file, refusing a newer or damaged one, undo, and when the reminder shows.
+
+## Out of scope
+
+- Automatic exports, merging, CSV, moving between debug and release builds by other means.
+
+## Design
+
+- Settings and hint: derived.
