@@ -255,11 +255,10 @@ private fun HabitCard(
     }
 }
 
-/** The amount, or the schedule where that says more. */
 @Composable
 private fun StateText(habit: HabitRow) {
     Text(
-        habit.amount?.let { it.kind.amountText(it.amount) } ?: habit.schedule.text(),
+        habit.stateText(),
         color = Palette.muted,
         style = MaterialTheme.typography.bodySmall,
     )

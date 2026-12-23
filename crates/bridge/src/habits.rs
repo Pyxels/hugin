@@ -1,9 +1,11 @@
 //! Habits on Today, the habits screen, a habit's own sheet and its form.
 
+use hugin_garmin as garmin;
 use hugin_habits::{self as habits, HabitError, Weekdays};
 use jiff::civil::{Date, Weekday};
 use uuid::Uuid;
 
+use crate::health::Sport;
 use crate::{BridgeError, Hugin, now};
 
 #[derive(uniffi::Record)]
@@ -38,6 +40,9 @@ pub struct HabitRow {
     pub schedule: HabitSchedule,
     /// Shown in place of the schedule.
     pub amount: Option<HabitAmount>,
+    pub origin: HabitOrigin,
+    /// None by hand.
+    pub source: Option<HabitSource>,
     /// The length of the progress bar, 0 to 1. None without a bar.
     pub share: Option<f64>,
     /// The last seven days up to today, whatever the day of the row.
@@ -76,6 +81,17 @@ pub struct HabitAmount {
     pub kind: HabitKind,
 }
 
+/// Where the amount of a day comes from.
+#[derive(uniffi::Enum)]
+pub enum HabitOrigin {
+    /// Garmin has no part in this day.
+    Hand,
+    /// By hand, in place of what Garmin says.
+    HandOverGarmin,
+    /// `so_far` until a sync after the day has completed it.
+    Garmin { so_far: bool },
+}
+
 #[derive(uniffi::Record)]
 pub struct ArchivedHabit {
     pub id: String,
@@ -102,8 +118,11 @@ pub struct HabitSheet {
     pub kind: HabitKind,
     pub schedule: HabitSchedule,
     pub amount: u32,
+    /// What the amount is stepped as, None for a yes/no habit.
+    pub number: Option<HabitNumber>,
     pub done: bool,
     pub skipped: bool,
+    pub origin: HabitOrigin,
     /// 0 to 1.
     pub share: f64,
     /// False for a future day.
@@ -141,8 +160,34 @@ pub enum HabitDayState {
 pub struct HabitDraft {
     pub name: String,
     pub icon: HabitIcon,
+    /// With a source only its target is used.
     pub kind: HabitKind,
     pub schedule: HabitSchedule,
+    /// None by hand.
+    pub source: Option<HabitSource>,
+}
+
+/// What Garmin data fills a habit.
+#[derive(uniffi::Enum)]
+pub enum HabitSource {
+    Steps,
+    Sleep,
+    IntensityMinutes,
+    Floors,
+    Workout {
+        /// The key of a [`WorkoutType`], None for any.
+        workout_type: Option<String>,
+        /// The least one workout has to take.
+        minutes: Option<u32>,
+    },
+}
+
+#[derive(uniffi::Record)]
+pub struct WorkoutType {
+    pub key: String,
+    pub sport: Sport,
+    /// As in the list of activities, such as "Trail running".
+    pub name: Option<String>,
 }
 
 #[derive(uniffi::Record)]
@@ -196,6 +241,13 @@ pub enum HabitNumber {
     CountAmount,
     MinutesTarget,
     MinutesAmount,
+    StepsTarget,
+    StepsAmount,
+    SleepTarget,
+    SleepAmount,
+    IntensityTarget,
+    IntensityAmount,
+    WorkoutMinutes,
     TimesAWeek,
     EveryDays,
 }
@@ -266,8 +318,10 @@ impl Hugin {
             kind: d.kind.into(),
             schedule: d.schedule.into(),
             amount: d.amount,
+            number: d.number.map(Into::into),
             done: d.done,
             skipped: d.skipped,
+            origin: d.origin.into(),
             share: d.share,
             can_tick: day <= today,
             can_start_timer: d.can_be_timed && day == today,
@@ -314,7 +368,26 @@ impl Hugin {
         }))
     }
 
-    pub fn create_habit(&self, draft: HabitDraft, today: Date) -> Result<(), BridgeError> {
+    /// See [`habits::workout_types`].
+    pub fn workout_types(&self, chosen: Option<String>) -> Result<Vec<WorkoutType>, BridgeError> {
+        let types = habits::workout_types(&self.store(), chosen)?;
+        Ok(types
+            .into_iter()
+            .map(|key| WorkoutType {
+                sport: garmin::Sport::of(&key).into(),
+                name: garmin::in_words(&key),
+                key,
+            })
+            .collect())
+    }
+
+    /// `count_earlier` lets a source also fill the days before today.
+    pub fn create_habit(
+        &self,
+        draft: HabitDraft,
+        count_earlier: bool,
+        today: Date,
+    ) -> Result<(), BridgeError> {
         let store = self.store();
         Ok(habits::create(
             &store,
@@ -322,7 +395,7 @@ impl Hugin {
             now(),
             today,
             draft.into(),
-            false,
+            count_earlier,
         )?)
     }
 
@@ -373,6 +446,11 @@ impl Hugin {
             habits::clear(&store, Uuid::now_v7, now(), today, &id, day)?;
         }
         Ok(())
+    }
+
+    /// Drops what was entered by hand on a day Garmin fills.
+    pub fn use_garmin_again(&self, id: String, day: Date) -> Result<(), BridgeError> {
+        Ok(habits::use_garmin(&self.store(), now(), &id, day)?)
     }
 
     /// Makes the day ask for nothing, or takes that back.
@@ -427,6 +505,8 @@ fn row(row: habits::Row, is_today: bool) -> HabitRow {
             amount: a.amount,
             kind: a.kind.into(),
         }),
+        origin: row.origin.into(),
+        source: row.source.map(Into::into),
         share: row.share,
         dots: row.dots.into_iter().map(Into::into).collect(),
         progress: row.progress.into(),
@@ -485,6 +565,7 @@ impl From<habits::Draft> for HabitDraft {
             icon: draft.icon.into(),
             kind: draft.kind.into(),
             schedule: draft.schedule.into(),
+            source: draft.source.map(Into::into),
         }
     }
 }
@@ -492,11 +573,54 @@ impl From<habits::Draft> for HabitDraft {
 impl From<HabitDraft> for habits::Draft {
     fn from(draft: HabitDraft) -> Self {
         Self {
-            source: None,
             name: draft.name,
             icon: draft.icon.into(),
             kind: draft.kind.into(),
             schedule: draft.schedule.into(),
+            source: draft.source.map(Into::into),
+        }
+    }
+}
+
+impl From<habits::Source> for HabitSource {
+    fn from(source: habits::Source) -> Self {
+        match source {
+            habits::Source::Steps => Self::Steps,
+            habits::Source::Sleep => Self::Sleep,
+            habits::Source::IntensityMinutes => Self::IntensityMinutes,
+            habits::Source::Floors => Self::Floors,
+            habits::Source::Workout { kind, minutes } => Self::Workout {
+                workout_type: kind,
+                minutes,
+            },
+        }
+    }
+}
+
+impl From<HabitSource> for habits::Source {
+    fn from(source: HabitSource) -> Self {
+        match source {
+            HabitSource::Steps => Self::Steps,
+            HabitSource::Sleep => Self::Sleep,
+            HabitSource::IntensityMinutes => Self::IntensityMinutes,
+            HabitSource::Floors => Self::Floors,
+            HabitSource::Workout {
+                workout_type,
+                minutes,
+            } => Self::Workout {
+                kind: workout_type,
+                minutes,
+            },
+        }
+    }
+}
+
+impl From<habits::Origin> for HabitOrigin {
+    fn from(origin: habits::Origin) -> Self {
+        match origin {
+            habits::Origin::Hand => Self::Hand,
+            habits::Origin::HandOverGarmin => Self::HandOverGarmin,
+            habits::Origin::Garmin { so_far } => Self::Garmin { so_far },
         }
     }
 }
@@ -561,7 +685,11 @@ same_variants!(habits::Icon => HabitIcon:
 same_variants!(HabitIcon => habits::Icon:
     Check Book Run Steps Dumbbell Heart Moon Water Food Cookie Pencil Music);
 same_variants!(HabitNumber => habits::Number:
-    CountTarget CountAmount MinutesTarget MinutesAmount TimesAWeek EveryDays);
+    CountTarget CountAmount MinutesTarget MinutesAmount StepsTarget StepsAmount SleepTarget
+    SleepAmount IntensityTarget IntensityAmount WorkoutMinutes TimesAWeek EveryDays);
+same_variants!(habits::Number => HabitNumber:
+    CountTarget CountAmount MinutesTarget MinutesAmount StepsTarget StepsAmount SleepTarget
+    SleepAmount IntensityTarget IntensityAmount WorkoutMinutes TimesAWeek EveryDays);
 same_variants!(habits::Dot => HabitDot: Done Ring Track);
 same_variants!(habits::DayState => HabitDayState:
     Done PartlyDone Open Missed Skipped NotDue Future);

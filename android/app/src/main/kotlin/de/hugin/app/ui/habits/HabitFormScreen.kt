@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +45,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Core
+import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.DeleteButton
@@ -66,6 +69,7 @@ import de.hugin.bridge.HabitIcon
 import de.hugin.bridge.HabitKind
 import de.hugin.bridge.HabitNumber
 import de.hugin.bridge.HabitSchedule
+import de.hugin.bridge.HabitSource
 import java.time.DayOfWeek
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -87,30 +91,42 @@ private enum class Rhythm(val label: Int) {
 @Composable
 fun HabitFormScreen(
     core: Core,
+    garmin: Garmin,
     id: String?,
     today: LocalDate,
     onBack: () -> Unit,
+    onOpenGarmin: () -> Unit,
     onDeleted: () -> Unit,
 ) {
     val habit =
         if (id == null) null
         else (core.query(id, today) { it.habitForm(id, today) } ?: return).value ?: return
-    Form(core, id, habit, today, onBack, onDeleted)
+    val state = garmin.state.collectAsStateWithLifecycle().value ?: return
+    Form(core, state.expiresOn != null, id, habit, today, onBack, onOpenGarmin, onDeleted)
 }
 
 /** [habit] is null for a new one. */
 @Composable
 private fun Form(
     core: Core,
+    hasGarminKey: Boolean,
     id: String?,
     habit: HabitForm?,
     today: LocalDate,
     onBack: () -> Unit,
+    onOpenGarmin: () -> Unit,
     onDeleted: () -> Unit,
 ) {
     val draft = habit?.draft
     var name by rememberSaveable { mutableStateOf(draft?.name.orEmpty()) }
     var icon by rememberSaveable { mutableStateOf(draft?.icon ?: HabitIcon.CHECK) }
+    var isIconChosen by rememberSaveable { mutableStateOf(draft != null) }
+
+    var choice by rememberSaveable { mutableStateOf(draft.sourceChoice()) }
+    var countEarlier by rememberSaveable { mutableStateOf(true) }
+    // The type the habit has may no longer be among the imported ones.
+    val savedType = (draft?.source as? HabitSource.Workout)?.workoutType
+    val workoutTypes = core.query(savedType) { it.workoutTypes(savedType) }?.value
 
     val kind = draft?.kind
     var type by rememberSaveable { mutableStateOf(kind.type()) }
@@ -138,6 +154,20 @@ private fun Form(
     var deleting by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    fun pick(filler: Filler) {
+        // The icon follows the source until the user chooses one.
+        if (!isIconChosen) icon = filler.habitIcon
+        choice = choice.copy(filler = filler)
+        error = null
+    }
+
+    // What was chosen without a key is taken once the user comes back with one.
+    var waitingForKey by rememberSaveable { mutableStateOf<Filler?>(null) }
+    LaunchedEffect(Unit) {
+        if (hasGarminKey) waitingForKey?.let(::pick)
+        waitingForKey = null
+    }
+
     fun save() {
         if (saving) return
         saving = true
@@ -146,10 +176,11 @@ private fun Form(
                 name = name,
                 icon = icon,
                 kind =
-                    when (type) {
-                        Type.YesNo -> HabitKind.YesNo
-                        Type.Count -> HabitKind.Count(target.number(), unit)
-                        Type.Timed -> HabitKind.Timed(minutes.number())
+                    when {
+                        choice.filler != Filler.Hand -> choice.kind
+                        type == Type.Count -> HabitKind.Count(target.number(), unit)
+                        type == Type.Timed -> HabitKind.Timed(minutes.number())
+                        else -> HabitKind.YesNo
                     },
                 schedule =
                     when (rhythm) {
@@ -158,11 +189,13 @@ private fun Form(
                         Rhythm.TimesAWeek -> HabitSchedule.TimesAWeek(times.number())
                         Rhythm.EveryDays -> HabitSchedule.EveryDays(interval.number())
                     },
+                source = choice.source,
             )
         scope.launch {
             try {
                 core.write {
-                    if (id == null) it.createHabit(next, today) else it.updateHabit(id, next, today)
+                    if (id == null) it.createHabit(next, countEarlier, today)
+                    else it.updateHabit(id, next, today)
                 }
                 onBack()
             } catch (e: BridgeException) {
@@ -187,6 +220,78 @@ private fun Form(
                 onBack,
             )
             HuginCard {
+                FieldLabel(stringResource(R.string.habit_source))
+                SourcePicker(
+                    choice.filler,
+                    onPick = {
+                        if (hasGarminKey || it == Filler.Hand || it == choice.filler) {
+                            pick(it)
+                        } else {
+                            waitingForKey = it
+                            onOpenGarmin()
+                        }
+                    },
+                )
+                if (choice.filler == Filler.Hand) {
+                    FieldLabel(stringResource(R.string.habit_type))
+                    PillPicker(
+                        Type.entries,
+                        type,
+                        label = { stringResource(it.label) },
+                        onPick = {
+                            type = it
+                            error = null
+                        },
+                    )
+                    when (type) {
+                        Type.YesNo -> {}
+                        Type.Count -> {
+                            FieldLabel(stringResource(R.string.habit_target))
+                            NumberField(
+                                HabitNumber.COUNT_TARGET,
+                                target,
+                                suffix = null,
+                                onChange = {
+                                    target = it
+                                    error = null
+                                },
+                            )
+                            Field(
+                                unit,
+                                stringResource(R.string.habit_unit),
+                                onChange = {
+                                    unit = it
+                                    error = null
+                                },
+                                KeyboardCapitalization.None,
+                            )
+                        }
+                        Type.Timed -> {
+                            FieldLabel(stringResource(R.string.habit_target))
+                            NumberField(
+                                HabitNumber.MINUTES_TARGET,
+                                minutes,
+                                stringResource(R.string.habit_minutes_unit),
+                                onChange = {
+                                    minutes = it
+                                    error = null
+                                },
+                            )
+                        }
+                    }
+                } else {
+                    SourceFields(
+                        choice,
+                        workoutTypes,
+                        onChange = {
+                            choice = it
+                            error = null
+                        },
+                    )
+                    if (id == null) CountEarlierSwitch(countEarlier) { countEarlier = it }
+                }
+            }
+            HuginCard {
                 Field(
                     name,
                     stringResource(R.string.habit_name),
@@ -196,59 +301,17 @@ private fun Form(
                     },
                     KeyboardCapitalization.Sentences,
                 )
-                Label(stringResource(R.string.habit_icon))
-                IconPicker(icon, onPick = { icon = it })
-            }
-            HuginCard {
-                Label(stringResource(R.string.habit_type))
-                PillPicker(
-                    Type.entries,
-                    type,
-                    label = { stringResource(it.label) },
+                FieldLabel(stringResource(R.string.habit_icon))
+                IconPicker(
+                    icon,
                     onPick = {
-                        type = it
-                        error = null
+                        icon = it
+                        isIconChosen = true
                     },
                 )
-                when (type) {
-                    Type.YesNo -> {}
-                    Type.Count -> {
-                        Label(stringResource(R.string.habit_target))
-                        NumberField(
-                            HabitNumber.COUNT_TARGET,
-                            target,
-                            suffix = null,
-                            onChange = {
-                                target = it
-                                error = null
-                            },
-                        )
-                        Field(
-                            unit,
-                            stringResource(R.string.habit_unit),
-                            onChange = {
-                                unit = it
-                                error = null
-                            },
-                            KeyboardCapitalization.None,
-                        )
-                    }
-                    Type.Timed -> {
-                        Label(stringResource(R.string.habit_target))
-                        NumberField(
-                            HabitNumber.MINUTES_TARGET,
-                            minutes,
-                            stringResource(R.string.habit_minutes_unit),
-                            onChange = {
-                                minutes = it
-                                error = null
-                            },
-                        )
-                    }
-                }
             }
             HuginCard {
-                Label(stringResource(R.string.habit_schedule))
+                FieldLabel(stringResource(R.string.habit_schedule))
                 PillPicker(
                     Rhythm.entries,
                     rhythm,
@@ -361,11 +424,6 @@ private fun HabitSchedule?.rhythm() =
         is HabitSchedule.TimesAWeek -> Rhythm.TimesAWeek
         is HabitSchedule.EveryDays -> Rhythm.EveryDays
     }
-
-@Composable
-private fun Label(text: String) {
-    Text(text, color = Palette.muted, style = MaterialTheme.typography.bodyMedium)
-}
 
 @Composable
 private fun Field(

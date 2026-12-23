@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +38,7 @@ import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.CardLabel
+import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.ProgressBar
 import de.hugin.app.ui.components.RoundButton
@@ -45,8 +47,7 @@ import de.hugin.app.ui.long
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
-import de.hugin.bridge.HabitKind
-import de.hugin.bridge.HabitNumber
+import de.hugin.bridge.HabitOrigin
 import de.hugin.bridge.HabitSheet
 import de.hugin.bridge.HabitStreak
 import de.hugin.bridge.maxHabitNumber
@@ -74,6 +75,7 @@ fun HabitSheet(
     val running = timer.of(id, habit.day)
     // What is being typed stays until the circle, a skip or the end of the timer replaces it.
     var typed by remember(habit.day, running?.id) { mutableStateOf<String?>(null) }
+    var dropping by rememberSaveable { mutableStateOf(false) }
     val sheet = rememberHuginSheetState(opensHalf = true)
     val scope = rememberCoroutineScope()
     HuginSheet(onClose, sheet) {
@@ -103,10 +105,8 @@ fun HabitSheet(
                 timer.skip(id, habit.day, skipped) { typed = null }
             },
         )
-        habit.kind.amountText(habit.amount)?.let { amount ->
-            val number =
-                if (habit.kind is HabitKind.Timed) HabitNumber.MINUTES_AMOUNT
-                else HabitNumber.COUNT_AMOUNT
+        val amount = habit.kind.amountText(habit.amount)
+        habit.number?.let { number ->
             NumberField(
                 number,
                 typed ?: habit.amount.takeIf { it > 0u }?.toString().orEmpty(),
@@ -120,10 +120,10 @@ fun HabitSheet(
                 enabled = habit.canTick,
                 max = maxHabitNumber(number),
             )
-            if (running == null) {
-                ProgressBar(habit.share)
-                Text(amount, color = Palette.muted, style = MaterialTheme.typography.bodyMedium)
-            }
+            if (running == null) ProgressBar(habit.share)
+        }
+        if (running == null) {
+            AmountRow(amount, habit.origin, onUseGarmin = { dropping = true })
         }
         if (running != null) {
             TimerPanel(running, timer, habit.day)
@@ -144,6 +144,44 @@ fun HabitSheet(
             StreakNumber(R.drawable.ic_trophy, R.string.habit_streak_best, streaks.best)
         }
         HabitCalendar(core, id, habit.day, today, onPickDay)
+    }
+    if (dropping) {
+        DeleteDialog(
+            stringResource(R.string.habit_use_garmin_question),
+            onDelete = {
+                typed = null
+                core.send { it.useGarminAgain(id, habit.day) }
+            },
+            onClose = { dropping = false },
+            action = stringResource(R.string.habit_use_garmin),
+        )
+    }
+}
+
+/** The amount and where it comes from, with the way back to what Garmin says. */
+@Composable
+private fun AmountRow(amount: String?, origin: HabitOrigin, onUseGarmin: () -> Unit) {
+    val text =
+        when (origin) {
+            is HabitOrigin.Hand -> amount ?: return
+            is HabitOrigin.HandOverGarmin -> amount ?: stringResource(R.string.habit_by_hand)
+            is HabitOrigin.Garmin ->
+                if (amount == null) stringResource(R.string.habit_from_garmin_only)
+                else stringResource(R.string.habit_from_garmin, amount)
+        }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Space.gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text,
+            Modifier.weight(1f),
+            color = Palette.muted,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (origin is HabitOrigin.HandOverGarmin) {
+            QuietButton(R.drawable.ic_sync, stringResource(R.string.habit_use_garmin), onUseGarmin)
+        }
     }
 }
 
@@ -196,12 +234,20 @@ private fun DayRow(
                 )
             }
         }
-        if (habit.canTick) SkipButton(habit.skipped) { onSkip(!habit.skipped) }
+        if (habit.canTick) {
+            if (habit.skipped) {
+                QuietButton(icon = null, stringResource(R.string.habit_unskip)) { onSkip(false) }
+            } else {
+                QuietButton(R.drawable.ic_skip, stringResource(R.string.habit_skip)) {
+                    onSkip(true)
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun SkipButton(skipped: Boolean, onClick: () -> Unit) {
+private fun QuietButton(@DrawableRes icon: Int?, text: String, onClick: () -> Unit) {
     OutlinedButton(
         onClick,
         Modifier.heightIn(min = Space.touchTarget),
@@ -209,10 +255,6 @@ private fun SkipButton(skipped: Boolean, onClick: () -> Unit) {
         border = BorderStroke(Space.border, Palette.outline),
         contentPadding = PaddingValues(horizontal = Space.card),
     ) {
-        if (skipped) {
-            Text(stringResource(R.string.habit_unskip))
-        } else {
-            IconAndText(R.drawable.ic_skip, stringResource(R.string.habit_skip))
-        }
+        if (icon == null) Text(text) else IconAndText(icon, text)
     }
 }

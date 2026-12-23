@@ -259,7 +259,7 @@ fn activity(row: &Row<'_>) -> rusqlite::Result<Activity> {
 
 impl Sport {
     /// Garmin has many types of each, such as `trail_running` and `virtual_ride`.
-    fn of(kind: &str) -> Self {
+    pub fn of(kind: &str) -> Self {
         let is = |parts: &[&str]| parts.iter().any(|part| kind.contains(part));
         if is(&["run"]) {
             Self::Run
@@ -277,8 +277,8 @@ impl Sport {
     }
 }
 
-/// `trail_running` as "Trail running".
-fn in_words(kind: &str) -> Option<String> {
+/// A type of activity such as `trail_running` as "Trail running".
+pub fn in_words(kind: &str) -> Option<String> {
     let words = kind.trim_end_matches("_v2").replace('_', " ");
     if words == "hiit" {
         return Some(words.to_uppercase());

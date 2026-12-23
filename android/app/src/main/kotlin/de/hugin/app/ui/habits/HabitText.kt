@@ -11,8 +11,11 @@ import de.hugin.app.ui.long
 import de.hugin.app.ui.short
 import de.hugin.bridge.HabitIcon
 import de.hugin.bridge.HabitKind
+import de.hugin.bridge.HabitOrigin
 import de.hugin.bridge.HabitProgress
+import de.hugin.bridge.HabitRow
 import de.hugin.bridge.HabitSchedule
+import de.hugin.bridge.HabitSource
 import de.hugin.bridge.HabitStreak
 import java.time.DayOfWeek
 
@@ -46,6 +49,35 @@ fun HabitKind.amountText(amount: UInt): String? =
                 stringResource(R.string.habit_minutes_amount, amount.toInt(), minutes.toInt())
             else stringResource(R.string.habit_amount_of, duration(amount), duration(minutes))
     }
+
+/** The amount, or the schedule where that says more; from Garmin it says so. */
+@Composable
+fun HabitRow.stateText(): String {
+    val garmin = origin as? HabitOrigin.Garmin
+    val shown = amount
+    if (garmin == null) return shown?.run { kind.amountText(amount) } ?: schedule.text()
+    val text =
+        when {
+            shown == null -> schedule.text()
+            shown.amount == 0u && garmin.soFar -> stringResource(R.string.habit_no_data_yet)
+            // The night is over when it is there.
+            shown.kind is HabitKind.Timed -> duration(shown.amount)
+            garmin.soFar -> stringResource(R.string.habit_so_far, source.amountText(shown.amount))
+            else -> source.amountText(shown.amount)
+        }
+    return stringResource(R.string.habit_from_garmin, text)
+}
+
+/** 61 min, 15 floors or 6,240 */
+@Composable
+private fun HabitSource?.amountText(amount: UInt): String {
+    val n = amount.toInt()
+    return when (this) {
+        is HabitSource.IntensityMinutes -> stringResource(R.string.duration_minutes, n)
+        is HabitSource.Floors -> pluralStringResource(R.plurals.habit_floors, n, n)
+        else -> stringResource(R.string.health_number, n)
+    }
+}
 
 /** 12 days */
 @Composable

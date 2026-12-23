@@ -254,18 +254,24 @@ impl From<garmin::Activity> for Activity {
         Self {
             id: a.id,
             day: a.day,
-            sport: match a.sport {
-                garmin::Sport::Run => Sport::Run,
-                garmin::Sport::Walk => Sport::Walk,
-                garmin::Sport::Ride => Sport::Ride,
-                garmin::Sport::Swim => Sport::Swim,
-                garmin::Sport::Strength => Sport::Strength,
-                garmin::Sport::Other => Sport::Other,
-            },
+            sport: a.sport.into(),
             name: a.name,
             minutes: a.minutes.map(whole),
             metres: a.metres,
             kcal: a.kcal.map(whole),
+        }
+    }
+}
+
+impl From<garmin::Sport> for Sport {
+    fn from(sport: garmin::Sport) -> Self {
+        match sport {
+            garmin::Sport::Run => Self::Run,
+            garmin::Sport::Walk => Self::Walk,
+            garmin::Sport::Ride => Self::Ride,
+            garmin::Sport::Swim => Self::Swim,
+            garmin::Sport::Strength => Self::Strength,
+            garmin::Sport::Other => Self::Other,
         }
     }
 }

@@ -296,9 +296,11 @@ private fun Screens(
             is Screen.HabitForm ->
                 HabitFormScreen(
                     core = core,
+                    garmin = garmin,
                     id = screen.id,
                     today = today,
                     onBack = back,
+                    onOpenGarmin = { open(Screen.Garmin) },
                     onDeleted = { show(stack.filter { it.isTab() }) },
                 )
         }

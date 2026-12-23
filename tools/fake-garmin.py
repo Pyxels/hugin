@@ -8,7 +8,9 @@ Point the app at it: sed -i -e 's#https://personal.connectapi.garmin.com#http://
 Keys:                whatever starts with "good" is accepted.
 Change how it acts:  curl localhost:8099/mode/<modes joined with +>, until the next change:
                      ok, reject (401), 429, 500 (empty, as behind a VPN), nosleep (500 for sleep),
-                     slow (8 s for each request but the sign-in), notuploaded (the watch last did yesterday at 17:00)
+                     slow (8 s for each request but the sign-in), notuploaded (the watch last did yesterday at 17:00),
+                     corrected (1,000 steps on the last four days, their activities take 5 minutes),
+                     deleted (no activities on the last four days)
 After a 500, opening the app does not sync for an hour: use the button.
 The watch was not worn four days ago, and two days ago there was only a nap.
 It prints every request without its key or token.
@@ -36,17 +38,29 @@ def is_unworn(day):
     return day == date.today() - timedelta(4)
 
 
+def steps(day):
+    today = date.today()
+    if "corrected" in modes and today - timedelta(3) <= day <= today:
+        return 1000
+    return 5000 + day.toordinal() * 37 % 6000
+
+
 def daily(day):
     n = day.toordinal()
     if is_unworn(day):
         return {
             "calendarDate": str(day),
-            "movement": {"steps": {"value": 0, "goal": 8000}},
+            "movement": {"steps": {"value": 0, "goal": 8000}, "floorsAscended": {"value": 0}},
+            "intensityMinutes": {"moderate": 0, "vigorous": 0, "goal": 150},
             "calories": {"burnedActive": 0, "burnedTotal": 1900},
         }
     record = {
         "calendarDate": str(day),
-        "movement": {"steps": {"value": 5000 + n * 37 % 6000, "goal": 8000}},
+        "movement": {
+            "steps": {"value": steps(day), "goal": 8000},
+            "floorsAscended": {"value": 4 + n * 7 % 15},
+        },
+        "intensityMinutes": {"moderate": n * 11 % 40, "vigorous": n * 3 % 20, "goal": 150},
         "heartRate": {} if missing(day, 11) else {"restingValue": 50 + n * 5 % 7},
         "stress": {"avgLevel": -1 if missing(day, 13) else 25 + n % 9},
         "calories": {"burnedActive": 300 + n * 53 % 500, "burnedTotal": 2400},
@@ -97,6 +111,8 @@ SPORTS = [
 
 def activity(day):
     kind, metres, seconds = SPORTS[day.toordinal() // 2 % len(SPORTS)]
+    if "corrected" in modes and day >= date.today() - timedelta(3):
+        seconds = 300
     return {
         "activityId": day.toordinal(),
         "activityName": "Made up",
@@ -139,6 +155,8 @@ def answer(path, query):
     if "/hrv/daily/" in path:
         return {"hrvSummaries": [hrv(d) for d in days if not is_unworn(d)]}
     if "/search/activities" in path:
+        if "deleted" in modes:
+            days = [d for d in days if d < date.today() - timedelta(3)]
         every_other = [activity(d) for d in reversed(days) if d.toordinal() % 2]
         start = int(query["start"])
         return every_other[start : start + PAGE]

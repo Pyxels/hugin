@@ -134,6 +134,18 @@ impl Rule {
     pub fn can_be_timed(&self) -> bool {
         !self.archived && self.source.is_none() && matches!(self.kind, Kind::Timed { .. })
     }
+
+    /// What the amount of a day is stepped as. None for a yes/no habit.
+    pub fn amount_number(&self) -> Option<Number> {
+        Some(match (&self.source, &self.kind) {
+            (_, Kind::YesNo) => return None,
+            (Some(Source::Steps), _) => Number::StepsAmount,
+            (Some(Source::Sleep), _) => Number::SleepAmount,
+            (Some(Source::IntensityMinutes), _) => Number::IntensityAmount,
+            (_, Kind::Count { .. }) => Number::CountAmount,
+            (_, Kind::Timed { .. }) => Number::MinutesAmount,
+        })
+    }
 }
 
 /// How a rule is stored: `kind`, `target` and `unit`, `schedule` and `schedule_value`, `source`,
@@ -228,12 +240,19 @@ impl RuleColumns {
 }
 
 /// The numbers a habit takes, each with its limits.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Number {
     CountTarget,
     CountAmount,
     MinutesTarget,
     MinutesAmount,
+    StepsTarget,
+    StepsAmount,
+    SleepTarget,
+    SleepAmount,
+    IntensityTarget,
+    IntensityAmount,
+    WorkoutMinutes,
     TimesAWeek,
     EveryDays,
 }
@@ -241,10 +260,10 @@ pub enum Number {
 impl Number {
     fn limits(self) -> RangeInclusive<u32> {
         match self {
-            Self::CountTarget => 1..=999_999,
-            Self::CountAmount => 0..=999_999,
-            Self::MinutesTarget => 1..=1440,
-            Self::MinutesAmount => 0..=1440,
+            Self::CountTarget | Self::StepsTarget | Self::IntensityTarget => 1..=999_999,
+            Self::CountAmount | Self::StepsAmount | Self::IntensityAmount => 0..=999_999,
+            Self::MinutesTarget | Self::SleepTarget | Self::WorkoutMinutes => 1..=1440,
+            Self::MinutesAmount | Self::SleepAmount => 0..=1440,
             Self::TimesAWeek => 1..=7,
             Self::EveryDays => 2..=365,
         }
@@ -259,13 +278,27 @@ impl Number {
         *self.limits().end()
     }
 
-    /// The next number up or down, None past the limits.
+    /// How far one tap goes.
+    fn step_size(self) -> u32 {
+        match self {
+            Self::StepsTarget | Self::StepsAmount => 1000,
+            Self::SleepTarget | Self::SleepAmount => 30,
+            Self::IntensityTarget | Self::IntensityAmount | Self::WorkoutMinutes => 10,
+            _ => 1,
+        }
+    }
+
+    /// The next number up or down, None past the limits. A large step up from the lowest number
+    /// counts from 0: from 1 to 1,000, not 1,001.
     pub fn step(self, value: u32, up: bool) -> Option<u32> {
         let limits = self.limits();
-        let next = if up {
-            value.saturating_add(1)
+        let size = self.step_size();
+        let next = if !up {
+            value.saturating_sub(size)
+        } else if size > 1 && value <= *limits.start() {
+            size
         } else {
-            value.saturating_sub(1)
+            value.saturating_add(size)
         }
         .clamp(*limits.start(), *limits.end());
         let moved = if up { next > value } else { next < value };
@@ -328,5 +361,34 @@ impl FromSql for Icon {
         let stored = value.as_str()?;
         let icon = ICONS.iter().find(|(_, name)| *name == stored);
         icon.map(|(icon, _)| *icon).ok_or(FromSqlError::InvalidType)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_step_is_as_long_as_the_number_needs() {
+        let up = |number: Number, value| number.step(value, true);
+        let down = |number: Number, value| number.step(value, false);
+        assert_eq!(up(Number::StepsTarget, 8000), Some(9000));
+        assert_eq!(up(Number::StepsTarget, 8500), Some(9500));
+        assert_eq!(up(Number::SleepTarget, 450), Some(480));
+        assert_eq!(down(Number::IntensityTarget, 30), Some(20));
+        assert_eq!(down(Number::WorkoutMinutes, 30), Some(20));
+        assert_eq!(up(Number::CountTarget, 10), Some(11));
+        assert_eq!(down(Number::MinutesTarget, 20), Some(19));
+
+        // To the limits and back.
+        assert_eq!(down(Number::StepsTarget, 500), Some(1));
+        assert_eq!(down(Number::StepsTarget, 1), None);
+        assert_eq!(up(Number::StepsTarget, 1), Some(1000));
+        assert_eq!(down(Number::StepsAmount, 500), Some(0));
+        assert_eq!(up(Number::StepsAmount, 0), Some(1000));
+        assert_eq!(up(Number::SleepAmount, 1430), Some(1440));
+        assert_eq!(up(Number::SleepAmount, 1440), None);
+        assert_eq!(up(Number::CountTarget, 1), Some(2));
+        assert_eq!(up(Number::EveryDays, 2), Some(3));
     }
 }

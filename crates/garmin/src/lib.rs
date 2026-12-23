@@ -22,7 +22,8 @@ pub use sync::{PAUSE, Synced, check_key, import_step, key_stored, sync};
 pub use tables::holding;
 pub use view::{
     Activity, Latest, Length, MoreNumbers, Night, Numbers, Sport, Trend, WeekNight, activities,
-    has_data, has_fetched_activities, has_fetched_sleep, last_night, more_numbers, numbers, week,
+    has_data, has_fetched_activities, has_fetched_sleep, in_words, last_night, more_numbers,
+    numbers, week,
 };
 
 /// Each record is stored whole in `raw`, next to the values Hugin uses. Local times are the wall

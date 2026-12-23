@@ -7,8 +7,8 @@ use jiff::civil::Date;
 use crate::HabitError;
 use crate::edit::Draft;
 use crate::history::{self, Habit, monday};
-use crate::rule::{Icon, Kind, Schedule};
-use crate::source::Origin;
+use crate::rule::{Icon, Kind, Number, Schedule};
+use crate::source::{Origin, Source};
 use crate::streak::{DayState, Dot, Streak, Streaks};
 use crate::timer;
 
@@ -44,6 +44,8 @@ pub struct Row {
     /// Counted and timed habits, where it says more than the schedule.
     pub amount: Option<Amount>,
     pub origin: Origin,
+    /// None by hand.
+    pub source: Option<Source>,
     /// Whether a timer can fill it.
     pub can_be_timed: bool,
     /// How far the day is, or the week of a habit due n times a week. None without a bar.
@@ -95,6 +97,8 @@ pub struct Detail {
     pub kind: Kind,
     pub schedule: Schedule,
     pub amount: u32,
+    /// What the amount is stepped as, None for a yes/no habit.
+    pub number: Option<Number>,
     pub done: bool,
     pub skipped: bool,
     pub origin: Origin,
@@ -184,6 +188,7 @@ pub fn detail(store: &Store, id: &str, day: Date) -> Result<Option<Detail>, Habi
             kind: rule.kind.clone(),
             schedule: rule.schedule,
             amount: habit.amount(day),
+            number: rule.amount_number(),
             done: habit.is_done(day),
             // A timer can make a skipped day done, and takes the skip back when it is logged.
             skipped: habit.skips.contains(&day) && !habit.is_done(day),
@@ -236,9 +241,12 @@ pub fn form(store: &Store, id: &str, today: Date) -> Result<Option<Form>, HabitE
     }))
 }
 
-/// The imported types of workouts as Garmin names them, those of the most days first.
-pub fn workout_types(store: &Store) -> Result<Vec<String>, HabitError> {
-    Ok(metric::workout_types(store.conn())?)
+/// The imported types of workouts as Garmin names them, those of the most days first, and `chosen`
+/// if it is not among them.
+pub fn workout_types(store: &Store, chosen: Option<String>) -> Result<Vec<String>, HabitError> {
+    let mut types = metric::workout_types(store.conn())?;
+    types.extend(chosen.filter(|kind| !types.contains(kind)));
+    Ok(types)
 }
 
 /// Whether a habit is among those a day is measured by.
@@ -252,11 +260,13 @@ fn row(habit: &Habit, day: Date, today: Date) -> Row {
     let done = habit.is_done(day);
     let started = amount > 0 && !done;
     let measured = rule.kind != Kind::YesNo;
+    // Garmin has nothing to say of a day to come.
+    let is_ahead = day > today && habit.source(day).is_some();
     let (shows_amount, share) = match rule.schedule {
         // The week is what counts, unless the day has begun.
         Schedule::TimesAWeek(n) if !started => (false, Some(share(habit.done_in_week(day), n))),
         _ => (
-            measured && (started || counts(habit, day, today)),
+            measured && !is_ahead && (started || counts(habit, day, today)),
             measured.then(|| share(amount, rule.kind.target())),
         ),
     };
@@ -279,6 +289,7 @@ fn row(habit: &Habit, day: Date, today: Date) -> Row {
             kind: rule.kind.clone(),
         }),
         origin: habit.origin(day),
+        source: rule.source.clone(),
         can_be_timed: rule.can_be_timed(),
         share,
         dots: habit.dots(today),

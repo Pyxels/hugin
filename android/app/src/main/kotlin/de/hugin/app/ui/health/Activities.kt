@@ -1,5 +1,6 @@
 package de.hugin.app.ui.health
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -198,7 +199,8 @@ private fun distance(metres: Double): String =
     if (metres.roundToInt() < 1000) stringResource(R.string.activity_metres, metres)
     else stringResource(R.string.activity_km, metres / 1000)
 
-private fun Sport.icon() =
+@DrawableRes
+fun Sport.icon(): Int =
     when (this) {
         Sport.RUN -> R.drawable.ic_run
         Sport.WALK -> R.drawable.ic_steps
