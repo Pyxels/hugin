@@ -1,6 +1,8 @@
 //! The SQLite database every module shares: the connection and the migrations.
 //! A module owns its tables and hands its [`Migrations`] to [`Store::open`].
 
+pub mod metric;
+
 use std::path::Path;
 use std::time::Duration;
 

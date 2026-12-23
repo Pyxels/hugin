@@ -1,0 +1,130 @@
+//! What to fetch next, and whether to.
+
+use jiff::ToSpan;
+use jiff::civil::Date;
+
+use crate::Status;
+
+/// Fetched again by every sync, because past days change.
+const SYNC_DAYS: i32 = 14;
+
+/// How far the import looks beyond the oldest data.
+const YEARS_WITHOUT_DATA: i32 = 2;
+
+const HOUR: i64 = 3_600_000;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Kind {
+    Daily,
+    Sleep,
+    Hrv,
+    Activities,
+}
+
+impl Kind {
+    pub const ALL: [Self; 4] = [Self::Daily, Self::Sleep, Self::Hrv, Self::Activities];
+
+    /// How it is stored.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Daily => "daily",
+            Self::Sleep => "sleep",
+            Self::Hrv => "hrv",
+            Self::Activities => "activities",
+        }
+    }
+
+    /// The most days one request may ask for. Activities have no limit, but come in pages.
+    fn max_days(self) -> i32 {
+        match self {
+            Self::Sleep => 31,
+            Self::Daily | Self::Hrv | Self::Activities => 365,
+        }
+    }
+}
+
+/// Days, both ends included.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Range {
+    pub from: Date,
+    pub to: Date,
+}
+
+impl Range {
+    fn back_from(to: Date, days: i32) -> Self {
+        let from = to.saturating_sub((days - 1).days());
+        Self { from, to }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Trigger {
+    Button,
+    AppOpened,
+    /// The schedule, which keeps the chosen interval itself.
+    Background,
+}
+
+pub(crate) fn is_due(status: &Status, trigger: Trigger, now: i64) -> bool {
+    if trigger == Trigger::Button {
+        return true;
+    }
+    if status.key_rejected {
+        return false;
+    }
+    // A last sync in the future means the phone's clock was changed.
+    let recent = |at: i64| (0..=HOUR).contains(&(now - at));
+    trigger == Trigger::Background
+        || !(status.synced_at.is_some_and(recent) || status.unanswered_at.is_some_and(recent))
+}
+
+/// The last two weeks, or after a longer break everything that may have changed since.
+pub(crate) fn sync_range(today: Date, synced: Option<Date>) -> Range {
+    let recent = Range::back_from(today, SYNC_DAYS);
+    match synced {
+        Some(day) if day < recent.from => Range {
+            from: Range::back_from(day, SYNC_DAYS).from,
+            to: today,
+        },
+        _ => recent,
+    }
+}
+
+/// The requests that fetch a range, newest first. Activities stay whole, because only a whole
+/// range shows which ones are gone.
+pub(crate) fn requests(kind: Kind, range: Range) -> Vec<Range> {
+    if kind == Kind::Activities {
+        return vec![range];
+    }
+    let mut parts = Vec::new();
+    let mut to = range.to;
+    while to >= range.from {
+        let part = Range::back_from(to, kind.max_days());
+        parts.push(Range {
+            from: part.from.max(range.from),
+            to,
+        });
+        to = part.from.saturating_sub(1.day());
+    }
+    parts
+}
+
+/// The next step of the import, given the oldest day `reached` of each kind and the oldest day
+/// with data of any. The kind that is furthest behind comes first, so that all go back together.
+/// None when the import has not begun or is done.
+pub(crate) fn next_import(
+    reached: &[(Kind, Date)],
+    oldest_data: Option<Date>,
+    today: Date,
+) -> Option<(Kind, Range)> {
+    let end = oldest_data
+        .unwrap_or(today)
+        .saturating_sub(YEARS_WITHOUT_DATA.years());
+    let (kind, day) = reached
+        .iter()
+        .copied()
+        .filter(|(_, day)| *day > end)
+        .min_by_key(|(_, day)| std::cmp::Reverse(*day))?;
+    let to = day.saturating_sub(1.day());
+    Some((kind, Range::back_from(to, kind.max_days())))
+}

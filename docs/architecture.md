@@ -20,7 +20,11 @@ Screen → `Core.read/write` (off the main thread) → generated bindings → `b
 
 ## Across modules
 
-Modules never call each other. A module publishes its daily numbers (steps, sleep hours, kcal, weight) to a shared `daily_metric(day, key, value)` table in `store`; habits and later insights read from it. The table is built with the first feature that needs it.
+Modules never call each other. A module publishes its daily numbers (steps, sleep minutes, kcal, weight) to a shared `daily_metric(day, key, value)` table in `store`; habits and later insights read from it. `hugin_store::metric` holds its keys and units, and its `MIGRATIONS` need an entry in `MODULES` too.
+
+## Garmin
+
+Kotlin keeps the key and the token, encrypted by the Android Keystore, and passes both to each call; the core stores neither, because an export holds the whole database. The store is not locked during a request.
 
 ## A new module
 

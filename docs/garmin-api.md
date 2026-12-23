@@ -22,7 +22,7 @@ What the import relies on, as of December 2026. Official: [FAQ](https://develope
 | Activities | `/activitylist-service/activities/search/activities?startDate=&endDate=&start=&limit=` | paged |
 
 - Ranges include both ends. Days without data are left out; HRV answers 204 without a body.
-- Activities: advance `start` by the number received, stop at an empty page.
+- Activities: each page starts with the last activity of the page before; if it does not, the list has shifted and is fetched from the start again. A page with fewer than 20 is taken for the last (`limit` is 100, the real cap is unknown). Before something is deleted, one more page has to bring nothing new.
 - Daily (`data[]`): `calendarDate`, `movement.steps.value` and `.goal` (changes daily), `movement.floorsAscended.value`, `heartRate.restingValue` (falls back to the day's minimum), `stress.avgLevel` (negative: not measurable*), `bodyBattery.latestValue`, `.minValue`, `.maxValue`, `calories.burnedActive` and `.burnedTotal`, `intensityMinutes.moderate`, `.vigorous` and `.goal` (looks weekly). Oldest day first; today ends at the last watch sync (`wellnessChronology.endTimestampLocal`).
 - Sleep: `calendarDate` (the day of waking up), `sleepTimeSeconds` (without naps), `napTimeSeconds`, `deepSleepSeconds`, `lightSleepSeconds`, `remSleepSeconds`, `awakeSleepSeconds`, `sleepStartTimestampGMT` and `Local`, `sleepEndTimestampGMT` and `Local`, `sleepScores.overall.value`, `sleepNeed.actual` (minutes). Times are epoch milliseconds, the local ones wall-clock time written as UTC; the specification says date strings.
 - HRV (`hrvSummaries[]`): `calendarDate`, `lastNightAvg`, `weeklyAvg`, `status`.

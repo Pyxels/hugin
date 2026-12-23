@@ -1,5 +1,5 @@
 ---
-status: ready
+status: in-progress
 ---
 
 # Garmin sync
@@ -22,9 +22,9 @@ Import
 
 Sync
 - In the background with any network, every 3 hours; Settings offers 1, 3, 6 and 12 hours and off. Also on opening the app when the last sync is over an hour old, and by button, whatever the setting. Only one runs at a time.
-- Each sync fetches the last 14 days again and overwrites them. An activity missing from a completely fetched window was deleted in Garmin and is deleted in Hugin.
+- Each sync fetches the last 14 days again, after a longer break everything since the last sync, and overwrites them. An activity missing from a completely fetched window was deleted in Garmin and is deleted in Hugin.
 - Hugin goes easy on Garmin: one request at a time with a pause between them, the largest range each call allows, one token reused until it expires, and no automatic retry before the next sync.
-- Failures keep the old data. The texts differ for: offline, key rejected, Garmin not answering (this includes its empty 500 behind a VPN, which never counts as a bad key), and too many requests, after which syncing waits.
+- Failures keep the old data. The texts differ for: offline, key rejected, Garmin not answering (this includes its empty 500 behind a VPN, which never counts as a bad key), and too many requests, after which syncing waits. A rejected key is only tried again by button. When Garmin does not answer for one kind of data, the others are still synced and imported.
 
 ## Acceptance
 

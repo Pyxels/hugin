@@ -1,0 +1,153 @@
+//! Stores the records. A record fetched again replaces the one before.
+
+use std::collections::HashSet;
+
+use hugin_store::metric;
+use jiff::civil::Date;
+use rusqlite::Connection;
+use serde_json::Value;
+
+use crate::plan::{Kind, Range};
+use crate::record::{Activity, Day, Hrv, Sleep, activity_id};
+
+pub(crate) fn save(conn: &Connection, kind: Kind, records: &[Value]) -> rusqlite::Result<()> {
+    for record in records {
+        let raw = record.to_string();
+        match kind {
+            Kind::Daily => Day::parse(record).map(|day| save_day(conn, &day, &raw)),
+            Kind::Sleep => Sleep::parse(record).map(|sleep| save_sleep(conn, &sleep, &raw)),
+            Kind::Hrv => Hrv::parse(record).map(|hrv| save_hrv(conn, &hrv, &raw)),
+            Kind::Activities => Activity::parse(record).map(|a| save_activity(conn, &a, &raw)),
+        }
+        .transpose()?;
+    }
+    Ok(())
+}
+
+fn save_day(conn: &Connection, d: &Day, raw: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO garmin_day (day, steps, steps_goal, floors, resting_heart_rate,
+             stress, body_battery, active_kcal, total_kcal, moderate_minutes, vigorous_minutes, raw)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        (
+            d.day,
+            d.steps,
+            d.steps_goal,
+            d.floors,
+            d.resting_heart_rate,
+            d.stress,
+            d.body_battery,
+            d.active_kcal,
+            d.total_kcal,
+            d.moderate_minutes,
+            d.vigorous_minutes,
+            raw,
+        ),
+    )?;
+    for (key, value) in [
+        (metric::STEPS, d.steps),
+        (metric::FLOORS, d.floors),
+        (metric::RESTING_HEART_RATE, d.resting_heart_rate),
+        (metric::STRESS, d.stress),
+        (metric::BODY_BATTERY, d.body_battery),
+        (metric::ACTIVE_KCAL, d.active_kcal),
+        (metric::TOTAL_KCAL, d.total_kcal),
+        (metric::INTENSITY_MINUTES, d.intensity_minutes()),
+    ] {
+        metric::publish(conn, d.day, key, value.map(|v| v as f64))?;
+    }
+    Ok(())
+}
+
+fn save_sleep(conn: &Connection, s: &Sleep, raw: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO garmin_sleep (day, started_local, ended_local, asleep_seconds,
+             nap_seconds, deep_seconds, light_seconds, rem_seconds, awake_seconds, score,
+             need_minutes, raw)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        (
+            s.day,
+            s.started_local,
+            s.ended_local,
+            s.asleep_seconds,
+            s.nap_seconds,
+            s.deep_seconds,
+            s.light_seconds,
+            s.rem_seconds,
+            s.awake_seconds,
+            s.score,
+            s.need_minutes,
+            raw,
+        ),
+    )?;
+    let minutes = s.asleep_seconds.map(|s| (s / 60) as f64);
+    metric::publish(conn, s.day, metric::SLEEP_MINUTES, minutes)
+}
+
+fn save_hrv(conn: &Connection, h: &Hrv, raw: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO garmin_hrv (day, last_night, raw) VALUES (?1, ?2, ?3)",
+        (h.day, h.last_night, raw),
+    )?;
+    metric::publish(conn, h.day, metric::HRV, h.last_night.map(|v| v as f64))
+}
+
+fn save_activity(conn: &Connection, a: &Activity, raw: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO garmin_activity (id, day, started_local, type, name, seconds,
+             metres, kcal, raw)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        (
+            a.id,
+            a.day,
+            a.started_local,
+            &a.kind,
+            &a.name,
+            a.seconds,
+            a.metres,
+            a.kcal,
+            raw,
+        ),
+    )?;
+    Ok(())
+}
+
+/// The stored activities of a completely fetched range that Garmin no longer has. Those of its
+/// first day are left out: if Garmin goes by UTC, it files some of them under the day before.
+pub(crate) fn missing(
+    conn: &Connection,
+    range: Range,
+    fetched: &[Value],
+) -> rusqlite::Result<Vec<i64>> {
+    let ids: Option<HashSet<i64>> = fetched.iter().map(activity_id).collect();
+    // A record without a readable id could be any of them.
+    let Some(ids) = ids else {
+        return Ok(Vec::new());
+    };
+    let mut stmt = conn.prepare("SELECT id FROM garmin_activity WHERE day > ?1 AND day <= ?2")?;
+    let stored = stmt.query_map((range.from, range.to), |row| row.get(0))?;
+    let mut stored = stored.collect::<rusqlite::Result<Vec<i64>>>()?;
+    stored.retain(|id| !ids.contains(id));
+    Ok(stored)
+}
+
+pub(crate) fn delete(conn: &Connection, activities: &[i64]) -> rusqlite::Result<()> {
+    for id in activities {
+        conn.execute("DELETE FROM garmin_activity WHERE id = ?1", [id])?;
+    }
+    Ok(())
+}
+
+/// The first day with anything measured. Records that are empty or only hold estimates do not
+/// count, else the import might never end.
+pub(crate) fn oldest_data(conn: &Connection) -> rusqlite::Result<Option<Date>> {
+    conn.query_row(
+        "SELECT min(day) FROM (
+             SELECT min(day) AS day FROM garmin_day WHERE steps > 0 OR resting_heart_rate > 0
+             UNION ALL SELECT min(day) FROM garmin_sleep WHERE asleep_seconds > 0
+             UNION ALL SELECT min(day) FROM garmin_hrv WHERE last_night > 0
+             UNION ALL SELECT min(day) FROM garmin_activity)",
+        (),
+        |row| row.get(0),
+    )
+}

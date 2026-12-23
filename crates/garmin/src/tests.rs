@@ -1,0 +1,524 @@
+//! Made-up records only.
+
+use hugin_store::{Store, metric};
+use jiff::ToSpan;
+use jiff::civil::{Date, date};
+use serde_json::{Value, json};
+
+use crate::client::{Token, jwt};
+use crate::paging::{Next, Paging};
+use crate::plan::{Kind, Range, is_due, next_import, requests, sync_range};
+use crate::record::{Activity, Day, Hrv, Sleep, list, records};
+use crate::state::{
+    failed, finished, imported, progress, reached, stuck, succeeded, synced, unanswered,
+};
+use crate::tables::{missing, oldest_data, save};
+use crate::{Failure, Import, KeyHint, MIGRATIONS, Status, Trigger, key_hint, status};
+
+const HOUR: i64 = 3_600_000;
+const TODAY: Date = date(2026, 12, 20);
+
+fn store() -> Store {
+    Store::open_in_memory(&[metric::MIGRATIONS, MIGRATIONS]).unwrap()
+}
+
+/// The first sync, of all kinds.
+fn first_sync(store: &Store) -> Range {
+    let range = sync_range(TODAY, None);
+    for kind in Kind::ALL {
+        synced(store.conn(), kind, range, None).unwrap();
+    }
+    range
+}
+
+fn range(from: Date, to: Date) -> Range {
+    Range { from, to }
+}
+
+fn published(store: &Store, key: &str) -> Vec<(Date, f64)> {
+    let mut stmt = store
+        .conn()
+        .prepare("SELECT day, value FROM daily_metric WHERE key = ?1 ORDER BY day")
+        .unwrap();
+    let rows = stmt.query_map([key], |r| Ok((r.get(0)?, r.get(1)?)));
+    rows.unwrap().map(Result::unwrap).collect()
+}
+
+#[test]
+fn a_record_survives_missing_and_odd_fields() {
+    assert_eq!(
+        Day::parse(&json!({
+            "calendarDate": "2026-12-01",
+            "movement": { "steps": { "value": "1234", "goal": null }, "floorsAscended": 3 },
+            "heartRate": { "restingValue": 50.6 },
+            "stress": { "avgLevel": -1 },
+            "bodyBattery": [],
+            "calories": { "burnedActive": 0 },
+            "intensityMinutes": { "vigorous": 10 },
+        })),
+        Some(Day {
+            day: date(2026, 12, 1),
+            steps: Some(1234),
+            steps_goal: None,
+            floors: None,
+            resting_heart_rate: Some(51),
+            stress: None,
+            body_battery: None,
+            active_kcal: Some(0),
+            total_kcal: None,
+            moderate_minutes: None,
+            vigorous_minutes: Some(10),
+        })
+    );
+    assert_eq!(
+        Hrv::parse(&json!({ "calendarDate": "2026-12-01" })).unwrap(),
+        Hrv {
+            day: date(2026, 12, 1),
+            last_night: None
+        }
+    );
+    let bare = Activity::parse(&json!({ "activityId": "7" })).unwrap();
+    assert_eq!((bare.id, bare.day, bare.seconds), (7, None, None));
+
+    // Only what has no day or id at all cannot be stored.
+    assert_eq!(Day::parse(&json!({ "movement": {} })), None);
+    assert_eq!(Sleep::parse(&json!("odd")), None);
+    assert_eq!(Activity::parse(&json!({ "activityName": "Run" })), None);
+}
+
+#[test]
+fn times_come_as_milliseconds_or_as_text() {
+    let wake = date(2026, 12, 1).at(6, 45, 0, 0);
+    for end in [
+        json!(1_796_107_500_000_i64),
+        json!("1796107500000"),
+        json!("2026-12-01T06:45:00.0"),
+        json!("2026-12-01 06:45:00"),
+        json!("2026-12-01T06:45:00Z"),
+    ] {
+        let sleep = Sleep::parse(&json!({ "sleepEndTimestampLocal": end })).unwrap();
+        assert_eq!(sleep.ended_local, Some(wake), "{end}");
+        assert_eq!(sleep.day, wake.date());
+    }
+    // An activity after midnight belongs to its local day.
+    let run = Activity::parse(&json!({
+        "activityId": 1,
+        "startTimeLocal": "2026-12-02 00:15:00",
+        "startTimeGMT": "2026-12-01 23:15:00",
+    }));
+    assert_eq!(run.unwrap().day, Some(date(2026, 12, 2)));
+}
+
+#[test]
+fn an_answer_is_a_list_or_nothing_or_a_failure() {
+    let two = Ok(vec![json!(1), json!(2)]);
+    assert_eq!(records("[1, 2]", "data"), two);
+    assert_eq!(records(r#"{"data": [1, 2], "more": 3}"#, "data"), two);
+    for none in ["", " \n", "null", r#"{"data": null}"#, "[]"] {
+        assert_eq!(records(none, "data"), Ok(vec![]), "{none}");
+        let empty_list = if none == "[]" {
+            Ok(vec![])
+        } else {
+            Err(Failure::NotAnswering)
+        };
+        assert_eq!(list(none, "data"), empty_list, "{none}");
+    }
+    // Else the import would take it for two years without data.
+    for odd in ["<html>", r#"{"message": "oops"}"#, "[1, 2", "5"] {
+        assert_eq!(records(odd, "data"), Err(Failure::NotAnswering), "{odd}");
+    }
+    assert_eq!(jwt("\"a.b.c\"\n").as_deref(), Some("a.b.c"));
+    assert_eq!(jwt("<html>a.b.c d</html>"), None);
+}
+
+#[test]
+fn failures_are_told_apart() {
+    let status = |code, retry| Failure::of_status(code, retry, 0);
+    assert_eq!(status(204, None), None);
+    assert_eq!(status(401, None), Some(Failure::KeyRejected));
+    for other in [302, 400, 403, 500, 503] {
+        assert_eq!(status(other, None), Some(Failure::NotAnswering));
+    }
+    for (retry, hours) in [
+        (None, 1),
+        (Some("5"), 1),
+        (Some("7200"), 2),
+        (Some("4000000000"), 24),
+        (Some("Mon, 21 Dec 2026 10:00:00 GMT"), 1),
+    ] {
+        let until = hours * HOUR;
+        assert_eq!(status(429, retry), Some(Failure::TooManyRequests { until }));
+    }
+    use ureq::Error;
+    assert_eq!(
+        Failure::of_transport(&Error::HostNotFound),
+        Failure::Offline
+    );
+    assert_eq!(
+        Failure::of_transport(&Error::Timeout(ureq::Timeout::Global)),
+        Failure::NotAnswering
+    );
+}
+
+#[test]
+fn secrets_do_not_show_in_debug_output() {
+    let token = Token {
+        jwt: "a.b.c".into(),
+        expires_at: 1,
+    };
+    assert_eq!(format!("{token:?}"), "Token");
+}
+
+#[test]
+fn a_sync_is_due_by_trigger_age_and_failure() {
+    let now = 100 * HOUR;
+    let due = |synced_at, key_rejected, trigger| {
+        let status = Status {
+            synced_at,
+            unanswered_at: None,
+            failure: None,
+            key_rejected,
+            import: Import::Done,
+        };
+        is_due(&status, trigger, now)
+    };
+    assert!(due(None, false, Trigger::AppOpened));
+    assert!(!due(Some(now - HOUR), false, Trigger::AppOpened));
+    assert!(due(Some(now - HOUR - 1), false, Trigger::AppOpened));
+    assert!(due(Some(now + HOUR), false, Trigger::AppOpened));
+    assert!(due(Some(now), false, Trigger::Background));
+    // A rejected key is only tried again by hand.
+    assert!(!due(None, true, Trigger::Background));
+    assert!(due(None, true, Trigger::Button));
+
+    let wait = Failure::TooManyRequests { until: now };
+    assert!(wait.holds_back(now - 1));
+    assert!(!wait.holds_back(now));
+    assert!(!wait.holds_back(now - 48 * HOUR));
+}
+
+#[test]
+fn a_sync_covers_two_weeks_or_the_break() {
+    let two_weeks = range(date(2026, 12, 7), TODAY);
+    for synced in [
+        None,
+        Some(TODAY),
+        Some(date(2026, 12, 7)),
+        Some(date(2027, 1, 9)),
+    ] {
+        assert_eq!(sync_range(TODAY, synced), two_weeks);
+    }
+    // One request per kind, and the token.
+    let count: usize = Kind::ALL.map(|k| requests(k, two_weeks).len()).iter().sum();
+    assert_eq!(count, 4);
+
+    let long = sync_range(TODAY, Some(date(2026, 11, 20)));
+    assert_eq!(long, range(date(2026, 11, 7), TODAY));
+    assert_eq!(
+        requests(Kind::Sleep, long),
+        [
+            range(date(2026, 11, 20), TODAY),
+            range(date(2026, 11, 7), date(2026, 11, 19)),
+        ]
+    );
+    assert_eq!(requests(Kind::Activities, long), [long]);
+}
+
+/// Runs the import against an account with data since `since`; returns the requests.
+fn import(store: &Store, since: Date, stop_after: usize) -> Vec<(Kind, Range)> {
+    let conn = store.conn();
+    let mut done = Vec::new();
+    while done.len() < stop_after {
+        let next = next_import(
+            &reached(&progress(conn).unwrap()),
+            oldest_data(conn).unwrap(),
+            TODAY,
+        );
+        let Some((kind, part)) = next else { break };
+        if kind == Kind::Daily && part.to >= since {
+            let day = part.from.max(since);
+            let record =
+                json!({ "calendarDate": day.to_string(), "movement": { "steps": { "value": 1 } } });
+            save(conn, kind, &[record]).unwrap();
+        }
+        imported(conn, kind, part).unwrap();
+        done.push((kind, part));
+    }
+    done
+}
+
+#[test]
+fn the_import_goes_back_until_two_years_without_data() {
+    let store = store();
+    let conn = store.conn();
+    assert_eq!(status(conn, TODAY).unwrap().import, Import::NotBegun);
+    assert_eq!(import(&store, TODAY, 1), []);
+
+    let first = first_sync(&store);
+    let since = date(2023, 5, 1);
+    let mut done = import(&store, since, 7);
+    assert!(matches!(
+        status(conn, TODAY).unwrap().import,
+        Import::Reached(_)
+    ));
+    // Killed and started again, it goes on where it was.
+    done.extend(import(&store, since, usize::MAX));
+    assert_eq!(status(conn, TODAY).unwrap().import, Import::Done);
+
+    for kind in Kind::ALL {
+        let parts = done.iter().filter(|(k, _)| *k == kind).map(|(_, r)| *r);
+        let end = parts.fold(first.from, |newer, part| {
+            assert_eq!(part.to, newer.yesterday().unwrap(), "no gap, newest first");
+            part.from
+        });
+        assert!(end <= date(2021, 5, 1), "{kind:?} ends at {end}");
+        assert!(end > date(2020, 4, 1), "{kind:?} ends at {end}");
+    }
+    // Without the token and the pages after the first.
+    let year = first.from.saturating_sub(1.year());
+    assert!(done.iter().filter(|(_, part)| part.to >= year).count() <= 16);
+}
+
+#[test]
+fn an_account_without_data_ends_the_import() {
+    let store = store();
+    first_sync(&store);
+    // Estimated calories and empty records are no data.
+    let estimate = json!({ "calendarDate": "2020-01-01", "calories": { "burnedTotal": 1500 } });
+    save(store.conn(), Kind::Daily, &[estimate]).unwrap();
+    let empty = json!({ "calendarDate": "2020-01-01", "sleepTimeSeconds": 0 });
+    save(store.conn(), Kind::Sleep, std::slice::from_ref(&empty)).unwrap();
+    save(store.conn(), Kind::Hrv, &[empty]).unwrap();
+    assert!(import(&store, date(2027, 1, 1), 100).len() < 40);
+    assert_eq!(status(store.conn(), TODAY).unwrap().import, Import::Done);
+}
+
+#[test]
+fn progress_is_not_noted_in_a_database_restored_meanwhile() {
+    let store = store();
+    let conn = store.conn();
+    first_sync(&store);
+    let before = progress(conn).unwrap();
+    let later = range(date(2026, 12, 8), date(2026, 12, 21));
+    synced(conn, Kind::Sleep, later, None).unwrap();
+    synced(conn, Kind::Sleep, later, Some(date(2026, 12, 1))).unwrap();
+    imported(
+        conn,
+        Kind::Sleep,
+        range(date(2026, 1, 1), date(2026, 1, 31)),
+    )
+    .unwrap();
+    assert_eq!(progress(conn).unwrap(), before);
+}
+
+#[test]
+fn a_kind_that_fails_is_not_counted_and_does_not_hold_up_the_others() {
+    let store = store();
+    let conn = store.conn();
+    let two_weeks = sync_range(TODAY, None);
+    synced(conn, Kind::Daily, two_weeks, None).unwrap();
+    synced(conn, Kind::Hrv, two_weeks, None).unwrap();
+    stuck(conn, Kind::Hrv).unwrap();
+    stuck(conn, Kind::Sleep).unwrap();
+    let state = |p: &crate::state::Progress| (p.kind, p.stuck);
+    let states: Vec<_> = progress(conn).unwrap().iter().map(state).collect();
+    assert_eq!(states, [(Kind::Daily, false), (Kind::Hrv, true)]);
+
+    // Neither is the import done while a kind never synced.
+    for kind in [Kind::Daily, Kind::Hrv] {
+        let all = range(date(2020, 1, 1), date(2026, 12, 6));
+        imported(conn, kind, all).unwrap();
+    }
+    let import = status(conn, TODAY).unwrap().import;
+    assert!(matches!(import, Import::Reached(_)));
+
+    // The next sync that works releases it.
+    synced(conn, Kind::Hrv, two_weeks, Some(TODAY)).unwrap();
+    assert!(progress(conn).unwrap().iter().all(|p| !p.stuck));
+}
+
+#[test]
+fn records_are_stored_whole_and_published() {
+    let store = store();
+    let conn = store.conn();
+    let day = json!({
+        "calendarDate": "2026-12-01",
+        "movement": { "steps": { "value": 8000 } },
+        "intensityMinutes": { "moderate": 5, "vigorous": 10 },
+        "unknown": { "kept": 47.123456789012345 },
+    });
+    let sleep =
+        json!({ "calendarDate": "2026-12-01", "sleepTimeSeconds": 27059, "napTimeSeconds": 900 });
+    // Twice changes nothing.
+    for _ in 0..2 {
+        save(conn, Kind::Daily, std::slice::from_ref(&day)).unwrap();
+        save(conn, Kind::Sleep, std::slice::from_ref(&sleep)).unwrap();
+    }
+    let raw: String = conn
+        .query_row("SELECT raw FROM garmin_day", (), |r| r.get(0))
+        .unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&raw).unwrap(), day);
+    let first = date(2026, 12, 1);
+    assert_eq!(published(&store, metric::STEPS), [(first, 8000.0)]);
+    assert_eq!(
+        published(&store, metric::INTENSITY_MINUTES),
+        [(first, 25.0)]
+    );
+    assert_eq!(published(&store, metric::SLEEP_MINUTES), [(first, 450.0)]);
+
+    // Garmin corrects the day, and a value is gone.
+    save(
+        conn,
+        Kind::Daily,
+        &[json!({ "calendarDate": "2026-12-01" })],
+    )
+    .unwrap();
+    assert_eq!(published(&store, metric::STEPS), []);
+}
+
+#[test]
+fn only_activities_missing_from_the_range_are_deleted() {
+    let store = store();
+    let conn = store.conn();
+    let run = |id: i64, day: &str| json!({ "activityId": id, "startTimeLocal": format!("{day} 08:00:00") });
+    let all = [
+        run(1, "2026-12-06"),
+        run(2, "2026-12-07"),
+        run(3, "2026-12-08"),
+        run(4, "2026-12-20"),
+        json!({ "activityId": 5 }),
+    ];
+    save(conn, Kind::Activities, &all).unwrap();
+    let two_weeks = sync_range(TODAY, None);
+
+    let gone = |fetched: &[Value]| missing(conn, two_weeks, fetched).unwrap();
+    assert!(gone(&all).is_empty());
+    assert!(gone(&[all[3].clone(), json!({ "odd": 1 })]).is_empty());
+    assert_eq!(gone(&all[3..4]), [3]);
+    assert_eq!(gone(&[]), [3, 4]);
+}
+
+/// Collects all pages of a list that is `lists[n]` at request n and the last one from then on.
+fn collect(lists: &[Vec<i64>], cap: usize) -> Result<(Vec<i64>, usize), Failure> {
+    collect_from(Paging::default(), lists, cap)
+}
+
+fn collect_from(
+    mut paging: Paging,
+    lists: &[Vec<i64>],
+    cap: usize,
+) -> Result<(Vec<i64>, usize), Failure> {
+    for request in 0.. {
+        let list = &lists[request.min(lists.len() - 1)];
+        let page = list.iter().skip(paging.start()).take(cap);
+        match paging.add(page.map(|id| json!({ "activityId": id })).collect())? {
+            Next::Page(next) => paging = next,
+            Next::Whole(all) => {
+                let ids = all.iter().map(|a| a["activityId"].as_i64().unwrap());
+                return Ok((ids.collect(), request + 1));
+            }
+        }
+    }
+    unreachable!()
+}
+
+#[test]
+fn pages_are_collected_whole() {
+    let list = |ids: std::ops::Range<i64>| ids.collect::<Vec<_>>();
+    assert_eq!(collect(&[vec![]], 100), Ok((vec![], 1)));
+    assert_eq!(collect(&[list(0..19)], 100), Ok((list(0..19), 1)));
+    assert_eq!(collect(&[list(0..250)], 100), Ok((list(0..250), 4)));
+    // Garmin gives less than asked for, and the list ends with a full page.
+    assert_eq!(collect(&[list(0..58)], 20), Ok((list(0..58), 4)));
+
+    // One deleted or added between two pages: nothing is skipped or doubled.
+    assert_eq!(
+        collect(&[list(0..150), list(1..150)], 100).unwrap().0,
+        list(1..150)
+    );
+    assert_eq!(
+        collect(&[list(1..150), list(0..150)], 100).unwrap().0,
+        list(0..150)
+    );
+    // Never settles: no endless requests.
+    let moving: Vec<_> = (0..50).map(|n| list(n..n + 150)).collect();
+    assert_eq!(collect(&moving, 100), Err(Failure::NotAnswering));
+}
+
+#[test]
+fn a_short_page_is_confirmed_before_anything_is_deleted() {
+    let list = |ids: std::ops::Range<i64>| ids.collect::<Vec<_>>();
+    let confirm = |seen: Vec<i64>, now: &[i64], cap| {
+        let seen = seen.iter().map(|id| json!({ "activityId": id }));
+        collect_from(Paging::confirm(seen.collect()), &[now.to_vec()], cap)
+    };
+    assert_eq!(confirm(list(0..5), &list(0..5), 100), Ok((list(0..5), 1)));
+    assert_eq!(confirm(vec![], &[], 100), Ok((vec![], 1)));
+    // The first page was cut short.
+    assert_eq!(confirm(list(0..5), &list(0..12), 5).unwrap().0, list(0..12));
+    assert_eq!(confirm(vec![], &list(0..3), 100).unwrap().0, list(0..3));
+}
+
+#[test]
+fn a_failure_keeps_what_was_synced() {
+    let store = store();
+    let conn = store.conn();
+    finished(conn, true, 5).unwrap();
+    let wait = Failure::TooManyRequests { until: 9 };
+    for failure in [Failure::Offline, Failure::NotAnswering, wait] {
+        failed(conn, failure).unwrap();
+        let status = status(conn, TODAY).unwrap();
+        assert_eq!((status.synced_at, status.failure), (Some(5), Some(failure)));
+    }
+    succeeded(conn).unwrap();
+    assert_eq!(status(conn, TODAY).unwrap().failure, None);
+
+    // One kind failed: what works after it does not hide that, only a whole sync does.
+    let not_answering = Some(Failure::NotAnswering);
+    failed(conn, Failure::NotAnswering).unwrap();
+    succeeded(conn).unwrap();
+    finished(conn, false, 6).unwrap();
+    assert_eq!(status(conn, TODAY).unwrap().failure, not_answering);
+    finished(conn, true, 7).unwrap();
+    assert_eq!(status(conn, TODAY).unwrap().failure, None);
+}
+
+#[test]
+fn opening_the_app_does_not_ask_again_when_nothing_was_answered() {
+    let store = store();
+    let conn = store.conn();
+    failed(conn, Failure::NotAnswering).unwrap();
+    unanswered(conn, HOUR).unwrap();
+    let status = status(conn, TODAY).unwrap();
+    assert!(!is_due(&status, Trigger::AppOpened, 2 * HOUR));
+    assert!(is_due(&status, Trigger::AppOpened, 2 * HOUR + 1));
+    assert!(is_due(&status, Trigger::Background, HOUR + 1));
+}
+
+#[test]
+fn a_rejected_key_stays_rejected_through_other_failures() {
+    let store = store();
+    let conn = store.conn();
+    failed(conn, Failure::KeyRejected).unwrap();
+    let wait = Failure::TooManyRequests { until: 9 };
+    for failure in [Failure::Offline, Failure::NotAnswering, wait] {
+        failed(conn, failure).unwrap();
+        let status = status(conn, TODAY).unwrap();
+        assert_eq!((status.failure, status.key_rejected), (Some(failure), true));
+        assert!(!is_due(&status, Trigger::Background, 10));
+        assert!(!is_due(&status, Trigger::AppOpened, 10));
+    }
+    succeeded(conn).unwrap();
+    assert!(!status(conn, TODAY).unwrap().key_rejected);
+}
+
+#[test]
+fn the_key_hint_starts_a_week_before_the_end() {
+    let hint = |day| key_hint(day, false, TODAY);
+    assert_eq!(hint(date(2026, 12, 28)), None);
+    assert_eq!(hint(date(2026, 12, 27)), Some(KeyHint::Expires(7)));
+    assert_eq!(hint(TODAY), Some(KeyHint::Expires(0)));
+    assert_eq!(hint(date(2026, 12, 19)), Some(KeyHint::Expired));
+    let rejected = key_hint(date(2027, 6, 1), true, TODAY);
+    assert_eq!(rejected, Some(KeyHint::Rejected));
+}
