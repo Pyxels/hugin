@@ -7,6 +7,7 @@ _default:
 
 # The gate before every commit and in CI: hooks, crate boundaries, clippy, Rust tests, Android lint and debug build
 check:
+    git add -N . # hooks skip untracked files
     prek run --all-files
     cargo metadata --no-deps --format-version 1 | jq -e -f nix/boundaries.jq > /dev/null
     cargo clippy --workspace --all-targets -- -D warnings
@@ -15,6 +16,7 @@ check:
 
 # Formats everything; `check` fails on a file a hook had to change
 fmt:
+    git add -N .
     prek run --all-files > /dev/null || prek run --all-files
 
 # Release APK, signed with the release key when set, else the debug key: android/app/build/outputs/apk/release
@@ -60,12 +62,24 @@ run:
     sleep 1
     adb exec-out screencap -p > target/screenshot.png
 
-# Taps the element with exactly this text or content description, the nth from the top if several match
+# Taps the element with exactly this text or content description, the nth from the top if several match; scrolls down to find it
 tap text n="1":
     #!/usr/bin/env bash
     set -euo pipefail
-    bounds="$(timeout 20 adb exec-out uiautomator dump /dev/tty | grep -oP '<node[^>]*(text|content-desc)="\Q{{ text }}\E"[^>]*bounds="\K[^"]*' | sed -n "{{ n }}p" || true)"
-    [ -n "$bounds" ] || { echo "Not on screen: {{ text }}" >&2; exit 1; }
+    last=""
+    for _ in {1..10}; do
+        screen="$(timeout 20 adb exec-out uiautomator dump /dev/tty)"
+        bounds="$(grep -oP '<node[^>]*(text|content-desc)="\Q{{ text }}\E"[^>]*bounds="\K[^"]*' <<< "$screen" | sed -n "{{ n }}p" || true)"
+        [ -z "$bounds" ] && [ "$screen" != "$last" ] || break
+        last="$screen"
+        adb shell input swipe 540 1400 540 700 300
+        sleep 1
+    done
+    if [ -z "$bounds" ]; then
+        echo "Not found: {{ text }}. On screen now:" >&2
+        grep -oP '(text|content-desc)="\K[^"]+' <<< "$screen" >&2 || true
+        exit 1
+    fi
     read -r left top right bottom <<< "$(tr -c '0-9\n' ' ' <<< "$bounds")"
     adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
 
@@ -83,8 +97,8 @@ clock time="":
 
 # Runs SQL on the debug app's database on the emulator and restarts the app
 seed sql:
-    adb -s emulator-5554 shell am force-stop de.hugin.app.debug
-    adb -s emulator-5554 root > /dev/null
-    adb -s emulator-5554 wait-for-device
-    adb -s emulator-5554 shell "sqlite3 /data/data/de.hugin.app.debug/files/hugin.db" <<< {{ quote(sql) }}
-    adb -s emulator-5554 shell am start -W -n de.hugin.app.debug/de.hugin.app.MainActivity > /dev/null
+    @adb -s emulator-5554 shell am force-stop de.hugin.app.debug
+    @adb -s emulator-5554 root > /dev/null
+    @adb -s emulator-5554 wait-for-device
+    @adb -s emulator-5554 shell "sqlite3 /data/data/de.hugin.app.debug/files/hugin.db" <<< {{ quote(sql) }}
+    @adb -s emulator-5554 shell am start -W -n de.hugin.app.debug/de.hugin.app.MainActivity > /dev/null

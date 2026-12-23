@@ -1,9 +1,9 @@
 # Rust core
 
-- A module crate (`garmin`, `nutrition`, `habits`) depends on no workspace crate but `hugin-store`, never on another module; `just check` fails otherwise. Only `bridge` knows every module.
+- A module crate (`garmin`, `nutrition`, `habits`, `backup`) depends on no workspace crate but `hugin-store`, never on another module; `just check` fails otherwise. Only `bridge` knows every module.
 - A module owns its tables: its SQL lives in its crate and schema changes are new entries in its `MIGRATIONS`. A step that is on `master` is never edited.
 - Calculations are pure functions: the clock, random ids and I/O are parameters, never read inside.
 - Network clients live in the module crates and are blocking. No async runtime.
 - `bridge` holds no logic: it maps module results to records shaped for one screen or action.
-- Errors are `thiserror` enums. No `unwrap` outside tests.
+- Errors are `thiserror` enums. No `unwrap` outside tests. Tests live in `src`; in a `tests/` folder clippy rejects `unwrap` in helpers.
 - Rows the user authors carry a UUIDv7 `id`, `updated_at` and `deleted_at` (soft delete). Days are `YYYY-MM-DD` local dates, instants are UTC milliseconds.
