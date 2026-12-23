@@ -5,7 +5,7 @@ use serde_json::Value;
 use crate::code::Code;
 use crate::food::{Base, Values};
 
-const KJ_PER_KCAL: f64 = 4.184;
+pub(crate) const KJ_PER_KCAL: f64 = 4.184;
 
 /// The names polyols go by in a list of additives.
 const POLYOLS: [&str; 9] = [
@@ -23,7 +23,7 @@ const LIQUIDS: [&str; 5] = [
 ];
 
 /// The largest serving believed, in g or ml.
-const LARGEST_SERVING: f64 = 1000.0;
+pub(crate) const LARGEST_SERVING: f64 = 1000.0;
 
 /// Below this, in g or ml, the rounding on a label is too coarse to scale the values to 100.
 const SMALLEST_SCALED: f64 = 5.0;
@@ -105,7 +105,7 @@ pub(crate) fn record(product: &Value) -> Record {
     let values = sets.values();
     let is_doubtful = values
         .complete()
-        .is_some_and(|values| contradicts(&values, sets.base, &Extras::of(product)));
+        .is_some_and(|values| contradicts(&values, sets.base, Extras::of(product)));
     let serving = serving(product, sets.base);
     Record {
         name: product_name(product).map(|name| with_brand(name, brand(product))),
@@ -135,6 +135,57 @@ fn serving(product: &Value, base: Base) -> Option<f64> {
     .or_else(|| per_serving.find_map(|set| size(&set["per_quantity"], &set["per_unit"])))
 }
 
+/// What printed values are for, and the way from there to the base.
+#[derive(Clone, Copy)]
+pub(crate) struct Scale {
+    pub base: Base,
+    factor: f64,
+}
+
+impl Scale {
+    /// Values that are already for the base.
+    pub fn one(base: Base) -> Self {
+        Self { base, factor: 1.0 }
+    }
+
+    /// Values for a serving, given in g or ml. They stay for one portion if its size is not known
+    /// or too small.
+    pub fn serving(size: Option<(f64, Base)>) -> Self {
+        match size.filter(|(size, _)| *size >= SMALLEST_SCALED) {
+            Some((size, base)) => Self {
+                base,
+                factor: 100.0 / size,
+            },
+            None => Self::one(Base::Portion),
+        }
+    }
+
+    /// For the base, None if it cannot hold that much.
+    pub fn kcal(&self, kcal: f64) -> Option<f64> {
+        self.scaled(kcal, self.most().0)
+    }
+
+    /// Like [`Self::kcal`].
+    pub fn grams(&self, grams: f64) -> Option<f64> {
+        self.scaled(grams, self.most().1)
+    }
+
+    fn scaled(&self, value: f64, most: f64) -> Option<f64> {
+        let value = (value * self.factor * 100.0).round() / 100.0;
+        (0.0..=most).contains(&value).then_some(value)
+    }
+
+    /// The most kcal and g that the base can hold.
+    fn most(&self) -> (f64, f64) {
+        match self.base {
+            Base::Gram => (900.0, 100.0),
+            // Syrup is heavier than water.
+            Base::Millilitre => (900.0, 150.0),
+            Base::Portion => (3000.0, 1000.0),
+        }
+    }
+}
+
 /// The tables on a pack: per 100 g, per 100 ml, per serving. The answer also has one merged from
 /// all of them, but it mixes g with ml, estimates with labels, and prefers the prepared product.
 struct Sets<'a> {
@@ -145,9 +196,7 @@ struct Sets<'a> {
 
 struct Set<'a> {
     nutrients: &'a Value,
-    base: Base,
-    /// From the amount the values are for to the base.
-    factor: f64,
+    scale: Scale,
     /// The least is the best.
     rank: (bool, bool, Per, bool),
 }
@@ -174,9 +223,9 @@ impl<'a> Sets<'a> {
             .map(|set| Set::of(set, pack, is_liquid))
             .collect();
         sets.sort_by(|a, b| a.rank.cmp(&b.rank));
-        let base = sets.first().map(|set| set.base);
+        let base = sets.first().map(|set| set.scale.base);
         let base = base.or(pack).unwrap_or(Base::Gram);
-        sets.retain(|set| set.base == base);
+        sets.retain(|set| set.scale.base == base);
         // Two servings without a size can be different ones.
         if base == Base::Portion {
             sets.truncate(1);
@@ -204,23 +253,21 @@ impl<'a> Sets<'a> {
 impl<'a> Set<'a> {
     /// `pack` is what the product is sold by.
     fn of(set: &'a Value, pack: Option<Base>, is_liquid: bool) -> Self {
-        let size = number(&set["per_quantity"]).filter(|size| *size >= SMALLEST_SCALED);
-        let sized = size.zip(unit_base(&set["per_unit"]));
-        let (base, factor, per) = match (set["per"].as_str(), sized) {
+        let size = number(&set["per_quantity"]).zip(unit_base(&set["per_unit"]));
+        let (scale, per) = match set["per"].as_str() {
             // Labels of liquids are per 100 ml, and Open Food Facts long only knew "100g". Others
             // sold in ml, such as ice cream, can weigh half as much.
-            (Some("100g"), _) if is_liquid => (Base::Millilitre, 1.0, Per::MeantAsMillilitre),
-            (Some("100g"), _) => (Base::Gram, 1.0, Per::Hundred),
-            (Some("100ml"), _) => (Base::Millilitre, 1.0, Per::Hundred),
-            (_, Some((size, base))) => (base, 100.0 / size, Per::Serving),
-            (_, None) => (Base::Portion, 1.0, Per::Serving),
+            Some("100g") if is_liquid => (Scale::one(Base::Millilitre), Per::MeantAsMillilitre),
+            Some("100g") => (Scale::one(Base::Gram), Per::Hundred),
+            Some("100ml") => (Scale::one(Base::Millilitre), Per::Hundred),
+            _ => (Scale::serving(size), Per::Serving),
         };
+        let base = scale.base;
         let is_of_pack = pack.is_none_or(|pack| pack == base);
         let is_of_maker = set["source"] == "manufacturer";
         Self {
             nutrients: &set["nutrients"],
-            base,
-            factor,
+            scale,
             rank: (base == Base::Portion, !is_of_pack, per, !is_of_maker),
         }
     }
@@ -229,8 +276,8 @@ impl<'a> Set<'a> {
         let kcal = |id, unit: &str| {
             let (value, own_unit) = self.entered(id)?;
             match own_unit.as_deref().unwrap_or(unit) {
-                "kcal" => self.scaled(value, self.most().0),
-                "kj" => self.scaled(value / KJ_PER_KCAL, self.most().0),
+                "kcal" => self.scale.kcal(value),
+                "kj" => self.scale.kcal(value / KJ_PER_KCAL),
                 _ => None,
             }
         };
@@ -238,11 +285,11 @@ impl<'a> Set<'a> {
     }
 
     fn mass(&self, id: &str) -> Option<f64> {
-        self.scaled(self.grams(id)?, self.most().1)
+        self.scale.grams(self.grams(id)?)
     }
 
     fn salt_of_sodium(&self) -> Option<f64> {
-        self.scaled(self.grams("sodium")? * 2.5, self.most().1)
+        self.scale.grams(self.grams("sodium")? * 2.5)
     }
 
     fn grams(&self, id: &str) -> Option<f64> {
@@ -266,28 +313,13 @@ impl<'a> Set<'a> {
         let value = number(&nutrient["value"]).or_else(|| number(&nutrient["value_string"]))?;
         Some((value, text(&nutrient["unit"]).map(|u| u.to_lowercase())))
     }
-
-    /// For the base, None if that cannot be.
-    fn scaled(&self, value: f64, most: f64) -> Option<f64> {
-        let value = (value * self.factor * 100.0).round() / 100.0;
-        (0.0..=most).contains(&value).then_some(value)
-    }
-
-    /// The most kcal and g that the base can hold.
-    fn most(&self) -> (f64, f64) {
-        match self.base {
-            Base::Gram => (900.0, 100.0),
-            // Syrup is heavier than water.
-            Base::Millilitre => (900.0, 150.0),
-            Base::Portion => (3000.0, 1000.0),
-        }
-    }
 }
 
 /// Energy that the values do not show, or carbs with less of it than others.
-struct Extras {
-    has_alcohol: bool,
-    has_polyols: bool,
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Extras {
+    pub has_alcohol: bool,
+    pub has_polyols: bool,
 }
 
 impl Extras {
@@ -308,7 +340,7 @@ impl Extras {
 }
 
 /// Whether the kcal are clearly higher or lower than the macros can explain.
-fn contradicts(values: &Values, base: Base, extras: &Extras) -> bool {
+pub(crate) fn contradicts(values: &Values, base: Base, extras: Extras) -> bool {
     let Values {
         protein,
         carbs,
@@ -363,7 +395,7 @@ fn number(value: &Value) -> Option<f64> {
 }
 
 /// A text with a single space between words, None if there are none.
-fn text(value: &Value) -> Option<String> {
+pub(crate) fn text(value: &Value) -> Option<String> {
     let words: Vec<_> = value.as_str()?.split_whitespace().collect();
     (!words.is_empty()).then(|| words.join(" "))
 }
@@ -383,7 +415,7 @@ fn brand(product: &Value) -> Option<String> {
 }
 
 /// With the brand to tell products apart, unless the name already says it.
-fn with_brand(name: String, brand: Option<String>) -> String {
+pub(crate) fn with_brand(name: String, brand: Option<String>) -> String {
     let lower = name.to_lowercase();
     let new = brand.filter(|brand| {
         let brand = brand.to_lowercase();
@@ -591,7 +623,7 @@ mod tests {
             sugar: None,
             salt: None,
         };
-        contradicts(&values, base, &Extras::of(&product))
+        contradicts(&values, base, Extras::of(&product))
     }
 
     #[test]

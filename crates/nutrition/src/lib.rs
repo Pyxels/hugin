@@ -3,13 +3,16 @@
 use hugin_store::Migrations;
 
 mod bls;
+pub mod claude;
 pub mod code;
 pub mod days;
 pub mod expenditure;
 #[cfg(test)]
 mod fixture;
 pub mod food;
+pub mod label;
 pub mod log;
+mod net;
 pub mod off;
 pub mod plan;
 pub mod product;

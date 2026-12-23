@@ -33,6 +33,11 @@ Kotlin keeps the key and the token, encrypted by the Android Keystore, and passe
 A request carries the app name and version and either a barcode or the search text, nothing else.
 The store is not locked meanwhile, and a found product is kept in `product`, the user's correction beside it.
 
+## Claude
+
+Kotlin keeps the key, encrypted, and passes it to each call. It also scales the photo and strips its metadata; the core takes the JPEG and stores neither.
+A request carries the photo or text and Hugin's question, nothing else. The answer is untrusted: Rust checks and calculates every value. The store is not locked meanwhile.
+
 ## A new module
 
 A new crate with its `MIGRATIONS`, added to `MODULES` in `bridge`, and its line in `holdings` there, which an import shows. Nothing else changes.

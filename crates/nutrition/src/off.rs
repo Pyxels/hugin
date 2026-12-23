@@ -9,6 +9,7 @@ use ureq::http::Response;
 use ureq::{Agent, Body, Error};
 
 use crate::code::Code;
+use crate::net;
 use crate::record::{Hit, Record, hits, record};
 
 const PRODUCT: &str = "https://world.openfoodfacts.org/api/v3.6/product";
@@ -105,16 +106,10 @@ fn read(response: Result<Response<Body>, Error>) -> Result<(u16, Value), Failure
 }
 
 fn of_transport(error: &Error) -> Failure {
-    use std::io::ErrorKind;
-    use ureq::Timeout;
-    match error {
-        // How TLS reports a certificate it does not trust.
-        Error::Io(e) if e.kind() == ErrorKind::InvalidData => Failure::Down,
-        Error::Io(_)
-        | Error::HostNotFound
-        | Error::ConnectionFailed
-        | Error::Timeout(Timeout::Resolve | Timeout::Connect) => Failure::Offline,
-        _ => Failure::Down,
+    if net::is_offline(error) {
+        Failure::Offline
+    } else {
+        Failure::Down
     }
 }
 

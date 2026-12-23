@@ -978,6 +978,7 @@ dependencies = [
 name = "hugin-nutrition"
 version = "0.0.0"
 dependencies = [
+ "base64",
  "hugin-store",
  "jiff",
  "log",

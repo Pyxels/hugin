@@ -17,7 +17,7 @@ pub use crate::record::{Hit, Known};
 /// After this a scan asks for the product again.
 const FRESH: i64 = 90 * 24 * 3_600_000;
 
-const SERVING: &str = "Serving";
+pub(crate) const SERVING: &str = "Serving";
 
 #[derive(Debug, thiserror::Error)]
 pub enum LookupError {

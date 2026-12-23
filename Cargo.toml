@@ -9,6 +9,7 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+base64 = "0.23.1"
 hugin-store = { path = "crates/store" }
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 # Nothing in the app logs. This also silences ureq, whose trace output holds keys and answers.
