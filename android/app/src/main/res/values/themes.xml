@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The window before Compose draws; the app's look is ui/theme. -->
-    <style name="Theme.Hugin" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.Hugin" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+    </style>
 </resources>

@@ -20,7 +20,7 @@ For the design session on the Claude design canvas. Product scope: `docs/concept
 ## Constraints
 
 - One-handed use: primary actions within thumb reach, touch targets at least 48 dp.
-- Light and dark, or dark only: decide in the session.
+- Light theme only, in the Calm look (`README.md`).
 - Status never by colour alone.
 - Empty, loading, offline and error states for every screen that syncs, scans or calls the AI.
 - Room in the navigation for later modules (finances, journal, training plan, insights).

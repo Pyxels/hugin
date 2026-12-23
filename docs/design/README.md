@@ -1,0 +1,31 @@
+# Design
+
+The look is Calm: light theme only, white cards on a soft green-grey ground, Manrope, one teal accent. Canvas: <https://claude.ai/artifact/2cXep9YqQBMHijpsL9KrWt>.
+
+- `tokens.json`: colours, type, spacing, radii, chart marks. Sizes in dp and sp.
+- `screens/<name>.html`: the screen at 390 x 844. `screens/<name>.png`: its render (headless Chromium, same size).
+- `icon.svg`: the app icon, a white feather on `text`. Its path is the launcher foreground and the in-app mark.
+
+## Navigation
+
+Bottom bar: Today, Food, a centre "+" that logs food, Habits, Health. Settings and later modules open from Today.
+
+| Screen | File |
+| --- | --- |
+| Today | `screens/today` |
+| Food, the day's log | `screens/food` |
+| Add food | `screens/add-food` |
+| Habits | `screens/habits` |
+| Health | `screens/health` |
+
+## Patterns
+
+- The feather mark sits left of the title on the four main screens, in `text`.
+- Every number has a mark that reads at a glance: a ring or bar for progress to a target, a sparkline for a trend, a split bar for a mix, seven dots for a habit's last week.
+- The accent is for progress, the current tab and actions. It never encodes a category.
+- Macros are always protein, carbs, fat in that order and in their own colours, with the name beside the mark.
+- Sleep stages are one blue from dark (deep) to light (REM), awake is grey, always with a legend.
+- Text is `text` or `muted`, never a chart colour.
+- A habit dot is filled for done, a ring for missed, `track` for not due.
+- Marks follow `chart` in the tokens: thin bars with a rounded end, 2 dp lines, a gap between touching segments.
+- The mock-ups use 44 px buttons; the app uses `touchTarget`.

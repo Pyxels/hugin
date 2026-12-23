@@ -16,3 +16,4 @@ Settled. Do not reopen without the user. New ones: `/adr`.
 12. **Releases:** release-please on `master`, a signed APK on the GitHub release, arm64 only.
 13. **Debug builds install as `de.hugin.app.debug`,** so development never touches real data.
 14. **The emulator is for looking, not for tests.** Agents start it to see a screen and catch a crash; nothing in `just check` or CI uses it.
+15. **The look is Calm, light theme only.** One theme keeps every screen and chart colour checked once; `docs/design/` holds the tokens and screens.

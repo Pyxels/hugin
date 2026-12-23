@@ -15,3 +15,5 @@ Paste `nix/cloud-setup.sh` into the setup script of the Claude Code cloud enviro
 ## Licence
 
 Hugin is free software under the GNU General Public License, version 3 or (at your option) any later version; see [LICENSE](LICENSE).
+
+The bundled Manrope font is under the SIL Open Font License 1.1.
