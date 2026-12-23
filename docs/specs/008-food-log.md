@@ -1,0 +1,45 @@
+---
+status: ready
+---
+
+# Food log
+
+Log what you eat from the built-in German food database or your own foods, and see the day's calories and macros.
+
+## Behaviour
+
+Foods
+- BLS 4.0 is bundled as a slim table: name, kcal, protein, carbs, fat, fibre, sugar, salt per 100 g. A value the BLS does not know stays unknown.
+- An own food has a name, a base (100 g, 100 ml or one portion) and the same values. Only kcal and the macros are required. It can be edited and deleted.
+- Any food can have own portions ("1 medium = 150 g").
+
+Search
+- Searches own foods and the BLS while typing, offline. Umlauts, "ae" and "ss" spellings, split words ("Hafer Flocken") and everyday words ("Nudeln", "Ei") find the right food.
+- Order: foods logged before, basic foods, then prepared dishes. Without a search text the list shows recently logged foods.
+
+Logging
+- "+" offers food or weight. Food opens "Add to <meal>", chosen by the time: breakfast until 11:00, lunch until 15:00, snacks until 17:30, then dinner. Tapping the title changes the meal. The plus on a meal card uses that meal and the day shown.
+- Plus on a food logs its last amount and shows Undo. The first time, and when tapping the row, a sheet asks for the amount in grams or a portion, with the resulting calories and macros.
+- A log entry keeps the values it was logged with: changing or deleting a food later does not change past days.
+
+Food screen
+- The bottom bar gets the Food tab: the day's totals, then the four meals with their entries. Arrows go to other days, not into the future.
+- Tapping an entry changes its amount or meal, or deletes it. Tapping the totals shows fibre, sugar and salt, marked as incomplete when a food lacks the value.
+- Until targets exist (own spec) no target, ring or "left" is shown.
+
+Today
+- A card with the day's calories and macros opens Food.
+
+## Acceptance
+
+- [ ] A known food is logged in three taps from Today; everything works offline.
+- [ ] Rust tests cover the search with a list of everyday words and the food expected first, amounts and portions, totals with unknown values, and entries kept after a food changes.
+- [ ] The Settings screen or, until it exists, the Food screen credits the Max Rubner-Institut with licence and link.
+
+## Out of scope
+
+- Barcode, Open Food Facts, recipes, AI, targets (own specs), copying meals.
+
+## Design
+
+- `screens/food`, `screens/add-food`, `screens/today` without the parts above. Amount sheet, own food form and "+" choice: derived.
