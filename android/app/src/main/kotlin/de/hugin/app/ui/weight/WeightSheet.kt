@@ -1,6 +1,7 @@
 package de.hugin.app.ui.weight
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -82,10 +83,10 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
     }
 
     HuginSheet(onClose, writer.state) {
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 stringResource(

@@ -3,6 +3,7 @@ package de.hugin.app.ui.targets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -112,8 +113,12 @@ private fun Answers(no: String, onNo: () -> Unit, yes: String, onYes: () -> Unit
         horizontalArrangement = Arrangement.spacedBy(Space.gap),
     ) {
         val half = Modifier.weight(1f).fillMaxHeight().heightIn(min = Space.touchTarget)
-        OutlinedButton(onNo, half) { Text(no, textAlign = TextAlign.Center) }
-        Button(onYes, half) { Text(yes, textAlign = TextAlign.Center) }
+        // Less than usual at the sides, for long words in large type.
+        val padding = PaddingValues(horizontal = Space.gap, vertical = Space.tight)
+        OutlinedButton(onNo, half, contentPadding = padding) {
+            Text(no, textAlign = TextAlign.Center)
+        }
+        Button(onYes, half, contentPadding = padding) { Text(yes, textAlign = TextAlign.Center) }
     }
 }
 
