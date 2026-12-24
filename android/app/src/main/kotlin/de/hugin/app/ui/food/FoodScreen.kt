@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,9 +33,11 @@ import androidx.compose.ui.res.stringResource
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.CardsBelow
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MainHeader
+import de.hugin.app.ui.components.MovingRows
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.shortWithWeekday
 import de.hugin.app.ui.targets.DoubtCard
@@ -62,10 +65,11 @@ fun FoodScreen(
     // Null is today, also after midnight.
     var picked by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     val day = picked?.takeIf { it < today } ?: today
-    val loaded = core.query(day, today) { it.foodDay(day, today) }
+    var showsAll by rememberSaveable { mutableStateOf(false) }
+    val loaded = core.query(day, today) { day to it.foodDay(day, today) }
     Scaffold(bottomBar = bottomBar) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
-        val log = loaded?.value ?: return@Scaffold
+        val (shownDay, log) = loaded?.value ?: return@Scaffold
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -76,20 +80,29 @@ fun FoodScreen(
             MainHeader(stringResource(R.string.food)) {
                 DayPicker(day, today, onPick = { picked = it.takeIf { day -> day < today } })
             }
-            val proposal = log.proposal?.takeIf { day == today }
+            val proposal = log.proposal?.takeIf { shownDay == today }
             CardsBelow(listOf(proposal, log.doubt)) {
-                proposal?.let { ProposalCard(core, it) }
-                log.doubt?.let { DoubtCard(core, it, today, onOpen = { picked = it.day }) }
-                DayTotalsCard(log, onOpenTargets)
-                log.meals.forEach { meal ->
-                    MealCard(
-                        meal,
-                        onAdd = { onAdd(day, meal.meal) },
-                        onOpen = { onOpen(it.id, day) },
-                        onSaveAsRecipe = { onSaveAsRecipe(day, meal.meal) },
-                    )
+                // Another day is just there: nothing moves from one to the other.
+                key(shownDay) {
+                    Column {
+                        Appearing(proposal, below = Space.gap, id = { it.day }) {
+                            ProposalCard(core, it)
+                        }
+                        Appearing(log.doubt, below = Space.gap, id = { it.day }) {
+                            DoubtCard(core, it, today, onOpen = { picked = it.day })
+                        }
+                        DayTotalsCard(log, showsAll, onShowAll = { showsAll = it }, onOpenTargets)
+                    }
+                    log.meals.forEach { meal ->
+                        MealCard(
+                            meal,
+                            onAdd = { onAdd(shownDay, meal.meal) },
+                            onOpen = { onOpen(it.id, shownDay) },
+                            onSaveAsRecipe = { onSaveAsRecipe(shownDay, meal.meal) },
+                        )
+                    }
+                    if (log.hasGoal && shownDay < today) MarkCard(core, log, shownDay, today)
                 }
-                if (log.hasGoal && day < today) MarkCard(core, log, day, today)
             }
         }
     }
@@ -165,17 +178,21 @@ private fun MealCard(
                 )
             }
         }
-        if (log.entries.isEmpty()) {
-            Text(
-                stringResource(R.string.food_none_in_meal),
-                Modifier.padding(bottom = Space.gap),
-                color = Palette.muted,
-                style = MaterialTheme.typography.titleSmall,
-            )
-        } else {
-            MacroBar(log.shares)
-            Column { log.entries.forEach { entry -> EntryRow(entry, onClick = { onOpen(entry) }) } }
-            if (log.makesRecipe) {
+        val isEmpty = log.entries.isEmpty()
+        Column {
+            Appearing(isEmpty) {
+                Text(
+                    stringResource(R.string.food_none_in_meal),
+                    Modifier.padding(bottom = Space.gap),
+                    color = Palette.muted,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+            Appearing(log.shares.takeIf { !isEmpty }, below = Space.tight) { MacroBar(it) }
+            MovingRows(log.entries, { it.id }) { entry ->
+                EntryRow(entry, onClick = { onOpen(entry) })
+            }
+            Appearing(!isEmpty && log.makesRecipe, above = Space.tight) {
                 TextButton(onSaveAsRecipe, contentPadding = PaddingValues()) {
                     Text(stringResource(R.string.recipe_save_meal))
                 }

@@ -1,5 +1,5 @@
 ---
-status: ready
+status: in-progress
 ---
 
 # Motion
@@ -26,8 +26,8 @@ What moves
 ## Acceptance
 
 - [ ] Each movement in the list is seen in a recording, and nothing in the app still jumps where it applies.
-- [ ] Fast tapping through a check-in, ticking several habits quickly and a double tap on "Accept" work as before.
-- [ ] With animations off, no movement and no delay.
+- [x] Fast tapping through a check-in, ticking several habits quickly and a double tap on "Accept" work as before.
+- [x] With animations off, no movement and no delay.
 - [ ] Release build: no visible stutter on Today, Food and Habits with a year of data.
 
 ## Out of scope

@@ -36,16 +36,21 @@ fun CardsBelow(answerable: List<Any?>, content: @Composable ColumnScope.() -> Un
 @Composable
 fun Modifier.ignoringTapsAfter(key: Any?, millis: Long): Modifier {
     var settled by remember { mutableStateOf(key) }
-    val isMoving by rememberUpdatedState(settled != key)
     LaunchedEffect(key) {
         delay(millis)
         settled = key
     }
+    return ignoringTaps(settled != key)
+}
+
+@Composable
+internal fun Modifier.ignoringTaps(isIgnoring: Boolean): Modifier {
+    val ignores by rememberUpdatedState(isIgnoring)
     return pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (isMoving) event.changes.forEach { it.consume() }
+                if (ignores) event.changes.forEach { it.consume() }
             }
         }
     }

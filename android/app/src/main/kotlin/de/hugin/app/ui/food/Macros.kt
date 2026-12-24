@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -21,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import de.hugin.app.R
+import de.hugin.app.ui.components.SplitBar
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -29,22 +29,15 @@ import de.hugin.bridge.MacroShares
 /** Protein, carbs and fat as parts of one bar, or its empty track for a food without any. */
 @Composable
 fun MacroBar(shares: MacroShares, modifier: Modifier = Modifier, height: Dp = ChartMark.bar) {
-    val parts =
+    SplitBar(
         listOf(
-                shares.protein to Palette.protein,
-                shares.carbs to Palette.carbs,
-                shares.fat to Palette.fat,
-            )
-            .filter { (share) -> share > 0 }
-            .ifEmpty { listOf(1.0 to Palette.track) }
-    Row(
-        modifier.fillMaxWidth().height(height),
-        horizontalArrangement = Arrangement.spacedBy(ChartMark.segmentGap),
-    ) {
-        parts.forEach { (share, color) ->
-            Box(Modifier.weight(share.toFloat()).fillMaxHeight().background(color, CircleShape))
-        }
-    }
+            shares.protein to Palette.protein,
+            shares.carbs to Palette.carbs,
+            shares.fat to Palette.fat,
+        ),
+        height,
+        modifier,
+    )
 }
 
 /** The grams behind a [MacroBar], beside their colours. */

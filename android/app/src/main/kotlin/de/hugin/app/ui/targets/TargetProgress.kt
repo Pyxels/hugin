@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import de.hugin.app.R
 import de.hugin.app.ui.components.ProgressBar
+import de.hugin.app.ui.components.movingShare
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
@@ -73,6 +74,7 @@ fun TargetProgress(totals: FoodTotals?, target: DayTarget) {
 
 @Composable
 private fun Ring(target: DayTarget, size: Dp) {
+    val share = movingShare(target.share)
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val line = ChartMark.barLarge.toPx()
@@ -80,8 +82,8 @@ private fun Ring(target: DayTarget, size: Dp) {
             val area = Size(this.size.width - line, this.size.height - line)
             drawCircle(Palette.track, area.width / 2, style = stroke)
             // A round end would show as a dot when nothing is eaten.
-            if (target.share > 0) {
-                val angle = 360 * target.share.toFloat()
+            if (share.value > 0) {
+                val angle = 360 * share.value
                 val corner = Offset(line / 2, line / 2)
                 drawArc(Palette.accent, -90f, angle, false, corner, area, style = stroke)
             }

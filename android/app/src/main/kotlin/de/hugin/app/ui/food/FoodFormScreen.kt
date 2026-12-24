@@ -1,6 +1,5 @@
 package de.hugin.app.ui.food
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +46,7 @@ import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.PillPicker
+import de.hugin.app.ui.components.ScreenOver
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.Space
@@ -204,156 +204,163 @@ private fun Form(
     }
 
     val scroll = rememberScrollState()
-    if (isPhotographing) {
-        BackHandler { isPhotographing = false }
-        PhotoScreen(
-            stringResource(R.string.label_photograph),
-            stringResource(R.string.label_hint),
-            onBack = { isPhotographing = false },
-            onPhoto = {
-                labels.send(it)
-                isPhotographing = false
-            },
-        )
-        return
-    }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(focus) {
-        val isNew = label == null && !hasPhoto && labels.request == null
-        if (isNew && input.name.isEmpty()) focus.requestFocus()
-    }
-    Scaffold { padding ->
-        Column(
-            Modifier.fillMaxSize()
-                .padding(padding)
-                .consumeWindowInsets(padding)
-                .imePadding()
-                .verticalScroll(scroll)
-                .padding(Space.screen),
-            verticalArrangement = Arrangement.spacedBy(Space.gap),
-        ) {
-            SubHeader(
-                stringResource(
-                    when {
-                        food == null -> R.string.food_own_new
-                        food.isProduct -> R.string.product_correct
-                        else -> R.string.food_own_edit
-                    }
-                ),
-                onBack,
-            )
-            if (start != null)
-                Caption(
-                    stringResource(R.string.barcode_form, start.code),
-                    Modifier.padding(horizontal = Space.tight),
-                )
-            LabelCard(
-                labels,
-                LabelStatus(
-                    label,
-                    isHeldBack,
-                    isDoubtful = !isHeldBack && label?.isDoubtful(input) == true,
-                    isInterrupted = hasPhoto && request == null,
-                ),
-                input.base,
-                onPhotograph = { isPhotographing = true },
-                onCancel = {
-                    hasPhoto = false
-                    labels.clear()
-                },
-                onReplace = {
-                    label?.let {
-                        // The name fits whatever the values are for.
-                        val name = input.filledWith(it.input, untouched).name
-                        edit(it.input.copy(name = name))
-                        untouched = it.input
-                        isHeldBack = false
-                    }
+    ScreenOver(
+        isPhotographing,
+        onClose = { isPhotographing = false },
+        screen = {
+            PhotoScreen(
+                stringResource(R.string.label_photograph),
+                stringResource(R.string.label_hint),
+                onBack = { isPhotographing = false },
+                onPhoto = {
+                    // It can still be taken when this is left.
+                    if (isPhotographing) labels.send(it)
+                    isPhotographing = false
                 },
             )
-            HuginCard {
-                OutlinedTextField(
-                    input.name,
-                    { edit(input.copy(name = it)) },
-                    Modifier.fillMaxWidth().focusRequester(focus),
-                    label = { Text(stringResource(R.string.food_name)) },
-                    singleLine = true,
-                    keyboardOptions =
-                        KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                            imeAction = ImeAction.Next,
-                        ),
-                    shape = MaterialTheme.shapes.small,
+        },
+    ) {
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(isPhotographing) {
+            // The Back gesture from the camera shows the form before it is there.
+            if (isPhotographing) return@LaunchedEffect
+            val isNew = label == null && !hasPhoto && labels.request == null
+            if (isNew && input.name.isEmpty()) focus.requestFocus()
+        }
+        Scaffold { padding ->
+            Column(
+                Modifier.fillMaxSize()
+                    .padding(padding)
+                    .consumeWindowInsets(padding)
+                    .imePadding()
+                    .verticalScroll(scroll)
+                    .padding(Space.screen),
+                verticalArrangement = Arrangement.spacedBy(Space.gap),
+            ) {
+                SubHeader(
+                    stringResource(
+                        when {
+                            food == null -> R.string.food_own_new
+                            food.isProduct -> R.string.product_correct
+                            else -> R.string.food_own_edit
+                        }
+                    ),
+                    onBack,
                 )
-                Label(stringResource(R.string.food_values_for))
-                PillPicker(
-                    FoodBase.entries,
-                    input.base,
-                    label = { stringResource(it.label) },
-                    onPick = ::pick,
-                )
-                if (hasPortions && input.base != food?.base) {
+                if (start != null)
                     Caption(
-                        stringResource(R.string.food_base_changed),
+                        stringResource(R.string.barcode_form, start.code),
                         Modifier.padding(horizontal = Space.tight),
                     )
-                }
-            }
-            HuginCard {
-                ValueField(
-                    input.kcal,
-                    R.string.food_calories,
-                    R.string.food_kcal_unit,
-                    missesValues,
-                ) {
-                    edit(input.copy(kcal = it))
-                }
-                ValueField(input.protein, R.string.food_protein, isRequired = missesValues) {
-                    edit(input.copy(protein = it))
-                }
-                ValueField(input.carbs, R.string.food_carbs, isRequired = missesValues) {
-                    edit(input.copy(carbs = it))
-                }
-                ValueField(input.fat, R.string.food_fat, isRequired = missesValues) {
-                    edit(input.copy(fat = it))
-                }
-            }
-            HuginCard {
-                Label(stringResource(R.string.food_optional))
-                if (serving != null) {
-                    ValueField(input.serving, R.string.label_serving, input.base.unit) {
-                        edit(input.copy(serving = it))
+                LabelCard(
+                    labels,
+                    LabelStatus(
+                        label,
+                        isHeldBack,
+                        isDoubtful = !isHeldBack && label?.isDoubtful(input) == true,
+                        isInterrupted = hasPhoto && request == null,
+                    ),
+                    input.base,
+                    onPhotograph = { isPhotographing = true },
+                    onCancel = {
+                        hasPhoto = false
+                        labels.clear()
+                    },
+                    onReplace = {
+                        label?.let {
+                            // The name fits whatever the values are for.
+                            val name = input.filledWith(it.input, untouched).name
+                            edit(it.input.copy(name = name))
+                            untouched = it.input
+                            isHeldBack = false
+                        }
+                    },
+                )
+                HuginCard {
+                    OutlinedTextField(
+                        input.name,
+                        { edit(input.copy(name = it)) },
+                        Modifier.fillMaxWidth().focusRequester(focus),
+                        label = { Text(stringResource(R.string.food_name)) },
+                        singleLine = true,
+                        keyboardOptions =
+                            KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Next,
+                            ),
+                        shape = MaterialTheme.shapes.small,
+                    )
+                    Label(stringResource(R.string.food_values_for))
+                    PillPicker(
+                        FoodBase.entries,
+                        input.base,
+                        label = { stringResource(it.label) },
+                        onPick = ::pick,
+                    )
+                    if (hasPortions && input.base != food?.base) {
+                        Caption(
+                            stringResource(R.string.food_base_changed),
+                            Modifier.padding(horizontal = Space.tight),
+                        )
                     }
                 }
-                ValueField(input.fibre, R.string.food_fibre) {
-                    edit(input.copy(fibre = it))
+                HuginCard {
+                    ValueField(
+                        input.kcal,
+                        R.string.food_calories,
+                        R.string.food_kcal_unit,
+                        missesValues,
+                    ) {
+                        edit(input.copy(kcal = it))
+                    }
+                    ValueField(input.protein, R.string.food_protein, isRequired = missesValues) {
+                        edit(input.copy(protein = it))
+                    }
+                    ValueField(input.carbs, R.string.food_carbs, isRequired = missesValues) {
+                        edit(input.copy(carbs = it))
+                    }
+                    ValueField(input.fat, R.string.food_fat, isRequired = missesValues) {
+                        edit(input.copy(fat = it))
+                    }
                 }
-                ValueField(input.sugar, R.string.food_sugar) {
-                    edit(input.copy(sugar = it))
+                HuginCard {
+                    Label(stringResource(R.string.food_optional))
+                    if (serving != null) {
+                        ValueField(input.serving, R.string.label_serving, input.base.unit) {
+                            edit(input.copy(serving = it))
+                        }
+                    }
+                    ValueField(input.fibre, R.string.food_fibre) {
+                        edit(input.copy(fibre = it))
+                    }
+                    ValueField(input.sugar, R.string.food_sugar) {
+                        edit(input.copy(sugar = it))
+                    }
+                    ValueField(input.salt, R.string.food_salt, imeAction = ImeAction.Done) {
+                        edit(input.copy(salt = it))
+                    }
                 }
-                ValueField(input.salt, R.string.food_salt, imeAction = ImeAction.Done) {
-                    edit(input.copy(salt = it))
+                if (food?.isProduct == true)
+                    Caption(
+                        stringResource(R.string.product_correct_about),
+                        Modifier.padding(horizontal = Space.tight),
+                    )
+                if (food != null)
+                    Caption(
+                        stringResource(R.string.food_past_days_stay),
+                        Modifier.padding(horizontal = Space.tight),
+                    )
+                val problem =
+                    if (missesValues) stringResource(R.string.food_values_missing)
+                    else error?.text()
+                problem?.let {
+                    ErrorText(it, Modifier.padding(horizontal = Space.tight))
                 }
-            }
-            if (food?.isProduct == true)
-                Caption(
-                    stringResource(R.string.product_correct_about),
-                    Modifier.padding(horizontal = Space.tight),
-                )
-            if (food != null)
-                Caption(
-                    stringResource(R.string.food_past_days_stay),
-                    Modifier.padding(horizontal = Space.tight),
-                )
-            val problem =
-                if (missesValues) stringResource(R.string.food_values_missing) else error?.text()
-            problem?.let {
-                ErrorText(it, Modifier.padding(horizontal = Space.tight))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
-                if (food?.isOwn == true) DeleteButton { deleting = true }
-                Button(::save, Modifier.weight(1f).heightIn(min = Space.touchTarget)) {
-                    Text(stringResource(R.string.save))
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
+                    if (food?.isOwn == true) DeleteButton { deleting = true }
+                    Button(::save, Modifier.weight(1f).heightIn(min = Space.touchTarget)) {
+                        Text(stringResource(R.string.save))
+                    }
                 }
             }
         }

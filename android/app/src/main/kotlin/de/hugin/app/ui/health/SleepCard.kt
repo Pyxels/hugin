@@ -30,6 +30,7 @@ import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.NoneText
+import de.hugin.app.ui.components.SplitBar
 import de.hugin.app.ui.duration
 import de.hugin.app.ui.letter
 import de.hugin.app.ui.long
@@ -72,8 +73,8 @@ fun SleepCard(cards: HealthCards, week: List<WeekNight>, today: LocalDate) {
             }
         }
         night.napMinutes?.let { Caption(stringResource(R.string.sleep_nap, duration(it))) }
-        if (night.stages.parts().isNotEmpty()) {
-            StagesBar(night.stages)
+        night.stages.parts()?.let {
+            StagesBar(it)
             StagesLegend(night.stages)
         }
         Week(week, shown = night.day)
@@ -101,7 +102,7 @@ fun SmallSleepCard(
             return@HuginCard
         }
         Text(duration(night.minutes), style = MaterialTheme.typography.headlineSmall)
-        if (night.stages.parts().isNotEmpty()) StagesBar(night.stages)
+        night.stages.parts()?.let { StagesBar(it) }
         if (night.day != today) {
             Caption(night.day.named(today))
         } else {
@@ -134,22 +135,18 @@ private fun SleepStages.parts() =
             rem to Palette.sleepRem,
             awake to Palette.sleepAwake,
         )
-        .mapNotNull { (minutes, color) -> minutes?.takeIf { it > 0u }?.let { it to color } }
+        .map { (minutes, color) -> (minutes?.toDouble() ?: 0.0) to color }
+        .takeIf { parts -> parts.any { it.first > 0 } }
 
 @Composable
-private fun StagesBar(stages: SleepStages) {
-    Row(
-        Modifier.padding(vertical = Space.tight).fillMaxWidth().height(ChartMark.barLarge),
-        horizontalArrangement = Arrangement.spacedBy(ChartMark.segmentGap),
-    ) {
-        stages.parts().forEach { (minutes, color) ->
-            Box(
-                Modifier.weight(minutes.toFloat())
-                    .fillMaxHeight()
-                    .background(color, RoundedCornerShape(Radius.barEnd))
-            )
-        }
-    }
+private fun StagesBar(parts: List<Pair<Double, Color>>) {
+    val whole = parts.sumOf { it.first }
+    SplitBar(
+        parts.map { (minutes, color) -> minutes / whole to color },
+        ChartMark.barLarge,
+        Modifier.padding(vertical = Space.tight),
+        corner = Radius.barEnd,
+    )
 }
 
 @Composable

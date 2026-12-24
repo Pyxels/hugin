@@ -1,6 +1,7 @@
 package de.hugin.app.ui.checkins
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -36,6 +38,7 @@ import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginSheet
+import de.hugin.app.ui.components.MovingSteps
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.ignoringTapsAfter
 import de.hugin.app.ui.components.rememberHuginSheetState
@@ -137,6 +140,10 @@ fun CheckInSheet(
 
     HuginSheet(onClose, state, scroll) {
         BackHandler(previous != null, ::goBack)
+        val focus = LocalFocusManager.current
+        // The keyboard belongs to the step that leaves.
+        LaunchedEffect(step) { focus.clearFocus() }
+        val steps = updateTransition(step, "steps")
         Column(
             Modifier.ignoringTapsAfter(step, SETTLE_MILLIS),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
@@ -171,57 +178,64 @@ fun CheckInSheet(
                     style = MaterialTheme.typography.titleSmall,
                 )
             }
-            Text(
-                step?.let { stringResource(it.question(part)) }.orEmpty(),
-                Modifier.semantics {
+            Box(
+                Modifier.semantics(mergeDescendants = true) {
                     heading()
                     // TalkBack says the next question by itself.
                     liveRegion = LiveRegionMode.Polite
-                },
-                style = MaterialTheme.typography.headlineMedium,
-            )
-            // At the bottom, where the thumb is, and nearly as high for every question.
-            Column(
-                Modifier.fillMaxWidth().heightIn(min = CheckInMark.body),
-                verticalArrangement = Arrangement.spacedBy(Space.gap, Alignment.Bottom),
+                }
             ) {
-                if (sheet == null || step == null) return@Column
-                val onSkip = { goOn { it.passCheckInStep(day, part, step, now) } }
-                fun onAnswer(answer: CheckInAnswer) = goOn {
-                    it.answerCheckIn(day, part, answer, now)
+                steps.MovingSteps {
+                    Text(
+                        stringResource(it.question(part)),
+                        style = MaterialTheme.typography.headlineMedium,
+                    )
                 }
-                when (step) {
-                    CheckInStep.RATING ->
-                        RatingStep(sheet.checkIn?.rating?.toInt()) {
-                            onAnswer(CheckInAnswer.Rating(it.toUByte()))
-                        }
-                    CheckInStep.PAIN -> PainStep(sheet.checkIn?.pain, ::onAnswer, onSkip)
-                    CheckInStep.PLACE ->
-                        PlaceStep(sheet.places, sheet.checkIn?.place, ::onAnswer, onSkip)
-                    CheckInStep.WEIGHT ->
-                        WeightStep(
-                            state,
-                            sheet.weight,
-                            isError = error != null,
-                            onChange = { error = null },
-                            ::onAnswer,
-                            onSkip,
-                        )
-                    CheckInStep.TAGS ->
-                        TagsStep(core, day, sheet.tags) { typed ->
-                            goOn {
-                                if (typed != null) it.addCheckInTag(day, typed)
-                                it.passCheckInStep(day, part, step, now)
+            }
+            // At the bottom, where the thumb is, and nearly as high for every question.
+            steps.MovingSteps { step ->
+                Column(
+                    Modifier.fillMaxWidth().heightIn(min = CheckInMark.body),
+                    verticalArrangement = Arrangement.spacedBy(Space.gap, Alignment.Bottom),
+                ) {
+                    if (sheet == null) return@Column
+                    val onSkip = { goOn { it.passCheckInStep(day, part, step, now) } }
+                    fun onAnswer(answer: CheckInAnswer) = goOn {
+                        it.answerCheckIn(day, part, answer, now)
+                    }
+                    when (step) {
+                        CheckInStep.RATING ->
+                            RatingStep(sheet.checkIn?.rating?.toInt()) {
+                                onAnswer(CheckInAnswer.Rating(it.toUByte()))
                             }
-                        }
-                    CheckInStep.NOTE ->
-                        NoteStep(core, day, sheet.checkIn?.note.orEmpty(), ::onAnswer)
-                    CheckInStep.OPEN ->
-                        OpenStep(core, timer, sheet, day, today, onAddFood, onNext = onSkip)
-                    CheckInStep.RESULT ->
-                        ResultStep(core, garmin, timer, sheet, day, today, onDone = ::close)
+                        CheckInStep.PAIN -> PainStep(sheet.checkIn?.pain, ::onAnswer, onSkip)
+                        CheckInStep.PLACE ->
+                            PlaceStep(sheet.places, sheet.checkIn?.place, ::onAnswer, onSkip)
+                        CheckInStep.WEIGHT ->
+                            WeightStep(
+                                state,
+                                sheet.weight,
+                                isError = error != null,
+                                onChange = { error = null },
+                                ::onAnswer,
+                                onSkip,
+                            )
+                        CheckInStep.TAGS ->
+                            TagsStep(core, day, sheet.tags) { typed ->
+                                goOn {
+                                    if (typed != null) it.addCheckInTag(day, typed)
+                                    it.passCheckInStep(day, part, step, now)
+                                }
+                            }
+                        CheckInStep.NOTE ->
+                            NoteStep(core, day, sheet.checkIn?.note.orEmpty(), ::onAnswer)
+                        CheckInStep.OPEN ->
+                            OpenStep(core, timer, sheet, day, today, onAddFood, onNext = onSkip)
+                        CheckInStep.RESULT ->
+                            ResultStep(core, garmin, timer, sheet, day, today, onDone = ::close)
+                    }
+                    error?.let { ErrorText(it.text()) }
                 }
-                error?.let { ErrorText(it.text()) }
             }
         }
     }

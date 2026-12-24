@@ -12,4 +12,4 @@ Look at every UI change in it. Cloud sessions have none.
 - Notifications: `just run` removes them. `adb logcat -b events -d | grep notification_alert` shows whether one made a sound.
 - An expanded sheet needs two back presses.
 - Camera: `just emulator "-no-window -camera-back imagefile:<png>"` shows it a picture, read again whenever the camera opens: a small barcode made with `zint-qt`, or a photo about 1000 px wide at the left of a 1500 x 2000 canvas. `none` for both cameras gives no camera.
-- Release build: `HUGIN_ABI=x86_64 just apk`.
+- Release build: `nix develop -c env HUGIN_ABI=x86_64 just apk`; the shell itself sets another ABI.

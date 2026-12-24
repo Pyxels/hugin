@@ -14,6 +14,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,7 +46,7 @@ fun HealthScreen(
     onOpenGarmin: () -> Unit,
     onOpenActivities: () -> Unit,
 ) {
-    val screen = core.query(today) { it.healthScreen(today) }?.value
+    val loaded = core.query(today) { today to it.healthScreen(today) }?.value
     val status = core.query(today) { it.garminStatus(today) }?.value
     val watchData = core.query(status?.syncedAt) { it.oldWatchData(utcOffset(status?.syncedAt)) }
     val garminState by garmin.state.collectAsStateWithLifecycle()
@@ -53,9 +54,10 @@ fun HealthScreen(
     Scaffold(bottomBar = bottomBar) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
         val state = garminState
-        if (screen == null || status == null || state == null || hint == null || watchData == null)
+        if (loaded == null || status == null || state == null || hint == null || watchData == null)
             return@Scaffold
         val hasKey = state.expiresOn != null
+        val (day, screen) = loaded
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -78,14 +80,17 @@ fun HealthScreen(
             hint.value?.let { GarminHintCard(it, onOpen = onOpenGarmin) }
             if (!hasKey) ConnectCard(onOpenGarmin)
             if (hasKey || screen.cards.hasData) {
-                SleepCard(screen.cards, screen.week, today)
-                AllNumbersCard(screen.cards.numbers, screen.moreNumbers, today)
-                ActivitiesCard(
-                    screen.activities,
-                    today,
-                    none = noneText(screen.hasFetchedActivities, R.string.activities_none),
-                    onOpenActivities,
-                )
+                // Another day is just there: nothing moves from one to the other.
+                key(day) {
+                    SleepCard(screen.cards, screen.week, today)
+                    AllNumbersCard(screen.cards.numbers, screen.moreNumbers, today)
+                    ActivitiesCard(
+                        screen.activities,
+                        today,
+                        none = noneText(screen.hasFetchedActivities, R.string.activities_none),
+                        onOpenActivities,
+                    )
+                }
             }
         }
     }

@@ -1,6 +1,7 @@
 package de.hugin.app.ui.targets
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -25,6 +26,7 @@ import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.About
+import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.BigNumberField
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginSheet
@@ -85,20 +87,22 @@ fun GoalSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () ->
         today,
         onClose,
         fields = { draft, onChange ->
-            PillPicker(
-                TargetGoal.entries,
-                draft.goal,
-                label = { stringResource(it.label) },
-                onPick = { if (it != draft.goal) onChange(aimTarget(draft, it)) },
-            )
-            if (draft.goal != TargetGoal.HOLD) {
-                Stepper(
-                    R.string.target_rate,
-                    stringResource(R.string.target_percent, draft.weeklyPercent.short()),
-                    draft,
-                    TargetNumber.WEEKLY_PERCENT,
-                    onChange,
+            Column {
+                PillPicker(
+                    TargetGoal.entries,
+                    draft.goal,
+                    label = { stringResource(it.label) },
+                    onPick = { if (it != draft.goal) onChange(aimTarget(draft, it)) },
                 )
+                Appearing(draft.takeIf { it.goal != TargetGoal.HOLD }, above = Space.gap) {
+                    Stepper(
+                        R.string.target_rate,
+                        stringResource(R.string.target_percent, it.weeklyPercent.short()),
+                        it,
+                        TargetNumber.WEEKLY_PERCENT,
+                        onChange,
+                    )
+                }
             }
             Stepper(
                 R.string.target_floor,
@@ -161,19 +165,21 @@ fun HigherDaysSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose:
         onClose,
         fields = { draft, onChange ->
             About(stringResource(R.string.target_higher_about))
-            WeekdayPicker(
-                draft.higherDays,
-                onToggle = { day -> toggleHigherDay(draft, day)?.let(onChange) },
-                isEnabled = { toggleHigherDay(draft, it) != null },
-            )
-            if (draft.higherDays.isNotEmpty()) {
-                Stepper(
-                    R.string.target_higher_percent,
-                    stringResource(R.string.target_percent, draft.higherPercent.toString()),
-                    draft,
-                    TargetNumber.HIGHER_PERCENT,
-                    onChange,
+            Column {
+                WeekdayPicker(
+                    draft.higherDays,
+                    onToggle = { day -> toggleHigherDay(draft, day)?.let(onChange) },
+                    isEnabled = { toggleHigherDay(draft, it) != null },
                 )
+                Appearing(draft.takeIf { it.higherDays.isNotEmpty() }, above = Space.gap) {
+                    Stepper(
+                        R.string.target_higher_percent,
+                        stringResource(R.string.target_percent, it.higherPercent.toString()),
+                        it,
+                        TargetNumber.HIGHER_PERCENT,
+                        onChange,
+                    )
+                }
             }
         },
         result = { _, outlook ->

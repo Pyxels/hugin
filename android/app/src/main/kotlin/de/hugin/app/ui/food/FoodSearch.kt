@@ -63,6 +63,7 @@ import de.hugin.app.Undoable
 import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.cardRow
+import de.hugin.app.ui.components.movingRow
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
@@ -140,7 +141,7 @@ fun FoodSearch(
                         isLast = index == results.foods.lastIndex,
                         onAdd = onAdd?.let { { it(food) } },
                         onClick = { onOpen(food) },
-                        Modifier.animateItem(),
+                        Modifier.movingRow(this),
                     )
                 }
                 if (isSearch) {

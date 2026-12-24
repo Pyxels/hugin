@@ -1,6 +1,7 @@
 package de.hugin.app.ui.habits
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,8 +41,11 @@ import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.ProgressBar
+import de.hugin.app.ui.components.movingRow
+import de.hugin.app.ui.components.rememberMovingListState
 import de.hugin.app.ui.long
 import de.hugin.app.ui.theme.IconSize
+import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.ArchivedHabit
@@ -74,13 +79,15 @@ fun HabitsScreen(
     val loaded = core.query(selected, today) { it.habitsDay(selected, today) }
     Scaffold(bottomBar = bottomBar) { padding ->
         // Composed with its rows only: an empty list would forget how far it was scrolled.
-        val habits = loaded?.value ?: return@Scaffold
+        val habits = loaded?.value?.takeIf { timer.isRead } ?: return@Scaffold
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
+            // Another day is just there: nothing moves from one to the other.
+            rememberMovingListState(habits.day),
             contentPadding = PaddingValues(Space.screen),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
-            item {
+            item("header") {
                 MainHeader(stringResource(R.string.habits)) {
                     Button(
                         onNew,
@@ -95,7 +102,7 @@ fun HabitsScreen(
                     }
                 }
             }
-            item {
+            item("week") {
                 WeekStrip(
                     core,
                     pager,
@@ -104,11 +111,13 @@ fun HabitsScreen(
                     onPick = { picked = it.takeIf { day -> day != today } },
                 )
             }
-            if (selected != today) {
-                item {
-                    DayTitle(selected) {
+            if (habits.day != today) {
+                item("day") {
+                    DayTitle(habits.day) {
                         picked = null
-                        scope.launch { pager.animateScrollToPage(currentWeek) }
+                        scope.launch {
+                            pager.animateScrollToPage(currentWeek, animationSpec = Motion.change())
+                        }
                     }
                 }
             }
@@ -120,12 +129,15 @@ fun HabitsScreen(
                 onNew = onNew,
             )
             if (habits.archived.isNotEmpty()) {
-                item { SectionTitle(stringResource(R.string.habits_archived)) }
+                item("archived") {
+                    SectionTitle(stringResource(R.string.habits_archived), Modifier.movingRow(this))
+                }
                 items(habits.archived, key = { "archived ${it.id}" }) { habit ->
                     ArchivedCard(
                         habit,
                         onOpen = { onEdit(habit.id) },
                         onRestore = { core.send { it.restoreHabit(habit.id, today) } },
+                        Modifier.movingRow(this),
                     )
                 }
             }
@@ -141,21 +153,34 @@ private fun LazyListScope.habitRows(
     onNew: () -> Unit,
 ) {
     if (habits.due.isEmpty()) {
-        item {
-            when {
-                habits.notDue.isEmpty() && habits.archived.isEmpty() -> NoHabitsCard(onNew)
-                else -> NoneDue()
+        item("none") {
+            Box(Modifier.movingRow(this)) {
+                when {
+                    habits.notDue.isEmpty() && habits.archived.isEmpty() -> NoHabitsCard(onNew)
+                    else -> NoneDue()
+                }
             }
         }
     }
     val row =
-        @Composable { habit: HabitRow ->
-            HabitCard(habit, habits, timer, { onTick(habit, it) }, { onOpen(habit) })
+        @Composable { habit: HabitRow, modifier: Modifier ->
+            key(habits.day) {
+                HabitCard(
+                    habit,
+                    habits,
+                    timer,
+                    { onTick(habit, it) },
+                    { onOpen(habit) },
+                    modifier,
+                )
+            }
         }
-    items(habits.due, key = { it.id }) { row(it) }
+    items(habits.due, key = { it.id }) { row(it, Modifier.movingRow(this)) }
     if (habits.notDue.isNotEmpty()) {
-        item { SectionTitle(stringResource(R.string.habits_not_due)) }
-        items(habits.notDue, key = { it.id }) { row(it) }
+        item("not due") {
+            SectionTitle(stringResource(R.string.habits_not_due), Modifier.movingRow(this))
+        }
+        items(habits.notDue, key = { it.id }) { row(it, Modifier.movingRow(this)) }
     }
 }
 
@@ -183,10 +208,10 @@ private fun DayTitle(day: LocalDate, onToday: () -> Unit) {
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+private fun SectionTitle(text: String, modifier: Modifier) {
     Text(
         text,
-        Modifier.padding(start = Space.tight, top = Space.tight),
+        modifier.padding(start = Space.tight, top = Space.tight),
         color = Palette.muted,
         style = MaterialTheme.typography.bodyMedium,
     )
@@ -199,9 +224,11 @@ private fun HabitCard(
     timer: TimerControls,
     onTick: (Boolean) -> Unit,
     onOpen: () -> Unit,
+    modifier: Modifier,
 ) {
     val running = timer.of(habit.id, day.day)
     HuginCard(
+        modifier,
         onClick = onOpen,
         contentPadding =
             PaddingValues(
@@ -265,8 +292,14 @@ private fun StateText(habit: HabitRow) {
 }
 
 @Composable
-private fun ArchivedCard(habit: ArchivedHabit, onOpen: () -> Unit, onRestore: () -> Unit) {
+private fun ArchivedCard(
+    habit: ArchivedHabit,
+    onOpen: () -> Unit,
+    onRestore: () -> Unit,
+    modifier: Modifier,
+) {
     HuginCard(
+        modifier,
         onClick = onOpen,
         contentPadding = PaddingValues(start = Space.card, end = Space.tight),
     ) {

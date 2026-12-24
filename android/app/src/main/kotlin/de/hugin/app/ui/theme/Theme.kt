@@ -1,7 +1,9 @@
 package de.hugin.app.ui.theme
 
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -48,11 +50,27 @@ private val HuginShapes =
         large = RoundedCornerShape(Radius.card),
     )
 
+/** Sheets, switches and menus move like the rest. */
+private object HuginMotion : MotionScheme {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = Motion.change()
+
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = Motion.change()
+
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = Motion.change()
+
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = Motion.quick()
+
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = Motion.quick()
+
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = Motion.quick()
+}
+
 /** The Calm look, light only (docs/design/). */
 @Composable
 fun HuginTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = Colors,
+        motionScheme = HuginMotion,
         typography = HuginTypography,
         shapes = HuginShapes,
         content = content,

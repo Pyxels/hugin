@@ -36,9 +36,11 @@ import de.hugin.app.query
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.Label
+import de.hugin.app.ui.components.MovingRows
 import de.hugin.app.ui.components.NoneText
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.cardRow
+import de.hugin.app.ui.components.movingRow
 import de.hugin.app.ui.duration
 import de.hugin.app.ui.long
 import de.hugin.app.ui.shortWithWeekday
@@ -75,22 +77,26 @@ fun ActivitiesCard(
                 bottom = Space.tight,
             )
     ) {
-        Row(
-            Modifier.fillMaxWidth()
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onOpenAll)
-                .heightIn(min = Space.touchTarget),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Label(stringResource(R.string.activities))
-            Text(
-                stringResource(R.string.activities_all),
-                color = Palette.accent,
-                style = MaterialTheme.typography.labelLarge,
-            )
+        Column {
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onOpenAll)
+                    .heightIn(min = Space.touchTarget),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Label(stringResource(R.string.activities))
+                Text(
+                    stringResource(R.string.activities_all),
+                    color = Palette.accent,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            MovingRows(activities, { it.id }, above = Space.tight) {
+                ActivityRow(it, it.day?.named(today))
+            }
         }
-        activities.forEach { ActivityRow(it, it.day?.named(today)) }
     }
 }
 
@@ -117,7 +123,8 @@ fun ActivitiesScreen(core: Core, onBack: () -> Unit) {
                     item(key = month.toString(), contentType = "month") {
                         Text(
                             month?.long().orEmpty(),
-                            Modifier.padding(horizontal = Space.tight, vertical = Space.gap),
+                            Modifier.movingRow(this)
+                                .padding(horizontal = Space.tight, vertical = Space.gap),
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
@@ -129,7 +136,8 @@ fun ActivitiesScreen(core: Core, onBack: () -> Unit) {
                         ActivityRow(
                             activity,
                             activity.day?.shortWithWeekday(),
-                            Modifier.cardRow(i == 0, i == activities.lastIndex)
+                            Modifier.movingRow(this)
+                                .cardRow(i == 0, i == activities.lastIndex)
                                 .padding(
                                     start = Space.card,
                                     top = if (i == 0) Space.gap else 0.dp,

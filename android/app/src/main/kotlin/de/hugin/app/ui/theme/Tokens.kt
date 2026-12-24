@@ -1,5 +1,8 @@
 package de.hugin.app.ui.theme
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
@@ -103,4 +106,20 @@ object ChartMark {
     val weekWidth = 24.dp
     const val FILL_ALPHA = 0.1f
     const val DOT_ALPHA = 0.5f
+}
+
+/** How everything moves: at most 300 ms after a tap, and never past its end. */
+object Motion {
+    /** An answer shows this long before the next question comes. */
+    const val MARK = 100
+
+    private const val QUICK = 120
+    private const val CHANGE = 200
+    private val Curve = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+    /** For what fades. */
+    fun <T> quick(delay: Int = 0): FiniteAnimationSpec<T> = tween(QUICK, delay, Curve)
+
+    /** For what moves or grows. */
+    fun <T> change(delay: Int = 0): FiniteAnimationSpec<T> = tween(CHANGE, delay, Curve)
 }

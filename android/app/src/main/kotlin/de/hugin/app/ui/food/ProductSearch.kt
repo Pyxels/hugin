@@ -28,6 +28,7 @@ import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.cardRow
+import de.hugin.app.ui.components.movingRow
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
@@ -40,24 +41,25 @@ fun LazyListScope.productSearch(finder: ProductFinder, text: String, onSearch: (
     val asked = finder.search?.takeIf { it.text == text }
     val hits = asked?.answer
     if (hits == null) {
-        item { SearchCard(asked, onSearch) }
+        item("search") { SearchCard(asked, onSearch) }
         return
     }
     if (hits.isEmpty()) {
-        item {
-            HuginCard(Modifier.padding(top = Space.gap)) {
+        item("no hits") {
+            HuginCard(Modifier.movingRow(this).padding(top = Space.gap)) {
                 Caption(stringResource(R.string.products_none_found))
             }
         }
         return
     }
-    item { HitsTitle() }
-    itemsIndexed(hits) { index, hit ->
+    item("hits") { HitsTitle(Modifier.movingRow(this)) }
+    itemsIndexed(hits, key = { index, _ -> "hit $index" }) { index, hit ->
         HitRow(
             hit,
             finder.lookup?.takeIf { it.text == hit.code },
             isLast = index == hits.lastIndex,
             onClick = { finder.pick(hit) },
+            Modifier.movingRow(this),
         )
     }
 }
@@ -97,10 +99,11 @@ private fun SearchCard(asked: Asked<List<ProductHit>>?, onSearch: () -> Unit) {
 }
 
 @Composable
-private fun HitsTitle() {
+private fun HitsTitle(modifier: Modifier) {
     Text(
         stringResource(R.string.food_source_products),
-        Modifier.padding(top = Space.gap)
+        modifier
+            .padding(top = Space.gap)
             .fillMaxWidth()
             .cardRow(isFirst = true, isLast = false)
             .padding(start = Space.card, top = Space.card, end = Space.card),
@@ -116,9 +119,11 @@ private fun HitRow(
     asked: Asked<FoodLookup>?,
     isLast: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier,
 ) {
     Row(
-        Modifier.fillMaxWidth()
+        modifier
+            .fillMaxWidth()
             .cardRow(isFirst = false, isLast)
             .clickable(onClick = onClick)
             .heightIn(min = Space.touchTarget)

@@ -17,6 +17,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +35,7 @@ import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.movingShare
 import de.hugin.app.ui.letter
 import de.hugin.app.ui.long
 import de.hugin.app.ui.theme.ChartMark
@@ -105,7 +107,8 @@ private fun RowScope.WeekDay(
             style = MaterialTheme.typography.bodyMedium,
         )
         Box(Modifier.size(ChartMark.ring), contentAlignment = Alignment.Center) {
-            Ring(progress?.share ?: 0.0)
+            // What is read first is just there.
+            key(progress == null) { Ring(progress?.share ?: 0.0) }
             Text(
                 day.dayOfMonth.toString(),
                 Modifier.clearAndSetSemantics {},
@@ -119,15 +122,16 @@ private fun RowScope.WeekDay(
 
 @Composable
 private fun Ring(share: Double) {
+    val shown = movingShare(share)
     Canvas(Modifier.size(ChartMark.ring)) {
         val line = ChartMark.ringLine.toPx()
         val stroke = Stroke(line, cap = StrokeCap.Round)
         drawCircle(Palette.track, (size.width - line) / 2, style = stroke)
-        if (share > 0) {
+        if (shown.value > 0) {
             drawArc(
                 Palette.accent,
                 startAngle = -90f,
-                sweepAngle = 360f * share.toFloat(),
+                sweepAngle = 360f * shown.value,
                 useCenter = false,
                 topLeft = Offset(line / 2, line / 2),
                 size = Size(size.width - line, size.height - line),

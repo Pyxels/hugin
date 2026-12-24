@@ -28,6 +28,7 @@ import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.SubHeader
+import de.hugin.app.ui.components.movingRow
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -84,6 +85,7 @@ fun RecipesScreen(
                     isLast = index == recipes.lastIndex,
                     onAdd = { logger.add(recipe, meal, today, onAsk = { onOpen(recipe.id) }) },
                     onClick = { onOpen(recipe.id) },
+                    Modifier.movingRow(this),
                 )
             }
         }

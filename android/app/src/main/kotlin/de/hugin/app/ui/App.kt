@@ -40,6 +40,7 @@ import de.hugin.app.ui.checkins.CheckInSettingsScreen
 import de.hugin.app.ui.checkins.CheckInSheet
 import de.hugin.app.ui.checkins.CheckInsScreen
 import de.hugin.app.ui.components.BottomBar
+import de.hugin.app.ui.components.MovingScreens
 import de.hugin.app.ui.components.Tab
 import de.hugin.app.ui.food.AddFoodScreen
 import de.hugin.app.ui.food.AddSheet
@@ -151,6 +152,12 @@ private data class EntryOnDay(val id: String, val day: LocalDate) : Serializable
 
 /** The food the amount sheet asks about, and where it is logged. */
 private data class FoodToLog(val id: String, val meal: MealOnDay) : Serializable
+
+/**
+ * A screen at its [depth] in the stack. The [key] keeps its state, and is a new one each time the
+ * screen is opened anew: the one before may still be on its way out.
+ */
+private data class ShownScreen(val screen: Screen, val key: String, val depth: Int)
 
 /** The check-in in the sheet. Add food can cover it: it comes back with the screen it is [over]. */
 private data class OpenCheckIn(val checkIn: CheckInOnDay, val over: Screen) : Serializable
@@ -269,11 +276,21 @@ private fun Screens(
     }
     // Keeps the scroll position and choices of the screens under the current one, and of the tabs.
     val states = rememberSaveableStateHolder()
+    val timesLeft = rememberSaveable { HashMap<String, Int>() }
+    fun shownAt(depth: Int): ShownScreen {
+        val screen = stack[depth]
+        return ShownScreen(screen, "$screen ${timesLeft[screen.toString()] ?: 0}", depth)
+    }
+    /** Lets a [screen] start anew the next time. */
+    fun forget(screen: Screen) {
+        val name = screen.toString()
+        val times = timesLeft[name] ?: 0
+        states.removeState("$name $times")
+        timesLeft[name] = times + 1
+    }
 
     fun show(next: List<Screen>) {
-        (stack - next.toSet())
-            .filterNot { it.isTab() }
-            .forEach { states.removeState(it.toString()) }
+        (stack - next.toSet()).filterNot { it.isTab() }.forEach(::forget)
         // What was logged is only news on the screen it was logged from.
         if (stack.last() != next.last()) {
             foodLogger.clear()
@@ -294,7 +311,7 @@ private fun Screens(
                 Tab.Health -> listOf(Screen.Today, Screen.Health)
             }
         )
-    val back = { if (stack.size > 1) show(stack.dropLast(1)) }
+    val goBack = { if (stack.size > 1) show(stack.dropLast(1)) }
     fun openForm(meal: MealOnDay, start: ProductStart?) =
         show(stack.filterNot { it is Screen.Barcode } + Screen.FoodForm(null, meal, start))
     fun openFound(found: FoodLookup, meal: MealOnDay) =
@@ -306,7 +323,7 @@ private fun Screens(
             is FoodLookup.Form -> openForm(meal, ProductStart(found.code, found.prefill))
         }
     fun onAdjusted(entry: AdjustedEntry, target: ToAdjust) {
-        back()
+        goBack()
         val isKept = entry.adjusted == Adjusted.RECIPE_KEPT
         recipeKept = isKept
         if (target.isLogged) return
@@ -334,205 +351,226 @@ private fun Screens(
             BottomBar(tab, onTab = ::openTab, onAdd = { adding = true })
         }
 
-    BackHandler(stack.size > 1) {
-        // The amount sheet gets Back itself only once its window is up.
-        if (foodSheet != null) foodSheet = null else back()
-    }
-    val screen = stack.last()
-    states.SaveableStateProvider(screen.toString()) {
-        when (screen) {
-            Screen.Today ->
-                TodayScreen(
-                    core = core,
-                    garmin = garmin,
-                    timer = timer,
-                    now = now,
-                    bottomBar = { bottomBar(Tab.Today) },
-                    onOpenFood = {
-                        // The card is about today, whatever day the tab showed before.
-                        states.removeState(Screen.Food.toString())
-                        openTab(Tab.Food)
-                    },
-                    onOpenHealth = { openTab(Tab.Health) },
-                    onOpenTargets = { open(Screen.Targets) },
-                    onOpenWeight = { open(Screen.Weight) },
-                    onOpenHabit = { id, day -> habitSheet = HabitOnDay(id, day) },
-                    onOpenHabits = { openTab(Tab.Habits) },
-                    onNewHabit = { open(Screen.HabitForm(id = null)) },
-                    onOpenSettings = { open(Screen.Settings) },
-                    onOpenGarmin = { open(Screen.Garmin) },
-                    onOpenData = openData,
-                    onOpenCheckIn = ::openCheckIn,
-                    onOpenPastCheckIns = { open(Screen.CheckIns) },
-                )
-            Screen.Food ->
-                FoodScreen(
-                    core = core,
-                    today = today,
-                    bottomBar = { bottomBar(Tab.Food) },
-                    onAdd = { day, meal -> open(Screen.AddFood(MealOnDay(day, meal))) },
-                    onOpen = { id, day -> entrySheet = EntryOnDay(id, day) },
-                    onOpenTargets = { open(Screen.Targets) },
-                    onSaveAsRecipe = { day, meal ->
-                        open(Screen.RecipeForm(null, MealOnDay(day, meal), isMeal = true))
-                    },
-                )
-            is Screen.AddFood ->
-                AddFoodScreen(
-                    core = core,
-                    logger = foodLogger,
-                    finder = productFinder,
-                    initialMeal = screen.meal,
-                    now = now,
-                    onClose = back,
-                    onOpen = { id, meal ->
-                        // What is still looked up must not take the place of this sheet.
-                        productFinder.clear()
-                        foodSheet = FoodToLog(id, meal)
-                    },
-                    onFound = ::openFound,
-                    onBarcode = { meal -> open(Screen.Barcode(meal)) },
-                    onDescribe = if (access?.hasKey == true) ::describe else null,
-                    onNewFood = { meal -> open(Screen.FoodForm(null, meal)) },
-                    onRecipes = { meal -> open(Screen.Recipes(meal)) },
-                )
-            is Screen.Barcode ->
-                BarcodeScreen(
-                    finder = productFinder,
-                    isOpen = { stack.last() == screen },
-                    onBack = back,
-                    onFound = { openFound(it, screen.meal) },
-                    onByHand = { code -> openForm(screen.meal, code?.let { ProductStart(it) }) },
-                )
-            is Screen.Describe ->
-                DescribeScreen(
-                    core = core,
-                    finder = productFinder,
-                    labels = labelReader,
-                    reader = mealReader,
-                    meal = screen.meal,
-                    today = today,
-                    onBack = back,
-                    onLogged = {
-                        back()
-                        foodLogger.offerUndo(it)
-                    },
-                )
-            is Screen.FoodForm ->
-                FoodFormScreen(
-                    core = core,
-                    labels = labelReader,
-                    id = screen.id,
-                    start = screen.start,
-                    onBack = back,
-                    onSaved = {
-                        back()
-                        foodSheet = FoodToLog(it, screen.meal)
-                    },
-                )
-            is Screen.Recipes ->
-                RecipesScreen(
-                    core = core,
-                    logger = foodLogger,
-                    meal = screen.meal,
-                    today = today,
-                    onBack = back,
-                    onOpen = { foodSheet = FoodToLog(it, screen.meal) },
-                    onNew = { open(Screen.RecipeForm(null, screen.meal)) },
-                )
-            is Screen.RecipeForm ->
-                RecipeFormScreen(
-                    core = core,
-                    finder = productFinder,
-                    labels = labelReader,
-                    id = screen.id,
-                    meal = screen.meal.takeIf { screen.isMeal },
-                    onBack = back,
-                    onSaved = {
-                        back()
-                        if (!screen.isMeal) foodSheet = FoodToLog(it, screen.meal)
-                    },
-                )
-            is Screen.Adjust ->
-                AdjustScreen(
-                    core = core,
-                    finder = productFinder,
-                    labels = labelReader,
-                    target = screen.target,
-                    today = today,
-                    onBack = back,
-                    onSaved = { onAdjusted(it, screen.target) },
-                )
-            Screen.Habits ->
-                HabitsScreen(
-                    core = core,
-                    timer = timer,
-                    today = today,
-                    bottomBar = { bottomBar(Tab.Habits) },
-                    onOpen = { id, day -> habitSheet = HabitOnDay(id, day) },
-                    onEdit = { open(Screen.HabitForm(it)) },
-                    onNew = { open(Screen.HabitForm(id = null)) },
-                )
-            Screen.Health ->
-                HealthScreen(
-                    core = core,
-                    garmin = garmin,
-                    today = today,
-                    bottomBar = { bottomBar(Tab.Health) },
-                    onOpenGarmin = { open(Screen.Garmin) },
-                    onOpenActivities = { open(Screen.Activities) },
-                )
-            Screen.Activities -> ActivitiesScreen(core, onBack = back)
-            Screen.Targets ->
-                TargetsScreen(
-                    core = core,
-                    today = today,
-                    onBack = back,
-                    onLogWeight = { weightSheet = today },
-                )
-            Screen.Weight ->
-                WeightScreen(
-                    core = core,
-                    today = today,
-                    onBack = back,
-                    onEdit = { weightSheet = it },
-                )
-            Screen.Settings ->
-                SettingsScreen(
-                    core = core,
-                    garmin = garmin,
-                    claude = claude,
-                    reminders = reminders,
-                    today = today,
-                    onBack = back,
-                    onOpenGarmin = { open(Screen.Garmin) },
-                    onOpenClaude = { open(Screen.Claude) },
-                    onOpenData = openData,
-                    onOpenFoodData = { open(Screen.FoodData) },
-                    onOpenCheckIns = { open(Screen.CheckInSettings) },
-                )
-            Screen.Garmin -> GarminScreen(core, garmin, today, onBack = back)
-            Screen.Claude -> ClaudeScreen(core, claude, today, onBack = back)
-            Screen.YourData -> YourDataScreen(core, backup, today, onBack = back)
-            Screen.FoodData -> FoodDataScreen(onBack = back)
-            Screen.CheckIns -> CheckInsScreen(core, today, onBack = back, onOpen = ::openCheckIn)
-            Screen.CheckInSettings ->
-                CheckInSettingsScreen(
-                    core = core,
-                    reminders = reminders,
-                    onBack = back,
-                    onOpenPast = { open(Screen.CheckIns) },
-                )
-            is Screen.HabitForm ->
-                HabitFormScreen(
-                    core = core,
-                    garmin = garmin,
-                    id = screen.id,
-                    today = today,
-                    onBack = back,
-                    onOpenGarmin = { open(Screen.Garmin) },
-                    onDeleted = { show(stack.filter { it.isTab() }) },
-                )
+    // The amount sheet gets Back itself only once its window is up.
+    BackHandler(foodSheet != null) { foodSheet = null }
+    val top = stack.lastIndex
+    MovingScreens(
+        remember(stack) { shownAt(top) },
+        previous =
+            remember(stack) { if (top > 0) shownAt(top - 1) else null }
+                .takeIf { foodSheet == null },
+        onBack = goBack,
+        id = { it.key },
+        direction = { from, to ->
+            if (from.screen.isTab() && to.screen.isTab()) 0
+            else if (to.depth < from.depth) -1 else 1
+        },
+    ) { (screen, key) ->
+        // What a screen still writes when it is left must not lead anywhere.
+        val isOpen = { stack.last() == screen }
+        val back = { if (isOpen()) goBack() }
+        states.SaveableStateProvider(key) {
+            when (screen) {
+                Screen.Today ->
+                    TodayScreen(
+                        core = core,
+                        garmin = garmin,
+                        timer = timer,
+                        now = now,
+                        bottomBar = { bottomBar(Tab.Today) },
+                        onOpenFood = {
+                            // The card is about today, whatever day the tab showed before.
+                            forget(Screen.Food)
+                            openTab(Tab.Food)
+                        },
+                        onOpenHealth = { openTab(Tab.Health) },
+                        onOpenTargets = { open(Screen.Targets) },
+                        onOpenWeight = { open(Screen.Weight) },
+                        onOpenHabit = { id, day -> habitSheet = HabitOnDay(id, day) },
+                        onOpenHabits = { openTab(Tab.Habits) },
+                        onNewHabit = { open(Screen.HabitForm(id = null)) },
+                        onOpenSettings = { open(Screen.Settings) },
+                        onOpenGarmin = { open(Screen.Garmin) },
+                        onOpenData = openData,
+                        onOpenCheckIn = ::openCheckIn,
+                        onOpenPastCheckIns = { open(Screen.CheckIns) },
+                    )
+                Screen.Food ->
+                    FoodScreen(
+                        core = core,
+                        today = today,
+                        bottomBar = { bottomBar(Tab.Food) },
+                        onAdd = { day, meal -> open(Screen.AddFood(MealOnDay(day, meal))) },
+                        onOpen = { id, day -> entrySheet = EntryOnDay(id, day) },
+                        onOpenTargets = { open(Screen.Targets) },
+                        onSaveAsRecipe = { day, meal ->
+                            open(Screen.RecipeForm(null, MealOnDay(day, meal), isMeal = true))
+                        },
+                    )
+                is Screen.AddFood ->
+                    AddFoodScreen(
+                        core = core,
+                        logger = foodLogger,
+                        finder = productFinder,
+                        initialMeal = screen.meal,
+                        now = now,
+                        onClose = back,
+                        onOpen = { id, meal ->
+                            // What is still looked up must not take the place of this sheet.
+                            productFinder.clear()
+                            foodSheet = FoodToLog(id, meal)
+                        },
+                        onFound = ::openFound,
+                        onBarcode = { meal -> open(Screen.Barcode(meal)) },
+                        onDescribe = if (access?.hasKey == true) ::describe else null,
+                        onNewFood = { meal -> open(Screen.FoodForm(null, meal)) },
+                        onRecipes = { meal -> open(Screen.Recipes(meal)) },
+                    )
+                is Screen.Barcode ->
+                    BarcodeScreen(
+                        finder = productFinder,
+                        isOpen = isOpen,
+                        onBack = back,
+                        onFound = { openFound(it, screen.meal) },
+                        onByHand = { code ->
+                            openForm(screen.meal, code?.let { ProductStart(it) })
+                        },
+                    )
+                is Screen.Describe ->
+                    DescribeScreen(
+                        core = core,
+                        finder = productFinder,
+                        labels = labelReader,
+                        reader = mealReader,
+                        meal = screen.meal,
+                        today = today,
+                        onBack = back,
+                        onLogged = {
+                            back()
+                            foodLogger.offerUndo(it)
+                        },
+                    )
+                is Screen.FoodForm ->
+                    FoodFormScreen(
+                        core = core,
+                        labels = labelReader,
+                        id = screen.id,
+                        start = screen.start,
+                        onBack = back,
+                        onSaved = {
+                            if (isOpen()) {
+                                goBack()
+                                foodSheet = FoodToLog(it, screen.meal)
+                            }
+                        },
+                    )
+                is Screen.Recipes ->
+                    RecipesScreen(
+                        core = core,
+                        logger = foodLogger,
+                        meal = screen.meal,
+                        today = today,
+                        onBack = back,
+                        onOpen = { foodSheet = FoodToLog(it, screen.meal) },
+                        onNew = { open(Screen.RecipeForm(null, screen.meal)) },
+                    )
+                is Screen.RecipeForm ->
+                    RecipeFormScreen(
+                        core = core,
+                        finder = productFinder,
+                        labels = labelReader,
+                        id = screen.id,
+                        meal = screen.meal.takeIf { screen.isMeal },
+                        onBack = back,
+                        onSaved = {
+                            if (isOpen()) {
+                                goBack()
+                                if (!screen.isMeal) foodSheet = FoodToLog(it, screen.meal)
+                            }
+                        },
+                    )
+                is Screen.Adjust ->
+                    AdjustScreen(
+                        core = core,
+                        finder = productFinder,
+                        labels = labelReader,
+                        target = screen.target,
+                        today = today,
+                        onBack = back,
+                        onSaved = { if (isOpen()) onAdjusted(it, screen.target) },
+                    )
+                Screen.Habits ->
+                    HabitsScreen(
+                        core = core,
+                        timer = timer,
+                        today = today,
+                        bottomBar = { bottomBar(Tab.Habits) },
+                        onOpen = { id, day -> habitSheet = HabitOnDay(id, day) },
+                        onEdit = { open(Screen.HabitForm(it)) },
+                        onNew = { open(Screen.HabitForm(id = null)) },
+                    )
+                Screen.Health ->
+                    HealthScreen(
+                        core = core,
+                        garmin = garmin,
+                        today = today,
+                        bottomBar = { bottomBar(Tab.Health) },
+                        onOpenGarmin = { open(Screen.Garmin) },
+                        onOpenActivities = { open(Screen.Activities) },
+                    )
+                Screen.Activities -> ActivitiesScreen(core, onBack = back)
+                Screen.Targets ->
+                    TargetsScreen(
+                        core = core,
+                        today = today,
+                        onBack = back,
+                        onLogWeight = { weightSheet = today },
+                    )
+                Screen.Weight ->
+                    WeightScreen(
+                        core = core,
+                        today = today,
+                        onBack = back,
+                        onEdit = { weightSheet = it },
+                    )
+                Screen.Settings ->
+                    SettingsScreen(
+                        core = core,
+                        garmin = garmin,
+                        claude = claude,
+                        reminders = reminders,
+                        today = today,
+                        onBack = back,
+                        onOpenGarmin = { open(Screen.Garmin) },
+                        onOpenClaude = { open(Screen.Claude) },
+                        onOpenData = openData,
+                        onOpenFoodData = { open(Screen.FoodData) },
+                        onOpenCheckIns = { open(Screen.CheckInSettings) },
+                    )
+                Screen.Garmin -> GarminScreen(core, garmin, today, onBack = back)
+                Screen.Claude -> ClaudeScreen(core, claude, today, onBack = back)
+                Screen.YourData -> YourDataScreen(core, backup, today, onBack = back)
+                Screen.FoodData -> FoodDataScreen(onBack = back)
+                Screen.CheckIns ->
+                    CheckInsScreen(core, today, onBack = back, onOpen = ::openCheckIn)
+                Screen.CheckInSettings ->
+                    CheckInSettingsScreen(
+                        core = core,
+                        reminders = reminders,
+                        onBack = back,
+                        onOpenPast = { open(Screen.CheckIns) },
+                    )
+                is Screen.HabitForm ->
+                    HabitFormScreen(
+                        core = core,
+                        garmin = garmin,
+                        id = screen.id,
+                        today = today,
+                        onBack = back,
+                        onOpenGarmin = { open(Screen.Garmin) },
+                        onDeleted = { show(stack.filter { it.isTab() }) },
+                    )
+            }
         }
     }
     if (adding) {

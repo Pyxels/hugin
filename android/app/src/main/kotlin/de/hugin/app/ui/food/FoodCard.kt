@@ -1,6 +1,8 @@
 package de.hugin.app.ui.food
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,11 +22,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import de.hugin.app.R
+import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.ProgressBar
@@ -32,6 +35,7 @@ import de.hugin.app.ui.targets.TargetProgress
 import de.hugin.app.ui.targets.leftText
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
+import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.DayTarget
@@ -88,8 +92,12 @@ private fun SetGoalButton(onClick: () -> Unit) {
  * sugar and salt.
  */
 @Composable
-fun DayTotalsCard(log: FoodDay, onOpenTargets: () -> Unit) {
-    var showsAll by rememberSaveable { mutableStateOf(false) }
+fun DayTotalsCard(
+    log: FoodDay,
+    showsAll: Boolean,
+    onShowAll: (Boolean) -> Unit,
+    onOpenTargets: () -> Unit,
+) {
     val (totals, target) = log
     HuginCard(
         onClick = onOpenTargets,
@@ -111,7 +119,7 @@ fun DayTotalsCard(log: FoodDay, onOpenTargets: () -> Unit) {
                 }
             }
             IconButton(
-                { showsAll = !showsAll },
+                { onShowAll(!showsAll) },
                 // The arrow lines up with the bar, not its touch target.
                 Modifier.offset(x = (Space.touchTarget - IconSize.large) / 2)
                     .size(Space.touchTarget),
@@ -121,8 +129,7 @@ fun DayTotalsCard(log: FoodDay, onOpenTargets: () -> Unit) {
         }
         if (target == null) MacroBar(totals.shares, height = ChartMark.barLarge)
         else ProgressBar(target.share, height = ChartMark.barLarge)
-        MacroGrams(totals.protein, totals.carbs, totals.fat)
-        if (showsAll) MoreValues(totals)
+        GramsAndMore(totals, showsAll)
         if (!log.hasGoal) SetGoalButton(onOpenTargets)
     }
 }
@@ -145,17 +152,25 @@ fun TotalsCard(totals: FoodTotals, header: @Composable () -> Unit = {}) {
             MoreArrow(showsAll)
         }
         MacroBar(totals.shares, height = ChartMark.barLarge)
+        GramsAndMore(totals, showsAll)
+    }
+}
+
+@Composable
+private fun GramsAndMore(totals: FoodTotals, showsAll: Boolean) {
+    Column {
         MacroGrams(totals.protein, totals.carbs, totals.fat)
-        if (showsAll) MoreValues(totals)
+        Appearing(showsAll, above = Space.tight) { MoreValues(totals) }
     }
 }
 
 @Composable
 private fun MoreArrow(showsAll: Boolean) {
+    val turn = animateFloatAsState(if (showsAll) 180f else 0f, Motion.change(), label = "arrow")
     Icon(
         painterResource(R.drawable.ic_chevron_down),
         stringResource(if (showsAll) R.string.food_fewer_values else R.string.food_more_values),
-        Modifier.size(IconSize.large).rotate(if (showsAll) 180f else 0f),
+        Modifier.size(IconSize.large).graphicsLayer { rotationZ = turn.value },
         tint = Palette.muted,
     )
 }

@@ -47,6 +47,7 @@ import de.hugin.app.Core
 import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.ErrorText
@@ -217,74 +218,86 @@ private fun Form(
             )
             HuginCard {
                 Label(stringResource(R.string.habit_source))
-                SourcePicker(
-                    choice.filler,
-                    onPick = {
-                        if (hasGarminKey || it == Filler.Hand || it == choice.filler) {
-                            pick(it)
-                        } else {
-                            waitingForKey = it
-                            onOpenGarmin()
-                        }
-                    },
-                )
-                if (choice.filler == Filler.Hand) {
-                    Label(stringResource(R.string.habit_type))
-                    PillPicker(
-                        Type.entries,
-                        type,
-                        label = { stringResource(it.label) },
+                Column {
+                    SourcePicker(
+                        choice.filler,
                         onPick = {
-                            type = it
-                            error = null
+                            if (hasGarminKey || it == Filler.Hand || it == choice.filler) {
+                                pick(it)
+                            } else {
+                                waitingForKey = it
+                                onOpenGarmin()
+                            }
                         },
                     )
-                    when (type) {
-                        Type.YesNo -> {}
-                        Type.Count -> {
-                            Label(stringResource(R.string.habit_target))
-                            NumberField(
-                                HabitNumber.COUNT_TARGET,
-                                target,
-                                suffix = null,
+                    Appearing(choice, above = Space.tight, id = { it.filler }) { shown ->
+                        if (shown.filler == Filler.Hand) {
+                            Label(stringResource(R.string.habit_type))
+                            Column {
+                                PillPicker(
+                                    Type.entries,
+                                    type,
+                                    label = { stringResource(it.label) },
+                                    onPick = {
+                                        type = it
+                                        error = null
+                                    },
+                                )
+                                Appearing(
+                                    type.takeIf { it != Type.YesNo },
+                                    above = Space.tight,
+                                    id = { it },
+                                ) {
+                                    when (it) {
+                                        Type.YesNo -> {}
+                                        Type.Count -> {
+                                            Label(stringResource(R.string.habit_target))
+                                            NumberField(
+                                                HabitNumber.COUNT_TARGET,
+                                                target,
+                                                suffix = null,
+                                                onChange = {
+                                                    target = it
+                                                    error = null
+                                                },
+                                            )
+                                            Field(
+                                                unit,
+                                                stringResource(R.string.habit_unit),
+                                                onChange = {
+                                                    unit = it
+                                                    error = null
+                                                },
+                                                KeyboardCapitalization.None,
+                                            )
+                                        }
+                                        Type.Timed -> {
+                                            Label(stringResource(R.string.habit_target))
+                                            NumberField(
+                                                HabitNumber.MINUTES_TARGET,
+                                                minutes,
+                                                stringResource(R.string.habit_minutes_unit),
+                                                onChange = {
+                                                    minutes = it
+                                                    error = null
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            SourceFields(
+                                shown,
+                                workoutTypes,
                                 onChange = {
-                                    target = it
+                                    choice = it
                                     error = null
                                 },
                             )
-                            Field(
-                                unit,
-                                stringResource(R.string.habit_unit),
-                                onChange = {
-                                    unit = it
-                                    error = null
-                                },
-                                KeyboardCapitalization.None,
-                            )
-                        }
-                        Type.Timed -> {
-                            Label(stringResource(R.string.habit_target))
-                            NumberField(
-                                HabitNumber.MINUTES_TARGET,
-                                minutes,
-                                stringResource(R.string.habit_minutes_unit),
-                                onChange = {
-                                    minutes = it
-                                    error = null
-                                },
-                            )
+                            if (id == null) CountEarlierSwitch(countEarlier) { countEarlier = it }
                         }
                     }
-                } else {
-                    SourceFields(
-                        choice,
-                        workoutTypes,
-                        onChange = {
-                            choice = it
-                            error = null
-                        },
-                    )
-                    if (id == null) CountEarlierSwitch(countEarlier) { countEarlier = it }
                 }
             }
             HuginCard {
@@ -308,45 +321,54 @@ private fun Form(
             }
             HuginCard {
                 Label(stringResource(R.string.habit_schedule))
-                PillPicker(
-                    Rhythm.entries,
-                    rhythm,
-                    label = { stringResource(it.label) },
-                    onPick = {
-                        rhythm = it
-                        error = null
-                    },
-                )
-                when (rhythm) {
-                    Rhythm.Daily -> {}
-                    Rhythm.Weekdays ->
-                        WeekdayPicker(
-                            weekdays,
-                            onToggle = {
-                                weekdays = if (it in weekdays) weekdays - it else weekdays + it
-                                error = null
-                            },
-                        )
-                    Rhythm.TimesAWeek ->
-                        NumberField(
-                            HabitNumber.TIMES_A_WEEK,
-                            times,
-                            stringResource(R.string.habit_times_unit),
-                            onChange = {
-                                times = it
-                                error = null
-                            },
-                        )
-                    Rhythm.EveryDays ->
-                        NumberField(
-                            HabitNumber.EVERY_DAYS,
-                            interval,
-                            stringResource(R.string.habit_interval_unit),
-                            onChange = {
-                                interval = it
-                                error = null
-                            },
-                        )
+                Column {
+                    PillPicker(
+                        Rhythm.entries,
+                        rhythm,
+                        label = { stringResource(it.label) },
+                        onPick = {
+                            rhythm = it
+                            error = null
+                        },
+                    )
+                    Appearing(
+                        rhythm.takeIf { it != Rhythm.Daily },
+                        above = Space.tight,
+                        id = { it },
+                    ) {
+                        when (it) {
+                            Rhythm.Daily -> {}
+                            Rhythm.Weekdays ->
+                                WeekdayPicker(
+                                    weekdays,
+                                    onToggle = {
+                                        weekdays =
+                                            if (it in weekdays) weekdays - it else weekdays + it
+                                        error = null
+                                    },
+                                )
+                            Rhythm.TimesAWeek ->
+                                NumberField(
+                                    HabitNumber.TIMES_A_WEEK,
+                                    times,
+                                    stringResource(R.string.habit_times_unit),
+                                    onChange = {
+                                        times = it
+                                        error = null
+                                    },
+                                )
+                            Rhythm.EveryDays ->
+                                NumberField(
+                                    HabitNumber.EVERY_DAYS,
+                                    interval,
+                                    stringResource(R.string.habit_interval_unit),
+                                    onChange = {
+                                        interval = it
+                                        error = null
+                                    },
+                                )
+                        }
+                    }
                 }
             }
             if (id != null) {

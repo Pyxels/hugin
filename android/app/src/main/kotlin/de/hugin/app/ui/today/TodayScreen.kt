@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -22,6 +23,7 @@ import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.checkins.CheckInCard
 import de.hugin.app.ui.checkins.CheckInOnDay
+import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.CardsBelow
 import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.RoundButton
@@ -33,7 +35,6 @@ import de.hugin.app.ui.health.SmallSleepCard
 import de.hugin.app.ui.long
 import de.hugin.app.ui.settings.ExportReminderCard
 import de.hugin.app.ui.settings.GarminHintCard
-import de.hugin.app.ui.settings.garminKeyHint
 import de.hugin.app.ui.targets.ProposalCard
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.weight.WeightCard
@@ -61,22 +62,32 @@ fun TodayScreen(
     onOpenPastCheckIns: () -> Unit,
 ) {
     val today = now.toLocalDate()
-    val food = core.query(today) { it.foodCard(today) }
+    // With what they are about: for another day a card is just there, nothing moves to it.
+    val food = core.query(today) { today to it.foodCard(today) }
     val weight = core.query(today) { it.weightCard(today) }
-    val health = core.query(today) { it.healthCards(today) }
+    val health = core.query(today) { today to it.healthCards(today) }
     val habits = core.query(today) { it.habitsCard(today) }
-    val reminder = core.query(today) { it.exportReminder(today) }
+    val reminder = core.query(today) { today to it.exportReminder(today) }
     val garminState by garmin.state.collectAsStateWithLifecycle()
     val keyExpiresOn = garminState?.expiresOn
     val hasKey = keyExpiresOn != null
-    val checkIn = core.query(now, hasKey) { it.checkInCard(now, hasKey) }
-    val keyHint = core.garminKeyHint(keyExpiresOn, today)
+    val checkIn =
+        core.query(now, hasKey) { (now.toLocalDate() to hasKey) to it.checkInCard(now, hasKey) }
+    val keyHint =
+        core.query(keyExpiresOn, today) { hugin ->
+            (today to keyExpiresOn) to keyExpiresOn?.let { hugin.garminKeyHint(it, today) }
+        }
     Scaffold(bottomBar = bottomBar) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
         if (food == null || weight == null || habits == null) return@Scaffold
-        if (health == null || reminder == null) return@Scaffold
+        if (health == null || reminder == null || !timer.isRead) return@Scaffold
         val access = garminState
         if (access == null || keyHint == null || checkIn == null) return@Scaffold
+        val (foodDay, foodCard) = food.value
+        val (healthDay, healthCards) = health.value
+        val (hintFor, hint) = keyHint.value
+        val (reminderDay, reminderCard) = reminder.value
+        val (checkInFor, checkInCard) = checkIn.value
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -91,51 +102,73 @@ fun TodayScreen(
                     onOpenSettings,
                 )
             }
-            keyHint.value?.let { GarminHintCard(it, onOpen = onOpenGarmin) }
-            reminder.value?.let {
-                ExportReminderCard(
-                    it,
-                    onOpen = onOpenData,
-                    onLater = { core.send { it.snoozeExportReminder(today) } },
-                )
-            }
-            CardsBelow(listOf(checkIn.value, food.value.proposal)) {
-                checkIn.value?.let {
-                    CheckInCard(
-                        core,
-                        garmin,
-                        access,
-                        it,
-                        today,
-                        onOpen = { onOpenCheckIn(CheckInOnDay(it.day, it.part)) },
-                        onOpenPast = onOpenPastCheckIns,
+            CardsBelow(listOf(reminderCard, checkInCard, foodCard.proposal)) {
+                Column {
+                    key(hintFor) {
+                        Appearing(hint, below = Space.gap) {
+                            GarminHintCard(it, onOpen = onOpenGarmin)
+                        }
+                    }
+                    key(reminderDay) {
+                        Appearing(reminderCard, below = Space.gap) {
+                            ExportReminderCard(
+                                it,
+                                onOpen = onOpenData,
+                                onLater = { core.send { it.snoozeExportReminder(today) } },
+                            )
+                        }
+                    }
+                    key(checkInFor) {
+                        Appearing(
+                            checkInCard,
+                            below = Space.gap,
+                            id = { "${it.day} ${it.part} ${it.state::class.java.name}" },
+                        ) {
+                            CheckInCard(
+                                core,
+                                garmin,
+                                access,
+                                it,
+                                today,
+                                onOpen = { onOpenCheckIn(CheckInOnDay(it.day, it.part)) },
+                                onOpenPast = onOpenPastCheckIns,
+                            )
+                        }
+                    }
+                    key(foodDay) {
+                        Appearing(foodCard.proposal, below = Space.gap, id = { it.day }) {
+                            ProposalCard(core, it)
+                        }
+                        FoodCard(foodCard, onOpenFood, onSetGoal = onOpenTargets)
+                    }
+                }
+                key(healthDay) {
+                    if (hasKey || healthCards.hasData) {
+                        Row(
+                            Modifier.height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(Space.gap),
+                        ) {
+                            val half = Modifier.weight(1f).fillMaxHeight()
+                            SmallSleepCard(healthCards, today, onOpenHealth, half)
+                            WeightCard(weight.value, onOpenWeight, half)
+                        }
+                        NumbersCard(healthCards.numbers, today, onOpenHealth)
+                    } else {
+                        WeightCard(weight.value, onOpenWeight)
+                    }
+                }
+                key(habits.value.day) {
+                    HabitsCard(
+                        habits.value,
+                        timer,
+                        onTick = { habit, done ->
+                            timer.tick(habit.id, habits.value.day, done)
+                        },
+                        onOpen = { onOpenHabit(it.id, habits.value.day) },
+                        onOpenAll = onOpenHabits,
+                        onNew = onNewHabit,
                     )
                 }
-                food.value.proposal?.let { ProposalCard(core, it) }
-                FoodCard(food.value, onOpenFood, onSetGoal = onOpenTargets)
-                if (keyExpiresOn != null || health.value.hasData) {
-                    Row(
-                        Modifier.height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(Space.gap),
-                    ) {
-                        val half = Modifier.weight(1f).fillMaxHeight()
-                        SmallSleepCard(health.value, today, onOpenHealth, half)
-                        WeightCard(weight.value, onOpenWeight, half)
-                    }
-                    NumbersCard(health.value.numbers, today, onOpenHealth)
-                } else {
-                    WeightCard(weight.value, onOpenWeight)
-                }
-                HabitsCard(
-                    habits.value,
-                    timer,
-                    onTick = { habit, done ->
-                        timer.tick(habit.id, habits.value.day, done)
-                    },
-                    onOpen = { onOpenHabit(it.id, habits.value.day) },
-                    onOpenAll = onOpenHabits,
-                    onNew = onNewHabit,
-                )
             }
         }
     }

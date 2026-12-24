@@ -18,8 +18,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import de.hugin.app.R
+import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.Label
+import de.hugin.app.ui.components.MovingRows
 import de.hugin.app.ui.components.NoneText
 import de.hugin.app.ui.components.ProgressBar
 import de.hugin.app.ui.components.SegmentBar
@@ -75,46 +77,44 @@ fun HabitsCard(
                 )
             }
         }
-        Column {
-            card.habits.forEach { habit ->
-                val running = timer.of(habit.id, card.day)
-                Row(
-                    Modifier.fillMaxWidth()
-                        .clip(CircleShape)
-                        .clickable { onOpen(habit) }
-                        // Inside the round corners, in line with the card's label.
-                        .padding(end = Space.tight),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    HabitCircle(
-                        habit.name,
-                        habit.done,
-                        enabled = true,
-                        onTick = { onTick(habit, it) },
-                        size = IconSize.circleSmall,
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Text(habit.name, style = MaterialTheme.typography.bodyLarge)
-                        if (running != null) {
-                            TimerText(running)
-                            ProgressBar(running.share, Modifier.padding(vertical = Space.tight))
-                        }
+        MovingRows(card.habits, { it.id }) { habit ->
+            val running = timer.of(habit.id, card.day)
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(CircleShape)
+                    .clickable { onOpen(habit) }
+                    // Inside the round corners, in line with the card's label.
+                    .padding(end = Space.tight),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HabitCircle(
+                    habit.name,
+                    habit.done,
+                    enabled = true,
+                    onTick = { onTick(habit, it) },
+                    size = IconSize.circleSmall,
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(habit.name, style = MaterialTheme.typography.bodyLarge)
+                    Appearing(running) {
+                        TimerText(it)
+                        ProgressBar(it.share, Modifier.padding(vertical = Space.tight))
                     }
-                    if (running != null) {
-                        TimerButtons(running, timer)
-                        return@Row
-                    }
-                    if (habit.canStartTimer) {
-                        StartTimerButton(habit.name) { timer.onStart(habit.id) }
-                    }
-                    HabitDots(habit.dots)
-                    Text(
-                        habit.progress.shortText(),
-                        Modifier.padding(start = Space.tight).widthIn(min = ChartMark.streakWidth),
-                        textAlign = TextAlign.End,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
                 }
+                if (running != null) {
+                    TimerButtons(running, timer)
+                    return@Row
+                }
+                if (habit.canStartTimer) {
+                    StartTimerButton(habit.name) { timer.onStart(habit.id) }
+                }
+                HabitDots(habit.dots)
+                Text(
+                    habit.progress.shortText(),
+                    Modifier.padding(start = Space.tight).widthIn(min = ChartMark.streakWidth),
+                    textAlign = TextAlign.End,
+                    style = MaterialTheme.typography.labelLarge,
+                )
             }
         }
     }

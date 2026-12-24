@@ -32,7 +32,10 @@ import de.hugin.app.Core
 import de.hugin.app.LabelReader
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
+import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.MovingRows
+import de.hugin.app.ui.components.ScreenOver
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
@@ -229,19 +232,25 @@ fun IngredientsEditor(
     input: IngredientsInput,
     content: @Composable () -> Unit,
 ) {
-    if (input.isPicking) {
-        IngredientPicker(
-            core,
-            finder,
-            labels,
-            input.isMeal,
-            swapped = input.swapped?.let { input.list[it] },
-            onPicked = input::onPicked,
-            onClose = input::stopPicking,
-        )
-        return
-    }
-    content()
+    ScreenOver(
+        input.isPicking,
+        onClose = {
+            finder.clear()
+            input.stopPicking()
+        },
+        screen = {
+            IngredientPicker(
+                core,
+                finder,
+                labels,
+                input.isMeal,
+                swapped = remember { input.swapped?.let { input.list[it] } },
+                onPicked = input::onPicked,
+                onClose = input::stopPicking,
+            )
+        },
+        content,
+    )
     val edited = input.edited ?: return
     // The sheet gets Back itself only once its window is up.
     BackHandler { input.edited = null }
@@ -285,15 +294,20 @@ fun IngredientsCard(input: IngredientsInput, about: String) {
             )
             if (input.list.isNotEmpty()) MacroLegend()
         }
-        if (input.list.isEmpty()) {
-            Text(
-                about,
-                color = Palette.muted,
-                style = MaterialTheme.typography.titleSmall,
-            )
-        }
         Column {
-            input.foods.forEachIndexed { at, food ->
+            Appearing(about.takeIf { input.list.isEmpty() }, below = Space.tight) {
+                Text(
+                    it,
+                    color = Palette.muted,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+            val ids = input.foods.map { it.ingredient.food.id }
+            MovingRows(
+                input.foods.withIndex().toList(),
+                // The same food can be there twice.
+                { (at, _) -> ids[at] to ids.take(at).count { it == ids[at] } },
+            ) { (at, food) ->
                 IngredientRow(food, input.isMeal) { input.edited = at }
             }
         }

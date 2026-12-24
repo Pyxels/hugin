@@ -33,6 +33,7 @@ import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.cardRow
+import de.hugin.app.ui.components.movingRow
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
@@ -95,6 +96,7 @@ fun WeightScreen(core: Core, today: LocalDate, onBack: () -> Unit, onEdit: (Loca
                             entry,
                             isLast = entry === screen.entries.last(),
                             onClick = { onEdit(entry.day) },
+                            Modifier.movingRow(this),
                         )
                     }
                 }
@@ -150,9 +152,10 @@ private fun EntriesTitle() {
 }
 
 @Composable
-private fun EntryRow(entry: WeightEntry, isLast: Boolean, onClick: () -> Unit) {
+private fun EntryRow(entry: WeightEntry, isLast: Boolean, onClick: () -> Unit, modifier: Modifier) {
     Row(
-        Modifier.fillMaxWidth()
+        modifier
+            .fillMaxWidth()
             .cardRow(isFirst = false, isLast)
             .clickable(onClick = onClick)
             .heightIn(min = Space.touchTarget)

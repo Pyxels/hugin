@@ -35,6 +35,7 @@ import de.hugin.app.R
 import de.hugin.app.ui.letter
 import de.hugin.app.ui.long
 import de.hugin.app.ui.theme.ChartMark
+import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import java.time.DayOfWeek
@@ -78,7 +79,9 @@ fun MonthCalendar(
     val pager = rememberPagerState(monthPage(selected).coerceAtMost(last)) { last + 1 }
     val scope = rememberCoroutineScope()
     fun turn(pages: Int) {
-        scope.launch { pager.animateScrollToPage(pager.currentPage + pages) }
+        scope.launch {
+            pager.animateScrollToPage(pager.currentPage + pages, animationSpec = Motion.change())
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
         Row(

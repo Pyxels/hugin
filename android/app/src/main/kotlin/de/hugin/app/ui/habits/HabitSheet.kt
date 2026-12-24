@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.offset
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginSheet
@@ -105,7 +107,6 @@ fun HabitSheet(
                 timer.skip(id, habit.day, skipped) { typed = null }
             },
         )
-        val amount = habit.kind.amountText(habit.amount)
         habit.number?.let { number ->
             NumberField(
                 number,
@@ -120,16 +121,26 @@ fun HabitSheet(
                 enabled = habit.canTick,
                 max = maxHabitNumber(number),
             )
-            if (running == null) ProgressBar(habit.share)
         }
-        if (running == null) {
-            AmountRow(amount, habit.origin, onUseGarmin = { dropping = true })
-        }
-        if (running != null) {
-            TimerPanel(running, timer, habit.day)
-        } else if (habit.canStartTimer) {
-            Button({ timer.onStart(id) }, Modifier.fillMaxWidth().heightIn(Space.touchTarget)) {
-                IconAndText(R.drawable.ic_play, stringResource(R.string.timer_start))
+        if (habit.number == null && running == null) {
+            AmountRow(habit, onUseGarmin = { dropping = true })
+        } else {
+            // Another day is just there. The timer and what is there without one trade places.
+            key(habit.day) {
+                Column {
+                    Appearing(habit.takeIf { running == null }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
+                            ProgressBar(it.share)
+                            AmountRow(it, onUseGarmin = { dropping = true })
+                            if (it.canStartTimer) StartButton { timer.onStart(id) }
+                        }
+                    }
+                    Appearing(running) {
+                        Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
+                            TimerPanel(it, timer, habit.day)
+                        }
+                    }
+                }
             }
         }
         if (!habit.canTick) {
@@ -158,9 +169,18 @@ fun HabitSheet(
     }
 }
 
+@Composable
+private fun StartButton(onStart: () -> Unit) {
+    Button(onStart, Modifier.fillMaxWidth().heightIn(Space.touchTarget)) {
+        IconAndText(R.drawable.ic_play, stringResource(R.string.timer_start))
+    }
+}
+
 /** The amount and where it comes from, with the way back to what Garmin says. */
 @Composable
-private fun AmountRow(amount: String?, origin: HabitOrigin, onUseGarmin: () -> Unit) {
+private fun AmountRow(habit: HabitSheet, onUseGarmin: () -> Unit) {
+    val origin = habit.origin
+    val amount = habit.kind.amountText(habit.amount)
     val text =
         when (origin) {
             is HabitOrigin.Hand -> amount ?: return
@@ -213,7 +233,7 @@ private fun DayRow(
         horizontalArrangement = Arrangement.spacedBy(Space.tight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HabitCircle(habit.name, habit.done, habit.canTick, onTick)
+        key(habit.day) { HabitCircle(habit.name, habit.done, habit.canTick, onTick) }
         Column(Modifier.weight(1f)) {
             Text(habit.day.long(), style = MaterialTheme.typography.titleMedium)
             Row(

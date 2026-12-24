@@ -2,6 +2,7 @@ package de.hugin.app.ui.checkins
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -32,6 +33,7 @@ import de.hugin.app.R
 import de.hugin.app.ReminderState
 import de.hugin.app.query
 import de.hugin.app.ui.components.About
+import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.SwitchRow
@@ -99,39 +101,43 @@ private fun Reminders(reminders: CheckInReminders, state: ReminderState) {
         }
     }
     HuginCard {
-        SwitchRow(
-            stringResource(R.string.reminder_morning),
-            stringResource(R.string.reminder_morning_about),
-            state.isMorningOn,
-            onChange = {
-                reminders.set(state.copy(isMorningOn = it))
-                if (it) askPermission()
-            },
-        )
-        if (state.isMorningOn) {
-            About(stringResource(R.string.reminder_after))
-            PillPicker(MinutesAfterAlarm, state.minutes, { duration(it.toUInt()) }) {
-                reminders.set(state.copy(minutes = it))
-            }
-            TimeRow(stringResource(R.string.reminder_fixed), state.morningTime) {
-                reminders.set(state.copy(morningTime = it))
+        Column {
+            SwitchRow(
+                stringResource(R.string.reminder_morning),
+                stringResource(R.string.reminder_morning_about),
+                state.isMorningOn,
+                onChange = {
+                    reminders.set(state.copy(isMorningOn = it))
+                    if (it) askPermission()
+                },
+            )
+            Appearing(state.isMorningOn, above = Space.tight) {
+                About(stringResource(R.string.reminder_after))
+                PillPicker(MinutesAfterAlarm, state.minutes, { duration(it.toUInt()) }) {
+                    reminders.set(state.copy(minutes = it))
+                }
+                TimeRow(stringResource(R.string.reminder_fixed), state.morningTime) {
+                    reminders.set(state.copy(morningTime = it))
+                }
             }
         }
         About(stringResource(R.string.reminder_alarm_about))
     }
     HuginCard {
-        SwitchRow(
-            stringResource(R.string.reminder_evening),
-            stringResource(R.string.reminder_evening_about),
-            state.isEveningOn,
-            onChange = {
-                reminders.set(state.copy(isEveningOn = it))
-                if (it) askPermission()
-            },
-        )
-        if (state.isEveningOn) {
-            TimeRow(stringResource(R.string.reminder_time), state.eveningTime) {
-                reminders.set(state.copy(eveningTime = it))
+        Column {
+            SwitchRow(
+                stringResource(R.string.reminder_evening),
+                stringResource(R.string.reminder_evening_about),
+                state.isEveningOn,
+                onChange = {
+                    reminders.set(state.copy(isEveningOn = it))
+                    if (it) askPermission()
+                },
+            )
+            Appearing(state.isEveningOn, above = Space.tight) {
+                TimeRow(stringResource(R.string.reminder_time), state.eveningTime) {
+                    reminders.set(state.copy(eveningTime = it))
+                }
             }
         }
     }

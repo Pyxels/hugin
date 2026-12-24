@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import de.hugin.app.R
+import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.PillPicker
@@ -200,23 +201,26 @@ fun SourceFields(
             onChange(choice.copy(workoutType = it))
         }
         Label(stringResource(R.string.habit_workout_length))
-        PillPicker(
-            listOf(false, true),
-            choice.hasMinimum,
-            label = {
-                stringResource(
-                    if (it) R.string.habit_workout_at_least else R.string.habit_workout_any_length
-                )
-            },
-            onPick = { onChange(choice.copy(hasMinimum = it)) },
-        )
-        if (choice.hasMinimum) {
-            NumberField(
-                HabitNumber.WORKOUT_MINUTES,
-                choice.minutes,
-                stringResource(R.string.habit_minutes_unit),
-                onChange = { onChange(choice.copy(minutes = it)) },
+        Column {
+            PillPicker(
+                listOf(false, true),
+                choice.hasMinimum,
+                label = {
+                    stringResource(
+                        if (it) R.string.habit_workout_at_least
+                        else R.string.habit_workout_any_length
+                    )
+                },
+                onPick = { onChange(choice.copy(hasMinimum = it)) },
             )
+            Appearing(choice.hasMinimum, above = Space.tight) {
+                NumberField(
+                    HabitNumber.WORKOUT_MINUTES,
+                    choice.minutes,
+                    stringResource(R.string.habit_minutes_unit),
+                    onChange = { onChange(choice.copy(minutes = it)) },
+                )
+            }
         }
     }
     filler.number?.let { number ->

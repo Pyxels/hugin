@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import de.hugin.app.Core
 import de.hugin.app.HabitTimer
+import de.hugin.app.Loaded
 import de.hugin.app.R
 import de.hugin.app.timerText
 import de.hugin.app.ui.components.Caption
@@ -62,7 +63,7 @@ private const val EQUAL_DIGITS = "tnum"
 /** The timer as the screens show and use it, with the changes by hand that end it. */
 class TimerControls(
     private val core: Core,
-    private val running: State<RunningTimer?>,
+    private val running: State<Loaded<RunningTimer?>?>,
     private val today: LocalDate,
     val canSignal: Boolean,
     val onStart: (habitId: String) -> Unit,
@@ -70,9 +71,13 @@ class TimerControls(
     /** What ends the timer without logging, while the user is asked whether to. */
     var toConfirm by mutableStateOf<(() -> Unit)?>(null)
 
+    /** Whether it is known if a timer runs. */
+    val isRead: Boolean
+        get() = running.value != null
+
     /** The timer of a habit, on the day that gets its time and also today after midnight. */
     fun of(habitId: String, day: LocalDate): RunningTimer? =
-        running.value?.takeIf { it.habitId == habitId && (day == today || day == it.day) }
+        running.value?.value?.takeIf { it.habitId == habitId && (day == today || day == it.day) }
 
     fun pause(timer: RunningTimer) = core.send { it.pauseTimer(timer.id) }
 
@@ -102,7 +107,7 @@ class TimerControls(
 
     /** Asks first when [change] would lose the time of a timer. */
     private fun change(habitId: String, day: LocalDate, change: () -> Unit) {
-        val timer = running.value
+        val timer = running.value?.value
         if (timer?.habitId == habitId && timer.day == day) toConfirm = change else change()
     }
 }
@@ -129,9 +134,9 @@ fun rememberTimerControls(core: Core, timer: HabitTimer, today: LocalDate): Time
  * is called at the target, for Android 12 can delay the alarm.
  */
 @Composable
-private fun Core.runningTimer(onReached: () -> Unit): State<RunningTimer?> {
+private fun Core.runningTimer(onReached: () -> Unit): State<Loaded<RunningTimer?>?> {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    return produceState<RunningTimer?>(null, this, lifecycle) {
+    return produceState<Loaded<RunningTimer?>?>(null, this, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             changes
                 .onSubscription { emit(Unit) }
@@ -139,7 +144,7 @@ private fun Core.runningTimer(onReached: () -> Unit): State<RunningTimer?> {
                     try {
                         do {
                             val timer = read { it.runningTimer() }
-                            value = timer
+                            value = Loaded(timer)
                             if (timer?.done == true && timer.reachesAt != null) onReached()
                             delay(SECOND - (timer?.total ?: 0) % SECOND)
                         } while (timer?.countsFrom != null)

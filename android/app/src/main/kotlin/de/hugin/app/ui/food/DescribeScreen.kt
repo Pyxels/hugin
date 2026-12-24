@@ -54,6 +54,7 @@ import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.Label
+import de.hugin.app.ui.components.ScreenOver
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.CameraView
@@ -113,49 +114,53 @@ fun DescribeScreen(
         if (hasInput) isLeaving = true else onBack()
     }
     BackHandler(onBack = ::leave)
-    if (isPhotographing) {
-        BackHandler { isPhotographing = false }
-        PhotoScreen(
-            stringResource(R.string.describe_photograph),
-            stringResource(R.string.describe_hint),
-            onBack = { isPhotographing = false },
-            onPhoto = {
-                reader.photo = it
-                isPhotographing = false
-            },
-        )
-        return
-    }
-    IngredientsEditor(core, finder, labels, foods) {
-        Page(meal, today, if (cost == null) inputScroll else listScroll, onBack = ::leave) {
-            cost?.let {
-                MealList(
-                    foods,
-                    it,
-                    reader,
-                    onLog = { reader.log(foods.list, meal.day, meal.meal, today) },
-                )
-            }
-                ?: MealInput(
-                    text,
-                    reader,
-                    lost =
-                        when {
-                            hasPhoto && reader.photo == null -> R.string.describe_interrupted
-                            isReading && reader.request == null -> R.string.describe_answer_lost
-                            else -> null
+    ScreenOver(
+        isPhotographing,
+        onClose = { isPhotographing = false },
+        screen = {
+            PhotoScreen(
+                stringResource(R.string.describe_photograph),
+                stringResource(R.string.describe_hint),
+                onBack = { isPhotographing = false },
+                onPhoto = {
+                    // It can still be taken when this is left.
+                    if (isPhotographing) reader.photo = it
+                    isPhotographing = false
+                },
+            )
+        },
+    ) {
+        IngredientsEditor(core, finder, labels, foods) {
+            Page(meal, today, if (cost == null) inputScroll else listScroll, onBack = ::leave) {
+                cost?.let {
+                    MealList(
+                        foods,
+                        it,
+                        reader,
+                        onLog = { reader.log(foods.list, meal.day, meal.meal, today) },
+                    )
+                }
+                    ?: MealInput(
+                        text,
+                        reader,
+                        lost =
+                            when {
+                                hasPhoto && reader.photo == null -> R.string.describe_interrupted
+                                isReading && reader.request == null -> R.string.describe_answer_lost
+                                else -> null
+                            },
+                        onText = { text = it },
+                        onPhotograph = { isPhotographing = true },
+                        onRemovePhoto = {
+                            hasPhoto = false
+                            reader.photo = null
                         },
-                    onText = { text = it },
-                    onPhotograph = { isPhotographing = true },
-                    onRemovePhoto = {
-                        hasPhoto = false
-                        reader.photo = null
-                    },
-                    onCancel = {
-                        isReading = false
-                        reader.cancel()
-                    },
-                )
+                        onCancel = {
+                            isReading = false
+                            reader.cancel()
+                        },
+                    )
+            }
         }
     }
     if (isLeaving) {
