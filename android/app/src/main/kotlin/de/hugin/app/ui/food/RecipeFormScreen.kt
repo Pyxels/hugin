@@ -44,6 +44,7 @@ import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.SubHeader
+import de.hugin.app.ui.components.askingBack
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -128,6 +129,12 @@ private fun Form(
         }
     }
 
+    val hasInput =
+        name != draft.name ||
+            portions != draft.portions.asInput() ||
+            weight != draft.weight?.asInput().orEmpty() ||
+            ingredients.list != draft.ingredients
+    val back = askingBack(hasInput, onBack)
     IngredientsEditor(core, finder, labels, ingredients) {
         LaunchedEffect(ingredients.list) { edited() }
         val focus = remember { FocusRequester() }
@@ -147,7 +154,7 @@ private fun Form(
             ) {
                 SubHeader(
                     stringResource(if (id == null) R.string.recipe_new else R.string.recipe_edit),
-                    onBack,
+                    back,
                 )
                 HuginCard {
                     OutlinedTextField(

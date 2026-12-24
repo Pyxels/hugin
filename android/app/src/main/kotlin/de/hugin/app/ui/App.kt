@@ -568,7 +568,7 @@ private fun Screens(
                         today = today,
                         onBack = back,
                         onOpenGarmin = { open(Screen.Garmin) },
-                        onDeleted = { show(stack.filter { it.isTab() }) },
+                        onDeleted = { show(stack.filterNot { it == screen }) },
                     )
             }
         }

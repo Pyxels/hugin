@@ -37,3 +37,4 @@ Other screens, such as Settings, Weight and Targets, are derived from these.
 - Marks follow `chart` in the tokens: thin bars with a rounded end, 2 dp lines, a gap between touching segments.
 - The mock-ups use 44 px buttons; the app uses `touchTarget`.
 - Deleting always asks for confirmation. Its button is outlined in `error` with a bin icon, left of the main action.
+- Leaving a form whose input differs from its start asks before it is discarded.

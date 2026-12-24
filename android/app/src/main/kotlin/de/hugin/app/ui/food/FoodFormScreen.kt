@@ -48,6 +48,7 @@ import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.ScreenOver
 import de.hugin.app.ui.components.SubHeader
+import de.hugin.app.ui.components.askingBack
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
@@ -203,6 +204,9 @@ private fun Form(
         }
     }
 
+    // A label that is still being read costs too.
+    val isReading = request != null && request.error == null
+    val back = askingBack(input != initial || isReading, onBack)
     val scroll = rememberScrollState()
     ScreenOver(
         isPhotographing,
@@ -245,7 +249,7 @@ private fun Form(
                             else -> R.string.food_own_edit
                         }
                     ),
-                    onBack,
+                    back,
                 )
                 if (start != null)
                     Caption(

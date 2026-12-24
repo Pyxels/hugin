@@ -50,12 +50,12 @@ import de.hugin.app.Undoable
 import de.hugin.app.ui.ClaudeNote
 import de.hugin.app.ui.claudeCost
 import de.hugin.app.ui.claudeErrorText
-import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.ScreenOver
 import de.hugin.app.ui.components.SubHeader
+import de.hugin.app.ui.components.askingBack
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.CameraView
 import de.hugin.app.ui.theme.Space
@@ -84,7 +84,6 @@ fun DescribeScreen(
     // Of the answer; null until there is one, and with it the list.
     var cost by rememberSaveable { mutableStateOf<Double?>(null) }
     val foods = rememberIngredientsInput(emptyList(), isMeal = true)
-    var isLeaving by rememberSaveable { mutableStateOf(false) }
     val inputScroll = rememberScrollState()
     val listScroll = rememberScrollState()
 
@@ -109,11 +108,9 @@ fun DescribeScreen(
 
     val hasInput =
         if (cost == null) text.isNotBlank() || reader.photo != null else foods.foods.isNotEmpty()
-    fun leave() {
-        if (reader.isLogging) return
-        if (hasInput) isLeaving = true else onBack()
-    }
-    BackHandler(onBack = ::leave)
+    val back = askingBack(hasInput, onBack, stringResource(R.string.describe_discard_question))
+    val leave = { if (!reader.isLogging) back() }
+    BackHandler(reader.isLogging) {}
     ScreenOver(
         isPhotographing,
         onClose = { isPhotographing = false },
@@ -131,7 +128,7 @@ fun DescribeScreen(
         },
     ) {
         IngredientsEditor(core, finder, labels, foods) {
-            Page(meal, today, if (cost == null) inputScroll else listScroll, onBack = ::leave) {
+            Page(meal, today, if (cost == null) inputScroll else listScroll, onBack = leave) {
                 cost?.let {
                     MealList(
                         foods,
@@ -162,14 +159,6 @@ fun DescribeScreen(
                     )
             }
         }
-    }
-    if (isLeaving) {
-        DeleteDialog(
-            stringResource(R.string.describe_discard_question),
-            onDelete = onBack,
-            onClose = { isLeaving = false },
-            action = stringResource(R.string.describe_discard),
-        )
     }
 }
 

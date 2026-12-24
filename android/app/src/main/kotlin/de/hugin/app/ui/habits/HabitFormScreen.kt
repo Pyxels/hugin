@@ -59,6 +59,7 @@ import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.WeekdayPicker
+import de.hugin.app.ui.components.askingBack
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Motion
@@ -216,6 +217,33 @@ private fun Form(
         scroll.animateScrollTo(scroll.maxValue, Motion.change())
     }
 
+    val input =
+        listOf(
+            name,
+            icon,
+            choice,
+            countEarlier,
+            type,
+            target,
+            unit,
+            minutes,
+            rhythm,
+            weekdays.toSet(),
+            times,
+            interval,
+        )
+    val initial = rememberSaveable { input }
+    val back = askingBack(input != initial, onBack)
+    var archiving by rememberSaveable { mutableStateOf(false) }
+    val archive = {
+        if (id != null) {
+            core.send {
+                if (habit?.archived == true) it.restoreHabit(id, today)
+                else it.archiveHabit(id, today)
+            }
+            onBack()
+        }
+    }
     Scaffold { padding ->
         Column(
             Modifier.fillMaxSize()
@@ -228,7 +256,7 @@ private fun Form(
         ) {
             SubHeader(
                 stringResource(if (id == null) R.string.habit_new else R.string.habit_edit),
-                onBack,
+                back,
             )
             HuginCard {
                 Label(stringResource(R.string.habit_source))
@@ -418,13 +446,7 @@ private fun Form(
             }
             if (id != null && habit != null) {
                 OutlinedButton(
-                    {
-                        core.send {
-                            if (habit.archived) it.restoreHabit(id, today)
-                            else it.archiveHabit(id, today)
-                        }
-                        onBack()
-                    },
+                    { if (input != initial) archiving = true else archive() },
                     Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
                     border = BorderStroke(Space.border, Palette.outline),
                 ) {
@@ -436,6 +458,14 @@ private fun Form(
                 }
             }
         }
+    }
+    if (archiving) {
+        DeleteDialog(
+            stringResource(R.string.discard_question),
+            onDelete = archive,
+            onClose = { archiving = false },
+            action = stringResource(R.string.discard),
+        )
     }
     if (deleting && id != null && draft != null) {
         DeleteDialog(

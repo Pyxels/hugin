@@ -7,6 +7,8 @@
     <string name="ok">OK</string>
     <string name="delete">Delete</string>
     <string name="save">Save</string>
+    <string name="discard">Discard</string>
+    <string name="discard_question">Discard your changes?</string>
     <string name="less">Less</string>
     <string name="more">More</string>
     <string name="future_day">This day is still to come</string>
@@ -574,7 +576,6 @@
     <string name="describe_use_estimate">Use Claude\u2019s estimate</string>
     <string name="describe_total">In this meal</string>
     <string name="describe_cost">Cost of the request: %1$s</string>
-    <string name="describe_discard">Discard</string>
     <string name="describe_discard_question">Discard this meal without logging it?</string>
     <plurals name="describe_logged">
         <item quantity="one">Logged %1$d food to %2$s</item>

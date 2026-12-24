@@ -35,6 +35,7 @@ import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.SwitchRow
+import de.hugin.app.ui.components.askingBack
 import de.hugin.app.ui.short
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.Palette
@@ -130,6 +131,7 @@ fun AdjustScreen(
         }
     }
 
+    val back = askingBack(ingredients.list != start.ingredients || updates, onBack)
     IngredientsEditor(core, finder, labels, ingredients) {
         LaunchedEffect(ingredients.list) { error = null }
         Scaffold { padding ->
@@ -140,7 +142,7 @@ fun AdjustScreen(
                     .padding(Space.screen),
                 verticalArrangement = Arrangement.spacedBy(Space.gap),
             ) {
-                SubHeader(stringResource(R.string.adjust), onBack)
+                SubHeader(stringResource(R.string.adjust), back)
                 Column(Modifier.padding(horizontal = Space.tight)) {
                     Text(start.name, style = MaterialTheme.typography.titleMedium)
                     Text(
