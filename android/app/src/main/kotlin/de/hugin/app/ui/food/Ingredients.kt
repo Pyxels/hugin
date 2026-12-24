@@ -330,47 +330,46 @@ private fun IngredientRow(listed: ListedFood, isMeal: Boolean, onClick: () -> Un
     val (food, amount) = ingredient
     val text = LocalResources.current.amount(food.id, food.base, amount)
     val holds = remember(ingredient) { amountValues(food, amount) }
-    Row(
+    Column(
         Modifier.fillMaxWidth()
             .clickable(onClick = onClick)
             .heightIn(min = Space.touchTarget)
             .padding(vertical = Space.tight),
-        horizontalArrangement = Arrangement.spacedBy(Space.gap),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(Space.tight, Alignment.CenterVertically),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(food.name, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                if (isMeal) stringResource(R.string.food_meal_and_amount, text, food.sourceText())
-                else text,
-                color = Palette.muted,
-                style = MaterialTheme.typography.bodySmall,
-            )
-            listed.estimate
-                ?.takeIf { listed.isMatched && it.food.name != food.name }
-                ?.let {
-                    Text(
-                        stringResource(R.string.describe_called, it.food.name),
-                        color = Palette.muted,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            if (listed.isDoubtful) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Space.gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(food.name, style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    stringResource(R.string.describe_doubtful),
-                    color = Palette.error,
+                    if (isMeal)
+                        stringResource(R.string.food_meal_and_amount, text, food.sourceText())
+                    else text,
+                    color = Palette.muted,
                     style = MaterialTheme.typography.bodySmall,
                 )
+                listed.estimate
+                    ?.takeIf { listed.isMatched && it.food.name != food.name }
+                    ?.let {
+                        Text(
+                            stringResource(R.string.describe_called, it.food.name),
+                            color = Palette.muted,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                MacroBar(
+                    holds.shares,
+                    Modifier.padding(top = Space.tight).width(ChartMark.barSmallWidth),
+                    ChartMark.barSmall,
+                )
             }
-            MacroBar(
-                holds.shares,
-                Modifier.padding(top = Space.tight).width(ChartMark.barSmallWidth),
-                ChartMark.barSmall,
+            Text(
+                stringResource(R.string.food_kcal, holds.values.kcal),
+                style = MaterialTheme.typography.labelLarge,
             )
         }
-        Text(
-            stringResource(R.string.food_kcal, holds.values.kcal),
-            style = MaterialTheme.typography.labelLarge,
-        )
+        if (listed.isDoubtful) Doubt(stringResource(R.string.describe_doubtful))
     }
 }
