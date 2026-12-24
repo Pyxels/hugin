@@ -17,12 +17,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,7 +57,10 @@ import de.hugin.bridge.Meal
 import de.hugin.bridge.MealLog
 import java.time.LocalDate
 
-/** The log of a day by meal. The arrows go to other days, up to today. */
+/**
+ * The log of a day by meal. The arrows go to other days, up to today. After a meal became a recipe,
+ * [isRecipeSaved] until [onRecipeSeen], it offers to open that.
+ */
 @Composable
 fun FoodScreen(
     core: Core,
@@ -61,13 +70,25 @@ fun FoodScreen(
     onOpen: (entryId: String, LocalDate) -> Unit,
     onOpenTargets: () -> Unit,
     onSaveAsRecipe: (LocalDate, Meal) -> Unit,
+    isRecipeSaved: Boolean,
+    onOpenRecipe: () -> Unit,
+    onRecipeSeen: () -> Unit,
 ) {
     // Null is today, also after midnight.
     var picked by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     val day = picked?.takeIf { it < today } ?: today
     var showsAll by rememberSaveable { mutableStateOf(false) }
     val loaded = core.query(day, today) { day to it.foodDay(day, today) }
-    Scaffold(bottomBar = bottomBar) { padding ->
+    val snackbar = remember { SnackbarHostState() }
+    if (isRecipeSaved) {
+        val text = stringResource(R.string.recipe_saved)
+        val open = stringResource(R.string.recipe_open)
+        LaunchedEffect(snackbar) {
+            val result = snackbar.showSnackbar(text, open, duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) onOpenRecipe() else onRecipeSeen()
+        }
+    }
+    Scaffold(bottomBar = bottomBar, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
         val (shownDay, log) = loaded?.value ?: return@Scaffold
         Column(

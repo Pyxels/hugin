@@ -215,6 +215,8 @@
     <string name="recipe_new">New recipe</string>
     <string name="recipe_edit">Edit recipe</string>
     <string name="recipe_save_meal">Save as recipe</string>
+    <string name="recipe_saved">Saved as a recipe</string>
+    <string name="recipe_open">Open</string>
     <string name="recipe_entry">%1$s \u00b7 recipe</string>
     <string name="recipe_portions">Portions</string>
     <string name="recipe_portions_missing">Enter how many portions the recipe makes, more than 0</string>

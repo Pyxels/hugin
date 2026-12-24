@@ -15,7 +15,7 @@ Save a dish or a usual meal once and log it in one tap.
 - The amount sheet of a recipe has "Adjust ingredients": change amounts, remove or add a food for this entry only. "Update recipe too" makes only the same change in the recipe: a halved amount is halved there, a removed or added food is removed or added, all else stays.
 - While ingredients are chosen, the portions of a food can only be used, not added or changed: that would change recipes at once, but not the open list.
 - A recipe entry can be opened in the log to see and adjust its ingredients later, also with "Update recipe too". The change is measured from what the recipe gave when it was logged, or from the last such update. If the recipe cannot take it, only the entry is saved.
-- A meal with at least two foods offers "Save as recipe", with one portion. The entries stay as they are; a recipe among them is added as its ingredients.
+- A meal with at least two foods offers "Save as recipe", with one portion, and once saved to open the recipe. The entries stay as they are; a recipe among them is added as its ingredients.
 - Deleting a recipe asks for confirmation and leaves logged days alone. Deleting a food used in a recipe keeps its values in that recipe.
 
 ## Acceptance

@@ -114,8 +114,8 @@ private sealed interface Screen : Serializable {
     data class Recipes(val meal: MealOnDay) : Screen
 
     /**
-     * [id] is null for a new recipe. Saving opens the sheet to log it to [meal], unless it [isMeal]
-     * itself that becomes the recipe.
+     * [id] is null for a new recipe. Saving opens the sheet to log it to [meal], unless the recipe
+     * [isMeal] itself.
      */
     data class RecipeForm(val id: String?, val meal: MealOnDay, val isMeal: Boolean = false) :
         Screen
@@ -256,6 +256,8 @@ private fun Screens(
     var foodSheet by rememberSaveable { mutableStateOf<FoodToLog?>(null) }
     var entrySheet by rememberSaveable { mutableStateOf<EntryOnDay?>(null) }
     var recipeKept by rememberSaveable { mutableStateOf(false) }
+    // Not saved: it would be old news after Android ended the app.
+    var savedRecipe by remember { mutableStateOf<Screen.RecipeForm?>(null) }
     var weightSheet by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     var habitSheet by rememberSaveable { mutableStateOf<HabitOnDay?>(null) }
     LaunchedEffect(habitToOpen) {
@@ -291,10 +293,11 @@ private fun Screens(
 
     fun show(next: List<Screen>) {
         (stack - next.toSet()).filterNot { it.isTab() }.forEach(::forget)
-        // What was logged is only news on the screen it was logged from.
+        // What was logged or saved is only news on the screen it was done from.
         if (stack.last() != next.last()) {
             foodLogger.clear()
             productFinder.clear()
+            savedRecipe = null
         }
         if (checkIn?.over !in next) checkIn = null
         stack = next
@@ -406,6 +409,9 @@ private fun Screens(
                         onSaveAsRecipe = { day, meal ->
                             open(Screen.RecipeForm(null, MealOnDay(day, meal), isMeal = true))
                         },
+                        isRecipeSaved = savedRecipe != null,
+                        onOpenRecipe = { savedRecipe?.let(::open) },
+                        onRecipeSeen = { savedRecipe = null },
                     )
                 is Screen.AddFood ->
                     AddFoodScreen(
@@ -486,6 +492,7 @@ private fun Screens(
                             if (isOpen()) {
                                 goBack()
                                 if (!screen.isMeal) foodSheet = FoodToLog(it, screen.meal)
+                                else if (screen.id == null) savedRecipe = screen.copy(id = it)
                             }
                         },
                     )
