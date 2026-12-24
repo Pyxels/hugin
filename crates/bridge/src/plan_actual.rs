@@ -94,6 +94,8 @@ pub enum PlanOutcome {
     /// The day is over, and there is no data of Garmin for it.
     Unknown,
     NotDone,
+    /// On purpose, after a bad morning.
+    Skipped,
     Done {
         /// None if it is only marked as done, then its planned values count.
         activity: Option<PlanActivity>,
@@ -153,6 +155,8 @@ pub enum PlanByHand {
     Activity { id: i64 },
     /// Marked as done. Its planned values count until an activity matches it.
     Done,
+    /// [`crate::plan_adapting::PlanRelief::Rest`] was chosen.
+    Skipped,
 }
 
 /// What the user puts right about a workout.
@@ -167,6 +171,7 @@ pub enum PlanCorrection {
     },
     /// As done.
     Mark,
+    /// Neither done nor skipped on purpose.
     Unmark,
     /// Forgets what was linked and unlinked.
     Automatic,
@@ -199,7 +204,8 @@ pub fn plan_climb_of_incline(distance: u32, percent: f64) -> u32 {
 impl Hugin {
     /// What was done in the week of `day`, whether the plan has it or not.
     pub fn plan_week_actual(&self, day: Date, today: Date) -> Result<PlanWeekActual, BridgeError> {
-        Ok(training::week_actual(&self.store(), day, today)?.into())
+        let store = self.adapted(today)?;
+        Ok(training::week_actual(&store, day, today)?.into())
     }
 
     /// None for a rest and once the workout is deleted.
@@ -208,7 +214,8 @@ impl Hugin {
         id: String,
         today: Date,
     ) -> Result<Option<PlanWorkoutLinks>, BridgeError> {
-        let sheet = training::workout_sheet(&self.store(), &id, today)?;
+        let store = self.adapted(today)?;
+        let sheet = training::workout_sheet(&store, &id, today)?;
         Ok(sheet.map(Into::into))
     }
 
@@ -328,6 +335,7 @@ impl From<training::Outcome> for PlanOutcome {
             training::Outcome::Waiting => Self::Waiting,
             training::Outcome::Unknown => Self::Unknown,
             training::Outcome::NotDone => Self::NotDone,
+            training::Outcome::Skipped => Self::Skipped,
             training::Outcome::Done {
                 activity,
                 is_shorter,
@@ -381,6 +389,7 @@ impl From<training::ByHand> for PlanByHand {
         match by_hand {
             training::ByHand::Activity(id) => Self::Activity { id },
             training::ByHand::Done => Self::Done,
+            training::ByHand::Skipped => Self::Skipped,
         }
     }
 }

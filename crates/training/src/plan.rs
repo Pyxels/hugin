@@ -1,9 +1,12 @@
 //! What a plan is made of, and reading it from the store.
 
+use std::mem;
+
 use jiff::ToSpan;
 use jiff::civil::Date;
 use rusqlite::{Connection, Row};
 
+use crate::adapt::{Overlay, Share};
 use crate::{Number, TrainingError};
 
 named!(
@@ -115,6 +118,10 @@ pub(crate) fn filled(text: Option<String>) -> Option<String> {
 pub struct Workout {
     pub id: String,
     pub draft: WorkoutDraft,
+    /// As it was planned, if the screens show it otherwise.
+    pub planned: Option<WorkoutDraft>,
+    /// What it has more than planned, for missed ones.
+    pub added: Option<Share>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -123,8 +130,8 @@ pub struct KeyDate {
     pub draft: DateDraft,
 }
 
-/// The whole plan: weeks by their Monday, the rest by day and then in the order it was entered. A
-/// filled workout has the place of its typical one.
+/// The whole plan as it was made: weeks by their Monday, the rest by day and then in the order it
+/// was entered. A filled workout has the place of its typical one.
 pub(crate) struct Plan {
     pub weeks: Vec<(Date, WeekDraft)>,
     pub workouts: Vec<Workout>,
@@ -132,6 +139,20 @@ pub(crate) struct Plan {
 }
 
 impl Plan {
+    /// With what adapting and the user made of the workouts, as the screens show it.
+    pub fn adapted(conn: &Connection) -> rusqlite::Result<Self> {
+        let mut plan = Self::load(conn)?;
+        let overlay = Overlay::load(conn)?;
+        for workout in &mut plan.workouts {
+            let shown = overlay.shown(workout);
+            workout.added = overlay.share(workout, &shown);
+            if shown != workout.draft {
+                workout.planned = Some(mem::replace(&mut workout.draft, shown));
+            }
+        }
+        Ok(plan)
+    }
+
     pub fn load(conn: &Connection) -> rusqlite::Result<Self> {
         let week = |row: &Row<'_>| {
             let draft = WeekDraft {
@@ -199,6 +220,8 @@ pub(crate) fn workout_of(row: &Row<'_>) -> rusqlite::Result<Workout> {
             climb: row.get(6)?,
             note: row.get(7)?,
         },
+        planned: None,
+        added: None,
     })
 }
 

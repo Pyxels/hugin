@@ -813,6 +813,7 @@
     <string name="plan_outcome_faster">Faster than planned</string>
     <string name="plan_outcome_marked">Marked as done</string>
     <string name="plan_outcome_not_done">Not done</string>
+    <string name="plan_outcome_skipped">Skipped on purpose</string>
     <string name="plan_outcome_waiting">Waiting for the watch</string>
     <string name="plan_outcome_unknown">Not known whether it was done</string>
     <!-- An activity that was not planned -->

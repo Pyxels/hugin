@@ -9,6 +9,8 @@ mod named;
 
 mod activity;
 mod actual;
+mod adapt;
+mod easier;
 mod edit;
 mod file;
 mod fill;
@@ -29,6 +31,10 @@ pub use actual::{
     ByHand, Choice, Correction, DayActual, Outcome, Progress, Totals, WeekActual, WorkoutActual,
     WorkoutSheet, correct, week_actual, workout_sheet,
 };
+pub use adapt::{
+    Adapting, Amount, Change, Condition, HoldBack, Missed, Share, Signal, adapt, put_back,
+};
+pub use easier::{EasierDay, EasierWorkout, Relief, easier_day, make_easier};
 pub use edit::{
     add_week, delete_date, delete_week, delete_workout, replace, save_date, save_week, save_workout,
 };
@@ -141,6 +147,23 @@ pub const MIGRATIONS: Migrations = Migrations {
             updated_at INTEGER NOT NULL,
             deleted_at INTEGER
         ) STRICT",
+        // `plan_eased` has the hard workouts the user made easy. `plan_adapted` is worked out: the
+        // sizes of the workouts that make up for missed ones, with the days of these, while
+        // `plan_workout` keeps the planned.
+        "CREATE TABLE plan_eased (
+            id TEXT PRIMARY KEY,
+            workout TEXT NOT NULL UNIQUE,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER
+        ) STRICT;
+        CREATE TABLE plan_adapted (
+            workout TEXT PRIMARY KEY,
+            minutes INTEGER,
+            distance INTEGER,
+            climb INTEGER,
+            made_up TEXT NOT NULL
+        ) STRICT, WITHOUT ROWID;
+        ALTER TABLE plan_week ADD COLUMN is_put_back INTEGER NOT NULL DEFAULT 0",
     ],
 };
 

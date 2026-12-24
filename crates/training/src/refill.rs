@@ -45,7 +45,8 @@ pub enum Saved {
 }
 
 named!(
-    /// Who a workout is from. A removed one is a deleted one that filling must not bring back.
+    /// Who a workout is from. Neither adapting nor making a day easier changes it. A removed one is a
+    /// deleted one that filling must not bring back.
     State: Filled "filled" Own "own" Removed "removed"
 );
 
@@ -332,7 +333,7 @@ mod tests {
     fn change(store: &Store, index: usize, change: impl Fn(&mut Workout)) {
         let mut workout = workouts(store, MONDAY).remove(index);
         change(&mut workout);
-        save_workout(store, &workout.id, 2, workout.draft).unwrap();
+        save_workout(store, &workout.id, 2, None, workout.draft).unwrap();
     }
 
     #[test]

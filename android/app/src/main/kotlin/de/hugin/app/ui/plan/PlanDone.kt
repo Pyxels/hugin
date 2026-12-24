@@ -89,6 +89,10 @@ private fun OutcomeText(outcome: PlanOutcome) {
             icon = R.drawable.ic_close
             words = listOf(stringResource(R.string.plan_outcome_not_done))
         }
+        is PlanOutcome.Skipped -> {
+            icon = R.drawable.ic_minus
+            words = listOf(stringResource(R.string.plan_outcome_skipped))
+        }
         is PlanOutcome.Done -> {
             icon = R.drawable.ic_done
             words = outcome.words() + outcome.activity?.sizes().orEmpty()

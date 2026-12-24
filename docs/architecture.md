@@ -24,6 +24,10 @@ Modules never call each other. `garmin` publishes its daily numbers (steps, slee
 
 `garmin` publishes its activities too, one row each in `activity` (`hugin_store::activity`, also in `MODULES`); `training` reads them. Here `metric_complete` has only days the watch uploaded to their end. What the user says about an activity stays in `training`, by Garmin's id, so a sync never touches it.
 
+## Adapting the plan
+
+`plan_workout` keeps the planned sizes, `plan_adapted` those that make up for missed workouts. Everything that uses the sizes, also outside the plan screens, takes the store from `Hugin::adapted`, which first works out this week anew, with what the check-ins said as plain values. Its `today` is always the real one. It changes the size only of workouts of days to come, so one keeps the size last shown once its day begins. No event has to start it, and what a read writes is never announced.
+
 ## Settings
 
 What an export carries, the reminders, the sync interval and the Claude model, is in the `setting` table of `store`; a module owns its keys. What belongs to this phone is in Android preferences. `Garmin` and `CheckInReminders` read the settings again after every write, so an import sets the job and the alarms anew.

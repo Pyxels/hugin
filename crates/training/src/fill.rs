@@ -74,21 +74,7 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
         let counted = |w: &WorkoutDraft| w.minutes.filter(|_| w.kind.is_on_foot());
         fit(week, &mut filled, target, MINUTES_STEP, takes, counted)
             .into_iter()
-            .for_each(|(workout, minutes)| {
-                let minutes = minutes.min(Number::WorkoutMinutes.max());
-                if let (Some(usual), Some(distance)) = (workout.minutes, workout.distance)
-                    && usual != minutes
-                {
-                    workout.distance = Some(scaled(
-                        distance,
-                        minutes,
-                        usual,
-                        DISTANCE_STEP,
-                        Number::WorkoutDistance,
-                    ));
-                }
-                workout.minutes = Some(minutes);
-            });
+            .for_each(|(workout, minutes)| workout.resize(minutes));
     }
     if let Some(target) = week.targets.climb {
         let takes = |_: &TypicalWorkout, w: &WorkoutDraft| !w.is_hard;
@@ -119,6 +105,7 @@ fn fit<'f>(
         .iter()
         .map(|(typical, w)| Part {
             usual: counted(w).unwrap_or_default(),
+            least: None,
             is_limited: !typical.is_long,
         })
         .collect();
@@ -134,6 +121,25 @@ fn scaled(value: u32, new: u32, old: u32, step: u32, number: Number) -> u32 {
     u32::try_from(steps * step)
         .unwrap_or(u32::MAX)
         .min(number.max())
+}
+
+impl WorkoutDraft {
+    /// Gives it another time, with which its distance changes.
+    pub(crate) fn resize(&mut self, minutes: u32) {
+        let minutes = minutes.min(Number::WorkoutMinutes.max());
+        if let (Some(before), Some(distance)) = (self.minutes, self.distance)
+            && before != minutes
+        {
+            self.distance = Some(scaled(
+                distance,
+                minutes,
+                before,
+                DISTANCE_STEP,
+                Number::WorkoutDistance,
+            ));
+        }
+        self.minutes = Some(minutes);
+    }
 }
 
 impl DateDraft {

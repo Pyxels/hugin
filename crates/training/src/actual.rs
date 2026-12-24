@@ -20,7 +20,7 @@ use crate::view::share;
 
 named!(
     /// How a workout was done, as the user said.
-    How: Activity "activity" Done "done"
+    How: Activity "activity" Done "done" Skipped "skipped"
 );
 
 /// What the user said about a workout.
@@ -31,6 +31,8 @@ pub enum ByHand {
     /// It is done. Its planned values count until an activity matches it, and then that one does.
     /// Before its day it counts for nothing.
     Done,
+    /// It is skipped on purpose. Only one linked by hand completes it.
+    Skipped,
 }
 
 /// What the user puts right about a workout.
@@ -42,6 +44,7 @@ pub enum Correction {
     Unlink(i64),
     /// It is done.
     Mark,
+    /// It is neither done nor skipped on purpose after all.
     Unmark,
     /// Forgets what was linked and unlinked.
     Automatic,
@@ -57,6 +60,8 @@ pub enum Outcome {
     /// Its day is over, and there is nothing from Garmin for it.
     Unknown,
     NotDone,
+    /// On purpose.
+    Skipped,
     Done {
         /// None if it is only marked as done, then its planned values count.
         activity: Option<Activity>,
@@ -147,7 +152,7 @@ pub struct Choice {
 
 /// The week of `day`, whether the plan has it or not.
 pub fn week_actual(store: &Store, day: Date, today: Date) -> Result<WeekActual, TrainingError> {
-    let plan = Plan::load(store.conn())?;
+    let plan = Plan::adapted(store.conn())?;
     let actual = Actual::load(store.conn())?;
     let completing = actual.completing(&plan.workouts);
     let monday = monday_of(day);
@@ -246,7 +251,7 @@ pub fn workout_sheet(
     id: &str,
     today: Date,
 ) -> Result<Option<WorkoutSheet>, TrainingError> {
-    let plan = Plan::load(store.conn())?;
+    let plan = Plan::adapted(store.conn())?;
     let actual = Actual::load(store.conn())?;
     let completing = actual.completing(&plan.workouts);
     let Some(workout) = plan.workouts.iter().find(|w| w.id == id) else {
@@ -289,22 +294,8 @@ pub fn correct(
 ) -> Result<(), TrainingError> {
     crate::workout(store, workout)?.ok_or(TrainingError::Deleted)?;
     let tx = store.conn().unchecked_transaction()?;
-    let take_back = |how: How| {
-        tx.execute(
-            "UPDATE plan_actual SET updated_at = ?1, deleted_at = ?1
-             WHERE workout = ?2 AND how = ?3 AND deleted_at IS NULL",
-            (now, workout, how.name()),
-        )
-    };
-    let note = |how: How, activity: Option<i64>| {
-        tx.execute(
-            "INSERT INTO plan_actual (id, workout, how, activity, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT (workout) DO UPDATE SET how = excluded.how, activity = excluded.activity,
-                 updated_at = excluded.updated_at, deleted_at = NULL",
-            (new_id.to_string(), workout, how.name(), activity, now),
-        )
-    };
+    let take_back = |how| take_back(&tx, now, workout, how);
+    let note = |how, activity| note(&tx, new_id, now, workout, how, activity);
     match correction {
         Correction::Link(id) => {
             crate::activity(store, id)?.ok_or(TrainingError::Deleted)?;
@@ -336,6 +327,7 @@ pub fn correct(
         }
         Correction::Unmark => {
             take_back(How::Done)?;
+            take_back(How::Skipped)?;
         }
         Correction::Automatic => {
             take_back(How::Activity)?;
@@ -347,6 +339,40 @@ pub fn correct(
         }
     }
     Ok(tx.commit()?)
+}
+
+/// Notes how the workout was done, instead of what was noted before.
+pub(crate) fn note(
+    conn: &Connection,
+    new_id: Uuid,
+    now: i64,
+    workout: &str,
+    how: How,
+    activity: Option<i64>,
+) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT INTO plan_actual (id, workout, how, activity, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (workout) DO UPDATE SET how = excluded.how, activity = excluded.activity,
+             updated_at = excluded.updated_at, deleted_at = NULL",
+        (new_id.to_string(), workout, how.name(), activity, now),
+    )?;
+    Ok(())
+}
+
+/// Forgets that the workout was done like this, if that is what was noted.
+pub(crate) fn take_back(
+    conn: &Connection,
+    now: i64,
+    workout: &str,
+    how: How,
+) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE plan_actual SET updated_at = ?1, deleted_at = ?1
+         WHERE workout = ?2 AND how = ?3 AND deleted_at IS NULL",
+        (now, workout, how.name()),
+    )?;
+    Ok(())
 }
 
 /// Moves what the user said about the workouts `before` to those of another plan `after` that have
@@ -363,7 +389,7 @@ pub(crate) fn carry_over(
     for (index, old) in before.iter().enumerate() {
         let place = before[..index].iter().filter(|w| is_like(w, old)).count();
         let new = after.iter().filter(|w| is_like(w, old)).nth(place);
-        for table in ["plan_actual", "plan_refused"] {
+        for table in ["plan_actual", "plan_refused", "plan_eased"] {
             conn.execute(
                 &format!(
                     "UPDATE {table} SET updated_at = ?1, workout = coalesce(?2, workout),
@@ -382,7 +408,7 @@ pub(crate) type Completing<'a> = HashMap<&'a str, &'a Activity>;
 
 /// Everything that was done, with what the user said about it.
 pub(crate) struct Actual {
-    activities: Vec<Activity>,
+    pub activities: Vec<Activity>,
     /// By the id of the workout.
     by_hand: HashMap<String, ByHand>,
     /// The activities that do not complete a workout, by its id.
@@ -399,6 +425,7 @@ impl Actual {
                 let by_hand = match row.get(1)? {
                     How::Activity => ByHand::Activity(row.get(2)?),
                     How::Done => ByHand::Done,
+                    How::Skipped => ByHand::Skipped,
                 };
                 Ok((row.get(0)?, by_hand))
             })?
@@ -437,7 +464,8 @@ impl Actual {
 
     /// First what is linked by hand. Then on each day the longest activity goes to the longest
     /// workout, first of the same type, then of any on foot. A race comes before the other workouts
-    /// and takes runs first. What was unlinked is never matched again.
+    /// and takes runs first. What was unlinked is never matched again, and one that is skipped takes
+    /// nothing.
     pub fn completing<'a>(&'a self, workouts: &'a [Workout]) -> Completing<'a> {
         let mut completing = HashMap::new();
         let mut free: BTreeMap<Date, Vec<&Activity>> = BTreeMap::new();
@@ -455,8 +483,10 @@ impl Actual {
         }
         for (day, mut free) in free {
             free.sort_by_key(|a| Reverse(size(a.seconds, a.metres)));
-            let is_open =
-                |w: &&Workout| w.draft.kind != Kind::Rest && !completing.contains_key(&*w.id);
+            let is_open = |w: &&Workout| {
+                let is_skipped = self.by_hand.get(&w.id) == Some(&ByHand::Skipped);
+                w.draft.kind != Kind::Rest && !is_skipped && !completing.contains_key(&*w.id)
+            };
             let on_day = workouts.iter().filter(|w| w.draft.day == day);
             let mut open: Vec<_> = on_day.filter(is_open).collect();
             open.sort_by_key(|w| {
@@ -516,6 +546,9 @@ impl Actual {
                 is_shorter: false,
                 is_faster: false,
             });
+        }
+        if self.by_hand.get(&workout.id) == Some(&ByHand::Skipped) {
+            return Some(Outcome::Skipped);
         }
         if draft.day >= today {
             return Some(Outcome::Ahead);
@@ -930,7 +963,7 @@ mod tests {
         assert!(is_corrected());
         // Moved, it takes what is there.
         publish(&store, &done(4, day(2), "walking", 60, 0));
-        save_workout(&store, &run, 1, planned(2, Kind::Run, 60)).unwrap();
+        save_workout(&store, &run, 1, None, planned(2, Kind::Run, 60)).unwrap();
         assert_eq!(matched(&store), (vec![4], vec![1, 2, 3]));
         put_right(&store, &run, Correction::Automatic);
         assert!(!is_corrected());
@@ -1071,7 +1104,7 @@ mod tests {
         // Changed by hand it is still done, so nothing is asked, also not for another typical week.
         let mut draft = workouts(&store, MONDAY)[3].draft.clone();
         draft.note = Some("Done on Monday".to_owned());
-        save_workout(&store, &friday, 1, draft).unwrap();
+        save_workout(&store, &friday, 1, None, draft).unwrap();
         let run = typical(Weekday::Sunday, Kind::Run, 50, 8000, 50);
         add_typical_week(&store, "Easy", vec![run]);
         let easy = WeekDraft {

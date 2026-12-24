@@ -185,7 +185,9 @@ fun WorkoutSheet(core: Core, id: String?, day: LocalDate, onClose: () -> Unit) {
         if (id == null) null
         else
             core.query(id) { hugin ->
-                hugin.planWorkout(id)?.let { it to hugin.planWorkoutLinks(id, LocalDate.now()) }
+                hugin.planWorkout(id, LocalDate.now())?.let {
+                    it.draft to hugin.planWorkoutLinks(id, LocalDate.now())
+                }
             }
     val start =
         if (id == null) {
@@ -231,7 +233,8 @@ private fun WorkoutFields(
                 onDelete = if (id == null) null else ({ deleting = true }),
                 onSave = {
                     writer.error = numbers.problem()
-                    if (writer.error == null) writer.writeAndClose { it.savePlanWorkout(id, draft) }
+                    if (writer.error == null)
+                        writer.writeAndClose { it.savePlanWorkout(id, start, draft) }
                 },
             )
         },

@@ -7,6 +7,7 @@ use jiff::civil::{Date, Weekday};
 use uuid::Uuid;
 
 use crate::plan_actual::PlanWorkoutActual;
+use crate::plan_adapting::PlanShare;
 use crate::{BridgeError, Hugin, now};
 
 #[derive(uniffi::Record)]
@@ -89,6 +90,10 @@ pub struct PlanDay {
 pub struct PlanWorkout {
     pub id: String,
     pub draft: PlanWorkoutDraft,
+    /// As it was planned, if what makes up for others or an easier day changed it.
+    pub planned: Option<PlanWorkoutDraft>,
+    /// What it has more than planned, for missed ones.
+    pub added: Option<PlanShare>,
 }
 
 #[derive(uniffi::Record)]
@@ -336,7 +341,8 @@ pub fn check_plan_file(file: Vec<u8>) -> Result<PlanPreview, BridgeError> {
 impl Hugin {
     /// None without a plan.
     pub fn plan_card(&self, today: Date) -> Result<Option<PlanCard>, BridgeError> {
-        let card = training::card(&self.store(), today)?;
+        let store = self.adapted(today)?;
+        let card = training::card(&store, today)?;
         Ok(card.map(|card| PlanCard {
             too_fast: card.too_fast,
             workouts: card.workouts.into_iter().map(Into::into).collect(),
@@ -350,7 +356,8 @@ impl Hugin {
 
     /// The week of `day`, whether the plan has it or not.
     pub fn plan_week(&self, day: Date, today: Date) -> Result<PlanWeek, BridgeError> {
-        let week = training::week(&self.store(), day, today)?;
+        let store = self.adapted(today)?;
+        let week = training::week(&store, day, today)?;
         Ok(PlanWeek {
             monday: week.monday,
             state: week.state.into(),
@@ -361,17 +368,24 @@ impl Hugin {
     }
 
     pub fn plan_overview(&self, today: Date) -> Result<PlanOverview, BridgeError> {
-        let overview = training::overview(&self.store(), today)?;
+        let store = self.adapted(today)?;
+        let overview = training::overview(&store, today)?;
         Ok(PlanOverview {
             items: overview.items.into_iter().map(Into::into).collect(),
             open_at: overview.open_at.map(|index| index as u32),
         })
     }
 
-    /// None once it is deleted, as below.
-    pub fn plan_workout(&self, id: String) -> Result<Option<PlanWorkoutDraft>, BridgeError> {
-        let workout = training::workout(&self.store(), &id)?;
-        Ok(workout.map(|workout| workout.draft.into()))
+    /// As the week showed it, also with what it makes up for others. None once it is deleted, as
+    /// below.
+    pub fn plan_workout(
+        &self,
+        id: String,
+        today: Date,
+    ) -> Result<Option<PlanWorkout>, BridgeError> {
+        let store = self.adapted(today)?;
+        let workout = training::workout(&store, &id)?;
+        Ok(workout.map(Into::into))
     }
 
     pub fn plan_date(&self, id: String) -> Result<Option<PlanDateDraft>, BridgeError> {
@@ -440,10 +454,12 @@ impl Hugin {
         Ok(training::delete_week(&self.store(), now(), day)?)
     }
 
-    /// `id` is None for a new one. Another day in the draft moves it.
+    /// `id` is None for a new one. `start` is what the form began with, which may be another by now:
+    /// only what the draft has otherwise is changed. Another day moves it.
     pub fn save_plan_workout(
         &self,
         id: Option<String>,
+        start: PlanWorkoutDraft,
         draft: PlanWorkoutDraft,
     ) -> Result<(), BridgeError> {
         let id = id.unwrap_or_else(new_id);
@@ -451,6 +467,7 @@ impl Hugin {
             &self.store(),
             &id,
             now(),
+            Some(start.into()),
             draft.into(),
         )?)
     }
@@ -664,6 +681,8 @@ impl From<training::Workout> for PlanWorkout {
         Self {
             id: workout.id,
             draft: workout.draft.into(),
+            planned: workout.planned.map(Into::into),
+            added: workout.added.map(Into::into),
         }
     }
 }

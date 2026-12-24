@@ -8,10 +8,9 @@ use uuid::Uuid;
 
 use crate::TrainingError;
 use crate::actual::carry_over;
+use crate::adapt::{ByHand, by_hand};
 use crate::file::PlanFile;
-use crate::plan::{
-    DateDraft, DateKind, Plan, WeekDraft, WorkoutDraft, monday_of, sunday_of, workout_of,
-};
+use crate::plan::{DateDraft, DateKind, Plan, WeekDraft, WorkoutDraft, monday_of, sunday_of};
 use crate::refill::{Edit, Saved, State, refill};
 
 /// Adds a week after the last one and returns its Monday. The first week, and one after a plan
@@ -85,16 +84,27 @@ pub fn delete_week(store: &Store, now: i64, day: Date) -> Result<(), TrainingErr
 }
 
 /// Changes the workout `id`, also to another day, or adds one that is new. Either is an own change,
-/// which filling the week asks about.
+/// which filling the week asks about. The form that ended with `draft` began with `start`, by default
+/// what the screens show now, and only what differs between them is changed.
 pub fn save_workout(
     store: &Store,
     id: &str,
     now: i64,
+    start: Option<WorkoutDraft>,
     draft: WorkoutDraft,
 ) -> Result<(), TrainingError> {
     let draft = draft.checked()?;
-    let week: Option<bool> = store
-        .conn()
+    let tx = store.conn().unchecked_transaction()?;
+    let mut workouts = Plan::load(&tx)?.workouts.into_iter();
+    let ByHand { draft, is_own } = match workouts.find(|workout| workout.id == id) {
+        Some(planned) => by_hand(&tx, now, &planned, start, draft)?,
+        None => ByHand {
+            draft,
+            is_own: true,
+        },
+    };
+    let draft = draft.checked()?;
+    let week: Option<bool> = tx
         .query_row(
             "SELECT 1 FROM plan_week WHERE monday = ?1 AND deleted_at IS NULL",
             [monday_of(draft.day)],
@@ -102,19 +112,10 @@ pub fn save_workout(
         )
         .optional()?;
     week.ok_or(TrainingError::DayOutsidePlan)?;
-    let before = store
-        .conn()
-        .query_row(
-            "SELECT id, day, kind, is_hard, minutes, distance, climb, note
-             FROM plan_workout WHERE id = ?1 AND deleted_at IS NULL",
-            [id],
-            workout_of,
-        )
-        .optional()?;
-    if before.is_some_and(|before| before.draft == draft) {
-        return Ok(());
+    if is_own {
+        write_workout(&tx, id, now, &draft, None)?;
     }
-    write_workout(store.conn(), id, now, &draft, None)
+    Ok(tx.commit()?)
 }
 
 pub fn delete_workout(store: &Store, now: i64, id: &str) -> Result<(), TrainingError> {
@@ -200,6 +201,7 @@ pub fn replace(
         write_date(&tx, &new_id().to_string(), now, date)?;
     }
     carry_over(&tx, now, &before, &Plan::load(&tx)?.workouts)?;
+    tx.execute("DELETE FROM plan_adapted", ())?;
     Ok(tx.commit()?)
 }
 
@@ -357,7 +359,7 @@ mod tests {
         let store = store();
         add_weeks(&store, &[MONDAY, NEXT]);
         let id = add_workout(&store, workout(MONDAY, Kind::Run));
-        let to = |day| save_workout(&store, &id, 2, workout(day, Kind::Run));
+        let to = |day| save_workout(&store, &id, 2, None, workout(day, Kind::Run));
         to(date(2027, 1, 10)).unwrap();
         assert!(matches!(
             to(date(2027, 1, 11)),
@@ -431,7 +433,7 @@ mod tests {
             distance: Some(500_001),
             ..workout(MONDAY, Kind::Run)
         };
-        let far = save_workout(&store, "w", 1, far);
+        let far = save_workout(&store, "w", 1, None, far);
         assert_eq!(limit(far), (Number::WorkoutDistance, 500));
 
         let date = |name: &str, last_day| {

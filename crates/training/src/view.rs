@@ -125,7 +125,7 @@ pub fn card(store: &Store, today: Date) -> Result<Option<Card>, TrainingError> {
         weeks,
         workouts,
         dates,
-    } = Plan::load(store.conn())?;
+    } = Plan::adapted(store.conn())?;
     if weeks.is_empty() && dates.is_empty() {
         return Ok(None);
     }
@@ -165,7 +165,7 @@ pub fn card(store: &Store, today: Date) -> Result<Option<Card>, TrainingError> {
 
 /// The workout `id`. None once it is deleted, as below.
 pub fn workout(store: &Store, id: &str) -> Result<Option<Workout>, TrainingError> {
-    let mut workouts = Plan::load(store.conn())?.workouts.into_iter();
+    let mut workouts = Plan::adapted(store.conn())?.workouts.into_iter();
     Ok(workouts.find(|workout| workout.id == id))
 }
 
@@ -178,9 +178,10 @@ pub fn key_date(store: &Store, id: &str) -> Result<Option<KeyDate>, TrainingErro
 pub fn week(store: &Store, day: Date, today: Date) -> Result<WeekPage, TrainingError> {
     let plan = Plan::load(store.conn())?;
     let monday = monday_of(day);
+    let shown = Plan::adapted(store.conn())?.workouts;
     let actual = Actual::load(store.conn())?;
-    let completing = actual.completing(&plan.workouts);
-    let untimed = plan.workouts.iter().filter(|w| {
+    let completing = actual.completing(&shown);
+    let untimed = shown.iter().filter(|w| {
         let is_untimed = w.draft.kind.is_on_foot() && w.draft.minutes.is_none();
         is_untimed && monday_of(w.draft.day) == monday && !completing.contains_key(&*w.id)
     });
@@ -204,7 +205,7 @@ pub fn week(store: &Store, day: Date, today: Date) -> Result<WeekPage, TrainingE
     };
     let day = |day: Date| Day {
         day,
-        workouts: cloned(&plan.workouts, |w| w.draft.day == day),
+        workouts: cloned(&shown, |w| w.draft.day == day),
         dates: cloned(&plan.dates, |d| d.draft.covers(day)),
     };
     Ok(WeekPage {
@@ -230,7 +231,8 @@ fn typical_week_name(store: &Store, week: &WeekDraft) -> Result<Option<String>, 
 pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
     let plan = Plan::load(store.conn())?;
     let actual = Actual::load(store.conn())?;
-    let completing = actual.completing(&plan.workouts);
+    let shown = Plan::adapted(store.conn())?.workouts;
+    let completing = actual.completing(&shown);
     let weeks: Vec<_> = plan
         .weeks
         .into_iter()
@@ -248,7 +250,7 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
                 has_target: week.minutes.is_some(),
                 minutes: week.minutes.or((planned > 0).then_some(planned)),
                 share: 0.0,
-                done: actual.past_minutes(monday, &plan.workouts, &completing, today),
+                done: actual.past_minutes(monday, &shown, &completing, today),
                 done_share: None,
             }
         })

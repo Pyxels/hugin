@@ -4,9 +4,16 @@
 pub(crate) struct Part {
     /// Its usual size.
     pub usual: u32,
+    /// The size it has already and never goes below, instead of half its usual one.
+    pub least: Option<u32>,
     /// Between half and one and a half times its usual size. One without limits, at most one of
     /// all, takes what the others leave.
     pub is_limited: bool,
+}
+
+/// One and a half times the usual size, in a multiple of `step`.
+pub(crate) fn highest(usual: i64, step: i64) -> i64 {
+    3 * usual / (2 * step) * step
 }
 
 /// The new sizes, which add up to `total` as near as the limits allow: in proportion to the usual
@@ -23,8 +30,9 @@ pub(crate) fn spread(total: u32, parts: &[Part], step: u32) -> Vec<u32> {
     let exact = |part: &Part| i64::from(part.usual) * factor;
     let limits = |part: &Part| {
         let usual = i64::from(part.usual);
-        let low = (usual + 2 * step - 1) / (2 * step) * step;
-        let high = 3 * usual / (2 * step) * step;
+        let half = (usual + 2 * step - 1) / (2 * step) * step;
+        let low = part.least.map_or(half, i64::from);
+        let high = highest(usual, step);
         if low <= high {
             (low, high)
         } else {

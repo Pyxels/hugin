@@ -65,7 +65,7 @@ pub fn workout(day: Date, kind: Kind) -> WorkoutDraft {
 
 pub fn add_workout(store: &Store, draft: WorkoutDraft) -> String {
     let id = Uuid::now_v7().to_string();
-    crate::save_workout(store, &id, 1, draft).unwrap();
+    crate::save_workout(store, &id, 1, None, draft).unwrap();
     id
 }
 
