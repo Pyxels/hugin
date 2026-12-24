@@ -209,6 +209,10 @@ pub const MIGRATIONS: Migrations = Migrations {
                 AND (minutes > 0 OR climb > 0 OR longest > 0);",
             join::join_races!()
         ),
+        // `is_put_back` is for a week that catches nothing up until its Sunday, because the user
+        // took that back. One that was made smaller does not either, until its goal is again what
+        // `full_minutes` says it was before.
+        "ALTER TABLE plan_week ADD COLUMN full_minutes INTEGER",
     ],
 };
 

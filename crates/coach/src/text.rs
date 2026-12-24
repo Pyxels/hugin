@@ -384,6 +384,9 @@ fn adapting_text(adapting: Option<&Adapting>) -> Vec<String> {
     if adapting.is_put_back {
         lines.push("Nothing missed is caught up in this week any more: the person made it smaller or took that back.".to_owned());
     }
+    if adapting.is_off {
+        lines.push("Today is on time off: nothing is caught up until that is over.".to_owned());
+    }
     lines.extend(adapting.signal.map(|(level, day)| {
         format!(
             "Last morning signal: {}, of {}.",

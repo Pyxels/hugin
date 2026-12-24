@@ -113,8 +113,10 @@ pub struct Adapting {
     pub left_out: Amount,
     /// Why nothing more is added right now.
     pub held_back: Vec<HoldBack>,
-    /// The user wants the week as it was planned.
+    /// The user wants the week as it was planned, or made it smaller.
     pub is_put_back: bool,
+    /// Today is on time off, and nothing is caught up until that is over.
+    pub is_off: bool,
     /// The last signal of a morning, with its day.
     pub signal: Option<(Level, Date)>,
 }

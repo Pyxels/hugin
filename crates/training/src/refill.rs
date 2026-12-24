@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::TrainingError;
 use crate::actual::{Actual, Outcome};
+use crate::adapt::forget;
 use crate::edit::write_workout;
 use crate::fill::{LongDay, Own, Real, Week, fill};
 use crate::plan::{
@@ -36,12 +37,12 @@ pub(crate) enum OwnChanges {
 }
 
 named!(
-    /// Who a workout is from. Neither adapting nor making a day easier changes it. A removed one is a
-    /// deleted one that filling must not bring back.
-    State: Filled "filled" Own "own" Removed "removed"
+    /// Who a workout is from. Neither adapting nor making a day easier changes it. Two are deleted: a
+    /// removed one, which filling must not bring back, and an off one, which time off took away.
+    State: Filled "filled" Own "own" Removed "removed" Off "off"
 );
 
-/// A workout, or the mark of a removed one.
+/// A workout, or the mark of one that was removed or taken by time off.
 struct Entry {
     workout: Workout,
     state: State,
@@ -56,8 +57,12 @@ struct Stock {
     entries: Vec<Entry>,
     dates: Vec<DateDraft>,
     own_changes: OwnChanges,
+    /// What the goals of the week that changes were.
+    before: Option<WeekDraft>,
     /// The runs and hikes of today that are not done and on time off.
     called_off: HashSet<String>,
+    /// Those that time off took from today and no longer covers.
+    called_on: HashSet<String>,
     /// The Mondays of the weeks that catch nothing up.
     put_back: HashSet<Date>,
     /// Of the week of today.
@@ -82,7 +87,17 @@ impl Stock {
         };
         let is_open =
             |w: &&Workout| w.draft.day == today && w.draft.kind.is_on_foot() && !is_done(w);
-        let called_off = shown.iter().filter(is_open).filter(|_| plan.is_off(today));
+        let is_off = plan.is_off(today);
+        let called_off = shown.iter().filter(is_open).filter(|_| is_off);
+        let is_taken = plan.has_race_on(today)
+            || entries.iter().any(|entry| {
+                let is_alike = entry.workout.draft.kind.is_on_foot();
+                entry.is_there() && entry.day() == today && is_alike
+            });
+        let called_on = entries.iter().filter(|entry| {
+            entry.state == State::Off && entry.day() == today && !is_off && !is_taken
+        });
+        let is_open = |w: &&Workout| is_open(w) && !is_off;
 
         let monday = monday_of(today);
         let minutes =
@@ -102,19 +117,32 @@ impl Stock {
             .filter_map(|w| minutes(&w.draft));
         let all = done.unwrap_or(0) + ahead.sum::<u32>();
         Ok(Self {
+            before: None,
             called_off: called_off.map(|w| w.id.clone()).collect(),
+            called_on: called_on.map(|e| e.workout.id.clone()).collect(),
             real: Real {
                 extra: all.saturating_sub(counted(&|w| is_done(w) || is_open(&w))),
                 missed: counted(&|w| w.draft.day < today && is_missed(w)),
             },
             put_back: conn
-                .prepare("SELECT monday FROM plan_week WHERE is_put_back")?
+                .prepare(
+                    "SELECT monday FROM plan_week WHERE is_put_back OR full_minutes IS NOT NULL",
+                )?
                 .query_map((), |row| row.get(0))?
                 .collect::<Result<_, _>>()?,
             dates: plan.dates.iter().map(|date| date.draft.clone()).collect(),
             own_changes,
             entries,
         })
+    }
+
+    fn time_off(&self, day: Date) -> impl Iterator<Item = &DateDraft> {
+        let dates = self.dates.iter();
+        dates.filter(move |date| date.kind == DateKind::TimeOff && date.covers(day))
+    }
+
+    fn is_there(&self, entry: &Entry) -> bool {
+        entry.is_there() || self.called_on.contains(&entry.workout.id)
     }
 }
 
@@ -134,6 +162,11 @@ impl Ahead {
 impl Entry {
     fn day(&self) -> Date {
         self.workout.draft.day
+    }
+
+    /// Whether it is in the plan, and not deleted.
+    fn is_there(&self) -> bool {
+        matches!(self.state, State::Filled | State::Own)
     }
 
     fn size(&self) -> &WorkoutDraft {
@@ -205,8 +238,22 @@ pub(crate) fn refill(
     own_changes: OwnChanges,
     is_concerned: impl Fn(&Plan, Date) -> bool,
 ) -> Result<(), TrainingError> {
+    refill_from(tx, edit, own_changes, None, is_concerned)
+}
+
+/// The same for other goals of a week, which were `before`.
+pub(crate) fn refill_from(
+    tx: Transaction<'_>,
+    edit: &Edit,
+    own_changes: OwnChanges,
+    before: Option<WeekDraft>,
+    is_concerned: impl Fn(&Plan, Date) -> bool,
+) -> Result<(), TrainingError> {
     let plan = Plan::load(&tx)?;
-    let stock = Stock::load(&tx, &plan, edit.today, own_changes)?;
+    let stock = Stock {
+        before,
+        ..Stock::load(&tx, &plan, edit.today, own_changes)?
+    };
     for (monday, targets) in &plan.weeks {
         let is_filled = sunday_of(*monday) >= edit.today && is_concerned(&plan, *monday);
         if let Some(typical) = plan.typical_of(targets).filter(|_| is_filled) {
@@ -243,7 +290,7 @@ impl<'a> Filling<'a> {
         let in_week = stock
             .entries
             .iter()
-            .filter(|entry| entry.state != State::Removed && monday_of(entry.day()) == monday);
+            .filter(|entry| stock.is_there(entry) && monday_of(entry.day()) == monday);
         let (called_off, in_week): (Vec<_>, Vec<_>) =
             in_week.partition(|entry| is_called_off(entry));
         let (fixed, mut replaced): (Vec<_>, Vec<_>) = in_week.into_iter().partition(|entry| {
@@ -264,32 +311,40 @@ impl<'a> Filling<'a> {
         let is_placed = |workout: &TypicalWorkout| {
             stock.entries.iter().any(|entry| {
                 entry.stands_for(monday).is_some_and(|(id, day)| {
-                    let stays = day <= today
-                        || entry.done.is_some()
-                        || (entry.state != State::Filled && !is_undone(entry));
-                    workout.id.as_deref() == Some(id) && stays && !is_called_off(entry)
+                    let is_by_hand = matches!(entry.state, State::Own | State::Removed);
+                    let stays =
+                        day <= today || entry.done.is_some() || (is_by_hand && !is_undone(entry));
+                    let is_off = is_called_off(entry)
+                        || (entry.state == State::Off && !stock.is_there(entry));
+                    workout.id.as_deref() == Some(id) && stays && !is_off
                 })
             })
         };
         let unplaced: Vec<_> = typical.iter().filter(|w| !is_placed(w)).collect();
         // Time off that has begun is no reason to do more later this week.
         let is_lost = |day: Date| {
-            let mut dates = stock.dates.iter();
-            let is_off = |date: &DateDraft| date.kind == DateKind::TimeOff && date.covers(day);
-            let has_begun = dates.any(|date| is_off(date) && date.first_day <= today);
+            let has_begun = stock.time_off(day).any(|date| date.first_day <= today);
             day <= today || (has_begun && monday == monday_of(today))
         };
-        let is_gone = |workout: &TypicalWorkout| {
+        let gone = |workout: &TypicalWorkout| {
             let day = workout.day_in(monday);
             // It is what was filled there from another typical week, or entered instead.
             let is_there = stock.entries.iter().any(|entry| {
                 let from = entry.stands_for(monday).map(|(_, day)| day);
-                let is_that_day = entry.state != State::Removed && entry.day() == day;
+                let is_that_day = stock.is_there(entry) && entry.day() == day;
                 let is_alike = entry.workout.draft.kind == workout.kind
                     || (entry.workout.draft.kind.is_on_foot() && workout.kind.is_on_foot());
-                (is_that_day || from == Some(day)) && is_alike && !is_called_off(entry)
+                let is_here = is_that_day || (from == Some(day) && entry.state != State::Off);
+                is_here && is_alike && !is_called_off(entry)
             });
-            is_lost(day) && !is_there
+            let planned = stock.entries.iter().find(|entry| {
+                let from = entry.stands_for(monday);
+                let is_it = from.is_some_and(|(id, _)| workout.id.as_deref() == Some(id));
+                is_it && matches!(entry.state, State::Filled | State::Off)
+            });
+            let planned = planned.map(|entry| entry.workout.draft.clone());
+            let is_gone = is_lost(day) && !is_there;
+            is_gone.then(|| planned.unwrap_or_else(|| workout.on(day)))
         };
         let (own, others): (Vec<&Entry>, Vec<_>) = fixed
             .into_iter()
@@ -297,7 +352,13 @@ impl<'a> Filling<'a> {
         let week = Week {
             monday,
             targets,
-            gone: unplaced.iter().copied().filter(|w| is_gone(w)).collect(),
+            gone: unplaced.iter().filter_map(|w| gone(w)).collect(),
+            planned: replaced
+                .iter()
+                .filter(|entry| entry.state == State::Filled)
+                .filter_map(|entry| Some((entry.stands_for(monday)?.0, &entry.workout.draft)))
+                .collect(),
+            before: stock.before.as_ref(),
             typical: unplaced,
             long: LongDay::new(monday, targets, typical),
             own: own
@@ -365,22 +426,54 @@ fn write(
             .iter()
             .any(|(typical, _)| old(typical).is_some_and(|old| old.workout.id == entry.workout.id));
         if !stays {
+            let is_filled = entry.state == State::Filled && entry.workout.draft.kind.is_on_foot();
+            let is_off = is_filled && stock.time_off(entry.day()).next().is_some();
             // One moved here from another week must not come back there unasked.
             conn.execute(
-                "UPDATE plan_workout SET updated_at = ?1, deleted_at = ?1,
-                     state = iif(state = 'own' AND filled_day IS NOT NULL, 'removed', state)
+                "UPDATE plan_workout SET updated_at = ?1, deleted_at = ?1, state = CASE
+                     WHEN ?3 THEN 'off'
+                     WHEN state = 'own' AND filled_day IS NOT NULL THEN 'removed'
+                     ELSE state END
                  WHERE id = ?2",
-                (edit.now, &entry.workout.id),
+                (edit.now, &entry.workout.id, is_off),
             )?;
         }
     }
+    let bring_back = |entry: &Entry| {
+        conn.execute(
+            "UPDATE plan_workout SET updated_at = ?1, deleted_at = NULL, state = 'filled'
+             WHERE id = ?2",
+            (edit.now, &entry.workout.id),
+        )
+    };
+    let in_week = stock
+        .entries
+        .iter()
+        .filter(|e| monday_of(e.day()) == monday);
+    for entry in in_week.filter(|e| stock.called_on.contains(&e.workout.id)) {
+        bring_back(entry)?;
+    }
+    let off = |typical: &TypicalWorkout| {
+        let mut off = stock.entries.iter().filter(|e| e.state == State::Off);
+        off.find(|entry| {
+            let from = entry.stands_for(monday).map(|(id, _)| id);
+            from == typical.id.as_deref()
+        })
+    };
     for (typical, draft) in &filled {
         let from = typical.id.as_deref();
         match old(typical) {
             Some(old) if old.workout.draft == *draft => {}
             Some(old) => write_workout(conn, &old.workout.id, edit.now, draft, from)?,
             None => {
-                let id = (edit.new_id)().to_string();
+                let id = match off(typical) {
+                    Some(off) => {
+                        bring_back(off)?;
+                        forget(conn, &off.workout.id)?;
+                        off.workout.id.clone()
+                    }
+                    None => (edit.new_id)().to_string(),
+                };
                 write_workout(conn, &id, edit.now, draft, from)?;
             }
         }
@@ -396,7 +489,7 @@ fn entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
          UNION ALL
          SELECT id, day, kind, is_hard, minutes, distance, climb, note, NULL, state,
              typical_workout, filled_day
-         FROM plan_workout WHERE deleted_at IS NOT NULL AND state = 'removed'"
+         FROM plan_workout WHERE deleted_at IS NOT NULL AND state IN ('removed', 'off')"
     ))?
     .query_map((), |row| {
         let from: Option<String> = row.get(10)?;
@@ -404,7 +497,7 @@ fn entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
         let (workout, state) = (workout_of(row)?, row.get(9)?);
         let done = actual.as_linked(&workout);
         Ok(Entry {
-            done: done.filter(|_| state != State::Removed),
+            done: done.filter(|_| matches!(state, State::Filled | State::Own)),
             workout,
             state,
             from: from.zip(day),

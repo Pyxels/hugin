@@ -44,8 +44,10 @@ pub struct Adapting {
     pub left_out: Amount,
     /// Why nothing is spread. Empty if nothing is missing.
     pub held_back: Vec<HoldBack>,
-    /// The user wants this week as it was planned.
+    /// The user wants this week as it was planned, or made it smaller.
     pub is_put_back: bool,
+    /// Today is on time off, and nothing is spread until that is over.
+    pub is_off: bool,
     /// Whether a workout that is not done yet is changed.
     pub can_be_put_back: bool,
 }
@@ -262,7 +264,7 @@ pub(crate) fn by_hand(
     })
 }
 
-fn forget(conn: &Connection, workout: &str) -> rusqlite::Result<()> {
+pub(crate) fn forget(conn: &Connection, workout: &str) -> rusqlite::Result<()> {
     conn.execute("DELETE FROM plan_adapted WHERE workout = ?1", [workout])?;
     Ok(())
 }
@@ -322,6 +324,7 @@ impl Entry {
 /// This week, if it is in the plan.
 struct Week {
     is_put_back: bool,
+    is_off: bool,
     entries: Vec<Entry>,
 }
 
@@ -356,9 +359,10 @@ impl Week {
             })
         });
         Ok(Some(Self {
+            is_off: plan.is_off(today),
             entries: entries.collect(),
             is_put_back: conn.query_row(
-                "SELECT is_put_back FROM plan_week WHERE monday = ?1",
+                "SELECT is_put_back OR full_minutes IS NOT NULL FROM plan_week WHERE monday = ?1",
                 [monday],
                 |row| row.get(0),
             )?,
@@ -453,12 +457,13 @@ pub fn adapt(
     let mut sizes = make_up(&open, missing);
     let mut left_out = missing.less(Amount::sum(taken(&sizes).into_iter()));
     // Where nothing takes any of it, there is nothing to hold back.
-    let held_back = if left_out == missing || week.is_put_back {
+    let is_as_planned = week.is_put_back || week.is_off;
+    let held_back = if left_out == missing || is_as_planned {
         Vec::new()
     } else {
         reasons(store, today, last)?
     };
-    if week.is_put_back || !held_back.is_empty() {
+    if is_as_planned || !held_back.is_empty() {
         sizes = make_up(&open, Amount::default());
         left_out = Amount::default();
     }
@@ -503,6 +508,7 @@ pub fn adapt(
             entries.any(|e| e.planned.id == change.workout && e.outcome == Some(Outcome::Ahead))
         }),
         is_put_back: week.is_put_back,
+        is_off: week.is_off,
         missed,
         changes,
         held_back,
@@ -647,8 +653,8 @@ mod tests {
     };
     use crate::{
         Change, Correction, DateDraft, Kind, Source, TypicalWorkout, WeekDraft, WeekSize, correct,
-        delete_workout, make_change, read, replace, save_date, save_week, save_workout,
-        week_actual,
+        delete_date, delete_workout, make_change, read, replace, save_date, save_week,
+        save_workout, week_actual,
     };
 
     /// The week from here holds New Year.
@@ -675,6 +681,10 @@ mod tests {
     ///
     /// The watch has uploaded everything before `until`.
     fn planned(until: Date) -> Store {
+        planned_for(340, until)
+    }
+
+    fn planned_for(goal: u32, until: Date) -> Store {
         let store = store();
         let hard = TypicalWorkout {
             is_hard: true,
@@ -693,7 +703,7 @@ mod tests {
             long,
         ];
         add_typical_week(&store, "Base", workouts);
-        save_week(&store, &before(), MONDAY, base(340)).unwrap();
+        save_week(&store, &before(), MONDAY, base(goal)).unwrap();
         upload(&store, until);
         store
     }
@@ -1211,6 +1221,139 @@ mod tests {
         assert_eq!(adapted(&store, WED).missed, []);
         let left = [(2, 40), (4, 60), (5, 30), (6, 80), (7, 100)];
         assert_eq!(minutes(&store, MONDAY), left);
+    }
+
+    fn ill(first_day: Date, last_day: Date) -> DateDraft {
+        DateDraft {
+            last_day,
+            ..date_of(DateKind::TimeOff, first_day)
+        }
+    }
+
+    /// The minutes there are on a weekday, counted from 1.
+    fn on(store: &Store, weekday: i8) -> Vec<u32> {
+        let all = minutes(store, MONDAY).into_iter();
+        let on_day = all.filter(|(day, _)| *day == weekday);
+        on_day.map(|(_, minutes)| minutes).collect()
+    }
+
+    #[test]
+    fn what_is_missed_or_called_off_makes_nothing_longer() {
+        let today = edit(WED);
+        let easy = |store: &Store| {
+            adapted(store, WED);
+            (on(store, 4)[0], on(store, 6)[0])
+        };
+        // With fewer hours than usual, once made smaller and once planned like that.
+        for is_smaller in [true, false] {
+            let start = || {
+                let store = planned_for(if is_smaller { 340 } else { 280 }, WED);
+                save_week(&store, &before(), MONDAY, base(280)).unwrap();
+                if !is_smaller {
+                    put_back(&store, 1, WED).unwrap();
+                }
+                store
+            };
+            let sizes = (40, 55);
+            let climbing = |climb| WeekDraft {
+                climb: Some(climb),
+                ..base(280)
+            };
+            let store = start();
+            assert_eq!(easy(&store), sizes);
+            for climb in [500, 700] {
+                save_week(&store, &today, MONDAY, climbing(climb)).unwrap();
+                assert_eq!(easy(&store), sizes, "{is_smaller} {climb}");
+            }
+            let store = start();
+            save_date(&store, &today, "flu", ill(TUE, WED)).unwrap();
+            assert_eq!(easy(&store), sizes, "{is_smaller}");
+            save_week(&store, &today, MONDAY, climbing(500)).unwrap();
+            assert_eq!(easy(&store), sizes, "{is_smaller}");
+        }
+        // Neither does time off alone in a week that is nothing of this.
+        let store = planned_for(280, TUE);
+        save_date(&store, &today, "flu", ill(WED, WED)).unwrap();
+        assert_eq!(easy(&store), (40, 55));
+        // Only a higher goal does, by as much as it is higher.
+        save_week(&store, &today, MONDAY, base(300)).unwrap();
+        assert_eq!(easy(&store), (50, 65));
+    }
+
+    #[test]
+    fn a_week_with_its_goal_back_catches_up_again() {
+        let store = planned(WED);
+        let save = |goal| save_week(&store, &edit(WED), MONDAY, base(goal)).unwrap();
+        let caught_up = || {
+            let week = adapted(&store, WED);
+            (week.is_put_back, week.added.minutes)
+        };
+        assert_eq!(caught_up(), (false, 40));
+        for goal in [300, 280, 320] {
+            save(goal);
+            assert_eq!(caught_up(), (true, 0), "{goal}");
+        }
+        save(340);
+        assert_eq!(caught_up(), (false, 40));
+        // What was taken back stays so, also in another plan.
+        put_back(&store, 1, WED).unwrap();
+        save(300);
+        save(360);
+        assert_eq!(caught_up(), (true, 0));
+        let file = r#"{"weeks": [{"monday": "2026-12-28", "hours": 6}]}"#;
+        replace(&store, &edit(WED), &read(file.as_bytes()).unwrap()).unwrap();
+        assert!(adapted(&store, WED).is_put_back);
+    }
+
+    #[test]
+    fn nothing_is_caught_up_while_today_is_off() {
+        let store = planned(WED);
+        assert_eq!(easy_minutes_on(&store, WED), [40, 75, 105]);
+        save_date(&store, &edit(WED), "flu", ill(WED, WED)).unwrap();
+        let week = adapted(&store, WED);
+        assert!(week.is_off && week.missed.len() == 1 && week.changes.is_empty());
+        assert_eq!((on(&store, 4), on(&store, 6)), (vec![60], vec![80]));
+        // Tuesday counts again once it is over, and today's hard run never did.
+        upload(&store, THU);
+        assert_eq!(adapted(&store, THU).added.minutes, 40);
+    }
+
+    #[test]
+    fn what_time_off_took_from_today_comes_back() {
+        let store = planned(TUE);
+        let today = edit(THU);
+        upload(&store, WED);
+        adapted(&store, WED);
+        adapted(&store, THU);
+        let all = minutes(&store, MONDAY);
+        // With the share of Tuesday it had got.
+        assert_eq!(on(&store, 4), [75]);
+        let id = id(&store, 2);
+        let save = |id, days| save_date(&store, &today, id, days).unwrap();
+        save("cough", ill(WED, FRI));
+        assert!(on(&store, 4).is_empty());
+        delete_date(&store, &today, "cough").unwrap();
+        adapted(&store, THU);
+        assert_eq!(minutes(&store, MONDAY), all);
+        for later in [ill(WED, WED), ill(SAT, SAT)] {
+            save("flu", ill(THU, THU));
+            assert!(on(&store, 4).is_empty());
+            save("flu", later);
+            assert_eq!(workouts(&store, MONDAY)[2].id, id);
+            assert_eq!(on(&store, 4), [75]);
+        }
+        // Not while another one covers it, and not beside what was entered meanwhile.
+        save("flu", ill(THU, THU));
+        save("cold", ill(WED, FRI));
+        delete_date(&store, &today, "flu").unwrap();
+        assert!(on(&store, 4).is_empty());
+        let walk = crate::WorkoutDraft {
+            minutes: Some(20),
+            ..workout(THU, Kind::Hike)
+        };
+        add_workout(&store, walk);
+        delete_date(&store, &today, "cold").unwrap();
+        assert_eq!(on(&store, 4), [20]);
     }
 
     fn planned_minutes(store: &Store) -> [u32; 3] {

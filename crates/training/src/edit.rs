@@ -14,7 +14,7 @@ use crate::join::join_races;
 use crate::plan::{
     DateDraft, DateKind, Kind, Plan, Source, WeekDraft, WorkoutDraft, monday_of, sunday_of,
 };
-use crate::refill::{Edit, OwnChanges, State, refill};
+use crate::refill::{Edit, OwnChanges, State, refill, refill_from};
 
 /// Adds a week after the last one, with the hours of the usual week as its goal. The first week, and
 /// one after a plan that is over, is the week of `today`.
@@ -33,7 +33,8 @@ pub fn add_week(store: &Store, edit: &Edit) -> Result<(), TrainingError> {
 }
 
 /// Changes the week of `day`, or puts one that is not in the plan into it. It is filled if its
-/// goals or what it is filled from change. One made smaller catches nothing up from then on.
+/// goals or what it is filled from change. One made smaller catches nothing up until its goal is as
+/// high again.
 pub fn save_week(
     store: &Store,
     edit: &Edit,
@@ -50,24 +51,33 @@ pub fn save_week(
         return Err(TrainingError::Deleted);
     }
     write_week(&tx, (edit.new_id)(), edit.now, monday, &draft)?;
-    let is_smaller = plan.week(monday).is_some_and(|before| {
-        let has_less = draft
-            .minutes
-            .zip(before.minutes)
-            .is_some_and(|(new, old)| new < old);
-        has_less || (draft.is_lighter && !before.is_lighter)
-    });
-    if is_smaller {
-        tx.execute(
-            "UPDATE plan_week SET is_put_back = 1 WHERE monday = ?1",
-            [monday],
-        )?;
+    let before = plan.week(monday).cloned();
+    if let Some(before) = &before {
+        let hours = draft.minutes.zip(before.minutes);
+        let is_eased = draft.is_lighter && !before.is_lighter;
+        let is_smaller = is_eased || hours.is_some_and(|(new, old)| new < old);
+        let is_larger = draft.minutes > before.minutes || (before.is_lighter && !draft.is_lighter);
+        if is_smaller {
+            tx.execute(
+                "UPDATE plan_week SET full_minutes = coalesce(full_minutes, ?2, 0)
+                 WHERE monday = ?1",
+                (monday, before.minutes),
+            )?;
+        } else if is_larger {
+            tx.execute(
+                "UPDATE plan_week SET full_minutes = NULL
+                 WHERE monday = ?1 AND full_minutes <= ?2",
+                (monday, draft.minutes),
+            )?;
+        }
     }
     let is_same = plan.week(monday).is_some_and(|before| {
         let goals = |week: &WeekDraft| (week.minutes, week.climb, week.longest);
         goals(before) == goals(&draft) && before.source == draft.source
     });
-    refill(tx, edit, OwnChanges::Keep, |_, m| m == monday && !is_same)
+    refill_from(tx, edit, OwnChanges::Keep, before, |_, m| {
+        m == monday && !is_same
+    })
 }
 
 /// Fills the week of `day` from the usual one around the own entries, also with what was deleted from
@@ -208,6 +218,10 @@ pub fn replace(store: &Store, edit: &Edit, file: &PlanFile) -> Result<(), Traini
     let Edit { new_id, now, .. } = *edit;
     let tx = store.transaction()?;
     let before = Plan::load(&tx)?.workouts;
+    let put_back: Vec<Date> = tx
+        .prepare("SELECT monday FROM plan_week WHERE is_put_back AND deleted_at IS NULL")?
+        .query_map((), |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
     for table in ["plan_week", "plan_workout", "plan_date"] {
         tx.execute(
             &format!(
@@ -223,6 +237,12 @@ pub fn replace(store: &Store, edit: &Edit, file: &PlanFile) -> Result<(), Traini
     )?;
     for (monday, week) in &file.weeks {
         write_week(&tx, new_id(), now, *monday, week)?;
+    }
+    for monday in put_back {
+        tx.execute(
+            "UPDATE plan_week SET is_put_back = 1 WHERE monday = ?1 AND deleted_at IS NULL",
+            [monday],
+        )?;
     }
     for workout in &file.workouts {
         write_workout(&tx, &new_id().to_string(), now, workout, None)?;
@@ -257,7 +277,8 @@ fn write_week(
              is_key = excluded.is_key, is_lighter = excluded.is_lighter,
              updated_at = excluded.updated_at, typical_week = excluded.typical_week,
              is_unfilled = excluded.is_unfilled, deleted_at = NULL,
-             is_put_back = is_put_back AND deleted_at IS NULL",
+             is_put_back = is_put_back AND deleted_at IS NULL,
+             full_minutes = iif(deleted_at IS NULL, full_minutes, NULL)",
         (
             id.to_string(),
             monday,

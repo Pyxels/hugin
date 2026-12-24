@@ -593,7 +593,8 @@ impl Known {
             let mut missed = adapting.missed.iter();
             let missed = missed.find(|missed| missed.workout.id == workout.id)?;
             // Nothing of what is held back or put back is left out.
-            let is_spread = adapting.held_back.is_empty() && !adapting.is_put_back;
+            let is_spread =
+                adapting.held_back.is_empty() && !adapting.is_put_back && !adapting.is_off;
             is_spread.then_some((adapting, missed))
         });
         let moves = missed.map(|(adapting, _)| {

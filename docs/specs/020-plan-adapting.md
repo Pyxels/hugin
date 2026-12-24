@@ -10,13 +10,13 @@ The plan follows real life by fixed rules: missed hours are spread over the week
 
 Missed workouts
 - When an easy run or hike of this week was not done or was shorter than planned, Hugin spreads its missing time and climbing over the easy runs and hikes still to come this week, by the rules of 018. What does not fit is left out and said in the week.
-- Never made up: hard workouts, the long one, races, what was missed on time off, and anything of a past week or of one that was made smaller. Only workouts that were filled change: those entered, imported or changed by hand and today's stay as they are.
+- Never made up: hard workouts, the long one, races, what was missed on time off, and anything of a past week or, until its goal is as high as before, of one that was made smaller. While time off covers today nothing at all is made up, and what was added goes back. Only workouts that were filled change: those entered, imported or changed by hand and today's stay as they are.
 - It is worked out anew from the planned week each time, so an activity that arrives late takes its share back. A workout counts as shorter against the size it had on its day.
 - It holds back while the last signal is amber or red, after noticeable pain in the last morning check-in, and while the load rises too fast. Meanwhile the days to come have their planned sizes. Only check-ins of the last 7 days count. The week says why. If a workout has already got its share, it says that nothing more is added, and once put back that the rest of the week is as planned.
 - The week says what was changed, such as "35 min from Tuesday added", and can be put back, for the rest of the week.
 
 Bad mornings
-- On amber or red, or with noticeable pain, today's hard workouts offer Easier, Rest and Keep: in the result of the morning check-in, on the training card and in Training. A race has none.
+- On amber or red, or with noticeable pain, today's hard workouts offer Easier, Rest and Keep, but not on time off: in the result of the morning check-in, on the training card and in Training. A race has none.
 - Easy keeps time and distance. Rest marks the workout as skipped on purpose, and it is not made up.
 - One tap changes it, Undo takes it back. Nothing happens without a tap.
 - Without a signal and without pain, nothing is offered.

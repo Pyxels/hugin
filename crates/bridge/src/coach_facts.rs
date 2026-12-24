@@ -126,6 +126,7 @@ fn adapting(store: &Store, today: Date) -> Result<Option<coach::Adapting>, Bridg
             left_out: amount(adapting.left_out),
             held_back: adapting.held_back.into_iter().map(hold_back).collect(),
             is_put_back: adapting.is_put_back,
+            is_off: adapting.is_off,
             signal: last.level.map(level).zip(last.level_on),
         }
     }))

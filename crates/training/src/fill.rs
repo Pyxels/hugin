@@ -26,9 +26,13 @@ pub(crate) struct Week<'a> {
     /// What stays of what the user entered, imported or changed.
     pub own: Vec<Own<'a>>,
     pub dates: Vec<&'a DateDraft>,
-    /// Those of its typical week that never had their day in it: gone by, or on time off that has
-    /// begun. The others do not get longer for them.
-    pub gone: Vec<&'a TypicalWorkout>,
+    /// What never had its day in it: gone by before it was filled, or on time off that has begun. As
+    /// it was planned, else as usual. The others do not get longer for it.
+    pub gone: Vec<WorkoutDraft>,
+    /// What is planned now, by the id of the typical workout.
+    pub planned: Vec<(&'a str, &'a WorkoutDraft)>,
+    /// What the goals were before, if they are what changes.
+    pub before: Option<&'a WeekDraft>,
     /// For a week that catches nothing up, which holds its hours.
     pub real: Option<Real>,
 }
@@ -47,6 +51,15 @@ impl Week<'_> {
     pub fn minutes_gone(&self) -> u32 {
         let gone = self.gone.iter().filter(|w| w.kind.is_on_foot());
         gone.filter_map(|workout| workout.minutes).sum()
+    }
+
+    /// How much a goal has grown. None where there was none.
+    fn raise(&self, goal: impl Fn(&WeekDraft) -> Option<u32>) -> Option<u32> {
+        let Some(before) = self.before else {
+            return Some(0);
+        };
+        let (new, old) = goal(self.targets).zip(goal(before))?;
+        Some(new.saturating_sub(old))
     }
 }
 
@@ -172,8 +185,7 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
     }
 
     let gone = |counted: &dyn Fn(&WorkoutDraft) -> Option<u32>| -> u32 {
-        let gone = week.gone.iter().map(|workout| workout.on(week.monday));
-        gone.filter_map(|workout| counted(&workout)).sum()
+        week.gone.iter().filter_map(counted).sum()
     };
     if let Some(target) = week.targets.minutes {
         let Real { extra, missed } = week.real.unwrap_or_default();
@@ -190,6 +202,7 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
                 target: (target + missed).saturating_sub(extra),
                 step: MINUTES_STEP,
                 gone: missed + gone(&counted),
+                raise: week.raise(|week| week.minutes),
             },
             takes,
             counted,
@@ -207,6 +220,7 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
             target,
             step: CLIMB_STEP,
             gone: gone(&counted),
+            raise: week.raise(|week| week.climb),
         };
         fit(week, &mut filled, goal, takes, counted, most)
             .into_iter()
@@ -224,8 +238,10 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
 struct Goal {
     target: u32,
     step: u32,
-    /// Of what is gone. The others do not grow beyond their usual size for it.
+    /// Of what is gone or missed. The others do not grow for it.
     gone: u32,
+    /// How much more it is than before, None if there was none.
+    raise: Option<u32>,
 }
 
 /// Spreads what the week lacks of its goal over the new workouts that take some, and returns them
@@ -233,7 +249,12 @@ struct Goal {
 fn fit<'f>(
     week: &Week<'_>,
     filled: &'f mut [(&TypicalWorkout, WorkoutDraft)],
-    Goal { target, step, gone }: Goal,
+    Goal {
+        target,
+        step,
+        gone,
+        raise,
+    }: Goal,
     takes: impl Fn(&TypicalWorkout, &WorkoutDraft) -> bool,
     counted: impl Fn(&WorkoutDraft) -> Option<u32>,
     most: impl Fn(&WorkoutDraft) -> Option<u32>,
@@ -255,14 +276,35 @@ fn fit<'f>(
         })
         .collect();
     let mut missing = target.saturating_sub(fixed + others);
-    let usual: u32 = parts.iter().map(|part| part.usual).sum();
-    if missing > usual {
-        missing = missing.saturating_sub(gone).max(usual);
+    let planned: Vec<_> = taking
+        .iter()
+        .map(|(typical, _)| {
+            let mut planned = week.planned.iter();
+            let planned = planned.find(|(id, _)| typical.id.as_deref() == Some(id));
+            counted(planned?.1)
+        })
+        .collect();
+    let limits = planned.iter().copied().collect::<Option<Vec<u32>>>();
+    let limits = limits.filter(|_| gone > 0).zip(raise);
+    if gone > 0 {
+        let usual: u32 = parts.iter().map(|part| part.usual).sum();
+        let now = limits
+            .as_ref()
+            .map(|(now, raise)| now.iter().sum::<u32>() + raise);
+        // What is gone leaves them their size, as far as the goal has room for it.
+        let kept = missing.min(now.map_or(usual, |now| now.min(usual)));
+        missing = missing.saturating_sub(gone).max(kept);
+        missing = now.map_or(missing, |now| now.min(missing));
     }
     if week.real.is_some() {
         missing = missing / step * step;
     }
-    let sizes = spread(missing, &parts, step);
+    let mut sizes = spread(missing, &parts, step);
+    if let Some((now, 0)) = limits {
+        for (size, now) in sizes.iter_mut().zip(now) {
+            *size = now.min(*size);
+        }
+    }
     let workouts = taking.into_iter().map(|(_, workout)| workout);
     workouts.zip(sizes).collect()
 }
