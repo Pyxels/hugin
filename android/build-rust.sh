@@ -8,7 +8,7 @@ case "${1:-}" in
   bindings)
     cargo build -p hugin-bridge --lib
     cargo run -q -p hugin-bindgen -- generate \
-      --library target/debug/libhugin_bridge.so --language kotlin --out-dir "$2" --no-format
+      --library "${CARGO_TARGET_DIR:-target}/debug/libhugin_bridge.so" --language kotlin --out-dir "$2" --no-format
     ;;
   library)
     profile="$2" out="$3" min_sdk="$4"
