@@ -34,7 +34,7 @@ fun AddFoodScreen(
     onBarcode: () -> Unit,
     onDescribe: () -> Unit,
     onNewFood: (name: String) -> Unit,
-    onRecipes: () -> Unit,
+    onMyFoods: () -> Unit,
     onPlate: () -> Unit,
 ) {
     val plate = core.query { it.plateBar() }
@@ -66,8 +66,7 @@ fun AddFoodScreen(
             listOf(
                 Way(R.drawable.ic_barcode, R.string.barcode, onBarcode),
                 Way(R.drawable.ic_camera, R.string.describe, onDescribe),
-                Way(R.drawable.ic_own_food, R.string.food_own) { onNewFood("") },
-                Way(R.drawable.ic_recipe, R.string.recipe, onRecipes),
+                Way(R.drawable.ic_own_food, R.string.food_own_all, onMyFoods),
             ),
         header = {
             MealHeader(choice, R.string.food_add_to) {

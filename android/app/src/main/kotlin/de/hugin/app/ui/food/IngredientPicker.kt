@@ -101,7 +101,7 @@ fun IngredientPicker(
                         ways =
                             listOf(
                                 Way(R.drawable.ic_barcode, R.string.barcode) { go(Step.Barcode) },
-                                Way(R.drawable.ic_own_food, R.string.food_own) {
+                                Way(R.drawable.ic_own_food, R.string.food_own_new) {
                                     go(Step.NewFood(null))
                                 },
                             ),

@@ -6,9 +6,8 @@ use jiff::civil::Date;
 use rusqlite::{Connection, Params, Row, params};
 use uuid::Uuid;
 
-use crate::food::{self, Amount, Base, Food, FoodError, FoodId, GRAM, Portion, Portions, Values};
+use crate::food::{self, Amount, Base, Food, FoodError, FoodId, GRAM, Portion, Values};
 use crate::log::{self, Meal, Totals};
-use crate::search::{self, Found};
 
 #[derive(Debug, thiserror::Error)]
 pub enum RecipeError {
@@ -345,19 +344,6 @@ pub fn from_meal(store: &Store, day: Date, meal: Meal) -> Result<Draft, FoodErro
     })
 }
 
-/// Every recipe by name, with the amount that Plus puts on the plate.
-pub fn list(store: &Store) -> Result<Vec<Found>, FoodError> {
-    let conn = store.conn();
-    let portions = Portions::all(conn)?;
-    let mut recipes = Vec::new();
-    for food in all(conn)? {
-        let last = food::last_amount(conn, &food, portions.of(&food))?;
-        recipes.push(Found { food, last });
-    }
-    recipes.sort_by_cached_key(|found| search::fold(&found.food.name));
-    Ok(recipes)
-}
-
 /// None for another food and for a deleted recipe.
 pub(crate) fn find(conn: &Connection, id: &FoodId) -> Result<Option<Draft>, FoodError> {
     let FoodId::Recipe(id) = id else {
@@ -507,6 +493,7 @@ mod tests {
     use super::*;
     use crate::log::{Adjusted, Adjustment, New};
     use crate::plate;
+    use crate::search::{self, Found};
     use jiff::civil::date;
 
     const TODAY: Date = date(2026, 3, 1);
@@ -1127,12 +1114,17 @@ mod tests {
             let found = ids(search::search_ingredients(&store, text).unwrap());
             assert!(!found.contains(&pasta), "{text}");
         }
-        let all = list(&store).unwrap();
-        assert_eq!((all.len(), &all[0].last), (1, &Some(plain(1.5))));
+        // Own foods and recipes together, by name.
+        let mine = |text| search::search_mine(&store, text).unwrap();
+        let by_name = mine("");
+        assert_eq!(by_name.last().unwrap().food.id, pasta);
+        assert_eq!(by_name.last().unwrap().last, Some(plain(1.5)));
+        assert!(by_name.iter().any(|found| found.food.id == noodles));
+        assert_eq!(ids(mine("pas")), std::slice::from_ref(&pasta));
 
         delete(&store, 2, &pasta).unwrap();
         assert_eq!(search(""), [noodles]);
         assert!(!search("pasta").contains(&pasta));
-        assert!(list(&store).unwrap().is_empty());
+        assert!(mine("pasta").is_empty());
     }
 }

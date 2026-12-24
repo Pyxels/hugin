@@ -103,20 +103,23 @@ private fun List<FoundFood>.inOrder(ids: MutableList<String>): List<FoundFood> {
 private const val SHORT_HEIGHT = 320
 
 /**
- * Lists what [search] finds on the phone, then at Open Food Facts. A food opens with [onOpen]; Plus
- * is only there with [onAdd]. The [ways] make room for the results of a text; one without any can
- * be the name for [onNewFood]. The rows show what is on the [plate]. After each new id in [added]
- * the next food can be typed.
+ * Lists what [search] finds on the phone, then with a [finder] at Open Food Facts. Without a text
+ * the list has a [title], or says that there are [none]. A food opens with [onOpen]; Plus is only
+ * there with [onAdd]. The [ways] make room for the results of a text; one without any can be the
+ * name for [onNewFood]. The rows show what is on the [plate]. After each new id in [added] the next
+ * food can be typed.
  */
 @Composable
 fun FoodSearch(
     core: Core,
-    finder: ProductFinder,
+    finder: ProductFinder?,
     search: (Hugin, String) -> List<FoundFood>,
     onAdd: ((FoundFood) -> Unit)?,
     onOpen: (FoundFood) -> Unit,
     onNewFood: (name: String) -> Unit,
-    ways: List<Way>,
+    ways: List<Way> = emptyList(),
+    @StringRes title: Int = R.string.food_recent,
+    @StringRes none: Int = R.string.food_none_recent,
     plate: PlateBar? = null,
     added: String? = null,
     snackbarHost: @Composable () -> Unit = {},
@@ -167,21 +170,16 @@ fun FoodSearch(
                         ),
                 ) {
                     val isSearch = results.text.isNotBlank()
-                    if (!isSearch) item { Ways(ways) }
+                    if (!isSearch && ways.isNotEmpty()) item { Ways(ways) }
                     item {
                         if (foods.isEmpty()) {
                             NoFoods(
-                                stringResource(
-                                    if (isSearch) R.string.food_none_found
-                                    else R.string.food_none_recent
-                                ),
+                                stringResource(if (isSearch) R.string.food_none_found else none),
                                 onNew = { onNewFood(results.text.trim()) }.takeIf { isSearch },
                             )
                         } else if (!isShort) {
                             ListTitle(
-                                stringResource(
-                                    if (isSearch) R.string.food_results else R.string.food_recent
-                                )
+                                stringResource(if (isSearch) R.string.food_results else title)
                             )
                         }
                     }
@@ -196,7 +194,7 @@ fun FoodSearch(
                             isFirst = isShort && index == 0,
                         )
                     }
-                    if (isSearch) {
+                    if (isSearch && finder != null) {
                         productSearch(
                             finder,
                             results.text,

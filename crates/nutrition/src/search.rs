@@ -38,6 +38,28 @@ pub fn search_ingredients(store: &Store, text: &str) -> Result<Vec<Found>, FoodE
     find(store, text, Vec::new())
 }
 
+/// The own foods and recipes that match `text`, the best first; without a text, all by name.
+pub fn search_mine(store: &Store, text: &str) -> Result<Vec<Found>, FoodError> {
+    let conn = store.conn();
+    let mut foods = food::all_own(conn)?;
+    foods.extend(recipe::all(conn)?);
+    foods.sort_by_cached_key(|food| fold(&food.name));
+    let query = Query::new(text);
+    if !query.words.is_empty() {
+        let rank = |food: &Food| query.rank(&Terms::new(&food.name, &[]), Group::Own);
+        let hits = foods.into_iter();
+        let mut hits: Vec<_> = hits.filter_map(|food| Some((rank(&food)?, food))).collect();
+        hits.sort_by_key(|(rank, _)| *rank);
+        foods = hits.into_iter().map(|(_, food)| food).collect();
+    }
+    let portions = Portions::all(conn)?;
+    let found = foods.into_iter().map(|food| {
+        let last = food::last_amount(conn, &food, portions.of(&food))?;
+        Ok(Found { food, last })
+    });
+    found.collect()
+}
+
 fn find(store: &Store, text: &str, recipes: Vec<Food>) -> Result<Vec<Found>, FoodError> {
     let logged = logged(store.conn(), &recipes)?;
     let query = Query::new(text);

@@ -71,11 +71,11 @@ import de.hugin.app.ui.food.LogFoodSheet
 import de.hugin.app.ui.food.LogMessages
 import de.hugin.app.ui.food.MealOnDay
 import de.hugin.app.ui.food.MealPick
+import de.hugin.app.ui.food.MyFoodsScreen
 import de.hugin.app.ui.food.PlateScreen
 import de.hugin.app.ui.food.ProductStart
 import de.hugin.app.ui.food.RecipeFormScreen
 import de.hugin.app.ui.food.RecipeKeptDialog
-import de.hugin.app.ui.food.RecipesScreen
 import de.hugin.app.ui.food.ToAdjust
 import de.hugin.app.ui.food.mealChoice
 import de.hugin.app.ui.habits.DiscardTimerDialog
@@ -179,7 +179,7 @@ private sealed interface Screen : Serializable {
         val name: String = "",
     ) : Screen
 
-    data object Recipes : Screen
+    data object MyFoods : Screen
 
     /** [id] is null for a new recipe. Saving opens the amount sheet, unless it is of a [meal]. */
     data class RecipeForm(val id: String?, val meal: MealOnDay? = null) : Screen
@@ -568,7 +568,7 @@ private fun Screens(
                             onBarcode = { open(Screen.Barcode) },
                             onDescribe = ::describe,
                             onNewFood = { name -> open(Screen.FoodForm(null, name = name)) },
-                            onRecipes = { open(Screen.Recipes) },
+                            onMyFoods = { open(Screen.MyFoods) },
                             onPlate = { open(Screen.Plate(screen.meal)) },
                         )
                     is Screen.Plate ->
@@ -614,13 +614,14 @@ private fun Screens(
                                 }
                             },
                         )
-                    Screen.Recipes ->
-                        RecipesScreen(
+                    Screen.MyFoods ->
+                        MyFoodsScreen(
                             core = core,
                             logger = foodLogger,
                             onBack = back,
                             onOpen = { foodSheet = it },
-                            onNew = { open(Screen.RecipeForm(id = null)) },
+                            onNewFood = { name -> open(Screen.FoodForm(null, name = name)) },
+                            onNewRecipe = { open(Screen.RecipeForm(id = null)) },
                         )
                     is Screen.RecipeForm ->
                         RecipeFormScreen(

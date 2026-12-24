@@ -248,6 +248,10 @@
     <string name="plate_clear_question">Take all foods off the plate? None of them is logged.</string>
     <string name="food_entry_delete_question">Delete \u201c%1$s\u201d from this day?</string>
     <string name="food_own">My food</string>
+    <string name="food_own_all">My foods</string>
+    <string name="food_own_by_name">Foods and recipes</string>
+    <string name="food_own_none">No foods or recipes of your own yet. Save a food, a dish or a usual meal once and add it in one tap.</string>
+    <string name="food_own_add">New</string>
     <string name="food_own_new">New food</string>
     <string name="food_own_edit">Edit my food</string>
     <string name="food_name">Name</string>
@@ -267,8 +271,6 @@
     <string name="food_amount_out_of_range">Enter more than 0. The most in all is 10,000 g, ml or portions.</string>
     <string name="food_portion_name_taken">Grams come from the weight of the recipe. Choose another name.</string>
     <string name="recipe">Recipe</string>
-    <string name="recipes">Recipes</string>
-    <string name="recipes_none">No recipes yet. Save a dish or a usual meal once and add it in one tap.</string>
     <string name="recipe_new">New recipe</string>
     <string name="recipe_edit">Edit recipe</string>
     <string name="recipe_save_meal">Save as recipe</string>

@@ -1,4 +1,4 @@
-//! Recipes: their list and form, and other ingredients for one entry of the log.
+//! Recipes: their form, and other ingredients for one entry of the log.
 
 use hugin_nutrition::food::{self, FoodId};
 use hugin_nutrition::recipe::{self, RecipeError};
@@ -83,14 +83,14 @@ pub fn ingredient_totals(ingredients: Vec<Ingredient>) -> FoodTotals {
 
 #[uniffi::export]
 impl Hugin {
-    /// Every recipe by name.
-    pub fn recipes(&self) -> Result<Vec<FoundFood>, BridgeError> {
-        Ok(into_all(recipe::list(&self.store())?))
-    }
-
     /// Like `search_foods`, but only what a recipe can hold.
     pub fn search_ingredients(&self, text: String) -> Result<Vec<FoundFood>, BridgeError> {
         Ok(into_all(search::search_ingredients(&self.store(), &text)?))
+    }
+
+    /// Like `search_foods`, but only own foods and recipes; without a text, all by name.
+    pub fn search_my_foods(&self, text: String) -> Result<Vec<FoundFood>, BridgeError> {
+        Ok(into_all(search::search_mine(&self.store(), &text)?))
     }
 
     /// The portions an ingredient can be counted in, the one it has first.
