@@ -145,7 +145,7 @@ hide-keyboard:
 clock time="":
     @adb -s emulator-5554 root > /dev/null
     @adb -s emulator-5554 wait-for-device
-    @adb -s emulator-5554 shell settings put global auto_time 0
+    @adb -s emulator-5554 shell settings put global auto_time {{ if time == "" { "1" } else { "0" } }}
     @adb -s emulator-5554 shell "date '{{ if time == "" { datetime("%Y-%m-%d %H:%M:%S") } else { time } }}'" > /dev/null
     @adb -s emulator-5554 shell am broadcast -a android.intent.action.TIME_SET > /dev/null
 
