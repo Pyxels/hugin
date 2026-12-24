@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -156,7 +157,8 @@ private fun StagesBar(parts: List<Pair<Double, Color>>) {
 
 @Composable
 private fun StagesLegend(stages: SleepStages) {
-    Row(horizontalArrangement = Arrangement.spacedBy(Space.card)) {
+    // Below each other when a name does not fit beside its time.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.card)) {
         Column(Modifier.weight(1f)) {
             Stage(stringResource(R.string.sleep_deep), stages.deep, Palette.sleepDeep)
             Stage(stringResource(R.string.sleep_rem), stages.rem, Palette.sleepRem)
