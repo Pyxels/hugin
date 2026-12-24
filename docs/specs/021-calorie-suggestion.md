@@ -17,6 +17,7 @@ How much
 Which days
 - More: the days whose planned burn is above a seventh of the usual week share it, in proportion to how far they are above. A day gets at most 50 % more; what does not fit goes to the other such days, else it is left out.
 - Less: every day gives up the same. The limits of 011 hold for each day, and what they stop is left out.
+- A day's share under 50 kcal goes to the other days in the same way, else it is left out.
 - It comes on top of the day's target, higher days included. Each day is rounded to 10. Protein and fat stay, carbs take the difference.
 
 Suggestion

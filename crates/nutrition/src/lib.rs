@@ -22,6 +22,7 @@ pub mod recipe;
 mod record;
 pub mod search;
 pub mod target;
+pub mod training;
 pub mod weight;
 
 /// `product` holds the products of Open Food Facts as they were fetched, `product_correction` what
@@ -36,6 +37,8 @@ pub mod weight;
 /// `expenditure` is its course: a row holds from its day on and is never calculated again. `kg` is
 /// the trend weight a weekly check proposes a target with, `is_kept` that the old target stayed.
 /// `target` holds what a target follows from; its day and the ones after it get that target.
+/// `training_week` has by its Monday what the user said to other calories for the training of a
+/// week: `more`, `less` or `declined`. `training_day` how many more or fewer a day has for it. Those of past days stay.
 /// `claude_cost` is about what the answers of Claude cost in a month such as "2026-12".
 pub const MIGRATIONS: Migrations = Migrations {
     module: "nutrition",
@@ -209,5 +212,16 @@ pub const MIGRATIONS: Migrations = Migrations {
             deleted_at INTEGER
         ) STRICT",
         "CREATE TABLE claude_cost (month TEXT PRIMARY KEY, dollars REAL NOT NULL) STRICT",
+        "CREATE TABLE training_week (
+            id TEXT PRIMARY KEY,
+            monday TEXT NOT NULL UNIQUE,
+            answer TEXT NOT NULL,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER
+        ) STRICT;
+        CREATE TABLE training_day (
+            day TEXT PRIMARY KEY,
+            kcal INTEGER NOT NULL
+        ) STRICT, WITHOUT ROWID",
     ],
 };

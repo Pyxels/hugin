@@ -15,6 +15,9 @@ const MOST_LOSS: f64 = 1.0;
 /// The least share of the expenditure a target is.
 const LEAST_SHARE: f64 = 0.75;
 
+/// The most a day gets for training, as a share of its target.
+const MOST_FOR_TRAINING: f64 = 0.5;
+
 /// In g per kg of trend weight.
 const LEAST_FAT: f64 = 0.6;
 
@@ -179,6 +182,8 @@ pub struct Target {
     pub carbs: u32,
     pub fat: u32,
     pub is_higher: bool,
+    /// How many of the kcal are for training, below 0 when they are fewer than without it.
+    pub training: i32,
 }
 
 impl Target {
@@ -203,7 +208,7 @@ impl Basis {
     pub fn kcal(&self) -> (u32, Option<Limit>) {
         let change = self.kg * self.choice.goal.signed_percent() / 100.0;
         let wanted = tens(self.expenditure + change.max(-MOST_LOSS) * KCAL_PER_WEEKLY_KG);
-        let share = (self.expenditure * LEAST_SHARE / 10.0).ceil() * 10.0;
+        let share = self.least_share();
         let floor = f64::from(self.choice.floor);
         let limit = if wanted < floor && share <= floor {
             Some(Limit::Floor)
@@ -215,6 +220,11 @@ impl Basis {
             None
         };
         (wanted.max(share).max(floor) as u32, limit)
+    }
+
+    /// The least kcal by the expenditure.
+    fn least_share(&self) -> f64 {
+        (self.expenditure * LEAST_SHARE / 10.0).ceil() * 10.0
     }
 
     /// How much more the higher days get, in whole percent: less than chosen if the other days
@@ -247,6 +257,39 @@ impl Basis {
         self.split(kcal, is_higher)
     }
 
+    /// How far training can move the target of a day, in kcal. The low days beside higher ones can be
+    /// below the share of the expenditure already. They then give up nothing.
+    pub(crate) fn training_range(&self, day: Weekday) -> RangeInclusive<f64> {
+        let kcal = f64::from(self.on(day).kcal);
+        let least = self.least_share().max(f64::from(self.choice.floor));
+        let most = (kcal * MOST_FOR_TRAINING / 10.0).floor() * 10.0;
+        (least - kcal).min(0.0)..=most
+    }
+
+    /// The target of a day with `training` kcal more or less, from the carbs. If they are too few,
+    /// protein gives way first, down to its least, then fat.
+    pub(crate) fn with_training(&self, day: Weekday, training: i32) -> Target {
+        let target = self.on(day);
+        if training == 0 {
+            return target;
+        }
+        let kcal = f64::from(target.kcal.saturating_add_signed(training));
+        let [protein, fat] = [target.protein, target.fat].map(f64::from);
+        let least_protein = (self.kg * Choice::PROTEIN_PER_KG.start()).round();
+        let left = ((kcal - 9.0 * fat) / 4.0).floor();
+        let protein = protein.min(left.max(least_protein));
+        let fat = fat.min(((kcal - 4.0 * protein) / 9.0).floor().max(0.0));
+        let carbs = (kcal - 4.0 * protein - 9.0 * fat) / 4.0;
+        Target {
+            kcal: kcal as u32,
+            protein: protein as u32,
+            carbs: carbs.max(0.0).round() as u32,
+            fat: fat as u32,
+            training,
+            ..target
+        }
+    }
+
     /// The mean of the week with its macros.
     pub fn mean(&self) -> Target {
         self.split(f64::from(self.kcal().0), false)
@@ -264,6 +307,7 @@ impl Basis {
             carbs: carbs.max(0.0).round() as u32,
             fat: fat as u32,
             is_higher,
+            training: 0,
         }
     }
 
@@ -308,7 +352,7 @@ fn step(value: f64, per_one: f64, up: bool, range: &RangeInclusive<f64>) -> Opti
     (if up { next > value } else { next < value }).then_some(next)
 }
 
-fn tens(kcal: f64) -> f64 {
+pub(crate) fn tens(kcal: f64) -> f64 {
     (kcal / 10.0).round() * 10.0
 }
 
@@ -412,6 +456,48 @@ mod tests {
         let none = higher(1500.0, &[Saturday], 5);
         assert_eq!(none.higher_percent(), 0);
         assert_eq!((none.on(Monday).kcal, none.on(Saturday).kcal), (1500, 1500));
+    }
+
+    #[test]
+    fn training_moves_the_carbs_until_there_are_none() {
+        use Weekday::Monday;
+        let of = |basis: &Basis, training| grams(basis.with_training(Monday, training));
+        let normal = basis(Goal::Hold, 2000.0, 80.0);
+        assert_eq!(of(&normal, 0), [2000, 144, 205, 67]);
+        // 600 / 4 = 150 g more, 400 / 4 = 100 g less.
+        assert_eq!(of(&normal, 600), [2600, 144, 355, 67]);
+        assert_eq!(of(&normal, -400), [1600, 144, 105, 67]);
+
+        // 200 g of protein and 78 g of fat leave no carbs in 1500 kcal, see above.
+        let mut full = basis(Goal::Hold, 1500.0, 130.0);
+        assert_eq!(of(&full, 0), [1500, 200, 0, 78]);
+        // (1400 - 9 * 78) / 4 = 174.5
+        assert_eq!(of(&full, -100), [1400, 174, 1, 78]);
+        // The protein stays at 1.2 * 130 = 156, which leaves 576 kcal or 64 g of fat.
+        assert_eq!(of(&full, -300), [1200, 156, 0, 64]);
+        // What there is more goes to the carbs, whatever the protein lacks.
+        assert_eq!(of(&full, 200), [1700, 200, 50, 78]);
+        full.kg = 300.0;
+        assert_eq!(of(&full, -300)[1..], [360, 0, 0]);
+    }
+
+    #[test]
+    fn training_keeps_to_the_limits_of_a_day() {
+        use Weekday::{Friday, Saturday, Sunday};
+        // Three quarters of 2400 are 1800.
+        let hold = basis(Goal::Hold, 2400.0, 80.0);
+        assert_eq!(hold.training_range(Friday), -600.0..=1200.0);
+        // Three quarters of 1900 are less than the floor.
+        let floor = basis(Goal::Lose(0.25), 1900.0, 80.0);
+        assert_eq!(floor.kcal().0, 1680);
+        assert_eq!(floor.training_range(Friday), -180.0..=840.0);
+        // 2600 - 880 are less than three quarters or 1950. With two higher days of 2340 the others
+        // have 1950 * (7 - 2 * 1.2) / 5 = 1794, below it already.
+        let mut low = higher(2600.0, &[Saturday, Sunday], 20);
+        low.choice.goal = Goal::Lose(1.0);
+        assert_eq!((low.on(Friday).kcal, low.on(Sunday).kcal), (1790, 2340));
+        assert_eq!(low.training_range(Friday), 0.0..=890.0);
+        assert_eq!(low.training_range(Sunday), -390.0..=1170.0);
     }
 
     #[test]

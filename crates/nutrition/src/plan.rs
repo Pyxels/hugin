@@ -10,6 +10,7 @@ use crate::expenditure::{self, Expenditure, Hold, KCAL, Origin};
 use crate::food::FoodError;
 use crate::log;
 use crate::target::{Basis, Choice, Goal, Limit, Target, weekly_kg};
+use crate::training;
 use crate::weight::{self, Trend, WeightError};
 
 /// For how long after a change of the goal water weight can shift the expenditure.
@@ -162,7 +163,8 @@ pub fn day(store: &Store, day: Date) -> Result<Option<Day>, TargetError> {
     let Some(basis) = basis(store.conn(), day)? else {
         return Ok(None);
     };
-    let target = basis.on(day.weekday());
+    let training = training::kcal(store.conn(), day)?;
+    let target = basis.with_training(day.weekday(), training);
     let totals = log::summary(store, day)?;
     let [kcal, protein, carbs, fat] =
         totals.map_or([0.0; 4], |t| [t.kcal, t.protein, t.carbs, t.fat]);
@@ -183,6 +185,11 @@ fn share_of(eaten: f64, target: u32) -> f64 {
         return if eaten > 0.0 { 1.0 } else { 0.0 };
     }
     (eaten / f64::from(target)).min(1.0)
+}
+
+/// The weight the target of `today` was decided with, in kg. None before the first goal.
+pub fn target_kg(store: &Store, today: Date) -> Result<Option<f64>, TargetError> {
+    Ok(basis(store.conn(), today)?.map(|basis| basis.kg))
 }
 
 /// Whether there is a goal, also for days before the first.
@@ -353,12 +360,12 @@ fn proposed(conn: &Connection, today: Date) -> Result<Option<(Proposal, Basis)>,
 }
 
 /// What the target of `day` follows from, None before the first.
-fn basis(conn: &Connection, day: Date) -> Result<Option<Basis>, TargetError> {
+pub(crate) fn basis(conn: &Connection, day: Date) -> Result<Option<Basis>, TargetError> {
     Ok(all(conn, day)?.pop().map(|(_, basis)| basis))
 }
 
 /// Up to `day`, oldest first, each with the day it holds from.
-fn all(conn: &Connection, day: Date) -> Result<Vec<(Date, Basis)>, TargetError> {
+pub(crate) fn all(conn: &Connection, day: Date) -> Result<Vec<(Date, Basis)>, TargetError> {
     let sql = "SELECT * FROM target WHERE deleted_at IS NULL AND day <= ?1 ORDER BY day";
     let mut stmt = conn.prepare(sql)?;
     let rows = stmt.query_map([day], read)?;
@@ -383,8 +390,15 @@ fn read(row: &Row<'_>) -> rusqlite::Result<(Date, Basis)> {
     Ok((row.get("day")?, basis))
 }
 
-/// Writes the target from `day` on. Later ones, from a clock that was ahead, are dropped.
-fn write(conn: &Connection, id: Uuid, now: i64, day: Date, basis: &Basis) -> rusqlite::Result<()> {
+/// Writes the target from `day` on, and what training changes on top of it. Later ones, from a clock
+/// that was ahead, are dropped.
+fn write(
+    conn: &Connection,
+    id: Uuid,
+    now: i64,
+    day: Date,
+    basis: &Basis,
+) -> Result<(), TargetError> {
     conn.execute(
         "UPDATE target SET updated_at = ?1, deleted_at = ?1 WHERE day > ?2 AND deleted_at IS NULL",
         (now, day),
@@ -416,7 +430,7 @@ fn write(conn: &Connection, id: Uuid, now: i64, day: Date, basis: &Basis) -> rus
             now,
         ],
     )?;
-    Ok(())
+    training::refresh(conn, day)
 }
 
 /// Monday is the lowest.
@@ -429,20 +443,6 @@ mod tests {
     use super::*;
     use crate::fixture::{Fixture, day as date};
 
-    /// Day 21 is the Monday of the check worked out in `expenditure`: it goes from 2400 to
-    /// 2337.857 kcal and the trend from 80 to 79.9 kg.
-    fn checked() -> Fixture {
-        let f = Fixture::new(2400.0);
-        f.weigh(0, 80.0);
-        f.choose(0, Choice::new(Goal::Lose(0.5)));
-        f.weigh_daily(1..20, 80.0);
-        f.weigh(20, 79.0);
-        f.eat_daily(6..12, 2100.0);
-        f.eat_daily(14..20, 2300.0);
-        f.catch_up(21);
-        f
-    }
-
     fn kcal(f: &Fixture, n: i32) -> u32 {
         day(&f.store, date(n)).unwrap().unwrap().target.kcal
     }
@@ -453,7 +453,7 @@ mod tests {
 
     #[test]
     fn an_accepted_proposal_holds_from_that_day() {
-        let f = checked();
+        let f = Fixture::checked();
         // 2400 - 0.4 * 1100 = 1960, and 2337.857 - 0.3995 * 1100 = 1898.4.
         let proposal = proposal(&f.store, date(22)).unwrap().unwrap();
         assert_eq!((proposal.kcal, proposal.kcal_before), (1900, 1960));
@@ -482,7 +482,7 @@ mod tests {
 
     #[test]
     fn a_declined_proposal_leaves_the_target_also_when_the_macros_change() {
-        let f = checked();
+        let f = Fixture::checked();
         let mut choice = Choice::new(Goal::Lose(0.5));
         choice.protein_per_kg = 2.0;
         f.choose(21, choice.clone());
@@ -555,7 +555,7 @@ mod tests {
 
     #[test]
     fn an_unanswered_proposal_ends_with_its_week() {
-        let f = checked();
+        let f = Fixture::checked();
         assert_eq!(proposed_kcal(&f, 27), Some(1900));
         f.catch_up(28);
         assert_eq!((proposed_kcal(&f, 28), kcal(&f, 28)), (None, 1960));
@@ -563,7 +563,7 @@ mod tests {
 
     #[test]
     fn a_typed_expenditure_moves_the_target_and_ends_the_proposal() {
-        let f = checked();
+        let f = Fixture::checked();
         let set = |kcal| set_expenditure(&f.store, Uuid::now_v7, 1, date(21), kcal);
         for absurd in [999.0, 6001.0, f64::NAN] {
             assert!(matches!(set(absurd), Err(TargetError::OutOfRange)));
@@ -577,7 +577,7 @@ mod tests {
 
     #[test]
     fn past_days_keep_their_target_and_the_eaten_is_taken_off() {
-        let f = checked();
+        let f = Fixture::checked();
         let mut choice = Choice::new(Goal::Lose(0.5));
         choice.higher_days = vec![Weekday::Tuesday];
         f.choose(22, choice);
@@ -595,7 +595,7 @@ mod tests {
 
     #[test]
     fn a_decision_after_the_clock_was_ahead_replaces_the_later_ones() {
-        let f = checked();
+        let f = Fixture::checked();
         f.choose(400, Choice::new(Goal::Hold));
         f.choose(22, Choice::new(Goal::Gain(0.25)));
         assert_eq!(kcal(&f, 22), kcal(&f, 500));
@@ -603,7 +603,7 @@ mod tests {
 
     #[test]
     fn a_preview_is_what_the_choice_then_leads_to() {
-        let f = checked();
+        let f = Fixture::checked();
         let mut same_goal = Choice::new(Goal::Lose(0.5));
         same_goal.higher_days = vec![Weekday::Sunday];
         for (choice, kcal) in [(same_goal, 1960), (Choice::new(Goal::Hold), 2340)] {
@@ -617,7 +617,7 @@ mod tests {
 
     #[test]
     fn the_screen_shows_the_resulting_rate_and_a_new_goal() {
-        let f = checked();
+        let f = Fixture::checked();
         let at = |n| screen(&f.store, date(n)).unwrap().unwrap();
         let Screen { outlook, .. } = at(21);
         assert_eq!((outlook.mean.kcal, outlook.limit), (1960, None));

@@ -11,7 +11,7 @@ use crate::days::Mark;
 use crate::food::{Amount, Base, Draft, Values};
 use crate::log::{self, Meal, New};
 use crate::plan::{self, TargetError};
-use crate::target::Choice;
+use crate::target::{Choice, Goal};
 use crate::{days, expenditure, food, weight};
 
 /// Day 0 and every seventh day are Mondays.
@@ -35,6 +35,21 @@ impl Fixture {
     pub fn new(expenditure: f64) -> Self {
         let f = Self::empty_store();
         plan::set_expenditure(&f.store, Uuid::now_v7, 1, day(0), expenditure).unwrap();
+        f
+    }
+
+    /// Day 21 is the Monday of the check worked out in `expenditure`: it goes from 2400 to
+    /// 2337.857 kcal and the trend from 80 to 79.9 kg. The target is 1960 kcal, and 1900 are
+    /// proposed.
+    pub fn checked() -> Self {
+        let f = Self::new(2400.0);
+        f.weigh(0, 80.0);
+        f.choose(0, Choice::new(Goal::Lose(0.5)));
+        f.weigh_daily(1..20, 80.0);
+        f.weigh(20, 79.0);
+        f.eat_daily(6..12, 2100.0);
+        f.eat_daily(14..20, 2300.0);
+        f.catch_up(21);
         f
     }
 
