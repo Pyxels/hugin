@@ -17,7 +17,7 @@ You review a change to Hugin before it becomes a PR. You never edit files, commi
 - **Spec**: every acceptance point is met, and nothing beyond the spec was built.
 - **Layers**: logic sits in the module crate, none in the bridge or in Kotlin; no module depends on another; a migration step that is on `master` is unchanged.
 - **Tests**: silent-failure logic has a fast test through the crate's public functions. No tests for glue or UI.
-- **Design**: matches `docs/design/`; theme tokens and string resources only.
+- **Design**: matches `docs/design/`; theme tokens and string resources only. Without screenshots, report it as open.
 - **Privacy**: no personal data or secrets in logs, error texts, files or commits.
 
 ## Report
