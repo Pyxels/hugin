@@ -50,8 +50,14 @@ fun About(text: String) {
 
 /** A small remark on what is above it. */
 @Composable
-fun Caption(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, color = Palette.muted, style = MaterialTheme.typography.bodySmall)
+fun Caption(text: String, modifier: Modifier = Modifier, textAlign: TextAlign? = null) {
+    Text(
+        text,
+        modifier,
+        color = Palette.muted,
+        textAlign = textAlign,
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 /** Stands for a list or a value that is empty. */

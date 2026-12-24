@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +26,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import de.hugin.app.R
 import de.hugin.app.ui.components.Appearing
@@ -74,13 +76,20 @@ fun TargetProgress(totals: FoodTotals?, target: DayTarget) {
     }
 }
 
-/** What training changes belongs to the calories, so it is right below them. */
+/**
+ * What training changes belongs to the calories, so it is right below them. As wide as the ring:
+ * what appears would take all the room of the macros.
+ */
 @Composable
 private fun RingAndTraining(target: DayTarget, size: Dp) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(size)) {
         Ring(target, size)
         Appearing(target.training.takeIf { it != 0 }, above = Space.tight) {
-            Caption(stringResource(R.string.training_kcal, it.toDouble()))
+            Caption(
+                stringResource(R.string.training_kcal, it.toDouble()),
+                Modifier.fillMaxWidth(),
+                TextAlign.Center,
+            )
         }
     }
 }
