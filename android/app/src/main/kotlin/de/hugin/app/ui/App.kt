@@ -33,6 +33,7 @@ import de.hugin.app.HabitTimer
 import de.hugin.app.LabelReader
 import de.hugin.app.LogMessage
 import de.hugin.app.MealReader
+import de.hugin.app.PlanImport
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
 import de.hugin.app.ui.checkins.CheckInOnDay
@@ -65,6 +66,7 @@ import de.hugin.app.ui.habits.HabitsScreen
 import de.hugin.app.ui.habits.rememberTimerControls
 import de.hugin.app.ui.health.ActivitiesScreen
 import de.hugin.app.ui.health.HealthScreen
+import de.hugin.app.ui.plan.PlanScreen
 import de.hugin.app.ui.settings.ClaudeScreen
 import de.hugin.app.ui.settings.FoodDataScreen
 import de.hugin.app.ui.settings.GarminScreen
@@ -96,6 +98,8 @@ private sealed interface Screen : Serializable {
     data object Health : Screen
 
     data object Activities : Screen
+
+    data object Plan : Screen
 
     /** [meal] is null while the clock decides. */
     data class AddFood(val meal: MealOnDay?) : Screen
@@ -180,6 +184,7 @@ fun App(
     foodLogger: FoodLogger,
     productFinder: ProductFinder,
     backup: Backup,
+    planImport: PlanImport,
     garmin: Garmin,
     claude: Claude,
     labelReader: LabelReader,
@@ -220,6 +225,7 @@ fun App(
             foodLogger,
             productFinder,
             backup,
+            planImport,
             garmin,
             claude,
             labelReader,
@@ -241,6 +247,7 @@ private fun Screens(
     foodLogger: FoodLogger,
     productFinder: ProductFinder,
     backup: Backup,
+    planImport: PlanImport,
     garmin: Garmin,
     claude: Claude,
     labelReader: LabelReader,
@@ -360,6 +367,7 @@ private fun Screens(
     }
     val openData = {
         backup.clear()
+        planImport.clear()
         open(Screen.YourData)
     }
     val bottomBar =
@@ -542,7 +550,10 @@ private fun Screens(
                         bottomBar = { bottomBar(Tab.Health) },
                         onOpenGarmin = { open(Screen.Garmin) },
                         onOpenActivities = { open(Screen.Activities) },
+                        onOpenPlan = { if (isOpen()) open(Screen.Plan) },
+                        onImportPlan = openData,
                     )
+                Screen.Plan -> PlanScreen(core, today, onBack = back, onImport = openData)
                 Screen.Activities -> ActivitiesScreen(core, onBack = back)
                 Screen.Targets ->
                     TargetsScreen(
@@ -574,7 +585,7 @@ private fun Screens(
                     )
                 Screen.Garmin -> GarminScreen(core, garmin, today, onBack = back)
                 Screen.Claude -> ClaudeScreen(core, claude, today, onBack = back)
-                Screen.YourData -> YourDataScreen(core, backup, today, onBack = back)
+                Screen.YourData -> YourDataScreen(core, backup, planImport, today, onBack = back)
                 Screen.FoodData -> FoodDataScreen(onBack = back)
                 Screen.CheckIns ->
                     CheckInsScreen(core, today, onBack = back, onOpen = ::openCheckIn)

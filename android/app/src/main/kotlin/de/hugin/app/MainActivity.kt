@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
                     app.foodLogger,
                     app.productFinder,
                     app.backup,
+                    app.planImport,
                     app.garmin,
                     app.claude,
                     app.labelReader,

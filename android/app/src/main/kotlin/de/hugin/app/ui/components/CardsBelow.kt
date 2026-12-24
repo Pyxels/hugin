@@ -16,7 +16,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import de.hugin.app.ui.theme.Space
 import kotlinx.coroutines.delay
 
-private const val SETTLE_MILLIS = 400L
+const val SETTLE_MILLIS = 400L
 
 /**
  * The cards of a screen below ones that go once they are answered: [answerable], null for one that

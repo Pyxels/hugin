@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Training plan
@@ -30,10 +30,10 @@ Import
 
 ## Acceptance
 
-- [ ] The real plan is imported and shows all its weeks, targets, notes and dates.
-- [ ] Weeks, workouts and dates can be added, changed, moved and deleted, also across a year change.
-- [ ] No plan, a week without workouts, and the time before and after the plan show something sensible.
-- [ ] Rust tests cover the sums of a week, reading the file with its errors, and which workout and race the card shows.
+- [x] The real plan is imported and shows all its weeks, targets, notes and dates.
+- [x] Weeks, workouts and dates can be added, changed, moved and deleted, also across a year change.
+- [x] No plan, a week without workouts, and the time before and after the plan show something sensible.
+- [x] Rust tests cover the sums of a week, reading the file with its errors, and which workout and race the card shows.
 
 ## Out of scope
 

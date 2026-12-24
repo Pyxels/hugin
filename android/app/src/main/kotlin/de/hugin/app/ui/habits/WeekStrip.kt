@@ -36,6 +36,7 @@ import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.Label
+import de.hugin.app.ui.components.mondayOf
 import de.hugin.app.ui.components.movingShare
 import de.hugin.app.ui.letter
 import de.hugin.app.ui.long
@@ -46,12 +47,6 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.HabitWeekDay
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.temporal.ChronoUnit
-
-/** A Monday. The pages of the strip count weeks from here, so a new week moves none of them. */
-private val FirstWeek = LocalDate.of(2001, 1, 1)
-
-fun weekPage(day: LocalDate): Int = ChronoUnit.WEEKS.between(FirstWeek, day).toInt()
 
 /** The weeks up to the one of [today], each day with the share of its habits that are done. */
 @Composable
@@ -64,7 +59,7 @@ fun WeekStrip(
 ) {
     HuginCard(contentPadding = PaddingValues(vertical = Space.gap)) {
         HorizontalPager(pager, key = { it }) { page ->
-            val monday = FirstWeek.plusWeeks(page.toLong())
+            val monday = mondayOf(page)
             val week = core.query(monday, today) { it.habitsWeek(monday, today) }?.value
             Column(
                 Modifier.padding(horizontal = Space.gap),

@@ -1,0 +1,95 @@
+package de.hugin.app.ui.plan
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import de.hugin.app.ui.components.Caption
+import de.hugin.app.ui.theme.IconSize
+import de.hugin.app.ui.theme.Palette
+import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.PlanDateDraft
+import de.hugin.bridge.PlanWorkoutDraft
+import java.time.LocalDate
+
+/** A planned workout. Without [onClick] the card around it is the button. */
+@Composable
+fun WorkoutRow(workout: PlanWorkoutDraft, onClick: (() -> Unit)? = null) {
+    PlanRow(
+        workout.kind.icon,
+        stringResource(workout.kind.label),
+        workout.details(),
+        workout.note,
+        onClick,
+    )
+}
+
+@Composable
+fun DateRow(date: PlanDateDraft, today: LocalDate, onClick: () -> Unit) {
+    PlanRow(date.kind.icon, date.name, date.details(today), date.note, onClick)
+}
+
+@Composable
+private fun PlanRow(
+    @DrawableRes icon: Int,
+    title: String,
+    details: List<String>,
+    note: String?,
+    onClick: (() -> Unit)?,
+) {
+    val button =
+        if (onClick == null) Modifier
+        else
+            Modifier.clip(MaterialTheme.shapes.small)
+                .clickable(role = Role.Button, onClick = onClick)
+    Row(
+        button
+            .fillMaxWidth()
+            .heightIn(min = Space.touchTarget)
+            .padding(vertical = Space.tight)
+            .semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(Space.gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RowIcon(icon)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (details.isNotEmpty()) Caption(details.joinToString(" \u00B7 "))
+            note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
+fun RowIcon(@DrawableRes icon: Int) {
+    Box(
+        Modifier.size(IconSize.mark).background(Palette.track, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(icon),
+            contentDescription = null,
+            Modifier.size(IconSize.small),
+            tint = Palette.text,
+        )
+    }
+}

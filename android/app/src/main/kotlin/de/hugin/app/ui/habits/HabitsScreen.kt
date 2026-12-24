@@ -45,6 +45,7 @@ import de.hugin.app.ui.components.ProgressBar
 import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.movingRow
 import de.hugin.app.ui.components.rememberMovingListState
+import de.hugin.app.ui.components.weekPage
 import de.hugin.app.ui.long
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Motion

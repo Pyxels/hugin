@@ -25,6 +25,8 @@ import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.RoundButton
+import de.hugin.app.ui.plan.PlanCard
+import de.hugin.app.ui.plan.rememberAddWeek
 import de.hugin.app.ui.settings.GarminHintCard
 import de.hugin.app.ui.settings.garminKeyHint
 import de.hugin.app.ui.settings.syncLine
@@ -36,7 +38,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** Last night, the daily numbers and the latest activities. */
+/** Last night, the daily numbers, the training plan and the latest activities. */
 @Composable
 fun HealthScreen(
     core: Core,
@@ -45,19 +47,23 @@ fun HealthScreen(
     bottomBar: @Composable () -> Unit,
     onOpenGarmin: () -> Unit,
     onOpenActivities: () -> Unit,
+    onOpenPlan: () -> Unit,
+    onImportPlan: () -> Unit,
 ) {
-    val loaded = core.query(today) { today to it.healthScreen(today) }?.value
+    val loaded =
+        core.query(today) { Triple(today, it.healthScreen(today), it.planCard(today)) }?.value
     val status = core.query(today) { it.garminStatus(today) }?.value
     val watchData = core.query(status?.syncedAt) { it.oldWatchData(utcOffset(status?.syncedAt)) }
     val garminState by garmin.state.collectAsStateWithLifecycle()
     val hint = core.garminKeyHint(garminState?.expiresOn, today)
+    val startPlan = rememberAddWeek(core, today, onAdded = { onOpenPlan() })
     Scaffold(bottomBar = bottomBar) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
         val state = garminState
         if (loaded == null || status == null || state == null || hint == null || watchData == null)
             return@Scaffold
         val hasKey = state.expiresOn != null
-        val (day, screen) = loaded
+        val (day, screen, plan) = loaded
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -79,11 +85,15 @@ fun HealthScreen(
             }
             hint.value?.let { GarminHintCard(it, onOpen = onOpenGarmin) }
             if (!hasKey) ConnectCard(screen.cards.hasData, onOpenGarmin)
-            if (hasKey || screen.cards.hasData) {
-                // Another day is just there: nothing moves from one to the other.
-                key(day) {
+            // Another day is just there: nothing moves from one to the other.
+            key(day) {
+                val isShown = hasKey || screen.cards.hasData
+                if (isShown) {
                     SleepCard(screen.cards, screen.week, today)
                     AllNumbersCard(screen.cards.numbers, screen.moreNumbers, today)
+                }
+                PlanCard(plan, day, onOpenPlan, onStart = startPlan, onImportPlan)
+                if (isShown) {
                     ActivitiesCard(
                         screen.activities,
                         today,

@@ -56,7 +56,7 @@ A request carries the photo or text and Hugin's question, nothing else. The answ
 
 ## A new module
 
-A new crate with its `MIGRATIONS`, added to `MODULES` in `bridge`, and its line in `holdings` there, which an import shows in `BackupSheets.kt`. Nothing else changes.
+A new crate with its `MIGRATIONS`, added to `MODULES` in `bridge`, and its line in `holdings` there, which an import shows in `BackupSheets.kt`. That line and each new `BridgeError` need their text in the app, `BackupSheets.kt` and `Errors.kt`. Nothing else changes.
 
 ## Release
 

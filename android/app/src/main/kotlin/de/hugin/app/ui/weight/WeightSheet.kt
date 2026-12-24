@@ -6,15 +6,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +27,7 @@ import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.BigNumberField
+import de.hugin.app.ui.components.DayPicker
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.ErrorText
@@ -46,9 +43,7 @@ import de.hugin.bridge.BridgeException
 import de.hugin.bridge.WeightForm
 import de.hugin.bridge.stepWeight
 import java.io.Serializable
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 
 /** Up to three digits and one decimal, while typing. */
 private val WeightInput = Regex("""\d{0,3}(\.\d?)?""")
@@ -200,45 +195,3 @@ fun WeightField(
 }
 
 fun WeightForm.input() = selected(kg?.oneDecimal().orEmpty())
-
-/** The Material picker counts in UTC days. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DayPicker(
-    day: LocalDate,
-    today: LocalDate,
-    onPick: (LocalDate) -> Unit,
-    onClose: () -> Unit,
-) {
-    val upToToday =
-        remember(today) {
-            object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long) =
-                    !utcDay(utcTimeMillis).isAfter(today)
-
-                override fun isSelectableYear(year: Int) = year <= today.year
-            }
-        }
-    val state =
-        rememberDatePickerState(
-            initialSelectedDateMillis = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-            selectableDates = upToToday,
-        )
-    DatePickerDialog(
-        onClose,
-        confirmButton = {
-            TextButton({
-                state.selectedDateMillis?.let { onPick(utcDay(it)) }
-                onClose()
-            }) {
-                Text(stringResource(R.string.ok))
-            }
-        },
-        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
-    ) {
-        DatePicker(state)
-    }
-}
-
-private fun utcDay(millis: Long): LocalDate =
-    Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()

@@ -79,7 +79,7 @@ fun BigNumberField(
 @Composable
 fun DecimalField(
     text: String,
-    label: String,
+    label: String?,
     suffix: String,
     onChange: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -116,7 +116,7 @@ fun DecimalField(
             }
         },
         modifier.onFocusChanged { focused = it.isFocused },
-        label = { Text(label) },
+        label = label?.let { { Text(it) } },
         suffix = { Suffix(suffix) },
         isError = isError,
         singleLine = true,

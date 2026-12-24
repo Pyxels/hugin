@@ -32,6 +32,7 @@ import de.hugin.app.BackupState
 import de.hugin.app.BackupStep
 import de.hugin.app.Core
 import de.hugin.app.ExportInterrupted
+import de.hugin.app.PlanImport
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
@@ -48,10 +49,19 @@ import java.time.LocalDate
 private const val BINARY = "application/octet-stream"
 
 @Composable
-fun YourDataScreen(core: Core, backup: Backup, today: LocalDate, onBack: () -> Unit) {
+fun YourDataScreen(
+    core: Core,
+    backup: Backup,
+    planImport: PlanImport,
+    today: LocalDate,
+    onBack: () -> Unit,
+) {
     val status = core.query(today) { it.backupStatus(today) }?.value
     GroupScreen(stringResource(R.string.your_data), onBack, isLoaded = status != null) {
-        status?.let { YourData(backup, it, today) }
+        status?.let {
+            YourData(backup, it, today)
+            PlanImportCard(planImport)
+        }
     }
 }
 
