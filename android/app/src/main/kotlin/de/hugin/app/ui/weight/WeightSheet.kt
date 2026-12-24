@@ -88,7 +88,9 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                stringResource(R.string.weight_log),
+                stringResource(
+                    if (form?.logged == true) R.string.weight_edit else R.string.weight_log
+                ),
                 style = MaterialTheme.typography.titleLarge,
             )
             TextButton({ pickingDay = true }) { Text(day.withWeekday()) }

@@ -33,6 +33,7 @@
     <string name="weight_range_all">All</string>
     <string name="weight_entries">Entries</string>
     <string name="weight_log">Log weight</string>
+    <string name="weight_edit">Change weight</string>
     <string name="weight_less">0.1 kg less</string>
     <string name="weight_more">0.1 kg more</string>
     <string name="weight_unit">kg</string>
