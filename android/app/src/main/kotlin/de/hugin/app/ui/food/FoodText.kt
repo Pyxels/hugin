@@ -120,7 +120,7 @@ private fun Resources.size(base: FoodBase, size: Double): String =
             )
     }
 
-/** 1 medium, 150 g of the [food] with this id */
+/** 2 x medium, 300 g of the [food] with this id */
 fun Resources.amount(food: String, base: FoodBase, amount: FoodAmount): String {
     val total = size(base, amountTotal(amount))
     val portion = amount.portion ?: return total

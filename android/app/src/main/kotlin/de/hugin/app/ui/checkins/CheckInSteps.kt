@@ -1,5 +1,6 @@
 package de.hugin.app.ui.checkins
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +43,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -385,12 +387,14 @@ internal fun OpenStep(
     day: LocalDate,
     today: LocalDate,
     onAddFood: (Meal) -> Unit,
+    onOpenPlate: () -> Unit,
     onNext: () -> Unit,
 ) {
     // One that is ticked here stays, so that it can be taken back.
     val opened = rememberSaveable { ArrayList(sheet.habits.filter { !it.done }.map { it.id }) }
     val habits = sheet.habits.filter { !it.done || it.id in opened }
-    if (habits.isEmpty() && sheet.openMeals.isEmpty()) {
+    val onPlate = sheet.onPlate.toInt()
+    if (habits.isEmpty() && sheet.openMeals.isEmpty() && onPlate == 0) {
         Text(
             stringResource(R.string.open_done),
             color = Palette.muted,
@@ -400,10 +404,33 @@ internal fun OpenStep(
     if (habits.isNotEmpty()) {
         Habits(stringResource(R.string.open_habits), habits, timer, day)
     }
+    if (onPlate > 0) {
+        Column {
+            Label(stringResource(R.string.plate))
+            FoodRow(
+                R.drawable.ic_food,
+                pluralStringResource(R.plurals.plate_not_logged, onPlate, onPlate),
+                stringResource(R.string.plate_open),
+                R.drawable.ic_chevron_right,
+                Palette.muted,
+                onOpenPlate,
+            )
+        }
+    }
     if (sheet.openMeals.isNotEmpty()) {
         Column {
             Label(stringResource(R.string.open_meals))
-            sheet.openMeals.forEach { MealRow(it, onClick = { onAddFood(it) }) }
+            sheet.openMeals.forEach {
+                val meal = stringResource(it.label)
+                FoodRow(
+                    it.icon,
+                    meal,
+                    stringResource(R.string.food_add_to, meal),
+                    R.drawable.ic_plus,
+                    Palette.accent,
+                    onClick = { onAddFood(it) },
+                )
+            }
         }
     }
     sheet.isFoodIncomplete?.let { isIncomplete ->
@@ -421,8 +448,14 @@ internal fun OpenStep(
 }
 
 @Composable
-private fun MealRow(meal: Meal, onClick: () -> Unit) {
-    val action = stringResource(R.string.food_add_to, stringResource(meal.label))
+private fun FoodRow(
+    @DrawableRes icon: Int,
+    text: String,
+    action: String,
+    @DrawableRes end: Int,
+    endTint: Color,
+    onClick: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth()
             .heightIn(min = Space.touchTarget)
@@ -432,21 +465,21 @@ private fun MealRow(meal: Meal, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painterResource(meal.icon),
+            painterResource(icon),
             contentDescription = null,
             Modifier.size(IconSize.large),
             tint = Palette.muted,
         )
         Text(
-            stringResource(meal.label),
+            text,
             Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge,
         )
         Icon(
-            painterResource(R.drawable.ic_plus),
+            painterResource(end),
             contentDescription = null,
             Modifier.padding(end = Space.tight).size(IconSize.large),
-            tint = Palette.accent,
+            tint = endTint,
         )
     }
 }

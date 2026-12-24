@@ -199,7 +199,7 @@
         <item quantity="one">%1$s portion</item>
         <item quantity="other">%1$s portions</item>
     </plurals>
-    <string name="food_amount_of_portion">%1$s %2$s, %3$s</string>
+    <string name="food_amount_of_portion">%1$s x %2$s, %3$s</string>
     <string name="food_portion">%1$s, %2$s</string>
     <string name="food_portion_new">New portion</string>
     <string name="food_portion_edit">Edit portion</string>
@@ -232,6 +232,8 @@
         <item quantity="one">%1$d food on the plate, not logged yet</item>
         <item quantity="other">%1$d foods on the plate, not logged yet</item>
     </plurals>
+    <string name="meal_yesterday">%1$s, yesterday</string>
+    <string name="meal_on_day">%1$s, %2$s</string>
     <plurals name="plate_logged">
         <item quantity="one">Logged %1$d food to %2$s</item>
         <item quantity="other">Logged %1$d foods to %2$s</item>

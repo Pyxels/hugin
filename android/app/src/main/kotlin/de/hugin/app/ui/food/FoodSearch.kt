@@ -43,12 +43,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -67,6 +71,7 @@ import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.cardRow
 import de.hugin.app.ui.components.movingRow
+import de.hugin.app.ui.health.named
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
@@ -77,6 +82,7 @@ import de.hugin.bridge.FoundFood
 import de.hugin.bridge.Hugin
 import de.hugin.bridge.LastAmount
 import de.hugin.bridge.PlateBar
+import kotlinx.coroutines.flow.first
 
 /** The foods found by [text]. */
 private class Results(val text: String, val foods: List<FoundFood>)
@@ -89,7 +95,8 @@ private fun List<FoundFood>.inOrder(ids: MutableList<String>): List<FoundFood> {
 
 /**
  * Lists what [search] finds on the phone, then at Open Food Facts. A food opens with [onOpen]; Plus
- * is only there with [onAdd]. The rows show what is on the [plate].
+ * is only there with [onAdd]. The rows show what is on the [plate]. After each new id in [added]
+ * the next food can be typed.
  */
 @Composable
 fun FoodSearch(
@@ -100,6 +107,7 @@ fun FoodSearch(
     onOpen: (FoundFood) -> Unit,
     ways: List<Way>,
     plate: PlateBar? = null,
+    added: String? = null,
     snackbarHost: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     header: @Composable () -> Unit,
@@ -107,6 +115,20 @@ fun FoodSearch(
     var text by rememberSaveable { mutableStateOf("") }
     val results = core.query(text) { Results(text, search(it, text)) }?.value
     val focus = LocalFocusManager.current
+    val field = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val window = LocalWindowInfo.current
+    var seen by rememberSaveable { mutableStateOf(added) }
+    LaunchedEffect(added) {
+        if (added == null || added == seen) return@LaunchedEffect
+        seen = added
+        if (text.isEmpty()) return@LaunchedEffect
+        text = ""
+        // The sheet it was added with closes first.
+        snapshotFlow { window.isWindowFocused }.first { it }
+        field.requestFocus()
+        keyboard?.show()
+    }
     Scaffold(Modifier.imePadding(), bottomBar = bottomBar, snackbarHost = snackbarHost) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Column(
@@ -114,7 +136,7 @@ fun FoodSearch(
                 verticalArrangement = Arrangement.spacedBy(Space.gap),
             ) {
                 header()
-                SearchField(text, onChange = { text = it })
+                SearchField(text, onChange = { text = it }, Modifier.focusRequester(field))
             }
             if (results == null) return@Column
             // The results of another text start at the top.
@@ -227,7 +249,7 @@ fun LogMessages(logger: FoodLogger, snackbar: SnackbarHostState, ofLog: Boolean 
                     R.plurals.plate_logged,
                     message.entryIds.size,
                     message.entryIds.size,
-                    stringResource(message.meal.label),
+                    message.place(),
                 )
             is LogMessage.Refused -> message.error.text()
         }
@@ -249,14 +271,25 @@ fun LogMessages(logger: FoodLogger, snackbar: SnackbarHostState, ofLog: Boolean 
     }
 }
 
+/** Dinner, or on another day than today: Dinner, yesterday */
 @Composable
-private fun SearchField(text: String, onChange: (String) -> Unit) {
+private fun LogMessage.Logged.place(): String {
+    val meal = stringResource(meal.label)
+    return when (day) {
+        today -> meal
+        today.minusDays(1) -> stringResource(R.string.meal_yesterday, meal)
+        else -> stringResource(R.string.meal_on_day, meal, day.named(today))
+    }
+}
+
+@Composable
+private fun SearchField(text: String, onChange: (String) -> Unit, modifier: Modifier) {
     val focus = LocalFocusManager.current
     Surface(shape = CircleShape, color = Palette.surface, shadowElevation = Space.lift) {
         TextField(
             text,
             onChange,
-            Modifier.fillMaxWidth(),
+            modifier.fillMaxWidth(),
             textStyle = MaterialTheme.typography.bodyLarge,
             placeholder = {
                 Text(

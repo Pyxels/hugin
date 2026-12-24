@@ -12,17 +12,18 @@ Collecting
 - Every way of adding food puts it on the plate instead of logging it: plus in the lists, the amount sheet, barcode, own food, label photo, recipe and the list of an AI meal. Their buttons say "Add to plate".
 - There is one plate. It has no meal of its own: "Log" writes to the day and meal in the title of Add food, also after these were changed. On the opened plate the button names the meal, as "Log to Lunch".
 - A row with a food on the plate shows it. Plus on the same food again adds another entry.
+- Adding a food clears the search and leaves the field ready for the next one.
 
 Bar
 - With something on the plate, a bar at the bottom of Add food shows "3 foods on the plate", their calories and "Log". It stays above the keyboard.
 - Tapping it opens the plate. At the top, visible while the list scrolls, is its total: calories, macros and what is left of the day's target after it. Below is each food with amount and calories. An amount can be changed and a food removed, with Undo. "Clear" asks first.
 
 Logging
-- "Log" writes all foods as ordinary entries at once, closes Add food and shows one Undo, which puts them back on the plate.
+- "Log" writes all foods as ordinary entries at once, closes Add food and shows one Undo, which puts them back on the plate. The message names the meal, and the day if it is not today.
 - Only then do they count in the day, in recent foods and as last amounts.
 
 Leaving
-- The plate stays when Add food or the app is closed. Food and Today then show "3 foods on the plate, not logged yet" above the other cards about food, which opens it.
+- The plate stays when Add food or the app is closed. Food and Today then show "3 foods on the plate, not logged yet" above the other cards about food, which opens it. So does "Still open" in the evening check-in of that day.
 - A food changed or deleted meanwhile keeps the values it was put on the plate with.
 
 ## Acceptance

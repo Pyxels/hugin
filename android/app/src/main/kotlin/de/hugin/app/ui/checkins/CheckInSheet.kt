@@ -85,6 +85,7 @@ fun CheckInSheet(
     message: @Composable () -> Unit,
     onStep: (CheckInStep) -> Unit,
     onAddFood: (Meal) -> Unit,
+    onOpenPlate: () -> Unit,
     onClose: () -> Unit,
 ) {
     val (day, part, step) = checkIn
@@ -276,7 +277,16 @@ fun CheckInSheet(
                         CheckInStep.NOTE ->
                             NoteStep(core, day, sheet.checkIn?.note.orEmpty(), ::onAnswer)
                         CheckInStep.OPEN ->
-                            OpenStep(core, timer, sheet, day, today, onAddFood, onNext = onSkip)
+                            OpenStep(
+                                core,
+                                timer,
+                                sheet,
+                                day,
+                                today,
+                                onAddFood,
+                                onOpenPlate,
+                                onNext = onSkip,
+                            )
                         CheckInStep.RESULT ->
                             ResultStep(
                                 core,

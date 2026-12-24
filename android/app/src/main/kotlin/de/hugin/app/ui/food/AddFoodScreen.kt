@@ -84,6 +84,7 @@ fun AddFoodScreen(
         onAdd = { logger.add(it, onAsk = { onOpen(it.id) }) },
         onOpen = { onOpen(it.id) },
         plate = plate?.value,
+        added = logger.lastAdded,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (plate != null) {

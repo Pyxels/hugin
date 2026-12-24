@@ -3,7 +3,7 @@
 
 use hugin_checkins::{self as checkins, CheckInError, Due, Next, Part, Step, Todo};
 use hugin_habits as habits;
-use hugin_nutrition::{days, log, weight};
+use hugin_nutrition::{days, log, plate, weight};
 use hugin_store::Store;
 use jiff::ToSpan;
 use jiff::civil::{Date, DateTime};
@@ -92,7 +92,7 @@ pub enum CheckInStep {
     /// Which of the habits to avoid happened.
     Avoid,
     Note,
-    /// The habits and meals still open.
+    /// The habits, the plate and the meals still open.
     Open,
     /// What a morning ends with. Not a question.
     Result,
@@ -140,6 +140,8 @@ pub struct CheckInSheet {
     pub avoid: Vec<HabitToAvoid>,
     /// The main meals without an entry.
     pub open_meals: Vec<Meal>,
+    /// How many foods wait on the plate. 0 for a day it is no longer logged to.
+    pub on_plate: u32,
     /// Whether the day is marked as not all logged. None without a goal and on a
     /// fasted day.
     pub is_food_incomplete: Option<bool>,
@@ -265,7 +267,8 @@ impl Hugin {
         let weight = weight::form(&store, day)?;
         let habits = habits_of(&store, day, part, at)?;
         let open_meals = days::open_meals(&store, day)?;
-        let todo = todo_of(&weight, &habits, &open_meals);
+        let on_plate = on_plate(&store, day, at)?;
+        let todo = todo_of(&weight, &habits, &open_meals, on_plate);
         let steps = checkins::steps(part, check_in.as_ref(), todo);
         Ok(CheckInSheet {
             steps: steps.into_iter().map(Into::into).collect(),
@@ -283,6 +286,7 @@ impl Hugin {
             habits: rows(habits.due, day, today),
             avoid: habits.avoid.into_iter().map(Into::into).collect(),
             open_meals: open_meals.into_iter().map(Into::into).collect(),
+            on_plate,
             is_food_incomplete: days::incomplete(&store, today, day)?,
             signal: checkins::day(&store, day)?.signal.map(Into::into),
         })
@@ -521,13 +525,27 @@ fn todo(store: &Store, day: Date, part: Part, at: DateTime) -> Result<Todo, Brid
         &weight::form(store, day)?,
         &habits_of(store, day, part, at)?,
         &days::open_meals(store, day)?,
+        on_plate(store, day, at)?,
     ))
 }
 
-fn todo_of(weight: &weight::Form, habits: &habits::Day, open_meals: &[log::Meal]) -> Todo {
+/// The plate has no day of its own. It belongs to a check-in on one of the days it is offered for.
+fn on_plate(store: &Store, day: Date, at: DateTime) -> Result<u32, BridgeError> {
+    let is_offered = log::places(at).iter().any(|place| place.day == day);
+    Ok(if is_offered { plate::count(store)? } else { 0 })
+}
+
+fn todo_of(
+    weight: &weight::Form,
+    habits: &habits::Day,
+    open_meals: &[log::Meal],
+    on_plate: u32,
+) -> Todo {
     Todo {
         weight_missing: !weight.logged,
-        anything_open: habits.due.iter().any(|habit| !habit.done) || !open_meals.is_empty(),
+        anything_open: habits.due.iter().any(|habit| !habit.done)
+            || !open_meals.is_empty()
+            || on_plate > 0,
         anything_to_avoid: !habits.avoid.is_empty(),
     }
 }

@@ -24,7 +24,7 @@ sealed interface LogMessage {
         val name: String,
         val base: FoodBase,
         val amount: FoodAmount,
-        entryId: String,
+        val entryId: String,
         val updatedRecipe: Boolean = false,
     ) : Undoable({ it.takeOffPlate(listOf(entryId)) })
 
@@ -43,8 +43,12 @@ sealed interface LogMessage {
     class TakenOff(val name: String, entryId: String) : Undoable({ it.putBackOnPlate(entryId) })
 
     /** The whole plate. The only one that is said after Add food closed. */
-    class Logged(val meal: Meal, val entryIds: List<String>) :
-        Undoable({ it.undoPlateLog(entryIds) })
+    class Logged(
+        val day: LocalDate,
+        val meal: Meal,
+        val today: LocalDate,
+        val entryIds: List<String>,
+    ) : Undoable({ it.undoPlateLog(entryIds) })
 
     class Refused(val error: BridgeException) : LogMessage
 }
@@ -61,6 +65,10 @@ class FoodLogger(private val core: Core) {
     var message by mutableStateOf<LogMessage?>(null)
         private set
 
+    /** The entry that was added last, also once its message is gone. */
+    var lastAdded by mutableStateOf<String?>(null)
+        private set
+
     /** Whether a tap may still be meant for what was just added. */
     var isSettling = false
         private set
@@ -73,7 +81,7 @@ class FoodLogger(private val core: Core) {
         isSettling = true
         write {
             val id = core.write { it.addToPlate(food, amount) }
-            message = LogMessage.Added(food, name, base, amount, id)
+            offerUndo(LogMessage.Added(food, name, base, amount, id))
         }
         scope.launch {
             delay(SettleTime)
@@ -88,7 +96,7 @@ class FoodLogger(private val core: Core) {
         write {
             try {
                 val ids = core.write { it.logPlate(day, meal, today) }
-                if (ids.isNotEmpty()) message = LogMessage.Logged(meal, ids)
+                if (ids.isNotEmpty()) message = LogMessage.Logged(day, meal, today, ids)
             } finally {
                 isLogging = false
             }
@@ -100,6 +108,11 @@ class FoodLogger(private val core: Core) {
      */
     fun offerUndo(done: Undoable) {
         message = done
+        when (done) {
+            is LogMessage.Added -> lastAdded = done.entryId
+            is LogMessage.AddedMeal -> lastAdded = done.entryIds.firstOrNull()
+            else -> {}
+        }
     }
 
     fun undo(done: Undoable) {

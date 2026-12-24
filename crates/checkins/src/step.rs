@@ -14,7 +14,7 @@ pub enum Step {
     /// Which of the habits to avoid happened.
     Avoid,
     Note,
-    /// The habits and meals still open.
+    /// The habits, the plate and the meals still open.
     Open,
 }
 
@@ -59,7 +59,7 @@ impl Step {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Todo {
     pub weight_missing: bool,
-    /// Whether a due habit is not done or a main meal has no entry.
+    /// Whether a due habit is not done, a main meal has no entry or foods wait on the plate.
     pub anything_open: bool,
     /// Whether there is a habit to avoid.
     pub anything_to_avoid: bool,

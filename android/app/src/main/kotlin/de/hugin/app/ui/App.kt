@@ -793,6 +793,9 @@ private fun Screens(
                         // A reminder can have opened the sheet over that very screen.
                         if (stack.last() == food) checkIn = null else open(food)
                     },
+                    onOpenPlate = {
+                        if (stack.last() is Screen.Plate) checkIn = null else openPlate()
+                    },
                     onClose = { checkIn = null },
                 )
             }
