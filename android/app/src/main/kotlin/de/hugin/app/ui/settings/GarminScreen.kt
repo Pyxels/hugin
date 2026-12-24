@@ -10,6 +10,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,10 +31,12 @@ import de.hugin.app.NewKey
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.About
+import de.hugin.app.ui.components.DayPicker
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.PillPicker
+import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.dayAndTime
 import de.hugin.app.ui.short
 import de.hugin.app.ui.text
@@ -46,6 +49,7 @@ import de.hugin.bridge.GarminProblem
 import de.hugin.bridge.GarminStatus
 import de.hugin.bridge.KeyValidity
 import de.hugin.bridge.SyncTrigger
+import de.hugin.bridge.garminKeyExpiry
 import de.hugin.bridge.syncIntervals
 import java.time.LocalDate
 
@@ -140,6 +144,7 @@ private fun Cards(
             today,
             isRejectionShown = status.problem == GarminProblem.KeyRejected,
             onEnter,
+            onExpiry = garmin::setExpiry,
             onRemove = garmin::removeKey,
         )
     }
@@ -147,7 +152,8 @@ private fun Cards(
     if (entering) {
         GarminKeySheet(
             state.newKey,
-            onSave = { key, validity -> garmin.save(key, validity, today) },
+            today,
+            onSave = { key, expiresOn -> garmin.save(key, expiresOn, today) },
             onClose = {
                 entering = false
                 garmin.clearNewKey()
@@ -255,15 +261,26 @@ private fun KeyCard(
     today: LocalDate,
     isRejectionShown: Boolean,
     onEnter: () -> Unit,
+    onExpiry: (LocalDate) -> Unit,
     onRemove: () -> Unit,
 ) {
     val hint = core.garminKeyHint(expiresOn, today)
     var removing by rememberSaveable { mutableStateOf(false) }
+    var pickingDay by rememberSaveable { mutableStateOf(false) }
     HuginCard {
-        Text(
-            stringResource(R.string.garmin_key_valid_until, expiresOn.short()),
-            style = MaterialTheme.typography.titleMedium,
-        )
+        StartAndEnd(
+            Modifier.fillMaxWidth(),
+            end = {
+                TextButton({ pickingDay = true }) {
+                    Text(stringResource(R.string.garmin_key_change_day))
+                }
+            },
+        ) {
+            Text(
+                stringResource(R.string.garmin_key_valid_until, expiresOn.short()),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
         val shown = hint?.value?.takeUnless { it == GarminKeyHint.Rejected && isRejectionShown }
         shown?.let {
             Text(it.text(), color = Palette.error, style = MaterialTheme.typography.bodyLarge)
@@ -279,6 +296,7 @@ private fun KeyCard(
             }
         }
     }
+    if (pickingDay) ExpiryPicker(expiresOn, today, onExpiry) { pickingDay = false }
     if (removing) {
         DeleteDialog(
             stringResource(R.string.garmin_key_remove_question),
@@ -289,26 +307,52 @@ private fun KeyCard(
     }
 }
 
-/** Asks for a key and how long it is valid. */
+/** Asks for a key and until when it is valid. */
 @Composable
 private fun GarminKeySheet(
     state: NewKey?,
-    onSave: (key: String, validity: KeyValidity) -> Unit,
+    today: LocalDate,
+    onSave: (key: String, expiresOn: LocalDate) -> Unit,
     onClose: () -> Unit,
 ) {
-    var validity by remember { mutableStateOf(KeyValidity.DAYS90) }
+    var expiresOn by remember { mutableStateOf(garminKeyExpiry(KeyValidity.DAYS90, today)) }
+    var pickingDay by remember { mutableStateOf(false) }
     KeySheet(
         stringResource(R.string.garmin_key),
         stringResource(R.string.garmin_no_key_about),
         stringResource(R.string.garmin_key_checking),
         state,
-        onSave = { onSave(it, validity) },
+        onSave = { onSave(it, expiresOn) },
         onClose,
     ) {
-        About(stringResource(R.string.garmin_key_valid_for))
-        PillPicker(KeyValidity.entries, validity, { it.label() }) { validity = it }
+        StartAndEnd(
+            Modifier.fillMaxWidth(),
+            end = { TextButton({ pickingDay = true }) { Text(expiresOn.short()) } },
+        ) {
+            Text(
+                stringResource(R.string.garmin_key_expiry),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+        About(stringResource(R.string.garmin_key_expiry_about))
+        PillPicker(
+            KeyValidity.entries,
+            KeyValidity.entries.find { garminKeyExpiry(it, today) == expiresOn },
+            { it?.label().orEmpty() },
+        ) {
+            if (it != null) expiresOn = garminKeyExpiry(it, today)
+        }
     }
+    if (pickingDay) ExpiryPicker(expiresOn, today, { expiresOn = it }) { pickingDay = false }
 }
+
+@Composable
+private fun ExpiryPicker(
+    day: LocalDate,
+    today: LocalDate,
+    onPick: (LocalDate) -> Unit,
+    onClose: () -> Unit,
+) = DayPicker(day, last = null, onPick, onClose, first = today)
 
 @Composable
 private fun KeyValidity.label(): String =

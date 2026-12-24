@@ -9,7 +9,7 @@ Enter a Garmin API key once, and Hugin keeps all sleep, daily, HRV and activity 
 ## Behaviour
 
 Key
-- Settings opens from a button in the Today header and has a Garmin group with its own screen: key, how long it is valid (30, 90, 180 days or 1 year, chosen on entry), last sync, remove key.
+- Settings opens from a button in the Today header and has a Garmin group with its own screen: key, until when it is valid, last sync, remove key. The date is picked on entry, or set by 30, 90, 180 days or 1 year from today, and can be changed later.
 - Saving a key checks it against Garmin at once. It is stored encrypted and never shown again.
 - From 7 days before expiry, and when Garmin rejects the key, Today and Health show a hint that opens the Garmin settings.
 - Removing the key keeps the imported data.

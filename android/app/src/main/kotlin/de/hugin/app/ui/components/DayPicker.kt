@@ -16,7 +16,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-/** Picks a day up to the [last], or any without one. The Material picker counts in UTC days. */
+/**
+ * Picks a day from the [first] up to the [last], if there are any. The Material picker counts in
+ * UTC days.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DayPicker(
@@ -24,9 +27,12 @@ fun DayPicker(
     last: LocalDate?,
     onPick: (LocalDate) -> Unit,
     onClose: () -> Unit,
+    first: LocalDate? = null,
 ) {
     val selectable =
-        remember(last) { if (last == null) DatePickerDefaults.AllDates else UpTo(last) }
+        remember(first, last) {
+            if (first == null && last == null) DatePickerDefaults.AllDates else Between(first, last)
+        }
     val state =
         rememberDatePickerState(
             initialSelectedDateMillis = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
@@ -51,10 +57,15 @@ fun DayPicker(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-private class UpTo(private val last: LocalDate) : SelectableDates {
-    override fun isSelectableDate(utcTimeMillis: Long) = !utcDay(utcTimeMillis).isAfter(last)
+private class Between(private val first: LocalDate?, private val last: LocalDate?) :
+    SelectableDates {
+    override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+        val day = utcDay(utcTimeMillis)
+        return (first == null || day >= first) && (last == null || day <= last)
+    }
 
-    override fun isSelectableYear(year: Int) = year <= last.year
+    override fun isSelectableYear(year: Int) =
+        (first == null || year >= first.year) && (last == null || year <= last.year)
 }
 
 private fun utcDay(millis: Long): LocalDate =

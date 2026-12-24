@@ -1,4 +1,4 @@
-//! How long the key is valid. Garmin does not say, so it is what was chosen on entry.
+//! How long the key is valid. Garmin does not say, so it is what the user entered.
 
 use jiff::ToSpan;
 use jiff::civil::Date;
@@ -14,8 +14,8 @@ pub enum Validity {
 }
 
 impl Validity {
-    pub fn expires_on(self, entered: Date) -> Date {
-        entered.saturating_add(match self {
+    pub fn expires_on(self, created: Date) -> Date {
+        created.saturating_add(match self {
             Self::Days30 => 30.days(),
             Self::Days90 => 90.days(),
             Self::Days180 => 180.days(),

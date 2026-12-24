@@ -2,12 +2,10 @@ package de.hugin.app
 
 import android.content.Context
 import androidx.core.content.edit
-import de.hugin.bridge.AcceptedKey
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.GarminClient
 import de.hugin.bridge.GarminToken
 import de.hugin.bridge.Hugin
-import de.hugin.bridge.KeyValidity
 import de.hugin.bridge.SyncTrigger
 import java.time.LocalDate
 import kotlinx.coroutines.Job
@@ -167,7 +165,7 @@ class Garmin(private val context: Context, private val core: Core) {
     }
 
     /** Has Garmin check a new key and stores it if it is accepted. The one before stays if not. */
-    fun save(key: String, validity: KeyValidity, today: LocalDate) {
+    fun save(key: String, expiresOn: LocalDate, today: LocalDate) {
         change { it.copy(newKey = NewKey.Checking) }
         syncing?.cancel()
         checking = scope.launch {
@@ -175,8 +173,8 @@ class Garmin(private val context: Context, private val core: Core) {
             var next = SyncTrigger.APP_OPENED
             try {
                 asking.withLock {
-                    val accepted = core.writeOverNetwork { it.checkGarminKey(key, validity, today) }
-                    if (keep(key, accepted)) next = SyncTrigger.BUTTON
+                    val token = core.writeOverNetwork { it.checkGarminKey(key, today) }
+                    if (keep(key, expiresOn, token)) next = SyncTrigger.BUTTON
                 }
             } catch (e: BridgeException) {
                 ensureActive()
@@ -187,19 +185,19 @@ class Garmin(private val context: Context, private val core: Core) {
         }
     }
 
-    private suspend fun keep(key: String, accepted: AcceptedKey) =
+    private suspend fun keep(key: String, expiresOn: LocalDate, token: GarminToken) =
         withContext(NonCancellable) {
             val values =
                 mapOf(
                     KEY to key,
-                    EXPIRES_ON to accepted.expiresOn.toString(),
-                    TOKEN to accepted.token.asText(),
+                    EXPIRES_ON to expiresOn.toString(),
+                    TOKEN to token.asText(),
                 )
             secrets.write(values).also { stored ->
                 if (stored) {
                     change {
                         it.copy(
-                            expiresOn = accepted.expiresOn,
+                            expiresOn = expiresOn,
                             isKeyUnreadable = false,
                             newKey = NewKey.Saved,
                         )
@@ -215,6 +213,16 @@ class Garmin(private val context: Context, private val core: Core) {
                 }
             }
         }
+
+    /** Puts right until when the stored key is valid. */
+    fun setExpiry(expiresOn: LocalDate) {
+        if (_state.value?.expiresOn == null) return
+        change { it.copy(expiresOn = expiresOn) }
+        scope.launch {
+            // What is stored shows again if this fails.
+            if (!secrets.write(mapOf(EXPIRES_ON to expiresOn.toString()))) load()
+        }
+    }
 
     /** Forgets how the last check of a key ended, and gives up one that still runs. */
     fun clearNewKey() {

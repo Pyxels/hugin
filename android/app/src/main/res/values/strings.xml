@@ -470,7 +470,9 @@
     <string name="key_new">New key</string>
     <string name="garmin_key">API key</string>
     <string name="key_about">The key is stored encrypted on this phone and never shown again.</string>
-    <string name="garmin_key_valid_for">Valid for</string>
+    <string name="garmin_key_expiry">Valid until</string>
+    <string name="garmin_key_expiry_about">For a key created today, tap how long it is valid. For an older one, tap the date.</string>
+    <string name="garmin_key_change_day">Change date</string>
     <plurals name="garmin_key_valid_days">
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>

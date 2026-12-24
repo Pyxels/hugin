@@ -17,19 +17,18 @@ pub struct GarminToken {
     pub expires_at: i64,
 }
 
-/// A key that Garmin accepts.
-#[derive(uniffi::Record)]
-pub struct AcceptedKey {
-    pub expires_on: Date,
-    pub token: GarminToken,
-}
-
+/// What Garmin offers for a new key.
 #[derive(uniffi::Enum)]
 pub enum KeyValidity {
     Days30,
     Days90,
     Days180,
     Year,
+}
+
+#[uniffi::export]
+pub fn garmin_key_expiry(validity: KeyValidity, created: Date) -> Date {
+    garmin::Validity::from(validity).expires_on(created)
 }
 
 /// The one that asks more often comes first.
@@ -176,18 +175,10 @@ impl Hugin {
     }
 
     /// Asks Garmin whether it accepts a new key. Once it is stored, call `garmin_key_stored`.
-    pub fn check_garmin_key(
-        &self,
-        key: String,
-        validity: KeyValidity,
-        today: Date,
-    ) -> Result<AcceptedKey, BridgeError> {
+    pub fn check_garmin_key(&self, key: String, today: Date) -> Result<GarminToken, BridgeError> {
         let _alone = self.ask_garmin()?;
         let token = garmin::check_key(&self.store, &key, today, now(), pause)?;
-        Ok(AcceptedKey {
-            expires_on: garmin::Validity::from(validity).expires_on(today),
-            token: token.into(),
-        })
+        Ok(token.into())
     }
 
     pub fn garmin_key_stored(&self) -> Result<(), BridgeError> {
