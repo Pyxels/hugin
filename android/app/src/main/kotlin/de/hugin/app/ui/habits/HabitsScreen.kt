@@ -268,9 +268,7 @@ private fun HabitCard(
                             TimerButtons(running, timer)
                             return@StartAndEnd
                         }
-                        if (habit.canStartTimer) {
-                            StartTimerButton(habit.name) { timer.onStart(habit.id) }
-                        }
+                        GoOnButton(habit, day.day, timer)
                         Column(
                             Modifier.padding(start = Space.tight),
                             horizontalAlignment = Alignment.End,

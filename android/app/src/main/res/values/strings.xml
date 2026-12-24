@@ -340,6 +340,7 @@
     <string name="timer_channel">Running timer</string>
     <string name="timer_channel_target">Timer reached the target</string>
     <string name="timer_start">Start timer</string>
+    <string name="habit_add_one">Add one to %1$s</string>
     <string name="timer_start_habit">Start timer for %1$s</string>
     <string name="timer_pause">Pause</string>
     <string name="timer_resume">Resume</string>

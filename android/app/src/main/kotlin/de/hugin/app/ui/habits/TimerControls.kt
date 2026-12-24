@@ -49,6 +49,7 @@ import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
+import de.hugin.bridge.HabitRow
 import de.hugin.bridge.RunningTimer
 import java.time.LocalDate
 import kotlinx.coroutines.delay
@@ -97,6 +98,10 @@ class TimerControls(
         }
         // A completed day has at least the time of its timer.
         if (done) change() else change(habitId, day, change)
+    }
+
+    fun addOne(habitId: String, day: LocalDate) = core.send {
+        it.addOneToHabit(habitId, day, today)
     }
 
     fun skip(habitId: String, day: LocalDate, skipped: Boolean, onChange: () -> Unit) =
@@ -156,10 +161,19 @@ private fun Core.runningTimer(onReached: () -> Unit): State<Loaded<RunningTimer?
     }
 }
 
-/** Starts the timer of the habit [name] from its row. */
+/** In the row of a [habit]: starts its timer, or adds one to what is counted by hand. */
 @Composable
-fun StartTimerButton(name: String, onStart: () -> Unit) {
-    RowButton(R.drawable.ic_play, stringResource(R.string.timer_start_habit, name), onStart)
+fun GoOnButton(habit: HabitRow, day: LocalDate, controls: TimerControls) {
+    if (habit.canStartTimer) {
+        RowButton(R.drawable.ic_play, stringResource(R.string.timer_start_habit, habit.name)) {
+            controls.onStart(habit.id)
+        }
+    }
+    if (habit.canAddOne) {
+        RowButton(R.drawable.ic_plus, stringResource(R.string.habit_add_one, habit.name)) {
+            controls.addOne(habit.id, day)
+        }
+    }
 }
 
 /** Pause and stop, in the row of a habit. */

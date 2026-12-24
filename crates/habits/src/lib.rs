@@ -13,8 +13,8 @@ mod timer;
 mod view;
 
 pub use edit::{
-    Draft, archive, clear, complete, create, delete, restore, set_amount, skip, unskip, update,
-    use_garmin,
+    Draft, add_one, archive, clear, complete, create, delete, restore, set_amount, skip, unskip,
+    update, use_garmin,
 };
 pub use rule::{Icon, Kind, Number, Schedule, Weekdays};
 pub use source::{Origin, Source};

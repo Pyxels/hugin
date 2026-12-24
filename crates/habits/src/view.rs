@@ -49,6 +49,8 @@ pub struct Row {
     pub source: Option<Source>,
     /// Whether a timer can fill it.
     pub can_be_timed: bool,
+    /// Whether it is counted by hand, one by one.
+    pub can_add_one: bool,
     /// How far the day is, or the week of a habit due n times a week. None without a bar.
     pub share: Option<f64>,
     /// The last seven days up to today, whatever the day of the row.
@@ -292,6 +294,7 @@ fn row(habit: &Habit, day: Date, today: Date) -> Row {
         origin: habit.origin(day),
         source: rule.source.clone(),
         can_be_timed: rule.can_be_timed(),
+        can_add_one: matches!(rule.kind, Kind::Count { .. }) && habit.source(day).is_none(),
         share,
         dots: habit.dots(today),
         progress,
@@ -575,6 +578,40 @@ mod tests {
         assert_eq!(state(), (0, true));
         crate::unskip(&habit.store, 1, &habit.id, on(0)).unwrap();
         assert_eq!(state(), (0, false));
+    }
+
+    #[test]
+    fn one_is_added_to_what_the_day_has() {
+        let habit = Fixture::new(on, 0, pages(2), Schedule::Daily);
+        let add = |n, today| {
+            let (store, id) = (&habit.store, &habit.id);
+            crate::add_one(store, Uuid::now_v7, 1, on(today), id, on(n))
+        };
+        let amount = || {
+            detail(&habit.store, &habit.id, on(0))
+                .unwrap()
+                .unwrap()
+                .amount
+        };
+        for expected in 1..=3 {
+            add(0, 0).unwrap();
+            assert_eq!(amount(), expected);
+        }
+        assert!(add(1, 0).is_err());
+        let most = crate::Number::CountAmount.max();
+        habit.amount(0, most).unwrap();
+        add(0, 0).unwrap();
+        assert_eq!(amount(), most);
+        assert!(habit.row(0, 0).can_add_one);
+
+        // Garmin counts by itself, and a yes/no habit has nothing to count.
+        let steps = Draft {
+            source: Some(Source::Steps),
+            ..draft(pages(8000), Schedule::Daily)
+        };
+        assert!(!Fixture::with(on, 0, steps, false).row(0, 0).can_add_one);
+        let yes_no = Fixture::new(on, 0, Kind::YesNo, Schedule::Daily);
+        assert!(!yes_no.row(0, 0).can_add_one);
     }
 
     #[test]

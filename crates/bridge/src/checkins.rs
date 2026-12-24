@@ -270,7 +270,7 @@ impl Hugin {
                     chosen: choice.chosen,
                 })
                 .collect(),
-            habits: rows(habits, day == today),
+            habits: rows(habits, day, today),
             open_meals: open_meals.into_iter().map(Into::into).collect(),
             is_food_incomplete: days::incomplete(&store, today, day)?,
             signal: checkins::day(&store, day)?.signal.map(Into::into),

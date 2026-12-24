@@ -266,6 +266,23 @@ pub fn set_amount(
     Ok(tx.commit()?)
 }
 
+/// Adds one to what `day` has, up to the most it can hold.
+pub fn add_one(
+    store: &Store,
+    new_id: fn() -> Uuid,
+    now: i64,
+    today: Date,
+    id: &str,
+    day: Date,
+) -> Result<(), HabitError> {
+    let tx = store.conn().unchecked_transaction()?;
+    let habit = existing(&tx, id)?;
+    let most = *habit.rule(day).kind.amounts().end();
+    let amount = (habit.amount(day) + 1).min(most);
+    write_day(&tx, new_id, now, today, &habit, day, amount)?;
+    Ok(tx.commit()?)
+}
+
 /// Of a day that was completed and not changed since.
 fn amount_before(conn: &Connection, id: &str, day: Date) -> Result<Option<i64>, HabitError> {
     let before = conn.query_row(

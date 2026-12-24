@@ -51,6 +51,8 @@ pub struct HabitRow {
     pub progress: HabitProgress,
     /// Whether a timer can be started: only for today.
     pub can_start_timer: bool,
+    /// Whether one can be added: to a counted habit Garmin does not fill, up to today.
+    pub can_add_one: bool,
 }
 
 #[derive(uniffi::Enum)]
@@ -271,7 +273,7 @@ impl Hugin {
         let card = habits::card(&self.store(), today)?;
         Ok(HabitsCard {
             day: today,
-            habits: rows(card.habits, true),
+            habits: rows(card.habits, today, today),
             done: card.done,
             total: card.total,
             any: card.any,
@@ -283,8 +285,8 @@ impl Hugin {
         Ok(HabitsDay {
             day,
             can_tick: day <= today,
-            due: rows(habits.due, day == today),
-            not_due: rows(habits.not_due, day == today),
+            due: rows(habits.due, day, today),
+            not_due: rows(habits.not_due, day, today),
             archived: habits.archived.into_iter().map(Into::into).collect(),
         })
     }
@@ -449,6 +451,18 @@ impl Hugin {
         Ok(())
     }
 
+    pub fn add_one_to_habit(&self, id: String, day: Date, today: Date) -> Result<(), BridgeError> {
+        let store = self.store();
+        Ok(habits::add_one(
+            &store,
+            Uuid::now_v7,
+            now(),
+            today,
+            &id,
+            day,
+        )?)
+    }
+
     /// Drops what was entered by hand on a day Garmin fills.
     pub fn use_garmin_again(&self, id: String, day: Date) -> Result<(), BridgeError> {
         Ok(habits::use_garmin(&self.store(), now(), &id, day)?)
@@ -491,11 +505,11 @@ impl Hugin {
     }
 }
 
-pub(crate) fn rows(rows: Vec<habits::Row>, are_today: bool) -> Vec<HabitRow> {
-    rows.into_iter().map(|r| row(r, are_today)).collect()
+pub(crate) fn rows(rows: Vec<habits::Row>, day: Date, today: Date) -> Vec<HabitRow> {
+    rows.into_iter().map(|r| row(r, day, today)).collect()
 }
 
-fn row(row: habits::Row, is_today: bool) -> HabitRow {
+fn row(row: habits::Row, day: Date, today: Date) -> HabitRow {
     HabitRow {
         id: row.id,
         name: row.name,
@@ -512,7 +526,8 @@ fn row(row: habits::Row, is_today: bool) -> HabitRow {
         share: row.share,
         dots: row.dots.into_iter().map(Into::into).collect(),
         progress: row.progress.into(),
-        can_start_timer: row.can_be_timed && is_today,
+        can_start_timer: row.can_be_timed && day == today,
+        can_add_one: row.can_add_one && day <= today,
     }
 }
 

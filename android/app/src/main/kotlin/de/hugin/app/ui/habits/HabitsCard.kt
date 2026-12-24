@@ -100,9 +100,7 @@ fun HabitsCard(
                             TimerButtons(running, timer)
                             return@StartAndEnd
                         }
-                        if (habit.canStartTimer) {
-                            StartTimerButton(habit.name) { timer.onStart(habit.id) }
-                        }
+                        GoOnButton(habit, card.day, timer)
                         HabitDots(habit.dots)
                         Text(
                             habit.progress.shortText(),
