@@ -295,28 +295,31 @@ private fun OutsidePlan(
                 else -> ""
             }
         Text(stringResource(text, day), style = MaterialTheme.typography.titleMedium)
-        MainButton(
-            stringResource(action),
-            {
-                when (state) {
-                    is PlanWeekState.InPlan -> {}
-                    is PlanWeekState.NoPlan -> actions.onOpen(TrainingPage.UsualWeek(null))
-                    is PlanWeekState.BeforePlan -> actions.onShowDay(state.firstMonday)
-                    is PlanWeekState.Gap ->
-                        changes.make(
-                            PlanChange.SaveWeek(monday, EmptyWeek),
-                            texts.getString(R.string.plan_week_added),
-                        )
-                    is PlanWeekState.AfterPlan ->
-                        changes.make(
-                            PlanChange.AddWeek,
-                            texts.getString(R.string.plan_week_added),
-                            onDone = { actions.onShowDay(state.lastSunday.plusDays(1)) },
-                        )
-                }
-            },
-            enabled = !changes.isWriting,
-        )
+        val race = (state as? PlanWeekState.AfterPlan)?.race
+        if (race != null) FillUntilButton(race, changes)
+        else
+            MainButton(
+                stringResource(action),
+                {
+                    when (state) {
+                        is PlanWeekState.InPlan -> {}
+                        is PlanWeekState.NoPlan -> actions.onOpen(TrainingPage.UsualWeek(null))
+                        is PlanWeekState.BeforePlan -> actions.onShowDay(state.firstMonday)
+                        is PlanWeekState.Gap ->
+                            changes.make(
+                                PlanChange.SaveWeek(monday, EmptyWeek),
+                                texts.getString(R.string.plan_week_added),
+                            )
+                        is PlanWeekState.AfterPlan ->
+                            changes.make(
+                                PlanChange.AddWeek,
+                                texts.getString(R.string.plan_week_added),
+                                onDone = { actions.onShowDay(state.lastSunday.plusDays(1)) },
+                            )
+                    }
+                },
+                enabled = !changes.isWriting,
+            )
     }
 }
 

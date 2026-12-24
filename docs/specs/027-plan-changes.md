@@ -16,6 +16,7 @@ Dates
 Usual week
 - The plan has one usual week. It fills all weeks to come that have a goal; a week can use another usual week, or none.
 - The usual week used by most weeks becomes it at first.
+- The first one begins the plan with this week and 11 more. While a race lies after the last week, "Fill the weeks until June Trail" adds all up to it, after a look at before and after. New weeks have the hours of the usual week as their goal, all alike.
 
 Own entries
 - Nothing asks any more: what was entered, changed, moved or imported by the user always stays, and the rest is fitted around it. On a day with an own run, hike or race nothing else on foot is filled in, and never a second workout of the same type. One that was filled in and only moved there leaves the others.

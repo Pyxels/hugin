@@ -1283,6 +1283,19 @@
     <string name="plan_fill_anew">Fill this week anew</string>
     <string name="plan_fill_anew_about">What you entered or changed in the days to come goes.</string>
     <string name="plan_week_added">Week added</string>
+    <!-- The weeks after the last one up to a race, such as June Trail -->
+    <string name="plan_fill_until">Fill the weeks until %1$s</string>
+    <string name="plan_weeks_added">Weeks added</string>
+    <!-- %2$s is the day of the last of them -->
+    <plurals name="plan_weeks_new">
+        <item quantity="one">%1$d new week, up to %2$s</item>
+        <item quantity="other">%1$d new weeks, up to %2$s</item>
+    </plurals>
+    <string name="plan_weeks_as_usual">Each has the hours of your usual week</string>
+    <plurals name="plan_weeks_are_added">
+        <item quantity="one">%1$d week added</item>
+        <item quantity="other">%1$d weeks added</item>
+    </plurals>
     <string name="plan_week_filled">Your usual week is in</string>
     <string name="plan_week_removed">Week removed</string>
     <string name="plan_usual_about">What does a normal week look like? Hugin fits it to each week of the season.</string>

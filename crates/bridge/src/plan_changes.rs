@@ -53,6 +53,10 @@ pub enum PlanChange {
     },
     /// After the last one, or this week in an empty or finished plan.
     AddWeek,
+    /// After the last one, up to that of a race of `plan_overview` or `PlanWeekState`.
+    AddWeeksUntil {
+        id: String,
+    },
     /// Also puts a week back into a gap.
     SaveWeek {
         day: Date,
@@ -303,6 +307,7 @@ impl From<PlanChange> for training::Change {
             },
             PlanChange::DeleteDate { id } => Self::DeleteDate(id),
             PlanChange::AddWeek => Self::AddWeek,
+            PlanChange::AddWeeksUntil { id } => Self::AddWeeksUntil(id),
             PlanChange::SaveWeek { day, draft } => Self::SaveWeek {
                 day,
                 draft: draft.into(),

@@ -16,20 +16,31 @@ use crate::plan::{
 };
 use crate::refill::{Edit, OwnChanges, State, refill, refill_from};
 
-/// Adds a week after the last one, with the hours of the usual week as its goal. The first week, and
-/// one after a plan that is over, is the week of `today`.
+/// Adds a week after the last one.
 pub fn add_week(store: &Store, edit: &Edit) -> Result<(), TrainingError> {
-    let plan = Plan::load(store.conn())?;
+    add_weeks_until(store, edit, Date::MIN)
+}
+
+/// Adds the weeks after the last one up to that of `day`, but at least one, each with the hours of the
+/// usual week as its goal. The first week, and one after a plan that is over, is the week of `today`.
+pub(crate) fn add_weeks_until(store: &Store, edit: &Edit, day: Date) -> Result<(), TrainingError> {
+    let tx = store.transaction()?;
+    let plan = Plan::load(&tx)?;
     let after = plan.weeks.last().map(|(m, _)| m.saturating_add(7.days()));
-    let monday = monday_of(edit.today).max(after.unwrap_or(Date::MIN));
+    let first = monday_of(edit.today).max(after.unwrap_or(Date::MIN));
+    let last = sunday_of(first).max(day);
     let usual = plan.typical.iter().find(|typical| typical.is_usual);
     let draft = WeekDraft {
         minutes: usual
             .map(|usual| usual.draft.minutes_on_foot())
             .filter(|m| *m > 0),
         ..WeekDraft::default()
-    };
-    save_week(store, edit, monday, draft)
+    }
+    .checked()?;
+    for monday in first.series(7.days()).take_while(|monday| *monday <= last) {
+        write_week(&tx, (edit.new_id)(), edit.now, monday, &draft)?;
+    }
+    refill(tx, edit, OwnChanges::Keep, |_, monday| monday >= first)
 }
 
 /// Changes the week of `day`, or puts one that is not in the plan into it. It is filled if its

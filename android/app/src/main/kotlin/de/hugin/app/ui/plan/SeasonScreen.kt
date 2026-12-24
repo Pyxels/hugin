@@ -58,6 +58,7 @@ import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.LineButton
+import de.hugin.app.ui.components.MainButton
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.app.ui.components.Segments
@@ -245,6 +246,11 @@ private fun SeasonWeeks(
                 }
             }
         }
+        overview.raceAhead?.let { race ->
+            item("fill") {
+                FillUntilButton(race, actions.changes, Modifier.padding(top = Space.gap))
+            }
+        }
         item("add") {
             val changes = actions.changes
             LineButton(
@@ -262,6 +268,19 @@ private fun SeasonWeeks(
             )
         }
     }
+}
+
+/** Fills the plan up to a [race] after its last week, once it was shown. */
+@Composable
+fun FillUntilButton(race: PlanDate, changes: PlanChanges, modifier: Modifier = Modifier) {
+    val text = stringResource(R.string.plan_fill_until, race.draft.name)
+    val added = stringResource(R.string.plan_weeks_added)
+    MainButton(
+        text,
+        { changes.propose(PlanChange.AddWeeksUntil(race.id), text, added) },
+        modifier,
+        enabled = !changes.isWriting,
+    )
 }
 
 /** What fills the weeks, in small, and how many it does. */

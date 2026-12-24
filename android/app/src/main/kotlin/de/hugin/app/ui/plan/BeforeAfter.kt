@@ -30,6 +30,7 @@ import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.TwoButtons
 import de.hugin.app.ui.components.mondayOf
 import de.hugin.app.ui.components.weekPage
+import de.hugin.app.ui.dayAndMonth
 import de.hugin.app.ui.long
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.IconSize
@@ -158,17 +159,24 @@ private fun Days(picture: PlanPicture, today: LocalDate?, look: ColumnLook) {
     else BeforeAndAfter(picture.before, picture.after, today, look = look)
 }
 
-/** What changes besides the picture: how many weeks, and that own entries stay. */
+/** What changes besides the picture: how many weeks, or new ones, and that own entries stay. */
 @Composable
 fun MoreWeeks(preview: PlanPreview) {
     val weeks = preview.pictures.size
     if (weeks < 2) return
     HuginCard {
+        val last = preview.weeksAdded()?.last()?.monday?.plusDays(6)
+        val (count, goals) =
+            if (last == null)
+                pluralStringResource(R.plurals.plan_weeks_change, weeks, weeks) to
+                    R.string.plan_goals_stay
+            else
+                pluralStringResource(R.plurals.plan_weeks_new, weeks, weeks, last.dayAndMonth()) to
+                    R.string.plan_weeks_as_usual
         val rows =
             listOf(
-                R.drawable.ic_arrow_right to
-                    pluralStringResource(R.plurals.plan_weeks_change, weeks, weeks),
-                R.drawable.ic_check to stringResource(R.string.plan_goals_stay),
+                R.drawable.ic_arrow_right to count,
+                R.drawable.ic_check to stringResource(goals),
                 R.drawable.ic_check to stringResource(R.string.plan_own_stays),
             )
         rows.forEach { (icon, text) -> FactRow(icon, text) }

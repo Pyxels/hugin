@@ -20,7 +20,7 @@ Training
 - "Coach" opens the coach with the week shown.
 
 Season
-- Weeks: the usual week, then every week as a bar with its hours, grouped by phase, with races and time off between them. It opens at this week; a tap shows the week in Training.
+- Weeks: the usual week, then every week as a bar with its hours, grouped by phase, with races and time off between them. It opens at this week; a tap shows the week in Training. Below the last week, and in Training after it, stands "Fill the weeks until" the next race (027), else "Add a week", which Season always has.
 - Months: sizes, races and time off per day; the chosen day below. The choice of the two is kept.
 
 Add and changes

@@ -128,6 +128,10 @@ pub fn add_typical_week(store: &Store, id: &str, workouts: Vec<TypicalWorkout>) 
 /// Tuesday 40 easy minutes, Wednesday a hard hour, Thursday strength, Friday an easy hour,
 /// Saturday the bike, Sunday the long run.
 pub fn add_build_week(store: &Store) {
+    add_typical_week(store, "Build", build_week());
+}
+
+pub fn build_week() -> Vec<TypicalWorkout> {
     let hard = TypicalWorkout {
         is_hard: true,
         ..typical(Weekday::Wednesday, Kind::Run, 60, 10_000, 100)
@@ -136,15 +140,14 @@ pub fn add_build_week(store: &Store) {
         is_long: true,
         ..typical(Weekday::Sunday, Kind::Run, 100, 15_000, 150)
     };
-    let workouts = vec![
+    vec![
         typical(Weekday::Tuesday, Kind::Run, 40, 6000, 50),
         hard,
         typical(Weekday::Thursday, Kind::Strength, 30, 0, 0),
         typical(Weekday::Friday, Kind::Run, 60, 9000, 100),
         typical(Weekday::Saturday, Kind::Bike, 90, 40_000, 300),
         long,
-    ];
-    add_typical_week(store, "Build", workouts);
+    ]
 }
 
 pub fn build(minutes: u32) -> WeekDraft {

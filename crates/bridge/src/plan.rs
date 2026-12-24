@@ -33,6 +33,8 @@ pub enum PlanWeekState {
     Gap,
     AfterPlan {
         last_sunday: Date,
+        /// The next race after that, up to which the usual week can fill the plan.
+        race: Option<PlanDate>,
     },
 }
 
@@ -79,6 +81,8 @@ pub struct PlanOverview {
     /// The index of this week, else of the next one, else of the last. None without weeks.
     pub open_at: Option<u32>,
     pub usual: Option<PlanUsualWeek>,
+    /// The next race after the last week, up to which the usual week can fill the plan.
+    pub race_ahead: Option<PlanDate>,
 }
 
 #[derive(uniffi::Enum)]
@@ -320,6 +324,7 @@ impl Hugin {
         Ok(PlanOverview {
             items: overview.items.into_iter().map(Into::into).collect(),
             open_at: overview.open_at.map(|index| index as u32),
+            race_ahead: overview.race_ahead.map(Into::into),
             usual: overview.usual.map(|usual| PlanUsualWeek {
                 id: usual.id,
                 minutes: usual.minutes,
@@ -469,7 +474,10 @@ impl From<training::WeekState> for PlanWeekState {
             training::WeekState::NoPlan => Self::NoPlan,
             training::WeekState::BeforePlan { first_monday } => Self::BeforePlan { first_monday },
             training::WeekState::Gap => Self::Gap,
-            training::WeekState::AfterPlan { last_sunday } => Self::AfterPlan { last_sunday },
+            training::WeekState::AfterPlan { last_sunday, race } => Self::AfterPlan {
+                last_sunday,
+                race: race.map(Into::into),
+            },
         }
     }
 }

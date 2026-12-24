@@ -1,6 +1,7 @@
 //! Every change of the plan by hand: tried out first or made, as one step that can be taken back.
 
 use hugin_store::Store;
+use jiff::ToSpan;
 use jiff::civil::Date;
 use rusqlite::{Connection, OptionalExtension};
 
@@ -9,8 +10,8 @@ use crate::actual::{Correction, correct};
 use crate::adapt::{Condition, put_back};
 use crate::easier::{Relief, eased, make_easier};
 use crate::edit::{
-    add_week, delete_date, delete_week, delete_workout, fill_week, save_date, save_week,
-    save_workout,
+    add_week, add_weeks_until, delete_date, delete_week, delete_workout, fill_week, save_date,
+    save_week, save_workout,
 };
 use crate::plan::{DateDraft, WeekDraft, WorkoutDraft};
 use crate::preview::{Preview, compared};
@@ -48,6 +49,8 @@ pub enum Change {
     },
     DeleteDate(String),
     AddWeek,
+    /// All weeks from the last one to that of this race.
+    AddWeeksUntil(String),
     SaveWeek {
         day: Date,
         draft: WeekDraft,
@@ -75,6 +78,9 @@ pub enum Change {
 
 /// How many changes can be taken back.
 const KEPT: u32 = 20;
+
+/// How many weeks follow the one a new plan begins with.
+const FIRST_WEEKS: i32 = 11;
 
 /// What a change would lead to. Nothing is changed. `last` is as for [`crate::adapt`].
 pub fn try_change(
@@ -192,6 +198,10 @@ fn make(store: &Store, edit: &Edit, change: Change) -> Result<(), TrainingError>
         Change::SaveDate { id: it, draft } => save_date(store, edit, &id(it), draft),
         Change::DeleteDate(id) => delete_date(store, edit, &id),
         Change::AddWeek => add_week(store, edit),
+        Change::AddWeeksUntil(id) => {
+            let race = crate::key_date(store, &id)?.ok_or(TrainingError::Deleted)?;
+            add_weeks_until(store, edit, race.draft.last_day)
+        }
         Change::SaveWeek { day, draft } => save_week(store, edit, day, draft),
         Change::ResizeWeek { day, size, minutes } => match resized(store, day, size, minutes)? {
             Some(draft) => save_week(store, edit, day, draft),
@@ -207,7 +217,7 @@ fn make(store: &Store, edit: &Edit, change: Change) -> Result<(), TrainingError>
             if crate::view::has_weeks(store)? {
                 Ok(())
             } else {
-                add_week(store, edit)
+                add_weeks_until(store, edit, today.saturating_add(FIRST_WEEKS.weeks()))
             }
         }
         Change::SetUsualWeek(id) => set_usual_week(store, edit, &id),
@@ -258,12 +268,12 @@ fn undo_of(conn: &Connection, id: &str) -> rusqlite::Result<Option<String>> {
 #[cfg(test)]
 mod tests {
     use hugin_store::metric;
-    use jiff::ToSpan;
     use jiff::civil::date;
 
     use super::*;
     use crate::fixture::{
-        add_build_week, add_workout, build, date_of, done, edit, minutes, publish, store, workouts,
+        add_build_week, add_workout, build, build_week, date_of, done, edit, minutes, publish,
+        store, workouts,
     };
     use crate::{DateKind, Kind, Outcome, Source, WorkoutActual, week_actual};
 
@@ -397,6 +407,66 @@ mod tests {
             let is_kept = matches!(change, Change::SkipWorkout(_));
             assert_eq!(changed, if is_kept { 0 } else { days }, "{change:?}");
         }
+    }
+
+    #[test]
+    fn a_new_plan_has_twelve_weeks_and_is_filled_up_to_a_race() {
+        let store = store();
+        let today = day(2);
+        let weeks = || crate::plan::Plan::load(store.conn()).unwrap().weeks;
+        let ahead = || crate::overview(&store, today).unwrap().race_ahead;
+        let race = date_of(DateKind::Race, day(16 * 7 + 5));
+        save_date(&store, &edit(today), "race", race).unwrap();
+        assert_eq!(ahead(), None);
+        let set_up = Change::SaveTypicalWeek {
+            id: None,
+            draft: TypicalWeekDraft {
+                name: "Build".to_owned(),
+                workouts: build_week(),
+            },
+        };
+        let make = |change: &Change| {
+            let make = make_change(&store, &edit(today), LAST, change.clone(), "it");
+            make.unwrap().unwrap()
+        };
+        let undo = |id: &str| assert!(undo_change(&store, 1, today, id).unwrap());
+        undo(&make(&set_up));
+        assert_eq!(weeks(), []);
+        make(&set_up);
+        assert_eq!(weeks().len(), 12);
+        let usual = minutes(&store, day(7));
+        assert_eq!(usual.iter().map(|(_, minutes)| minutes).sum::<u32>(), 380);
+
+        // The last one is to have fewer hours, which those after it do not take over.
+        let fewer = WeekDraft {
+            minutes: Some(200),
+            ..WeekDraft::default()
+        };
+        save_week(&store, &edit(today), day(77), fewer).unwrap();
+        let last = minutes(&store, day(77));
+        assert_ne!(last, usual);
+        let until = Change::AddWeeksUntil(ahead().unwrap().id);
+        let preview = try_change(&store, &edit(today), LAST, until.clone()).unwrap();
+        assert_eq!((preview.pictures.len(), preview.changed_days), (5, 29));
+        let id = make(&until);
+        assert_eq!(weeks().len(), 17);
+        assert!(weeks()[12..].iter().all(|(_, w)| w.minutes == Some(260)));
+        assert_eq!(minutes(&store, day(77)), last);
+        for week in 12..16 {
+            assert_eq!(minutes(&store, day(7 * week)), usual, "{week}");
+        }
+        // The race takes the place of the ride of that Saturday.
+        let days: Vec<_> = minutes(&store, day(16 * 7)).iter().map(|m| m.0).collect();
+        assert_eq!(days, [2, 3, 4, 5, 6, 7]);
+        assert_eq!(ahead(), None);
+        undo(&id);
+        assert_eq!((weeks().len(), ahead().is_some()), (12, true));
+
+        // After the plan is over it goes on with the week of today, also for a race in it.
+        let later = day(16 * 7);
+        make_change(&store, &edit(later), LAST, until, "it").unwrap();
+        assert_eq!(weeks().len(), 13);
+        assert_eq!(crate::overview(&store, day(200)).unwrap().race_ahead, None);
     }
 
     #[test]

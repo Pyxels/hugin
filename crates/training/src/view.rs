@@ -46,6 +46,8 @@ pub enum WeekState {
     Gap,
     AfterPlan {
         last_sunday: Date,
+        /// As [`Overview::race_ahead`].
+        race: Option<KeyDate>,
     },
 }
 
@@ -56,6 +58,8 @@ pub struct Overview {
     /// The index of this week, else of the next one, else of the last. None without weeks.
     pub open_at: Option<usize>,
     pub usual: Option<UsualWeek>,
+    /// The next race after the last week, up to which the usual week can fill the plan.
+    pub race_ahead: Option<KeyDate>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -142,6 +146,16 @@ pub fn key_date(store: &Store, id: &str) -> Result<Option<KeyDate>, TrainingErro
     Ok(dates.find(|date| date.id == id))
 }
 
+fn race_ahead(plan: &Plan, today: Date) -> Option<KeyDate> {
+    let (last_monday, _) = plan.weeks.last()?;
+    let last = sunday_of(*last_monday).max(today.yesterday().ok()?);
+    let is_ahead =
+        |date: &&KeyDate| date.draft.kind == DateKind::Race && date.draft.last_day > last;
+    let race = plan.dates.iter().find(is_ahead)?;
+    let has_usual = plan.typical.iter().any(|typical| typical.is_usual);
+    has_usual.then(|| race.clone())
+}
+
 /// The week of `day`, whether the plan has it or not.
 pub fn week(store: &Store, day: Date, today: Date) -> Result<WeekPage, TrainingError> {
     let plan = Plan::load(store.conn())?;
@@ -152,6 +166,7 @@ pub fn week(store: &Store, day: Date, today: Date) -> Result<WeekPage, TrainingE
         },
         (_, Some((last_monday, _))) if monday > *last_monday => WeekState::AfterPlan {
             last_sunday: sunday_of(*last_monday),
+            race: race_ahead(&plan, today),
         },
         (None, _) | (_, None) => WeekState::NoPlan,
         _ => match plan.weeks.iter().find(|(m, _)| *m == monday) {
@@ -177,6 +192,7 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
     let actual = Actual::load(store.conn())?;
     let shown = Plan::adapted(store.conn())?.workouts;
     let completing = actual.completing(&shown);
+    let race_ahead = race_ahead(&plan, today);
     let usual = plan.typical.iter().find(|typical| typical.is_usual);
     let usual = usual.map(|usual| {
         let ahead = plan.weeks.iter().filter(|(m, _)| *m >= monday_of(today));
@@ -264,6 +280,7 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
         items,
         open_at,
         usual,
+        race_ahead,
     })
 }
 
@@ -349,7 +366,8 @@ mod tests {
         assert_eq!(state(day(-1)), WeekState::BeforePlan { first_monday });
         assert_eq!(state(day(13)), WeekState::Gap);
         let last_sunday = day(20);
-        assert_eq!(state(day(21)), WeekState::AfterPlan { last_sunday });
+        let race = None;
+        assert_eq!(state(day(21)), WeekState::AfterPlan { last_sunday, race });
         assert!(matches!(state(day(20)), WeekState::InPlan { .. }));
     }
 
