@@ -907,7 +907,8 @@
     <string name="signal_up_to">up to %1$s</string>
     <string name="signal_between">%1$s to %2$s</string>
     <string name="signal_normal">Normal: %1$s</string>
-    <string name="signal_not_normal">Outside normal: %1$s</string>
+    <string name="signal_low">Low, normally %1$s</string>
+    <string name="signal_high">High, normally %1$s</string>
     <string name="signal_normal_unknown">Normal range not known yet</string>
     <string name="signal_missing">Missing: %1$s</string>
     <string name="night_missing">Last night is not here yet</string>

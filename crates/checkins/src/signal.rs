@@ -119,6 +119,11 @@ pub fn signal(store: &Store, day: Date) -> Result<Option<Signal>, CheckInError> 
 }
 
 impl Reading {
+    /// Whether a flagged value is above its normal range, not below it.
+    pub fn is_high(&self) -> bool {
+        self.flagged && self.measure == Measure::RestingHeartRate
+    }
+
     fn new(measure: Measure, value: Option<u32>, normal: Option<Normal>) -> Self {
         let flagged = value.zip(normal).is_some_and(|(value, normal)| {
             if measure == Measure::RestingHeartRate {
@@ -315,7 +320,7 @@ mod tests {
         for (beats, flagged) in [(55, false), (56, true)] {
             heart_rate(&store, 0, beats);
             let reading = reading(&store, Measure::RestingHeartRate);
-            assert_eq!(reading.flagged, flagged, "{beats}");
+            assert_eq!((reading.flagged, reading.is_high()), (flagged, flagged));
         }
     }
 }

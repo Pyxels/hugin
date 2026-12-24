@@ -38,7 +38,7 @@ Other screens, such as Settings, Weight and Targets, are derived from these.
 - A workout in the plan calendar is round, a hard one pointed: filled once done, an outline while planned, struck out if not done.
 - A habit dot is filled for done, a ring for missed or still open today, `track` for not due or skipped. The calendar tells more apart: half a ring for partly done, a dashed ring for open, a stroke through skipped, always with a legend.
 - A habit to avoid is marked by a square: filled in `muted` on the days it happened, also in its dots and calendar, where free days are `track`. Its words only count, never judge.
-- How a day was is a face from 1 to 5, its colour from `ratings`: the ends have a word, the calendar a legend, the chosen one an accent ring. A signal colour always has its word beside it.
+- How a day was is a face from 1 to 5, its colour from `ratings`: the ends have a word, the calendar a legend of the faces it shows, the chosen one an accent ring. A signal colour always has its word beside it.
 - A movement shows a change, never that a screen opened. It uses `motion` from the tokens, without bounce, and what is new counts from its start.
 - Marks follow `chart` in the tokens: thin bars with a rounded end, 2 dp lines, a gap between touching segments.
 - The mock-ups use 44 px buttons; the app uses `touchTarget`.

@@ -20,14 +20,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.CalendarDay
 import de.hugin.app.ui.components.CalendarMonth
+import de.hugin.app.ui.components.CalendarRoom
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
@@ -48,8 +51,13 @@ import de.hugin.bridge.CheckInPart
 import de.hugin.bridge.CheckInStep
 import de.hugin.bridge.MorningSignal
 import java.time.LocalDate
+import java.time.YearMonth
 
-/** A month coloured by how the days were, and below it both check-ins of the chosen day. */
+/** The faces of a day stand under its number, without room for more. */
+private val Room =
+    CalendarRoom(under = IconSize.large + ChartMark.line * 2, below = 0.dp, beside = 0.dp)
+
+/** A month with a face for how each day was, and below it both check-ins of the chosen day. */
 @Composable
 fun CheckInsScreen(
     core: Core,
@@ -58,14 +66,21 @@ fun CheckInsScreen(
     onOpen: (CheckInOnDay) -> Unit,
 ) {
     var selected by rememberSaveable { mutableStateOf(today) }
+    var month by rememberSaveable { mutableStateOf(YearMonth.from(selected)) }
     var deleting by rememberSaveable { mutableStateOf<CheckInPart?>(null) }
     val day = core.query(selected) { it.checkInDay(selected) }?.value
     GroupScreen(stringResource(R.string.check_in_past), onBack, isLoaded = day != null) {
         HuginCard {
-            MonthCalendar(selected, today, { selected = it }, legend = { Legend() }) { month ->
-                val first = month.atDay(1)
-                val days = core.query(first, today) { it.checkInMonth(first, today) }?.value
-                CalendarMonth(List(month.lengthOfMonth()) { days?.getOrNull(it).day() })
+            MonthCalendar(
+                selected,
+                today,
+                { selected = it },
+                legend = { Legend(core.checkInDays(month, today).orEmpty()) },
+                room = Room,
+                onTurned = { month = it },
+            ) { shown ->
+                val days = core.checkInDays(shown, today)
+                CalendarMonth(List(shown.lengthOfMonth()) { days?.getOrNull(it).day() })
             }
         }
         if (day == null) return@GroupScreen
@@ -98,6 +113,13 @@ fun CheckInsScreen(
             onClose = { deleting = null },
         )
     }
+}
+
+/** Null until it is read. */
+@Composable
+private fun Core.checkInDays(month: YearMonth, today: LocalDate): List<CheckInMonthDay>? {
+    val first = month.atDay(1)
+    return query(first, today) { it.checkInMonth(first, today) }?.value
 }
 
 @Composable
@@ -177,27 +199,34 @@ private fun CheckInMonthDay?.day(): CalendarDay {
         color = if (isFuture) Palette.muted else Palette.text,
         isEnabled = !isFuture,
     ) {
-        if (rating != null) drawCircle(Palette.ratings[rating - 1]) else if (hasCheckIn) ring()
+        // Clear of the frame of the chosen day.
+        inset(horizontal = 0f, vertical = ChartMark.line.toPx()) {
+            if (rating != null) ratingFace(rating) else if (hasCheckIn) ring()
+        }
     }
 }
 
+/** Only what the month has. */
 @Composable
-private fun Legend() {
+private fun Legend(days: List<CheckInMonthDay>) {
+    val ratings = days.mapNotNull { it.rating?.toInt() }.toSet()
     FlowRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Space.gap),
         verticalArrangement = Arrangement.spacedBy(Space.tight),
     ) {
         RatingWords.forEachIndexed { index, word ->
-            LegendItem(stringResource(word)) { RatingFace(index + 1, IconSize.large) }
+            if (index + 1 in ratings)
+                LegendItem(stringResource(word)) { RatingFace(index + 1, IconSize.large) }
         }
-        LegendItem(stringResource(R.string.check_in_only_morning)) {
-            Canvas(Modifier.size(IconSize.large)) { ring() }
-        }
+        if (days.any { it.hasCheckIn && it.rating == null })
+            LegendItem(stringResource(R.string.check_in_only_morning)) {
+                Canvas(Modifier.size(IconSize.large)) { ring() }
+            }
     }
 }
 
 private fun DrawScope.ring() {
     val line = ChartMark.line.toPx()
-    drawCircle(Palette.outline, (size.width - line) / 2, style = Stroke(line))
+    drawCircle(Palette.outline, (size.minDimension - line) / 2, style = Stroke(line))
 }

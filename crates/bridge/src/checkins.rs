@@ -61,6 +61,8 @@ pub struct SignalReading {
     /// The normal range, both ends included. None while it is not known.
     pub normal: Option<NormalRange>,
     pub flagged: bool,
+    /// Whether a flagged value is above its normal range, not below it.
+    pub is_high: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -634,6 +636,7 @@ impl From<checkins::Signal> for MorningSignal {
                         high: normal.high,
                     }),
                     flagged: reading.flagged,
+                    is_high: reading.is_high(),
                 })
                 .collect(),
         }

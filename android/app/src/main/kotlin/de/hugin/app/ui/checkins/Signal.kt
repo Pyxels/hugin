@@ -114,19 +114,25 @@ private fun rangeText(reading: SignalReading): String {
         reading.normal?.let { reading.measure.text(it) }
             ?: return stringResource(R.string.signal_normal_unknown)
     return stringResource(
-        if (reading.flagged) R.string.signal_not_normal else R.string.signal_normal,
+        when {
+            !reading.flagged -> R.string.signal_normal
+            reading.isHigh -> R.string.signal_high
+            else -> R.string.signal_low
+        },
         range,
     )
 }
 
-/** 6 h 00 or more, up to 57 bpm or 45 ms to 62 ms */
+/** 6 h 00 or more, up to 57 bpm or 45 to 62 ms */
 @Composable
 private fun SignalMeasure.text(normal: NormalRange): String? {
-    val low = normal.low?.let { text(it) }
+    val low = normal.low
     val high = normal.high?.let { text(it) }
     return when {
-        low != null && high != null -> stringResource(R.string.signal_between, low, high)
-        low != null -> stringResource(R.string.signal_from, low)
+        // The unit stands once.
+        low != null && high != null ->
+            stringResource(R.string.signal_between, low.toInt().toString(), high)
+        low != null -> stringResource(R.string.signal_from, text(low))
         high != null -> stringResource(R.string.signal_up_to, high)
         else -> null
     }

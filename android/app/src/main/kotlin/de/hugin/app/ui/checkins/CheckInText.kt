@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import de.hugin.app.R
@@ -103,22 +104,25 @@ private const val MIDDLE = 3
 /** The face of a [rating] from 1 to 5: the better, the more it smiles. */
 @Composable
 fun RatingFace(rating: Int, size: Dp) {
-    Canvas(Modifier.size(size)) {
-        val side = this.size.minDimension
-        fun at(x: Float, y: Float) = Offset(side * x, side * y)
-        drawCircle(Palette.ratings[rating - 1])
-        drawCircle(Palette.text, side * EYE, at(0.36f, 0.4f))
-        drawCircle(Palette.text, side * EYE, at(0.64f, 0.4f))
-        val bend = (rating - MIDDLE) * 0.065f
-        val corner = 0.66f - bend * 0.6f
-        val left = at(0.31f, corner)
-        val control = at(0.5f, corner + 2 * bend)
-        val right = at(0.69f, corner)
-        val mouth =
-            Path().apply {
-                moveTo(left.x, left.y)
-                quadraticTo(control.x, control.y, right.x, right.y)
-            }
-        drawPath(mouth, Palette.text, style = Stroke(side * LINE, cap = StrokeCap.Round))
-    }
+    Canvas(Modifier.size(size)) { ratingFace(rating) }
+}
+
+/** The same in the middle of a drawing. */
+fun DrawScope.ratingFace(rating: Int) {
+    val side = size.minDimension
+    fun at(x: Float, y: Float) = center + Offset(side * (x - 0.5f), side * (y - 0.5f))
+    drawCircle(Palette.ratings[rating - 1])
+    drawCircle(Palette.text, side * EYE, at(0.36f, 0.4f))
+    drawCircle(Palette.text, side * EYE, at(0.64f, 0.4f))
+    val bend = (rating - MIDDLE) * 0.065f
+    val corner = 0.66f - bend * 0.6f
+    val left = at(0.31f, corner)
+    val control = at(0.5f, corner + 2 * bend)
+    val right = at(0.69f, corner)
+    val mouth =
+        Path().apply {
+            moveTo(left.x, left.y)
+            quadraticTo(control.x, control.y, right.x, right.y)
+        }
+    drawPath(mouth, Palette.text, style = Stroke(side * LINE, cap = StrokeCap.Round))
 }

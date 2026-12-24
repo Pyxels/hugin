@@ -128,9 +128,9 @@ private fun Reminders(
                 TimeRow(stringResource(R.string.reminder_fixed), settings.morningTime) {
                     onChange(ReminderSetting.MorningTime(it))
                 }
+                About(stringResource(R.string.reminder_alarm_about))
             }
         }
-        About(stringResource(R.string.reminder_alarm_about))
     }
     HuginCard {
         Column {

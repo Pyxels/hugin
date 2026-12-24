@@ -35,7 +35,7 @@ Evening
 - Tags start as alcohol, late meal, stress, sick, travel, social. Own ones can be added, any can be hidden. Past days keep a hidden tag.
 
 History
-- A page with a month, days coloured by how the day was, opened from the cards and from Settings.
+- A page with a month, each day with the face of how it was, opened from the cards and from Settings.
 - Tapping a day shows both check-ins, the signal and the note. Every past day can be added, changed or, after a confirmation, deleted.
 
 Reminders
