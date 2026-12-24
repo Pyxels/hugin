@@ -30,7 +30,7 @@ Kotlin keeps the key and the token, encrypted by the Android Keystore, and passe
 
 ## Habit timer
 
-The core stores instants, so nothing runs while a timer does. `HabitTimer` in the app gives it a notification that counts by itself and an exact alarm at the target, again after every write, when the app opens, when the clock is set and after a restart of the phone. The alarm and the notification's buttons reach the core through `TimerReceiver`, also when the app is closed.
+The core stores instants, so nothing runs while a timer does. `HabitTimer` in the app gives it a notification that counts by itself and an exact alarm at the target, again after every write, when the app opens, when the clock is set, after a restart and after an update. The alarm and the notification's buttons reach the core through `TimerReceiver`, also when the app is closed.
 
 ## Check-in reminders
 

@@ -7,8 +7,8 @@ import android.content.Intent
 private const val TIMER_ID = "timer_id"
 
 /**
- * The alarm at the target, the buttons of the notification, and Android when the clock is set or
- * the phone was started.
+ * The alarm at the target, the buttons of the notification, and Android when the clock is set,
+ * after a restart and after an update of the app, which takes the notification away.
  */
 class TimerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {

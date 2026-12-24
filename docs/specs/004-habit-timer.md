@@ -18,7 +18,7 @@ Time a habit such as "Stretch 20 min" with a timer that keeps running while the 
 - Archiving a habit stops and logs its timer. So does another type, which then treats the day as any type change does. Deleting it, an import and its undo end it without logging.
 - The total stops at 24 hours. A clock set back never takes logged or paused time away.
 - A notification shows the habit, the running time, pause and stop. Tapping it opens the habit. Permission for it is asked at the first start; without it the timer still runs and logs, but may not signal. There is one notification: at the target it makes the sound and stays.
-- The running timer is stored in the core, so it survives closing the app. After a phone restart its notification and signal come back by themselves. A target passed meanwhile is signalled then.
+- The running timer is stored in the core, so it survives closing the app. After a phone restart or an app update its notification and signal come back by themselves. A target passed meanwhile is signalled then.
 
 ## Acceptance
 
