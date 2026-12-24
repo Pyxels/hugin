@@ -94,16 +94,19 @@ phone:
     adb -s "${phones[0]}" install -r android/app/build/outputs/apk/debug/app-debug.apk
     adb -s "${phones[0]}" shell {{ open }} > /dev/null
 
-# Taps the element with exactly this text or content description, the nth (or `last`) in a list of all matches if there are several; scrolls down to find it, unless told not to: `just tap <text> 1 stay`
+# Taps the element with exactly this text or content description, the nth (or `last`) in a list of all matches if there are several; scrolls down to find it, unless a dialog or sheet is open or it is told not to: `just tap <text> 1 stay`
 tap text n="" scroll="":
     #!/usr/bin/env bash
     set -euo pipefail
     last=""
     IFS=' x' read -r width height <<< "$(adb shell wm size | tail -1 | grep -o '[0-9]*x[0-9]*')"
     for _ in {1..10}; do
-        screen="$(timeout 20 adb exec-out uiautomator dump /dev/tty)"
+        # No-break spaces look like normal ones
+        screen="$(timeout 20 adb exec-out uiautomator dump /dev/tty | sed 's/\xc2\xa0\|\xe2\x80\xaf/ /g')"
         bounds="$(grep -oP '<node[^>]*(text|content-desc)="\Q{{ text }}\E"[^>]*bounds="\K[^"]*' <<< "$screen" | sed -n '{{ if n == "last" { "$" } else { n } }}p' || true)"
         [ -z "$bounds" ] && [ "$screen" != "$last" ] && [ "{{ scroll }}" != stay ] || break
+        # A dialog or sheet is a second window, and a swipe would close it or move what is below
+        [ "$(adb shell dumpsys window windows | grep -c 'Window #.* de.hugin.app.*MainActivity}')" -le 1 ] || break
         last="$screen"
         adb shell input swipe $((width / 2)) $((height * 3 / 5)) $((width / 2)) $((height * 3 / 10)) 300
         sleep 1
@@ -171,15 +174,21 @@ seed sql:
     @adb -s emulator-5554 shell "sqlite3 /data/data/de.hugin.app.debug/files/hugin.db" <<< {{ quote("PRAGMA foreign_keys = ON; " + sql) }}
     @adb -s emulator-5554 shell {{ open }} > /dev/null
 
-# Loads a year of made-up data up to today into the emulator, replacing what is there
-seed-year:
+# Resets the debug app on the emulator, then loads a year of made-up data up to today into it
+seed-year: reset
     @{{ just_executable() }} seed "$(cat tools/seed-year.sql)"
 
-# Loads the made-up year into a new database, target/seed.db, without an emulator, and shows its row counts
+# Loads the week of the training designs on top of that year, and sets the clock to its Thursday, 18 February 2027
+seed-week: (clock "2027-02-18 07:30:00") seed-year
+    @{{ just_executable() }} seed "$(cat tools/seed-week.sql)"
+
+# Loads the made-up year into a new database, target/seed.db, without an emulator, and shows its row counts; tries the design week on a copy
 try-seed:
     rm -f target/seed.db*
     HUGIN_DB="$PWD/target/seed.db" cargo test --quiet -p hugin-bridge --lib -- --ignored new_database > /dev/null
     sqlite3 -bail target/seed.db < tools/seed-year.sql
+    cp target/seed.db target/seed-week.db
+    sqlite3 -bail -cmd "PRAGMA foreign_keys = ON" target/seed-week.db < tools/seed-week.sql
     sqlite3 target/seed.db "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name" | while read -r table; do echo "$table $(sqlite3 target/seed.db "SELECT count(*) FROM \"$table\"")"; done | column -t
 
 # Asks the coach a question about the data of `just try-seed` with the key in the file $HUGIN_CLAUDE_KEY, and shows what it looks up, answers, proposes and costs: `just ask <question> sonnet`. $HUGIN_NOW, such as 2026-12-23T18:30:00, is the time it is asked at, else now. `after` goes on with the last conversation: `go-on`, or `accept`, `decline` or `take-back` for its cards first

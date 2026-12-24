@@ -1,5 +1,4 @@
--- A year of made-up data up to today, for the emulator: `just seed-year`. Replaces what is there.
-DELETE FROM habit_timer; DELETE FROM habit_day; DELETE FROM habit_rule; DELETE FROM habit; DELETE FROM entry_original; DELETE FROM entry_ingredient; DELETE FROM food_entry; DELETE FROM plate_original; DELETE FROM plate_ingredient; DELETE FROM plate_entry; DELETE FROM weight_entry; DELETE FROM target; DELETE FROM expenditure; DELETE FROM food_day; DELETE FROM checkin_chosen_tag; DELETE FROM checkin; DELETE FROM daily_metric; DELETE FROM recipe_ingredient; DELETE FROM recipe; DELETE FROM checkin_dismissed; DELETE FROM plan_week; DELETE FROM plan_workout; DELETE FROM plan_date; DELETE FROM typical_week; DELETE FROM typical_workout; DELETE FROM activity; DELETE FROM plan_actual; DELETE FROM plan_refused; DELETE FROM plan_eased; DELETE FROM plan_adapted; DELETE FROM activity_climb; DELETE FROM plan_change; DELETE FROM setting WHERE key IN('plan_kept','calories_follow_training'); DELETE FROM training_day;
+-- A year of made-up data up to today, for the emulator: `just seed-year`. Needs a new database.
 CREATE TEMP TABLE d AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<370) SELECT i, date(date('now','localtime'),'-'||i||' days') day FROM n;
 INSERT INTO weight_entry SELECT printf('01900000-0000-7000-8001-%012x',i),day,80000+i*12+abs(random()%600),0,NULL FROM d;
 INSERT INTO habit(id,name,icon,created_day,updated_at,counts_earlier) VALUES
@@ -30,7 +29,7 @@ INSERT INTO habit_day(id,habit_id,day,amount,updated_at) SELECT printf('01900000
 INSERT INTO habit_day(id,habit_id,day,amount,updated_at) SELECT printf('01900000-0000-7000-8111-%012x',i),'01900000-0000-7000-8002-00000000000a',day,1+(i%2),0 FROM d WHERE i%4=1;
 CREATE TEMP TABLE f(meal,name,kcal,p,c,f,fi,su,sa,g,k);
 INSERT INTO f VALUES('breakfast','Oats',370,13,59,7,10,1,0.02,80,1),('breakfast','Skyr',63,11,4,0.2,0,4,0.1,250,2),('breakfast','Blueberries',46,0.6,9.5,0.4,3,8,0,125,3),('lunch','Lentil soup',95,6,13,2,4,2,0.9,450,4),('lunch','Rye bread',220,6,43,1.2,8,2,1.2,90,5),('dinner','Pasta',355,12.5,71,1.8,3,3,0.02,120,6),('dinner','Tomato sauce',52,1.5,7,1.9,1.6,6,0.9,200,7),('dinner','Parmesan',402,35,0,29,0,0,1.6,30,8),('snacks','Banana',90,1.1,20,0.3,2.3,17,0,120,9),('snacks','Almonds',610,24,6,53,11,5,0.02,30,10);
-INSERT INTO own_food SELECT printf('01900000-0000-7000-8004-%012x',k),name,'g',kcal,p,c,f,fi,su,sa,0,NULL,NULL FROM f WHERE true ON CONFLICT DO NOTHING;
+INSERT INTO own_food SELECT printf('01900000-0000-7000-8004-%012x',k),name,'g',kcal,p,c,f,fi,su,sa,0,NULL,NULL FROM f;
 INSERT INTO food_entry(id,day,meal,food,name,base,kcal,protein,carbs,fat,fibre,sugar,salt,quantity,updated_at)
  SELECT printf('01900000-0000-7000-%04x-%012x',0x8200+f.k,d.i),d.day,f.meal,'own:'||printf('01900000-0000-7000-8004-%012x',k),f.name,'g',kcal,p,c,f,fi,su,sa,g+abs(random()%30),0 FROM d JOIN f WHERE (d.i<>3 OR f.k=1);
 INSERT INTO food_entry(id,day,meal,food,name,base,kcal,protein,carbs,fat,fibre,sugar,salt,quantity,updated_at)
@@ -93,5 +92,5 @@ INSERT INTO a SELECT 9000009999,date(monday,'2 days'),'walk',i,'3',2700,3600,20 
 INSERT INTO activity(id,day,started_local,type,seconds,moving_seconds,metres,climb,kcal,load,zone_1,zone_2,zone_3,zone_4,zone_5)
  SELECT id,day,day||'T18:00:00',CASE kind WHEN 'run' THEN 'running' WHEN 'hike' THEN 'hiking' WHEN 'walk' THEN 'walking' WHEN 'treadmill' THEN 'treadmill_running' WHEN 'bike' THEN 'road_biking' ELSE 'strength_training' END,
   s*1.05,s,m,c,s/6,s/40,s*0.25,s*(CASE WHEN i=9 AND wd='6' THEN 0.15 ELSE 0.6 END),s*(CASE WHEN i=9 AND wd='6' THEN 0.35 ELSE 0.1 END),s*(CASE WHEN i=9 AND wd='6' THEN 0.25 ELSE 0.05 END),0 FROM a;
-INSERT OR REPLACE INTO metric_complete(key,from_day,until_day) SELECT 'activity',min(monday),date('now','localtime') FROM w;
-INSERT OR REPLACE INTO metric_complete(key,from_day,until_day) SELECT 'steps',min(day),date('now','localtime') FROM d;
+INSERT INTO metric_complete(key,from_day,until_day) SELECT 'activity',min(monday),date('now','localtime') FROM w;
+INSERT INTO metric_complete(key,from_day,until_day) SELECT 'steps',min(day),date('now','localtime') FROM d;
