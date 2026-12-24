@@ -1,5 +1,5 @@
 ---
-status: ready
+status: in-progress
 ---
 
 # Plan against actual
@@ -9,9 +9,9 @@ See for each workout and week of the plan what was really done, and whether the 
 ## Behaviour
 
 Workouts
-- A Garmin activity completes a planned workout of its day: first one of the same type, then for runs, hikes and races any on foot, the longest first. One activity completes one workout.
-- A workout below half its planned time, or distance if it has no time, is "shorter than planned". One on a past day without an activity is "not done", but only once the watch has uploaded that day.
-- In the workout's sheet an activity can be linked or unlinked, and a workout without one can be marked as done, then with its planned values. What is set by hand stays, also after a sync.
+- A Garmin activity completes a planned workout of its day: first one of the same type, then for runs, hikes and races any on foot, the longest first. One activity completes one workout. A walk is on foot.
+- A workout below half its planned time, or distance if it has no time, is "shorter than planned". One on a past day without an activity is "not done", but only once the watch has uploaded that day, for which it waits a week.
+- In the workout's sheet an activity can be linked or unlinked, and a workout without one can be marked as done, then with its planned values until an activity matches it. An unlinked activity never matches that workout again, another one can. What is set by hand stays, also after a sync or another plan with the workout in the same place, until it is taken back.
 - Activities without a workout show below the day as extra and count too.
 
 Week

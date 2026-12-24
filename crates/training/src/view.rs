@@ -5,8 +5,10 @@ use jiff::ToSpan;
 use jiff::civil::Date;
 
 use crate::TrainingError;
+use crate::actual::Actual;
 use crate::fill::{CLIMB_STEP, MINUTES_STEP};
 use crate::hint::{Hint, hints};
+use crate::load::{Growth, load};
 use crate::plan::{
     DateKind, KeyDate, Kind, Plan, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
 };
@@ -18,6 +20,8 @@ pub struct Card {
     pub workouts: Vec<Workout>,
     /// The next race, or the one that is on.
     pub race: Option<Race>,
+    /// How many times the usual load the last week had, if that is rising too fast.
+    pub too_fast: Option<f64>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -116,8 +120,12 @@ pub struct WeekRow {
     pub is_this_week: bool,
     /// On foot: the target, or what is planned without one. None if there is neither.
     pub minutes: Option<u32>,
-    /// Of the week with the most, for the bar.
+    /// Of the week with the most, planned or done, for the bar.
     pub share: f64,
+    /// What was done on foot in a week that is over. None if nothing is known of it.
+    pub done: Option<u32>,
+    /// On the scale of `share`.
+    pub done_share: Option<f64>,
 }
 
 /// None without a plan.
@@ -139,7 +147,9 @@ pub fn card(store: &Store, today: Date) -> Result<Option<Card>, TrainingError> {
         .into_iter()
         .map(|date| date.draft)
         .find(|date| date.kind == DateKind::Race && date.last_day >= today);
+    let load = load(store, today)?.filter(|load| load.growth == Growth::TooFast);
     Ok(Some(Card {
+        too_fast: load.map(|load| load.ratio),
         workouts: ahead.take_while(|w| Some(w.draft.day) == day).collect(),
         race: race.map(|race| Race {
             days_left: u32::try_from((race.first_day - today).get_days()).unwrap_or_default(),
@@ -164,6 +174,14 @@ pub fn key_date(store: &Store, id: &str) -> Result<Option<KeyDate>, TrainingErro
 pub fn week(store: &Store, day: Date, today: Date) -> Result<WeekPage, TrainingError> {
     let plan = Plan::load(store.conn())?;
     let monday = monday_of(day);
+    let actual = Actual::load(store.conn())?;
+    // As filling counts them.
+    let mut sized = plan.workouts.clone();
+    for workout in &mut sized {
+        if let Some(done) = actual.as_linked(workout) {
+            workout.draft = done;
+        }
+    }
     let state = match (plan.weeks.first(), plan.weeks.last()) {
         (Some((first_monday, _)), _) if monday < *first_monday => WeekState::BeforePlan {
             first_monday: *first_monday,
@@ -174,7 +192,7 @@ pub fn week(store: &Store, day: Date, today: Date) -> Result<WeekPage, TrainingE
         (None, _) | (_, None) => WeekState::NoPlan,
         _ => match plan.weeks.iter().find(|(m, _)| *m == monday) {
             Some((_, week)) => WeekState::InPlan {
-                targets: Box::new(targets(&plan, monday, week)),
+                targets: Box::new(targets(&sized, monday, week)),
                 filled_from: typical_week_name(store, week)?,
                 week: week.clone(),
             },
@@ -208,6 +226,8 @@ fn typical_week_name(store: &Store, week: &WeekDraft) -> Result<Option<String>, 
 
 pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
     let plan = Plan::load(store.conn())?;
+    let actual = Actual::load(store.conn())?;
+    let completing = actual.completing(&plan.workouts);
     let weeks: Vec<_> = plan
         .weeks
         .into_iter()
@@ -224,13 +244,20 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
                 is_this_week: monday == monday_of(today),
                 minutes: week.minutes.or((planned > 0).then_some(planned)),
                 share: 0.0,
+                done: actual.past_minutes(monday, &plan.workouts, &completing, today),
+                done_share: None,
             }
         })
         .collect();
-    let most = weeks.iter().filter_map(|w| w.minutes).max().unwrap_or(0);
+    let sizes = weeks.iter().flat_map(|w| [w.minutes, w.done]);
+    let most = sizes.flatten().max().unwrap_or(0);
     let weeks = weeks.into_iter().map(|week| {
         let share = share(week.minutes.unwrap_or(0), most).unwrap_or(0.0);
-        Item::Week(WeekRow { share, ..week })
+        Item::Week(WeekRow {
+            share,
+            done_share: week.done.and_then(|done| self::share(done, most)),
+            ..week
+        })
     });
     let mut items: Vec<_> = weeks
         .chain(plan.dates.into_iter().map(Item::Date))
@@ -248,9 +275,9 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
     Ok(Overview { items, open_at })
 }
 
-pub(crate) fn targets(plan: &Plan, monday: Date, week: &WeekDraft) -> Targets {
+pub(crate) fn targets(workouts: &[Workout], monday: Date, week: &WeekDraft) -> Targets {
     let sunday = sunday_of(monday);
-    let planned = plan.workouts.iter().map(|w| &w.draft);
+    let planned = workouts.iter().map(|w| &w.draft);
     let planned: Vec<_> = planned
         .filter(|w| (monday..=sunday).contains(&w.day))
         .collect();
@@ -298,7 +325,7 @@ fn minutes_on_foot<'a>(workouts: impl Iterator<Item = &'a WorkoutDraft>) -> u32 
 }
 
 /// At most 1, None of nothing.
-fn share(part: u32, whole: u32) -> Option<f64> {
+pub(crate) fn share(part: u32, whole: u32) -> Option<f64> {
     (whole > 0).then(|| (f64::from(part) / f64::from(whole)).min(1.0))
 }
 
@@ -311,7 +338,7 @@ mod tests {
     use jiff::civil::date;
 
     use super::*;
-    use crate::fixture::{add_date, add_weeks, add_workout, edit, store, workout};
+    use crate::fixture::{add_date, add_weeks, add_workout, done, edit, publish, store, workout};
     use crate::save_week;
 
     /// The week from here holds New Year.
@@ -410,6 +437,23 @@ mod tests {
         assert_eq!(shown(0), both);
         assert_eq!(shown(1), [(day(8), Kind::Bike)]);
         assert_eq!(shown(9), []);
+    }
+
+    #[test]
+    fn the_card_warns_only_of_a_load_that_rises_too_fast() {
+        let store = store();
+        add_weeks(&store, &[MONDAY]);
+        let warns = |this_week| {
+            for (id, offset, load) in [(1, -30, 0.0), (2, -10, 100.0), (3, 0, this_week)] {
+                let mut run = done(id, day(offset), "running", 60, 0);
+                run.load = Some(load);
+                publish(&store, &run);
+            }
+            card(&store, MONDAY).unwrap().unwrap().too_fast
+        };
+        // 60 against (100 + 60) / 4 is 1.5.
+        assert_eq!(warns(60.0), None);
+        assert_eq!(warns(100.0), Some(2.0));
     }
 
     #[test]

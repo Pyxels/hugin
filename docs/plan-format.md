@@ -1,6 +1,6 @@
 # Plan file
 
-A JSON file with the whole training plan. Importing it replaces the plan, past weeks included. Typical weeks stay, but no imported week uses one.
+A JSON file with the whole training plan. Importing it replaces the plan, past weeks included. Typical weeks stay, but no imported week uses one. A workout linked, unlinked or marked as done stays so if the file has one of its type at the same place on its day.
 
 ```json
 {

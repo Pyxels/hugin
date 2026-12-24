@@ -28,6 +28,7 @@ mod habits;
 mod health;
 mod label;
 mod plan;
+mod plan_actual;
 mod product;
 mod recipe;
 mod settings;

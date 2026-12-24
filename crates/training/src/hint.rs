@@ -31,11 +31,11 @@ pub(crate) fn hints(plan: &Plan, monday: Date) -> Vec<Hint> {
     let before = plan.weeks.iter().rev();
     let before = before
         .filter(|(earlier, week)| *earlier < monday && !week.is_lighter)
-        .map(|(earlier, week)| targets(plan, *earlier, week))
+        .map(|(earlier, week)| targets(&plan.workouts, *earlier, week))
         .next();
     let mut hints = Vec::new();
     if let Some(before) = before {
-        let now = targets(plan, monday, week);
+        let now = targets(&plan.workouts, monday, week);
         let minutes = percent_more(&now.minutes, &before.minutes);
         hints.extend(minutes.map(|percent| Hint::MoreMinutes { percent }));
         let climb = percent_more(&now.climb, &before.climb);

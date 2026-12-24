@@ -1,6 +1,7 @@
 //! What the tests of this crate share.
 
-use hugin_store::Store;
+use hugin_store::activity::{self, Activity};
+use hugin_store::{Store, metric};
 use jiff::civil::{Date, Weekday};
 use uuid::Uuid;
 
@@ -10,7 +11,29 @@ use crate::{
 };
 
 pub fn store() -> Store {
-    Store::open_in_memory(&[crate::MIGRATIONS]).unwrap()
+    let modules = [metric::MIGRATIONS, activity::MIGRATIONS, crate::MIGRATIONS];
+    Store::open_in_memory(&modules).unwrap()
+}
+
+/// An activity as Garmin gives it, with minutes moving and metres.
+pub fn done(id: i64, day: Date, sport: &str, minutes: u32, metres: u32) -> Activity {
+    Activity {
+        id,
+        day,
+        started: None,
+        kind: Some(sport.to_owned()),
+        seconds: Some(f64::from(minutes * 60 + 300)),
+        moving_seconds: Some(f64::from(minutes * 60)),
+        metres: Some(f64::from(metres)),
+        climb: None,
+        kcal: None,
+        load: None,
+        zones: [None; 5],
+    }
+}
+
+pub fn publish(store: &Store, done: &Activity) {
+    activity::publish(store.conn(), done).unwrap();
 }
 
 pub fn edit(today: Date) -> Edit {

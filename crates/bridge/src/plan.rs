@@ -15,6 +15,8 @@ pub struct PlanCard {
     pub workouts: Vec<PlanWorkout>,
     /// The next race, or the one that is on.
     pub race: Option<PlanRace>,
+    /// How many times the usual load the last week had, if that is rising too fast.
+    pub too_fast: Option<f64>,
 }
 
 #[derive(uniffi::Record)]
@@ -138,6 +140,10 @@ pub struct PlanWeekRow {
     pub minutes: Option<u32>,
     /// The length of the bar, 0 to 1.
     pub share: f64,
+    /// What was done on foot in a week that is over. None if nothing is known of it.
+    pub done: Option<u32>,
+    /// The length of its bar, on the same scale.
+    pub done_share: Option<f64>,
 }
 
 /// Here and in the other drafts an empty text counts as none.
@@ -347,6 +353,7 @@ impl Hugin {
     pub fn plan_card(&self, today: Date) -> Result<Option<PlanCard>, BridgeError> {
         let card = training::card(&self.store(), today)?;
         Ok(card.map(|card| PlanCard {
+            too_fast: card.too_fast,
             workouts: card.workouts.into_iter().map(Into::into).collect(),
             race: card.race.map(|race| PlanRace {
                 name: race.name,
@@ -674,6 +681,8 @@ impl From<training::WeekRow> for PlanWeekRow {
             is_this_week: week.is_this_week,
             minutes: week.minutes,
             share: week.share,
+            done: week.done,
+            done_share: week.done_share,
         }
     }
 }

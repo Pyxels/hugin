@@ -6,10 +6,12 @@ use rusqlite::{Connection, Transaction};
 use uuid::Uuid;
 
 use crate::TrainingError;
+use crate::actual::Actual;
 use crate::edit::write_workout;
 use crate::fill::{Week, fill};
 use crate::plan::{
-    DateDraft, DateKind, Kind, Plan, WeekDraft, Workout, monday_of, sunday_of, workout_of,
+    DateDraft, DateKind, Kind, Plan, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
+    workout_of,
 };
 use crate::typical::{self, TypicalWorkout};
 
@@ -53,6 +55,8 @@ struct Entry {
     state: State,
     /// The typical workout and the day it was filled for, wherever it is now.
     from: Option<(String, Date)>,
+    /// As it was done, if an activity is linked to it. Then it stays, also before its day.
+    done: Option<WorkoutDraft>,
 }
 
 /// What the weeks are filled around.
@@ -98,7 +102,7 @@ impl Entry {
     /// Whether filling the days ahead anew would undo what the user did.
     fn is_own_change(&self, ahead: Ahead, typical: &[TypicalWorkout], races: &[DateDraft]) -> bool {
         let is_known = |id| typical.iter().any(|w| w.id.as_deref() == Some(id));
-        if self.state == State::Filled || self.is_race(races) {
+        if self.state == State::Filled || self.done.is_some() || self.is_race(races) {
             return false;
         }
         let is_replaced = self.state == State::Own && ahead.has(self.day());
@@ -181,6 +185,7 @@ fn write(
         .filter(|entry| entry.state != State::Removed && monday_of(entry.day()) == monday);
     let (fixed, replaced): (Vec<_>, Vec<_>) = in_week.partition(|entry| {
         !ahead.has(entry.day())
+            || entry.done.is_some()
             || (entry.state == State::Own && (keeps || entry.is_race(&stock.races)))
     });
     // Whether the typical workout this one stands for is filled again beside or instead of it.
@@ -188,13 +193,16 @@ fn write(
         let day = entry.stands_for(monday).map(|(_, day)| day);
         !keeps
             && entry.state != State::Filled
+            && entry.done.is_none()
             && !entry.is_race(&stock.races)
             && day.is_some_and(|day| ahead.has(day))
     };
     let is_placed = |workout: &TypicalWorkout| {
         stock.entries.iter().any(|entry| {
             entry.stands_for(monday).is_some_and(|(id, day)| {
-                let stays = day <= today || (entry.state != State::Filled && !is_undone(entry));
+                let stays = day <= today
+                    || entry.done.is_some()
+                    || (entry.state != State::Filled && !is_undone(entry));
                 workout.id.as_deref() == Some(id) && stays
             })
         })
@@ -203,7 +211,10 @@ fn write(
         monday,
         targets,
         typical: typical.iter().filter(|w| !is_placed(w)).collect(),
-        fixed: fixed.iter().map(|entry| &entry.workout.draft).collect(),
+        fixed: fixed
+            .iter()
+            .map(|entry| entry.done.as_ref().unwrap_or(&entry.workout.draft))
+            .collect(),
         dates: stock.dates.iter().collect(),
     };
     let filled = fill(&week, today);
@@ -252,6 +263,7 @@ fn write(
 }
 
 fn entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
+    let actual = Actual::load(conn)?;
     conn.prepare(
         "SELECT id, day, kind, is_hard, minutes, distance, climb, note, state, typical_workout,
              filled_day
@@ -260,9 +272,12 @@ fn entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
     .query_map((), |row| {
         let from: Option<String> = row.get(9)?;
         let day: Option<Date> = row.get(10)?;
+        let (workout, state) = (workout_of(row)?, row.get(8)?);
+        let done = actual.as_linked(&workout);
         Ok(Entry {
-            workout: workout_of(row)?,
-            state: row.get(8)?,
+            done: done.filter(|_| state != State::Removed),
+            workout,
+            state,
             from: from.zip(day),
         })
     })?

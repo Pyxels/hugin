@@ -1,5 +1,5 @@
 //! The training plan: weeks with targets, their workouts, the dates everything leads to, the
-//! typical weeks it is filled from, and the file a plan is read from.
+//! typical weeks it is filled from, the file a plan is read from, and what was done of it.
 
 use hugin_store::{Holding, Migrations, Store};
 use jiff::civil::Date;
@@ -7,6 +7,8 @@ use jiff::civil::Date;
 #[macro_use]
 mod named;
 
+mod activity;
+mod actual;
 mod edit;
 mod file;
 mod fill;
@@ -14,6 +16,7 @@ mod fill;
 mod fixture;
 mod hint;
 mod json;
+mod load;
 mod number;
 mod plan;
 mod refill;
@@ -21,11 +24,17 @@ mod spread;
 mod typical;
 mod view;
 
+pub use activity::{Activity, Climb, activity, climb_of_incline, set_climb};
+pub use actual::{
+    ByHand, Choice, Correction, DayActual, Outcome, Progress, Totals, WeekActual, WorkoutActual,
+    WorkoutSheet, correct, week_actual, workout_sheet,
+};
 pub use edit::{
     add_week, delete_date, delete_week, delete_workout, replace, save_date, save_week, save_workout,
 };
 pub use file::{FileError, PlanFile, Problem, read};
 pub use hint::Hint;
+pub use load::{EasyShare, Growth, Load, Part, load};
 pub use number::Number;
 pub use plan::{DateDraft, DateKind, KeyDate, Kind, WeekDraft, Workout, WorkoutDraft};
 pub use refill::{Edit, OwnChanges, Saved, refill_week};
@@ -106,6 +115,32 @@ pub const MIGRATIONS: Migrations = Migrations {
         ALTER TABLE plan_workout ADD COLUMN typical_workout TEXT;
         ALTER TABLE plan_workout ADD COLUMN filled_day TEXT;
         ALTER TABLE plan_workout ADD COLUMN state TEXT NOT NULL DEFAULT 'own'",
+        // What the user said about a workout and about the climbing of an activity. All name
+        // Garmin's id of the activity, also while Garmin does not have it.
+        "CREATE TABLE plan_actual (
+            id TEXT PRIMARY KEY,
+            workout TEXT NOT NULL UNIQUE,
+            how TEXT NOT NULL,
+            activity INTEGER,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER
+        ) STRICT;
+        CREATE TABLE plan_refused (
+            id TEXT PRIMARY KEY,
+            workout TEXT NOT NULL,
+            activity INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER,
+            UNIQUE (workout, activity)
+        ) STRICT;
+        CREATE TABLE activity_climb (
+            id TEXT PRIMARY KEY,
+            activity INTEGER NOT NULL UNIQUE,
+            metres INTEGER,
+            incline REAL,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER
+        ) STRICT",
     ],
 };
 

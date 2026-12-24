@@ -7,6 +7,7 @@ use rusqlite::{Connection, OptionalExtension};
 use uuid::Uuid;
 
 use crate::TrainingError;
+use crate::actual::carry_over;
 use crate::file::PlanFile;
 use crate::plan::{
     DateDraft, DateKind, Plan, WeekDraft, WorkoutDraft, monday_of, sunday_of, workout_of,
@@ -165,8 +166,9 @@ fn date_of(conn: &Connection, id: &str) -> rusqlite::Result<Option<DateDraft>> {
     Ok(dates.find(|date| date.id == id).map(|date| date.draft))
 }
 
-/// Replaces the whole plan, past weeks included. Typical weeks stay, but no week uses one. `new_id`
-/// gives rising ids, which keep the workouts of a day in the order of the file.
+/// Replaces the whole plan, past weeks included. Typical weeks stay, but no week uses one. What was
+/// set by hand about a workout goes over to the one in its place. `new_id` gives rising ids, which
+/// keep the workouts of a day in the order of the file.
 pub fn replace(
     store: &Store,
     new_id: fn() -> Uuid,
@@ -174,6 +176,7 @@ pub fn replace(
     file: &PlanFile,
 ) -> Result<(), TrainingError> {
     let tx = store.conn().unchecked_transaction()?;
+    let before = Plan::load(&tx)?.workouts;
     for table in ["plan_week", "plan_workout", "plan_date"] {
         tx.execute(
             &format!(
@@ -196,6 +199,7 @@ pub fn replace(
     for date in &file.dates {
         write_date(&tx, &new_id().to_string(), now, date)?;
     }
+    carry_over(&tx, now, &before, &Plan::load(&tx)?.workouts)?;
     Ok(tx.commit()?)
 }
 

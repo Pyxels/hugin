@@ -36,6 +36,7 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 
 - One plan: weeks with targets for hours, climbing and the longest day, the workouts of each day, and key dates such as races.
 - Typical weeks fill the days to come and are fitted to the targets, by fixed calculation.
+- Garmin activities complete the workouts. Each week shows what is done against its targets, how much was easy, and whether the load grows too fast.
 - A JSON file (`docs/plan-format.md`) replaces it.
 
 ### Data
