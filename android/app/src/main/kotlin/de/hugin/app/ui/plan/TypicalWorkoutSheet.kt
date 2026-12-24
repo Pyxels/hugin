@@ -103,7 +103,7 @@ fun TypicalWorkoutSheet(
             input,
             error,
             onEdited = { error = null },
-            kinds = PlanWorkoutKind.entries - PlanWorkoutKind.RACE,
+            kinds = PlanWorkoutKind.entries,
         ) {
             Column {
                 Appearing(canPlanWorkoutBeLong(input.kind, input.isHard)) {

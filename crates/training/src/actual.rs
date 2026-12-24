@@ -15,7 +15,7 @@ use crate::TrainingError;
 use crate::activity::{Activity, activities, whole_minutes};
 use crate::fill::{CLIMB_STEP, MINUTES_STEP};
 use crate::load::{EasyShare, easy_share, is_mostly_above_easy};
-use crate::plan::{Kind, Plan, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of};
+use crate::plan::{Kind, Plan, WORKOUTS, Workout, WorkoutDraft, monday_of, sunday_of};
 use crate::view::share;
 
 named!(
@@ -174,7 +174,6 @@ pub fn week_actual(store: &Store, day: Date, today: Date) -> Result<WeekActual, 
     let actual = Actual::load(store.conn())?;
     let completing = actual.completing(&plan.workouts);
     let monday = monday_of(day);
-    let targets = plan.weeks.iter().find(|(m, _)| *m == monday);
     let in_week = |day: Date| monday_of(day) == monday;
     let on_foot = actual
         .activities
@@ -182,7 +181,6 @@ pub fn week_actual(store: &Store, day: Date, today: Date) -> Result<WeekActual, 
         .filter(|a| in_week(a.day) && a.kind.is_on_foot());
     let day = |day: Date| {
         let workouts = plan.workouts.iter().filter(|w| w.draft.day == day);
-        let extra = actual.activities.iter().filter(|a| a.day == day);
         DayActual {
             day,
             workouts: workouts
@@ -191,10 +189,7 @@ pub fn week_actual(store: &Store, day: Date, today: Date) -> Result<WeekActual, 
                     workout: workout.clone(),
                 })
                 .collect(),
-            extra: extra
-                .filter(|a| !completing.values().any(|used| used.id == a.id))
-                .cloned()
-                .collect(),
+            extra: actual.extras(day, &completing).cloned().collect(),
         }
     };
     let no_climb = own_without_climb(store.conn())?;
@@ -212,9 +207,9 @@ pub fn week_actual(store: &Store, day: Date, today: Date) -> Result<WeekActual, 
             distance: has_distance.then(|| done.distances.values().sum::<f64>().round() as u32),
             load: (!loads.is_empty()).then(|| loads.iter().sum()),
         }),
-        totals: targets.map(|(_, week)| {
-            actual.totals(monday, week, &plan.workouts, &completing, today, &no_climb)
-        }),
+        totals: plan
+            .week(monday)
+            .map(|_| actual.totals(monday, &plan, &completing, today, &no_climb)),
         easy_share: easy_share(on_foot),
         days: (0..7)
             .map(|days| day(monday.saturating_add(days.days())))
@@ -224,10 +219,9 @@ pub fn week_actual(store: &Store, day: Date, today: Date) -> Result<WeekActual, 
 
 /// The own workouts that say no climbing. A filled one without it has none.
 pub(crate) fn own_without_climb(conn: &Connection) -> rusqlite::Result<HashSet<String>> {
-    conn.prepare(
-        "SELECT id FROM plan_workout
-         WHERE state = 'own' AND climb IS NULL AND deleted_at IS NULL",
-    )?
+    conn.prepare(&format!(
+        "SELECT id FROM {WORKOUTS} WHERE state = 'own' AND climb IS NULL"
+    ))?
     .query_map((), |row| row.get(0))?
     .collect()
 }
@@ -450,8 +444,7 @@ impl Actual {
     }
 
     /// First what is linked by hand. Then on each day the longest activity goes to the longest
-    /// workout, first of the same type, then of any on foot. A race comes before the other workouts
-    /// and takes runs first. What was unlinked is never matched again, and one that is skipped takes
+    /// workout, first of the same type, then of any on foot. A race comes before the other workouts. What was unlinked is never matched again, and one that is skipped takes
     /// nothing.
     pub fn completing<'a>(&'a self, workouts: &'a [Workout]) -> Completing<'a> {
         let mut completing = HashMap::new();
@@ -479,12 +472,9 @@ impl Actual {
             open.sort_by_key(|w| {
                 let planned = Effort::planned(&w.draft);
                 let size = size(planned.seconds, planned.metres);
-                Reverse((w.draft.kind == Kind::Race, size))
+                Reverse((w.race.is_some(), size))
             });
-            let is_same = |w: &Workout, a: &Activity| match w.draft.kind {
-                Kind::Race => a.kind == Kind::Run,
-                kind => a.kind == kind,
-            };
+            let is_same = |w: &Workout, a: &Activity| a.kind == w.draft.kind;
             let are_on_foot =
                 |w: &Workout, a: &Activity| w.draft.kind.is_on_foot() && a.kind.is_on_foot();
             for fits in [
@@ -505,6 +495,22 @@ impl Actual {
             }
         }
         completing
+    }
+
+    /// What was done on `day` and completes no workout.
+    pub fn extras<'a>(
+        &'a self,
+        day: Date,
+        completing: &'a Completing<'a>,
+    ) -> impl Iterator<Item = &'a Activity> {
+        let is_extra =
+            move |a: &&Activity| a.day == day && !completing.values().any(|used| used.id == a.id);
+        self.activities.iter().filter(is_extra)
+    }
+
+    /// Whether anything comes from a watch.
+    pub fn has_watch(&self) -> bool {
+        self.complete.is_some()
     }
 
     /// None for a rest.
@@ -558,17 +564,18 @@ impl Actual {
         is_past && self.by_hand.get(&workout.id) == Some(&ByHand::Done)
     }
 
-    /// What the week of `monday` in the plan has in all. `no_climb` are the workouts of
+    /// What the week of `monday` has in all. `plan` is as the screens show it. `no_climb` are the workouts of
     /// [`own_without_climb`].
     pub fn totals(
         &self,
         monday: Date,
-        week: &WeekDraft,
-        workouts: &[Workout],
+        plan: &Plan,
         completing: &Completing<'_>,
         today: Date,
         no_climb: &HashSet<String>,
     ) -> Totals {
+        let workouts = &plan.workouts;
+        let week = plan.week(monday).cloned().unwrap_or_default();
         let efforts = self.efforts(monday, workouts, completing, today);
         let is_known = self.is_known(monday, &efforts, today);
         let done = Sums::of(&efforts);
@@ -584,7 +591,7 @@ impl Actual {
             .collect();
         let efforts: Vec<_> = ahead.iter().map(|w| Effort::planned(&w.draft)).collect();
         let planned = Sums::of(&efforts);
-        let can_be_off = week.typical_week.is_some() && sunday_of(monday) >= today;
+        let can_be_off = plan.typical_of(&week).is_some() && sunday_of(monday) >= today;
         let add = |target: Option<u32>, done: Option<u32>, planned: u32, step, lacks_some| {
             let total = done.unwrap_or(0) + planned;
             // Less than a step is only rounding.
@@ -808,12 +815,12 @@ mod tests {
 
     use super::*;
     use crate::fixture::{
-        add_build_week, add_typical_week, add_weeks, add_workout, build, done, edit, minutes,
-        publish, store, typical, workout, workouts,
+        add_build_week, add_typical_week, add_weeks, add_workout, build, date_of, done, edit,
+        minutes, publish, store, typical, workout, workouts,
     };
     use crate::{
-        Climb, Item, OwnChanges, Saved, WeekDraft, overview, read, refill_week, replace, save_week,
-        save_workout, set_climb,
+        Climb, DateDraft, DateKind, Item, Source, WeekDraft, overview, read, replace, replace_own,
+        save_date, save_week, save_workout, set_climb,
     };
 
     /// The week from here holds New Year.
@@ -869,7 +876,7 @@ mod tests {
             &'a [i64],
             &'a [i64],
         );
-        let cases: [Case<'_>; 11] = [
+        let cases: [Case<'_>; 9] = [
             // Two workouts, each with its type.
             (
                 &[(Kind::Run, 40), (Kind::Strength, 30)],
@@ -912,14 +919,6 @@ mod tests {
                 &[0, 1],
                 &[],
             ),
-            // A race takes the longest run, however short it is planned.
-            (
-                &[(Kind::Run, 60), (Kind::Race, 40)],
-                &[("running", 15), ("running", 45)],
-                &[1, 2],
-                &[],
-            ),
-            (&[(Kind::Race, 300)], &[("hiking", 300)], &[1], &[]),
             // Not on foot only the same type fits.
             (
                 &[(Kind::Touring, 60), (Kind::Bike, 60), (Kind::Other, 60)],
@@ -953,6 +952,32 @@ mod tests {
             extra.push(99);
             assert_eq!(matched(&store), (expected.to_vec(), extra), "{done_ones:?}");
         }
+    }
+
+    #[test]
+    fn a_race_takes_the_longest_of_its_sport_first() {
+        let is_done_by = |sport, others: &[(Kind, u32)], done_ones: &[(&str, u32)]| {
+            let store = store();
+            add_weeks(&store, &[MONDAY]);
+            let race = DateDraft {
+                sport: Some(sport),
+                minutes: Some(40),
+                ..date_of(DateKind::Race, day(2))
+            };
+            save_date(&store, &edit(MONDAY), "race", race).unwrap();
+            for (kind, minutes) in others {
+                add_workout(&store, planned(2, *kind, *minutes));
+            }
+            for (id, (sport, minutes)) in (1..).zip(done_ones) {
+                publish(&store, &done(id, day(2), sport, *minutes, 0));
+            }
+            matched(&store).0
+        };
+        let runs = [("running", 15), ("running", 45)];
+        assert_eq!(is_done_by(Kind::Run, &[(Kind::Run, 60)], &runs), [2, 1]);
+        assert_eq!(is_done_by(Kind::Run, &[], &[("hiking", 300)]), [1]);
+        let ride = [("running", 90), ("road_biking", 60)];
+        assert_eq!(is_done_by(Kind::Bike, &[], &ride), [2]);
     }
 
     #[test]
@@ -1066,7 +1091,7 @@ mod tests {
             {"day": "2026-12-29", "type": "run", "minutes": 20},
             {"day": "2026-12-31", "type": "strength"},
             {"day": "2027-01-01", "type": "bike"}]}"#;
-        replace(&store, Uuid::now_v7, 3, &read(file.as_bytes()).unwrap()).unwrap();
+        replace(&store, &edit(LATER), &read(file.as_bytes()).unwrap()).unwrap();
         assert_eq!(matched(&store), (vec![2, 0, 1, -1, 0], vec![]));
         assert_eq!(matched(&store).0.len(), 5);
     }
@@ -1146,18 +1171,14 @@ mod tests {
         // It stays as it was, so only Tuesday grows.
         let usual = |tuesday| [(2, tuesday), (3, 60), (4, 30), (5, 60), (6, 90), (7, 100)];
         assert_eq!(minutes(&store, MONDAY), usual(60));
-        let anew = crate::Edit {
-            own_changes: Some(OwnChanges::Replace),
-            ..before
-        };
-        refill_week(&store, &anew, MONDAY).unwrap();
+        replace_own(&store, &before, MONDAY).unwrap();
         assert_eq!(matched(&store).0[3], 1);
         // Shorter than planned, it leaves more to the others, and what they add up to fits.
         publish(&store, &done(1, MONDAY, "running", 40, 6000));
         save_week(&store, &before, MONDAY, build(250)).unwrap();
         assert_eq!(minutes(&store, MONDAY), usual(50));
         assert_eq!(minutes_off(&store, MONDAY), None);
-        // Changed by hand it is still done, so nothing is asked, also not for another typical week.
+        // Changed by hand it is still done, so it stays, also with another typical week.
         let mut draft = workouts(&store, MONDAY)[3].draft.clone();
         draft.note = Some("Done on Monday".to_owned());
         save_workout(&store, &friday, 1, None, draft).unwrap();
@@ -1165,13 +1186,10 @@ mod tests {
         add_typical_week(&store, "Easy", vec![run]);
         let easy = WeekDraft {
             minutes: Some(100),
-            typical_week: Some("Easy".to_owned()),
+            source: Source::Other("Easy".to_owned()),
             ..WeekDraft::default()
         };
-        assert_eq!(
-            save_week(&store, &before, MONDAY, easy).unwrap(),
-            Saved::Done
-        );
+        save_week(&store, &before, MONDAY, easy).unwrap();
         assert_eq!(minutes(&store, MONDAY), [(5, 60), (7, 60)]);
         assert_eq!(matched(&store).0, [1, 0]);
     }

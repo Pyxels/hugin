@@ -33,7 +33,7 @@ import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
-import de.hugin.bridge.PlanPreview
+import de.hugin.bridge.PlanFilePreview
 
 /** Replaces the training plan with one from a file. */
 @Composable
@@ -84,7 +84,7 @@ private fun Outcome(text: String, isError: Boolean = false) {
 /** Shows what the file holds before it replaces the plan. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlanImportSheet(preview: PlanPreview, onImport: () -> Unit, onClose: () -> Unit) {
+private fun PlanImportSheet(preview: PlanFilePreview, onImport: () -> Unit, onClose: () -> Unit) {
     HuginSheet(onClose) {
         Text(
             stringResource(R.string.plan_import_title),

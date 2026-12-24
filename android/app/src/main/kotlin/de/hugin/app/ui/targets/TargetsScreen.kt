@@ -21,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,11 +36,11 @@ import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.CardsBelow
 import de.hugin.app.ui.components.ChartDays
-import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.LineChart
 import de.hugin.app.ui.components.SegmentBar
 import de.hugin.app.ui.components.SubHeader
+import de.hugin.app.ui.components.SwitchRow
 import de.hugin.app.ui.food.MacroBar
 import de.hugin.app.ui.food.MacroGrams
 import de.hugin.app.ui.short
@@ -62,7 +61,6 @@ private enum class Sheet {
     Macros,
     HigherDays,
     Expenditure,
-    TakeBack,
 }
 
 /** The goal and what follows from it, or what the first goal needs. A card opens its sheet. */
@@ -103,18 +101,6 @@ fun TargetsScreen(core: Core, today: LocalDate, onBack: () -> Unit, onLogWeight:
         Sheet.HigherDays -> HigherDaysSheet(core, choice, today, close)
         Sheet.Expenditure ->
             ExpenditureSheet(core, kcal, screen is TargetsScreen.Setup, today, close)
-        Sheet.TakeBack -> {
-            val week = (screen as? TargetsScreen.Targets)?.trainingWeek
-            // Else the dialog would come back with the next one.
-            if (week?.canBeTakenBack != true) LaunchedEffect(Unit) { close() }
-            else
-                DeleteDialog(
-                    stringResource(R.string.training_take_back_question),
-                    onDelete = { core.send { it.declineTrainingCalories(week.week, today) } },
-                    close,
-                    action = stringResource(R.string.training_take_back),
-                )
-        }
     }
 }
 
@@ -206,7 +192,7 @@ private fun Targets(
     val proposal = screen.proposal
     Column {
         Appearing(proposal, below = Space.gap, id = { it.day }) { ProposalCard(core, it) }
-        Appearing(screen.trainingSuggestion, below = Space.gap, id = { it.week }) {
+        Appearing(screen.trainingSuggestion, below = Space.gap) {
             TrainingCard(core, it, today)
         }
         EditCard(stringResource(R.string.target_goal), onClick = { onOpen(Sheet.Goal) }) {
@@ -237,8 +223,19 @@ private fun Targets(
             }
             Macros(outlook)
         }
-        Appearing(week, above = Space.gap, id = { it.week }) {
-            TrainingWeekCard(it, onTakeBack = { onOpen(Sheet.TakeBack) })
+        Appearing(week, above = Space.gap) {
+            TrainingWeekCard(it)
+        }
+        if (screen.followsTraining != null) {
+            HuginCard(Modifier.padding(top = Space.gap)) {
+                SwitchRow(
+                    stringResource(R.string.training_follows),
+                    null,
+                    screen.followsTraining,
+                ) { follows ->
+                    core.send { it.setCaloriesFollowTraining(follows, today) }
+                }
+            }
         }
     }
     EditCard(stringResource(R.string.target_higher), onClick = { onOpen(Sheet.HigherDays) }) {

@@ -145,24 +145,21 @@
     <string name="proposal_accept">Accept</string>
     <string name="proposal_keep">Keep %1$,.0f</string>
     <string name="proposal_keep_mean">Keep %1$,.0f on average</string>
-    <string name="training_hard_week">Hard training week</string>
-    <string name="training_light_week">Light training week</string>
+    <string name="training_question">Should calories follow training?</string>
+    <string name="training_no">No</string>
+    <string name="training_yes">Yes, follow</string>
+    <string name="training_follows">Calories follow training</string>
     <string name="training_kcal_more">%1$,.0f kcal more</string>
     <string name="training_kcal_less">%1$,.0f kcal less</string>
     <!-- Sat +600, or Wed, Thu +150 -->
     <string name="training_days">%1$s %2$+,.0f</string>
     <!-- Durations of all training, such as 10 h 30 -->
     <string name="training_hours">All sports: %1$s planned, usually %2$s</string>
-    <string name="training_decline">Not this week</string>
-    <string name="training_eat_more">Eat more</string>
-    <string name="training_eat_less">Eat less</string>
     <string name="training_kcal">%1$+,.0f for training</string>
     <string name="training_week">Calories for training, this week</string>
     <string name="training_more">More for training</string>
     <string name="training_less">Less for training</string>
     <string name="training_not_in">Without the calories for training below.</string>
-    <string name="training_take_back">Undo</string>
-    <string name="training_take_back_question">Undo the calories for training? From today on your normal target counts again. The next suggestion can come on Monday.</string>
     <string name="doubt">Did you log everything on %1$s?</string>
     <string name="doubt_about">%1$,.0f kcal is much less than on your other days. An incomplete day would make Hugin think you burn less.</string>
     <string name="doubt_incomplete">No, leave it out</string>
@@ -977,7 +974,7 @@
     <string name="plan_race">Race</string>
     <string name="plan_rest">Rest</string>
     <string name="plan_other">Other</string>
-    <string name="plan_no_running">No running</string>
+    <string name="plan_no_running">Time off</string>
     <string name="plan_only_note">Only a note</string>
     <string name="plan_easy">Easy</string>
     <string name="plan_hard">Hard</string>
@@ -1144,15 +1141,9 @@
         <item quantity="one">%1$d week in a row without a lighter one</item>
         <item quantity="other">%1$d weeks in a row without a lighter one</item>
     </plurals>
+    <string name="plan_usual_week">Usual week</string>
     <string name="plan_refill">Fill this week anew</string>
-    <string name="plan_refill_question">Fill the days after today anew from %1$s?</string>
-    <string name="plan_own_title">Keep your own workouts?</string>
-    <plurals name="plan_own_question">
-        <item quantity="one">This fills %1$d week. It has workouts you entered, imported or changed. Keep them and fit only the others, or replace them?</item>
-        <item quantity="other">This fills %1$d weeks, %2$d of them with workouts you entered, imported or changed. Keep them and fit only the others, or replace them?</item>
-    </plurals>
-    <string name="plan_own_keep">Keep</string>
-    <string name="plan_own_replace">Replace</string>
+    <string name="plan_refill_question">Fill the days after today anew from %1$s? This also replaces what you entered or changed yourself.</string>
     <string name="plan_import_about">A plan from a JSON file replaces the one in Hugin.</string>
     <string name="plan_import_title">Import this plan?</string>
     <string name="plan_import_replaces">It replaces the whole plan in Hugin, past weeks too.</string>
@@ -1166,7 +1157,6 @@
     <string name="plan_date_name_missing">Enter a name.</string>
     <string name="plan_typical_week_name_missing">Enter a name.</string>
     <string name="plan_several_long_workouts">Only one workout can be the long one.</string>
-    <string name="plan_typical_race">A typical week holds no race.</string>
     <string name="plan_date_reversed">The last day is before the first.</string>
     <string name="plan_number_invalid">Enter a number.</string>
     <string name="plan_hours_out_of_range">At most %1$,d h.</string>

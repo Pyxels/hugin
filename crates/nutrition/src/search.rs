@@ -616,7 +616,7 @@ mod tests {
     }
 
     fn store() -> Store {
-        Store::open_in_memory(&[crate::MIGRATIONS]).unwrap()
+        Store::open_in_memory(&[hugin_store::setting::MIGRATIONS, crate::MIGRATIONS]).unwrap()
     }
 
     fn names(store: &Store, text: &str) -> Vec<String> {

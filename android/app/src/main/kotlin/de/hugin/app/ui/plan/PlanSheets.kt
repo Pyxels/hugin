@@ -54,6 +54,7 @@ import de.hugin.app.ui.components.MonthCalendar
 import de.hugin.app.ui.components.PillFlow
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.SETTLE_MILLIS
+import de.hugin.app.ui.components.SheetWriter
 import de.hugin.app.ui.components.SwitchRow
 import de.hugin.app.ui.components.ignoringTapsAfter
 import de.hugin.app.ui.components.rememberSheetWriter
@@ -63,13 +64,15 @@ import de.hugin.app.ui.theme.Radius
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
 import de.hugin.bridge.BridgeException
+import de.hugin.bridge.PlanChange
+import de.hugin.bridge.PlanCorrection
 import de.hugin.bridge.PlanDateDraft
 import de.hugin.bridge.PlanDateKind
 import de.hugin.bridge.PlanNumber
-import de.hugin.bridge.PlanOwnChanges
 import de.hugin.bridge.PlanPickedDays
 import de.hugin.bridge.PlanTypicalWeek
 import de.hugin.bridge.PlanWeekDraft
+import de.hugin.bridge.PlanWeekSource
 import de.hugin.bridge.PlanWeekState
 import de.hugin.bridge.PlanWorkoutDraft
 import de.hugin.bridge.PlanWorkoutKind
@@ -122,8 +125,10 @@ private fun WeekFields(
     var note by rememberSaveable { mutableStateOf(start.note.orEmpty()) }
     var isKey by rememberSaveable { mutableStateOf(start.isKey) }
     var isLighter by rememberSaveable { mutableStateOf(start.isLighter) }
-    var typicalWeek by rememberSaveable { mutableStateOf(start.typicalWeek) }
-    var question by rememberSaveable { mutableStateOf<OwnChangesQuestion?>(null) }
+    var typicalWeek by rememberSaveable {
+        mutableStateOf((start.source as? PlanWeekSource.Other)?.id)
+    }
+    var isUnfilled by rememberSaveable { mutableStateOf(start.source is PlanWeekSource.None) }
     var removing by rememberSaveable { mutableStateOf(false) }
     val draft =
         PlanWeekDraft(
@@ -134,27 +139,29 @@ private fun WeekFields(
             note = note.ifEmpty { null },
             isKey = isKey,
             isLighter = isLighter,
-            typicalWeek = typicalWeek,
+            source =
+                when {
+                    isUnfilled -> PlanWeekSource.None
+                    typicalWeek == null -> PlanWeekSource.Usual
+                    else -> PlanWeekSource.Other(typicalWeek!!)
+                },
         )
     val numbers = listOf(minutes, climb, longest)
-    fun save(answer: PlanOwnChanges?) {
+    fun save() {
         writer.error = numbers.problem()
         if (writer.error != null) return
-        writer.writeAsking(onAsk = { question = it }) {
-            it.savePlanWeek(day, draft, LocalDate.now(), answer)
-        }
+        writer.writeAndClose { it.changePlan(PlanChange.SaveWeek(day, draft), LocalDate.now()) }
     }
     AskingSheet(
         hasInput = (draft != start || numbers.problem() != null) && !writer.isDone,
         onClose,
         writer.state,
-        isBusy = writer.isWriting && !writer.isDone || question != null,
         footer = {
             SheetButtons(
                 writer.error,
                 delete = R.string.plan_week_remove,
                 onDelete = { removing = true },
-                onSave = { save(answer = null) },
+                onSave = ::save,
             )
         },
     ) {
@@ -169,12 +176,17 @@ private fun WeekFields(
                 } else {
                     PillFlow(
                         listOf(null) + typicalWeeks,
-                        typicalWeeks.find { it.id == typicalWeek },
+                        if (isUnfilled) null
+                        else
+                            typicalWeeks.find {
+                                if (typicalWeek == null) it.isUsual else it.id == typicalWeek
+                            },
                         label = {
                             it?.draft?.name ?: stringResource(R.string.plan_typical_week_none)
                         },
                         onPick = {
-                            typicalWeek = it?.id
+                            isUnfilled = it == null
+                            typicalWeek = it?.id?.takeIf { _ -> !it.isUsual }
                             writer.error = null
                         },
                     )
@@ -185,20 +197,12 @@ private fun WeekFields(
         SwitchRow(stringResource(R.string.plan_lighter_week), null, isLighter) { isLighter = it }
         PlanTextField(note, R.string.plan_note, isLong = true) { note = it }
     }
-    question?.let {
-        OwnChangesDialog(
-            it,
-            onAnswer = { answer ->
-                question = null
-                save(answer)
-            },
-            onClose = { question = null },
-        )
-    }
     if (removing) {
         DeleteDialog(
             stringResource(R.string.plan_week_remove_question),
-            onDelete = { writer.writeAndClose { it.deletePlanWeek(day) } },
+            onDelete = {
+                writer.writeAndClose { it.changePlan(PlanChange.DeleteWeek(day), LocalDate.now()) }
+            },
             onClose = { removing = false },
             action = stringResource(R.string.plan_week_remove),
         )
@@ -283,7 +287,12 @@ private fun WorkoutFields(
                 onSave = {
                     writer.error = numbers.problem()
                     if (writer.error == null)
-                        writer.writeAndClose { it.savePlanWorkout(id, start, draft) }
+                        writer.writeAndClose {
+                            it.changePlan(
+                                PlanChange.SaveWorkout(id, start, draft),
+                                LocalDate.now(),
+                            )
+                        }
                 },
             )
         },
@@ -303,7 +312,7 @@ private fun WorkoutFields(
         if (id != null && links != null && input.kind != PlanWorkoutKind.REST) {
             DoneFields(links) { correction ->
                 writer.error = null
-                writer.write({ it.correctPlanWorkout(id, correction) }) { false }
+                writer.correct(id, correction)
             }
         }
         if (changes.isNotEmpty()) Column { changes.forEach { Caption(it) } }
@@ -323,7 +332,11 @@ private fun WorkoutFields(
     if (deleting && id != null) {
         DeleteDialog(
             stringResource(R.string.plan_workout_delete_question),
-            onDelete = { writer.writeAndClose { it.deletePlanWorkout(id) } },
+            onDelete = {
+                writer.writeAndClose {
+                    it.changePlan(PlanChange.DeleteWorkout(id), LocalDate.now())
+                }
+            },
             onClose = { deleting = false },
         )
     }
@@ -333,14 +346,34 @@ private fun WorkoutFields(
 @Composable
 fun DateSheet(core: Core, id: String?, day: LocalDate, onClose: () -> Unit) {
     val start =
-        if (id == null) PlanDateDraft("", day, day, PlanDateKind.RACE, note = null)
+        if (id == null)
+            PlanDateDraft(
+                "",
+                day,
+                day,
+                PlanDateKind.RACE,
+                note = null,
+                sport = null,
+                minutes = null,
+                distance = null,
+                climb = null,
+            )
         else core.query(id) { it.planDate(id) }.start(onClose) ?: return
-    DateFields(core, id, start, onClose)
+    // Those of a race, which is a workout too.
+    val links =
+        if (id == null) null else core.query(id) { it.planWorkoutLinks(id, LocalDate.now()) }?.value
+    DateFields(core, id, start, links, onClose)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateFields(core: Core, id: String?, start: PlanDateDraft, onClose: () -> Unit) {
+private fun DateFields(
+    core: Core,
+    id: String?,
+    start: PlanDateDraft,
+    links: PlanWorkoutLinks?,
+    onClose: () -> Unit,
+) {
     val writer = rememberSheetWriter(core, onClose)
     var name by rememberSaveable { mutableStateOf(start.name) }
     var kind by rememberSaveable { mutableStateOf(start.kind) }
@@ -350,28 +383,37 @@ private fun DateFields(core: Core, id: String?, start: PlanDateDraft, onClose: (
     var isPicking by rememberSaveable { mutableStateOf(false) }
     var awaitsLast by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
-    var question by rememberSaveable { mutableStateOf<OwnChangesQuestion?>(null) }
-    // Whether the question is about deleting the date.
-    var asksToDelete by rememberSaveable { mutableStateOf(false) }
-    val draft = PlanDateDraft(name, firstDay, lastDay, kind, note.ifEmpty { null })
-    fun write(isDelete: Boolean, answer: PlanOwnChanges?) {
-        asksToDelete = isDelete
-        writer.writeAsking(onAsk = { question = it }) {
-            if (isDelete && id != null) it.deletePlanDate(id, LocalDate.now(), answer)
-            else it.savePlanDate(id, draft, LocalDate.now(), answer)
-        }
-    }
+    val minutes = rememberPlanNumber(PlanNumber.WORKOUT_MINUTES, start.minutes)
+    val distance = rememberPlanNumber(PlanNumber.WORKOUT_DISTANCE, start.distance)
+    val climb = rememberPlanNumber(PlanNumber.WORKOUT_CLIMB, start.climb)
+    val numbers = listOf(minutes, distance, climb)
+    val draft =
+        PlanDateDraft(
+            name,
+            firstDay,
+            lastDay,
+            kind,
+            note.ifEmpty { null },
+            start.sport,
+            minutes.value,
+            distance.value,
+            climb.value,
+        )
     AskingSheet(
-        hasInput = draft != start && !writer.isDone,
+        hasInput = (draft != start || numbers.problem() != null) && !writer.isDone,
         onClose,
         writer.state,
-        // Deleting may ask too, without any input.
-        isBusy = writer.isWriting && !writer.isDone || question != null,
         footer = {
             SheetButtons(
                 writer.error,
                 onDelete = if (id == null) null else ({ deleting = true }),
-                onSave = { write(isDelete = false, answer = null) },
+                onSave = {
+                    writer.error = numbers.problem()
+                    if (writer.error == null)
+                        writer.writeAndClose {
+                            it.changePlan(PlanChange.SaveDate(id, draft), LocalDate.now())
+                        }
+                },
             )
         },
     ) {
@@ -391,6 +433,12 @@ private fun DateFields(core: Core, id: String?, start: PlanDateDraft, onClose: (
             label = { stringResource(it.label) },
             onPick = { kind = it },
         )
+        if (id != null && links != null) {
+            DoneFields(links) { correction ->
+                writer.error = null
+                writer.correct(id, correction)
+            }
+        }
         val days = PlanPickedDays(firstDay, lastDay, awaitsLast)
         val calendar = remember { BringIntoViewRequester() }
         LaunchedEffect(isPicking) {
@@ -418,26 +466,27 @@ private fun DateFields(core: Core, id: String?, start: PlanDateDraft, onClose: (
                 }
             }
         }
+        Appearing(kind == PlanDateKind.RACE) {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
+                numbers.forEach { PlanNumberField(it, writer.error) { writer.error = null } }
+            }
+        }
         PlanTextField(note, R.string.plan_note, isLong = true) { note = it }
-    }
-    question?.let {
-        OwnChangesDialog(
-            it,
-            onAnswer = { answer ->
-                question = null
-                write(asksToDelete, answer)
-            },
-            onClose = { question = null },
-        )
     }
     if (deleting && id != null) {
         DeleteDialog(
             stringResource(R.string.plan_date_delete_question, start.name),
-            onDelete = { write(isDelete = true, answer = null) },
+            onDelete = {
+                writer.writeAndClose { it.changePlan(PlanChange.DeleteDate(id), LocalDate.now()) }
+            },
             onClose = { deleting = false },
         )
     }
 }
+
+/** The sheet stays open. */
+private fun SheetWriter.correct(id: String, correction: PlanCorrection) =
+    write({ it.changePlan(PlanChange.CorrectWorkout(id, correction), LocalDate.now()) }) { false }
 
 /** Opens and closes the calendar to pick the [days] in. */
 @Composable

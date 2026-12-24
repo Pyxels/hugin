@@ -99,11 +99,14 @@ fn training_calories(
     store: &Store,
     today: Date,
 ) -> Result<Option<coach::TrainingCalories>, BridgeError> {
-    if let Some(week) = calories::week(store, today)? {
+    if calories::follows(store)? == Some(true) {
+        let Some(week) = calories::week(store, today)? else {
+            return Ok(None);
+        };
         let days = week.monday.series(1.day()).zip(week.days);
         let days = days.map(|(day, bar)| (day, bar.target.training));
         return Ok(Some(coach::TrainingCalories {
-            is_accepted: true,
+            follows: true,
             days: days.filter(|(_, kcal)| *kcal != 0).collect(),
         }));
     }
@@ -111,7 +114,7 @@ fn training_calories(
     Ok(suggestion.map(|mut suggestion| {
         suggestion.days.sort_by_key(|(day, _)| *day);
         coach::TrainingCalories {
-            is_accepted: false,
+            follows: false,
             days: suggestion.days,
         }
     }))
@@ -276,7 +279,7 @@ pub(crate) fn moment(store: &Store, now: DateTime) -> Result<coach::Moment, Brid
         growth: training::load(store, today)?.map(|load| growth(load.growth)),
         tomorrow: workouts
             .filter(is_ahead)
-            .map(|w| (kind(w.workout.draft.kind), w.workout.draft.is_hard))
+            .map(|w| (workout_kind(&w.workout), w.workout.draft.is_hard))
             .collect(),
         race: card.and_then(|card| card.race).map(|race| race.first_day),
     })
@@ -294,11 +297,17 @@ macro_rules! mapping {
     };
 }
 
-mapping!(kind, training::Kind => coach::Kind: Run Hike Touring Bike Strength Race Rest Other);
-mapping!(aim, training::DateKind => coach::Aim: Race NoRunning Note);
+mapping!(kind, training::Kind => coach::Kind: Run Hike Touring Bike Strength Rest Other);
 mapping!(growth, training::Growth => coach::Growth: Steady Rising TooFast);
 mapping!(pain, checkins::Pain => coach::Pain: None Minor Noticeable);
 mapping!(level, checkins::Level => coach::Level: Green Amber Red);
+
+fn workout_kind(workout: &training::Workout) -> coach::Kind {
+    match workout.race {
+        Some(_) => coach::Kind::Race,
+        None => kind(workout.draft.kind),
+    }
+}
 
 fn load(load: training::Load) -> coach::Load {
     coach::Load {
@@ -312,7 +321,17 @@ fn key_date(date: training::DateDraft) -> coach::KeyDate {
         name: date.name,
         first_day: date.first_day,
         last_day: date.last_day,
-        kind: aim(date.kind),
+        kind: match date.kind {
+            training::DateKind::Race => coach::Aim::Race,
+            training::DateKind::TimeOff => coach::Aim::NoRunning,
+            training::DateKind::Note => coach::Aim::Note,
+        },
+        sport: date.sport.map(kind),
+        sizes: coach::Sizes {
+            minutes: date.minutes,
+            distance: date.distance,
+            climb: date.climb,
+        },
         note: date.note,
     }
 }
@@ -321,6 +340,7 @@ fn typical_week(week: training::TypicalWeek) -> coach::TypicalWeek {
     let workouts = week.draft.workouts.into_iter();
     coach::TypicalWeek {
         name: week.draft.name,
+        is_usual: week.is_usual,
         workouts: workouts
             .map(|workout| coach::TypicalWorkout {
                 weekday: workout.weekday,
@@ -357,12 +377,13 @@ fn hint(hint: training::Hint) -> coach::Hint {
 }
 
 fn workout(actual: training::WorkoutActual, by_hand: &[String]) -> coach::Workout {
+    let kind = workout_kind(&actual.workout);
     let training::Workout {
         id, draft, planned, ..
     } = actual.workout;
     coach::Workout {
         day: draft.day,
-        kind: kind(draft.kind),
+        kind,
         is_hard: draft.is_hard,
         sizes: sizes(&draft),
         planned: planned.map(|planned| (planned.is_hard, sizes(&planned))),

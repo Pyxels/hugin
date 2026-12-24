@@ -1,17 +1,22 @@
 //! What the tests of this crate share.
 
 use hugin_store::activity::{self, Activity};
-use hugin_store::{Store, metric};
+use hugin_store::{Store, metric, setting};
 use jiff::civil::{Date, Weekday};
 use uuid::Uuid;
 
 use crate::{
-    DateDraft, DateKind, Edit, Kind, TypicalWeekDraft, TypicalWorkout, WeekDraft, Workout,
+    DateDraft, DateKind, Edit, Kind, Source, TypicalWeekDraft, TypicalWorkout, WeekDraft, Workout,
     WorkoutDraft, save_date, save_week,
 };
 
 pub fn store() -> Store {
-    let modules = [metric::MIGRATIONS, activity::MIGRATIONS, crate::MIGRATIONS];
+    let modules = [
+        metric::MIGRATIONS,
+        setting::MIGRATIONS,
+        activity::MIGRATIONS,
+        crate::MIGRATIONS,
+    ];
     Store::open_in_memory(&modules).unwrap()
 }
 
@@ -41,7 +46,6 @@ pub fn edit(today: Date) -> Edit {
         new_id: Uuid::now_v7,
         now: 1,
         today,
-        own_changes: None,
     }
 }
 
@@ -69,13 +73,26 @@ pub fn add_workout(store: &Store, draft: WorkoutDraft) -> String {
     id
 }
 
+/// One day, a race as a run.
+pub fn date_of(kind: DateKind, day: Date) -> DateDraft {
+    DateDraft {
+        name: "Town Run".to_owned(),
+        first_day: day,
+        last_day: day,
+        kind,
+        note: None,
+        sport: None,
+        minutes: None,
+        distance: None,
+        climb: None,
+    }
+}
+
 pub fn add_date(store: &Store, name: &str, kind: DateKind, first_day: Date, last_day: Date) {
     let draft = DateDraft {
         name: name.to_owned(),
-        first_day,
         last_day,
-        kind,
-        note: None,
+        ..date_of(kind, first_day)
     };
     save_date(store, &edit(Date::ZERO), &Uuid::now_v7().to_string(), draft).unwrap();
 }
@@ -132,7 +149,7 @@ pub fn add_build_week(store: &Store) {
 pub fn build(minutes: u32) -> WeekDraft {
     WeekDraft {
         minutes: Some(minutes),
-        typical_week: Some("Build".to_owned()),
+        source: Source::Other("Build".to_owned()),
         ..WeekDraft::default()
     }
 }

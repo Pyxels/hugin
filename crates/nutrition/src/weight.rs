@@ -335,7 +335,7 @@ mod tests {
     use jiff::civil::date;
 
     fn store() -> Store {
-        Store::open_in_memory(&[crate::MIGRATIONS]).unwrap()
+        Store::open_in_memory(&[hugin_store::setting::MIGRATIONS, crate::MIGRATIONS]).unwrap()
     }
 
     fn day(n: i32) -> Date {

@@ -30,6 +30,9 @@ pub(crate) struct Week<'a> {
 
 pub(crate) struct Own<'a> {
     pub planned: &'a WorkoutDraft,
+    pub is_race: bool,
+    /// Whether it was entered, and not filled and then changed or moved.
+    pub is_entered: bool,
     /// With the size of the activity linked to it.
     pub done: Option<&'a WorkoutDraft>,
 }
@@ -50,13 +53,13 @@ impl<'a> LongDay<'a> {
         }
     }
 
-    /// Whether an own workout is the long one: nearly as far, a hard one as far, or half as far on
-    /// its day.
-    pub fn is_like(&self, own: &WorkoutDraft) -> bool {
+    /// Whether an own workout is the long one: nearly as far, a hard one that is no race as far, or
+    /// half as far on its day.
+    pub fn is_like(&self, own: &WorkoutDraft, is_race: bool) -> bool {
         let is_its_day = self.typical.is_some_and(|(day, _)| day == own.day);
         let percent = match own.kind {
             _ if is_its_day => 50,
-            Kind::Run | Kind::Hike if own.is_hard => 100,
+            _ if own.is_hard && !is_race => 100,
             _ => 90,
         };
         let both = own.distance.zip(self.longest);
@@ -69,7 +72,7 @@ impl<'a> LongDay<'a> {
     /// What an own workout counts with. A long one without its time or climbing gets what the
     /// typical one has as far.
     fn counted(&self, own: &Own<'_>) -> WorkoutDraft {
-        let is_long = self.is_like(own.planned);
+        let is_long = self.is_like(own.planned, own.is_race);
         let mut own = own.done.unwrap_or(own.planned).clone();
         let Some((_, typical)) = self.typical.filter(|_| is_long) else {
             return own;
@@ -106,20 +109,23 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
         let mut dates = week.dates.iter().filter(|date| date.kind == kind);
         dates.any(|date| date.covers(day))
     };
-    let races: Vec<_> = week
-        .own
-        .iter()
-        .map(|own| own.planned)
-        .filter(|w| w.kind == Kind::Race)
-        .map(|w| w.day)
-        .collect();
     let has_place = |workout: &TypicalWorkout| {
         let day = day_of(workout);
-        let is_race_day = races.contains(&day) || is_marked(day, DateKind::Race);
-        let is_running = matches!(workout.kind, Kind::Run | Kind::Hike);
-        day > today && !is_race_day && !(is_running && is_marked(day, DateKind::NoRunning))
+        let is_running = workout.kind.is_on_foot();
+        // What the user entered there takes the place of what is alike.
+        let mut entered = week.own.iter().filter(|own| own.is_entered);
+        let is_taken = entered.any(|own| {
+            let other = own.planned;
+            let is_alike = other.kind == workout.kind || (is_running && other.kind.is_on_foot());
+            other.day == day && is_alike
+        });
+        day > today
+            && !is_taken
+            && !is_marked(day, DateKind::Race)
+            && !(is_running && is_marked(day, DateKind::TimeOff))
     };
-    let has_long = week.own.iter().any(|own| week.long.is_like(own.planned));
+    let mut own = week.own.iter();
+    let has_long = own.any(|own| week.long.is_like(own.planned, own.is_race));
     let placed = week
         .typical
         .iter()
@@ -257,12 +263,12 @@ mod tests {
 
     use super::*;
     use crate::fixture::{
-        add_build_week, add_date, add_typical_week, add_workout, build, done, edit, minutes,
-        publish, store, typical, workout, workouts,
+        add_build_week, add_date, add_typical_week, add_workout, build, date_of, done, edit,
+        minutes, publish, store, typical, workout, workouts,
     };
     use uuid::Uuid;
 
-    use crate::{Correction, TypicalWorkout, correct, save_week, week_actual};
+    use crate::{Correction, TypicalWorkout, correct, save_date, save_week, week_actual};
 
     /// The week from here holds New Year.
     const MONDAY: Date = date(2026, 12, 28);
@@ -275,8 +281,7 @@ mod tests {
     }
 
     fn save(store: &Store, today: Date, draft: WeekDraft) {
-        let saved = save_week(store, &edit(today), MONDAY, draft).unwrap();
-        assert_eq!(saved, crate::Saved::Done);
+        save_week(store, &edit(today), MONDAY, draft).unwrap();
     }
 
     /// 5 h 20 with 600 m and 18 km:
@@ -424,28 +429,27 @@ mod tests {
     }
 
     #[test]
-    fn a_race_and_days_without_running_leave_their_mark() {
+    fn races_and_time_off_leave_their_mark() {
         let store = store();
         add_build_week(&store);
         let saturday = date(2027, 1, 2);
         add_date(
             &store,
             "Away",
-            DateKind::NoRunning,
+            DateKind::TimeOff,
             BEFORE,
             date(2026, 12, 31),
         );
         add_date(&store, "Hill Ride", DateKind::Race, saturday, saturday);
-        // Before the week is planned the race cannot have a workout.
-        save(&store, BEFORE, WeekDraft::default());
-        let race = WorkoutDraft {
+        let race = DateDraft {
             minutes: Some(50),
-            ..workout(date(2027, 1, 3), Kind::Race)
+            ..date_of(DateKind::Race, date(2027, 1, 3))
         };
-        add_workout(&store, race);
-        save(&store, BEFORE, build(130));
-        // No runs on Tuesday and Wednesday, no bike on Saturday, no long run beside the race.
-        assert_eq!(minutes(&store, MONDAY), [(4, 30), (5, 80), (7, 50)]);
+        save_date(&store, &edit(BEFORE), "race", race).unwrap();
+        save(&store, BEFORE, build(180));
+        // No runs on Tuesday and Wednesday, no bike on Saturday, no long run beside the race. The
+        // one of Saturday has no time.
+        assert_eq!(minutes(&store, MONDAY), [(4, 30), (5, 90), (6, 0), (7, 50)]);
     }
 
     #[test]
@@ -464,13 +468,6 @@ mod tests {
         assert_eq!(minutes(&store, MONDAY), fitted);
     }
 
-    fn keep(today: Date) -> crate::Edit {
-        crate::Edit {
-            own_changes: Some(crate::OwnChanges::Keep),
-            ..edit(today)
-        }
-    }
-
     #[test]
     fn a_kept_long_day_takes_the_place_of_the_long_workout() {
         let is_filled = |day, kind, distance| {
@@ -486,7 +483,7 @@ mod tests {
                 longest: Some(26_000),
                 ..build(335)
             };
-            save_week(&store, &keep(BEFORE), MONDAY, draft).unwrap();
+            save_week(&store, &edit(BEFORE), MONDAY, draft).unwrap();
             let all = workouts(&store, MONDAY);
             let easy = [all[0].draft.minutes, all[3].draft.minutes];
             // It counts with 175 minutes, the usual ones of 26 km, or as itself.
@@ -500,7 +497,8 @@ mod tests {
         assert!(!is_filled(saturday, Kind::Hike, 23_400));
         assert!(is_filled(saturday, Kind::Run, 23_300));
         assert!(!is_filled(sunday, Kind::Run, 13_000));
-        assert!(is_filled(sunday, Kind::Run, 12_900));
+        // Too short to be it, but nothing else on foot is filled beside it.
+        assert!(!is_filled(sunday, Kind::Run, 12_900));
         assert!(is_filled(sunday, Kind::Bike, 60_000));
     }
 
@@ -521,14 +519,13 @@ mod tests {
                 longest: Some(11_000),
                 ..build(300)
             };
-            save_week(&store, &keep(BEFORE), MONDAY, draft).unwrap();
+            save_week(&store, &edit(BEFORE), MONDAY, draft).unwrap();
             let mut all = workouts(&store, MONDAY).into_iter();
             all.any(|w| w.draft.distance == Some(11_000) && w.draft.minutes != Some(57))
         };
         assert!(is_filled(Kind::Run, true, 10_900));
         assert!(!is_filled(Kind::Run, true, 11_000));
         assert!(!is_filled(Kind::Run, false, 10_000));
-        assert!(!is_filled(Kind::Race, true, 10_000));
     }
 
     #[test]
@@ -549,7 +546,7 @@ mod tests {
             longest: Some(26_000),
             ..build(235)
         };
-        save_week(&store, &keep(BEFORE), MONDAY, draft).unwrap();
+        save_week(&store, &edit(BEFORE), MONDAY, draft).unwrap();
         // 60 hard minutes and 75 done leave 100.
         let filled = [(2, 40), (3, 60), (4, 30), (5, 60), (6, 90), (6, 175)];
         assert_eq!(minutes(&store, MONDAY), filled);
@@ -577,7 +574,7 @@ mod tests {
             longest: Some(20_000),
             ..build(400)
         };
-        save_week(&store, &keep(BEFORE), MONDAY, draft).unwrap();
+        save_week(&store, &edit(BEFORE), MONDAY, draft).unwrap();
         assert_eq!(workouts_climb(&store), [300, 300, 2500]);
     }
 

@@ -11,9 +11,9 @@ Keep the whole training plan in Hugin: weeks with targets, the workouts of each 
 Plan
 - One plan, made of weeks from Monday to Sunday. Weeks can be added at the end and removed, with their workouts; one removed in between can be put back.
 - A week has hours on foot, climbing in metres, its longest day in km, a phase name and a note; each may be missing. It can be marked as a key week and as a lighter week.
-- A workout has a day, a type (run, hike, touring, bike, strength, race, rest, other), easy or hard, and optionally a time, distance, climbing and a note. A day can have several.
-- A key date has a name, a first and last day, a note and one of three kinds: race, no running, or only a note.
-- Runs, hikes and races on foot count towards the hours. Climbing also counts touring. The type race is one on foot; another has its sport as type and a key date.
+- A workout has a day, a type (run, hike, touring, bike, strength, rest, other), easy or hard, and optionally a time, distance, climbing and a note. A day can have several.
+- A key date has a name, a first and last day, a note and one of three kinds: race, time off, or only a note. A race also has a sport and its size, and is the workout of its first day (027).
+- Runs, hikes and races on foot count towards the hours. Climbing also counts touring.
 - Past days can be edited too.
 
 Health

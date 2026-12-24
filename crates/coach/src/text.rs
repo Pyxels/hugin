@@ -477,7 +477,12 @@ fn workout_text(workout: &Workout, is_filled: bool, today: Date) -> String {
 fn typical_text(weeks: &[TypicalWeek]) -> Vec<String> {
     let mut lines = Vec::new();
     for week in weeks {
-        lines.push(format!("## {}", quoted(&week.name)));
+        let usual = if week.is_usual {
+            ", the usual week"
+        } else {
+            ""
+        };
+        lines.push(format!("## {}{usual}", quoted(&week.name)));
         let workouts = week.workouts.iter().map(typical_workout_text);
         lines.extend(or_nothing(workouts.collect(), "It has no workouts."));
     }
@@ -554,9 +559,11 @@ fn dates_text(dates: &[KeyDate], today: Date) -> Vec<String> {
             _ if date.last_day >= today => "now".to_owned(),
             days => format!("{} days ago", -days),
         };
-        let note = date.note.as_ref();
-        let note = note.map_or_else(String::new, |note| format!(", {}", quoted(note)));
-        format!("- {days} ({away}): {kind}, {}{note}", quoted(&date.name))
+        let mut parts = vec![kind.to_owned(), quoted(&date.name)];
+        parts.extend(date.sport.map(|sport| kind_name(sport).to_owned()));
+        parts.extend(sizes(date.sizes));
+        parts.extend(date.note.as_ref().map(|note| quoted(note)));
+        format!("- {days} ({away}): {}", parts.join(", "))
     });
     or_nothing(lines.collect(), "None.")
 }
@@ -861,10 +868,11 @@ fn weight_text(facts: &Facts) -> Vec<String> {
         let days = calories.days.iter();
         let days = days.map(|(day, kcal)| format!("{} {kcal:+} kcal", day_name(*day)));
         let days = days.collect::<Vec<_>>().join(", ");
-        if calories.is_accepted {
-            format!("On top of it for the training of this week, as accepted: {days}.")
+        if calories.follows {
+            format!("On top of it for training this week, as the person wants: {days}.")
         } else {
-            format!("Hugin suggests for the training of this week, not answered yet: {days}.")
+            format!("For training Hugin would change this week, but the person has not said yet whether calories \
+                 should follow training: {days}.")
         }
     }));
     lines

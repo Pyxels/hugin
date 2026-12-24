@@ -82,7 +82,6 @@ fun BridgeException.text(): String =
             stringResource(R.string.plan_typical_week_name_missing)
         is BridgeException.PlanSeveralLongWorkouts ->
             stringResource(R.string.plan_several_long_workouts)
-        is BridgeException.PlanTypicalRace -> stringResource(R.string.plan_typical_race)
         is BridgeException.PlanDateReversed -> stringResource(R.string.plan_date_reversed)
         is BridgeException.PlanNumberInvalid -> stringResource(R.string.plan_number_invalid)
         is BridgeException.PlanNumberOutOfRange ->

@@ -1,0 +1,331 @@
+//! What changes from one state of the plan to another.
+
+use std::collections::HashSet;
+
+use hugin_store::Store;
+use jiff::ToSpan;
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+
+use crate::TrainingError;
+use crate::actual::{Actual, Completing, Outcome, Progress, own_without_climb};
+use crate::adapt::{Condition, adapt};
+use crate::column::{Column, columns, scale};
+use crate::hint::{Hint, hints};
+use crate::plan::{
+    DateDraft, Plan, Source, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
+};
+use crate::typical::{TypicalWeek, TypicalWorkout};
+use crate::undo::{Rows, Undo};
+
+/// Everything that changes, also what filling and adapting then do by themselves. Old ones are read
+/// again, so a field added here or in what it holds needs a default.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preview {
+    pub weeks: Vec<WeekPreview>,
+    /// By day. Their sizes are those the screens show.
+    pub workouts: Vec<Changed<WorkoutDraft>>,
+    pub dates: Vec<Changed<DateDraft>>,
+    pub typical_weeks: Vec<TypicalWeekPreview>,
+    /// The seven days of each of the weeks, before and after on the same scale. Without ids.
+    pub pictures: Vec<Picture>,
+    /// On which another workout or date is then.
+    pub changed_days: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Picture {
+    pub monday: Date,
+    pub before: Vec<Column>,
+    pub after: Vec<Column>,
+}
+
+/// At least one of the two is there.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Changed<T> {
+    pub before: Option<T>,
+    pub after: Option<T>,
+    /// Whether it was proposed itself, and does not only follow from that.
+    pub is_proposed: bool,
+}
+
+/// All that changes in it was proposed itself.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TypicalWeekPreview {
+    pub name: String,
+    pub is_new: bool,
+    /// Without ids.
+    pub workouts: Vec<Changed<TypicalWorkout>>,
+}
+
+/// A week that changes, or that has other hints or workouts afterwards.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WeekPreview {
+    pub monday: Date,
+    /// None if it is not in the plan.
+    pub before: Option<WeekSums>,
+    pub after: Option<WeekSums>,
+}
+
+/// In `draft` another typical week than the usual one has its name instead of its id.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WeekSums {
+    pub draft: WeekDraft,
+    /// What is done and still planned on foot, as the week shows it.
+    pub minutes: u32,
+    /// On foot and touring.
+    pub climb: u32,
+    /// The longest day on foot in metres.
+    pub longest: u32,
+    pub hints: Vec<Hint>,
+}
+
+/// What `change` leads to, with what filling and adapting then do, and what takes it back. `proposed`
+/// are the ids of what is changed itself. `last` is as for [`adapt`].
+pub(crate) fn compared<E: From<TrainingError>>(
+    store: &Store,
+    today: Date,
+    last: Condition,
+    proposed: &[String],
+    change: impl FnOnce() -> Result<(), E>,
+) -> Result<(Preview, Undo), E> {
+    adapt(store, today, last)?;
+    let before = Known::load(store, today)?;
+    let rows = Rows::load(store.conn()).map_err(TrainingError::from)?;
+    change()?;
+    adapt(store, today, last)?;
+    let after = Known::load(store, today)?;
+    let undo = rows
+        .undo(store.conn(), &before, &after)
+        .map_err(TrainingError::from)?;
+    Ok((before.compared(&after, proposed), undo))
+}
+
+/// What is there to change, as the user sees it.
+pub(crate) struct Known {
+    pub planned: Plan,
+    /// As the screens show it, with its workouts in the same order.
+    pub shown: Plan,
+    actual: Actual,
+    without_climb: HashSet<String>,
+    /// The ids of the workouts that can still change.
+    pub open: Vec<String>,
+    pub today: Date,
+}
+
+impl Known {
+    /// The ids of the workouts that are done.
+    pub fn done(&self) -> Vec<String> {
+        let completing = self.actual.completing(&self.shown.workouts);
+        let is_done = |workout: &&Workout| {
+            let outcome = self.actual.outcome(workout, &completing, self.today);
+            matches!(outcome, Some(Outcome::Done { .. }))
+        };
+        let done = self.shown.workouts.iter().filter(is_done);
+        done.map(|workout| workout.id.clone()).collect()
+    }
+
+    pub fn load(store: &Store, today: Date) -> Result<Self, TrainingError> {
+        let conn = store.conn();
+        let planned = Plan::load(conn)?;
+        let shown = Plan::adapted(conn)?;
+        let actual = Actual::load(conn)?;
+        let completing = actual.completing(&shown.workouts);
+        let is_open = |workout: &&Workout| {
+            let outcome = actual.outcome(workout, &completing, today);
+            workout.draft.day >= today && matches!(outcome, None | Some(Outcome::Ahead))
+        };
+        let open = shown
+            .workouts
+            .iter()
+            .filter(is_open)
+            .map(|w| w.id.clone())
+            .collect();
+        Ok(Self {
+            planned,
+            shown,
+            open,
+            without_climb: own_without_climb(conn)?,
+            actual,
+            today,
+        })
+    }
+
+    fn compared(&self, after: &Self, proposed: &[String]) -> Preview {
+        let drafts = |known: &Self| -> Vec<_> {
+            let workouts = known.shown.workouts.iter();
+            workouts.map(|w| (w.id.clone(), w.draft.clone())).collect()
+        };
+        let mut workouts = changed(drafts(self), drafts(after), proposed);
+        workouts.sort_by_key(|w| w.before.as_ref().or(w.after.as_ref()).map(|w| w.day));
+        let dates = |known: &Self| -> Vec<_> {
+            let dates = known.planned.dates.iter();
+            dates.map(|d| (d.id.clone(), d.draft.clone())).collect()
+        };
+        let dates = changed(dates(self), dates(after), proposed);
+        let weeks = self.weeks_compared(after, &workouts);
+        let days = workouts
+            .iter()
+            .flat_map(|w| w.before.iter().chain(&w.after));
+        let mut days: Vec<_> = days.map(|w| w.day).collect();
+        for date in dates.iter().flat_map(|d| d.before.iter().chain(&d.after)) {
+            days.extend(
+                date.first_day
+                    .series(1.day())
+                    .take_while(|day| *day <= date.last_day),
+            );
+        }
+        days.sort_unstable();
+        days.dedup();
+        Preview {
+            pictures: self.pictures(after, &weeks),
+            changed_days: days.len() as u32,
+            weeks,
+            workouts,
+            dates,
+            typical_weeks: self.typical_compared(after),
+        }
+    }
+
+    fn pictures(&self, after: &Self, weeks: &[WeekPreview]) -> Vec<Picture> {
+        let [completing, completing_after] =
+            [self, after].map(|known| known.actual.completing(&known.shown.workouts));
+        let pictures = weeks.iter().map(|WeekPreview { monday, .. }| {
+            let columns = |known: &Self, completing: &Completing<'_>| {
+                let days = monday.series(1.day()).take(7);
+                let mut columns =
+                    columns(&known.shown, &known.actual, completing, days, known.today);
+                let parts = columns.iter_mut().flat_map(|column| &mut column.parts);
+                parts.for_each(|part| part.workout = None);
+                columns
+            };
+            Picture {
+                monday: *monday,
+                before: columns(self, &completing),
+                after: columns(after, &completing_after),
+            }
+        });
+        let mut pictures: Vec<_> = pictures.collect();
+        let all = pictures.iter_mut();
+        let all = all.flat_map(|picture| picture.before.iter_mut().chain(&mut picture.after));
+        scale(&mut all.collect::<Vec<_>>());
+        pictures
+    }
+
+    fn typical_compared(&self, after: &Self) -> Vec<TypicalWeekPreview> {
+        let drafts = |week: &TypicalWeek| -> Vec<_> {
+            let workouts = week.draft.workouts.iter().map(|workout| {
+                let id = workout.id.clone().unwrap_or_default();
+                (
+                    id,
+                    TypicalWorkout {
+                        id: None,
+                        ..workout.clone()
+                    },
+                )
+            });
+            workouts.collect()
+        };
+        let weeks = after.planned.typical.iter().map(|week| {
+            let old = self.planned.typical.iter().find(|old| old.id == week.id);
+            let workouts = changed(old.map(drafts).unwrap_or_default(), drafts(week), &[]);
+            TypicalWeekPreview {
+                name: week.draft.name.clone(),
+                is_new: old.is_none(),
+                workouts: workouts
+                    .into_iter()
+                    .map(|workout| Changed {
+                        is_proposed: true,
+                        ..workout
+                    })
+                    .collect(),
+            }
+        });
+        weeks
+            .filter(|week| week.is_new || !week.workouts.is_empty())
+            .collect()
+    }
+
+    fn weeks_compared(&self, after: &Self, workouts: &[Changed<WorkoutDraft>]) -> Vec<WeekPreview> {
+        let mondays = |known: &Self| -> Vec<Date> {
+            let weeks = known.planned.weeks.iter().map(|(monday, _)| *monday);
+            weeks.filter(|m| sunday_of(*m) >= known.today).collect()
+        };
+        let mut all = mondays(self);
+        all.extend(mondays(after));
+        all.sort_unstable();
+        all.dedup();
+        let has_workout = |monday: Date| {
+            let drafts = workouts
+                .iter()
+                .flat_map(|w| w.before.iter().chain(&w.after));
+            drafts.into_iter().any(|w| monday_of(w.day) == monday)
+        };
+        let [completing, completing_after] =
+            [self, after].map(|known| known.actual.completing(&known.shown.workouts));
+        let weeks = all.into_iter().map(|monday| WeekPreview {
+            monday,
+            before: self.week(monday, &completing),
+            after: after.week(monday, &completing_after),
+        });
+        weeks
+            .filter(|week| week.before != week.after || has_workout(week.monday))
+            .collect()
+    }
+
+    fn week(&self, monday: Date, completing: &Completing<'_>) -> Option<WeekSums> {
+        let mut draft = self.planned.week(monday)?.clone();
+        if let Source::Other(id) = &mut draft.source
+            && let Some(typical) = self
+                .planned
+                .typical
+                .iter()
+                .find(|typical| typical.id == *id)
+        {
+            id.clone_from(&typical.draft.name);
+        }
+        let totals = self.actual.totals(
+            monday,
+            &self.shown,
+            completing,
+            self.today,
+            &self.without_climb,
+        );
+        let longest = totals.longest;
+        let sum = |progress: Progress| progress.done.unwrap_or(0) + progress.planned;
+        Some(WeekSums {
+            draft,
+            minutes: sum(totals.minutes),
+            climb: sum(totals.climb),
+            longest: longest.done.unwrap_or(0).max(longest.planned),
+            hints: hints(&self.planned, monday),
+        })
+    }
+}
+
+/// Those that differ, the old ones in their order and then the new.
+fn changed<T: PartialEq>(
+    before: Vec<(String, T)>,
+    mut after: Vec<(String, T)>,
+    proposed: &[String],
+) -> Vec<Changed<T>> {
+    let mut all = Vec::new();
+    for (id, before) in before {
+        let index = after.iter().position(|(other, _)| *other == id);
+        let after = index.map(|index| after.remove(index).1);
+        if after.as_ref() != Some(&before) {
+            all.push(Changed {
+                before: Some(before),
+                after,
+                is_proposed: proposed.contains(&id),
+            });
+        }
+    }
+    all.extend(after.into_iter().map(|(id, after)| Changed {
+        before: None,
+        after: Some(after),
+        is_proposed: proposed.contains(&id),
+    }));
+    all
+}

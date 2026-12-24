@@ -16,14 +16,15 @@ import de.hugin.app.ui.targets.goalText
 import de.hugin.app.ui.targets.rateText
 import de.hugin.app.ui.targets.text
 import de.hugin.bridge.CoachChange
-import de.hugin.bridge.CoachDateChange
-import de.hugin.bridge.CoachTypicalWeekChange
-import de.hugin.bridge.CoachTypicalWorkoutChange
-import de.hugin.bridge.CoachWeek
-import de.hugin.bridge.CoachWeekChange
-import de.hugin.bridge.CoachWorkoutChange
+import de.hugin.bridge.PlanDateChange
 import de.hugin.bridge.PlanNumber
+import de.hugin.bridge.PlanTypicalWeekChange
+import de.hugin.bridge.PlanTypicalWorkoutChange
+import de.hugin.bridge.PlanWeekChange
 import de.hugin.bridge.PlanWeekDraft
+import de.hugin.bridge.PlanWeekSource
+import de.hugin.bridge.PlanWeekSums
+import de.hugin.bridge.PlanWorkoutChange
 import de.hugin.bridge.PlanWorkoutDraft
 import de.hugin.bridge.PlanWorkoutKind
 import java.time.LocalDate
@@ -46,12 +47,12 @@ fun CoachChange.rows(today: LocalDate): List<CardRow> =
         is CoachChange.Goal -> listOf(row())
         is CoachChange.Unreadable -> emptyList()
         is CoachChange.Plan -> {
-            val (hinted, changed) = weeks.partition { it.isOnlyHinted }
-            val (proposed, following) = workouts.partition { it.isProposed }
-            weeks.mapNotNull { it.targets(today) } +
+            val (hinted, changed) = preview.weeks.partition { it.isOnlyHinted }
+            val (proposed, following) = preview.workouts.partition { it.isProposed }
+            preview.weeks.mapNotNull { it.targets(today) } +
                 proposed.map { it.row(today) } +
-                dates.map { it.row(today) } +
-                typicalWeeks.flatMap { week -> week.workouts.map { it.row(week) } } +
+                preview.dates.map { it.row(today) } +
+                preview.typicalWeeks.flatMap { week -> week.workouts.map { it.row(week) } } +
                 changed.mapNotNull { it.sums(today) } +
                 following.map { it.row(today) } +
                 hinted.mapNotNull { it.hints(today) }
@@ -100,7 +101,7 @@ private fun CoachChange.Goal.row(): CardRow {
 
 /** Its targets and marks, null if they stay. */
 @Composable
-private fun CoachWeekChange.targets(today: LocalDate): CardRow? {
+private fun PlanWeekChange.targets(today: LocalDate): CardRow? {
     val before = before?.draft
     val after = after?.draft
     if (before == after) return null
@@ -121,7 +122,13 @@ private fun CoachWeekChange.targets(today: LocalDate): CardRow? {
             number(PlanNumber.WEEK_MINUTES) { it.minutes },
             number(PlanNumber.WEEK_CLIMB) { it.climb },
             number(PlanNumber.WEEK_LONGEST) { it.longest },
-            field(stringResource(R.string.plan_typical_week)) { it.typicalWeek },
+            field(stringResource(R.string.plan_typical_week)) {
+                when (val source = it.source) {
+                    is PlanWeekSource.Other -> source.id
+                    is PlanWeekSource.Usual -> stringResource(R.string.plan_usual_week)
+                    is PlanWeekSource.None -> null
+                }
+            },
             field(stringResource(R.string.plan_phase)) { it.phase },
             field(null) { week -> stringResource(R.string.plan_key_week).takeIf { week.isKey } },
             field(null) { week ->
@@ -134,7 +141,7 @@ private fun CoachWeekChange.targets(today: LocalDate): CardRow? {
 
 /** What is done and planned in it then adds up to. */
 @Composable
-private fun CoachWeekChange.sums(today: LocalDate): CardRow? {
+private fun PlanWeekChange.sums(today: LocalDate): CardRow? {
     val sums =
         line(
             stringResource(R.string.coach_card_sums, range(today)),
@@ -155,19 +162,19 @@ private fun CoachWeekChange.sums(today: LocalDate): CardRow? {
     return CardRow(null, isRemoved = false, listOfNotNull(sums, longest, hints(null)))
 }
 
-private val CoachWeekChange.isOnlyHinted: Boolean
+private val PlanWeekChange.isOnlyHinted: Boolean
     get() {
-        val sums = { week: CoachWeek? -> week?.copy(hints = emptyList()) }
+        val sums = { week: PlanWeekSums? -> week?.copy(hints = emptyList()) }
         return before?.hints != after?.hints && sums(before) == sums(after)
     }
 
 @Composable
-private fun CoachWeekChange.hints(today: LocalDate): CardRow? =
+private fun PlanWeekChange.hints(today: LocalDate): CardRow? =
     hints(range(today))?.let { CardRow(null, isRemoved = false, listOf(it)) }
 
 /** Those it then has, and those that go. One that says something else is a change. */
 @Composable
-private fun CoachWeekChange.hints(label: String?): Line? {
+private fun PlanWeekChange.hints(label: String?): Line? {
     val old = before?.hints.orEmpty()
     val new = after?.hints.orEmpty()
     val gone = old.filter { hint -> new.none { it::class == hint::class } }
@@ -180,11 +187,11 @@ private fun CoachWeekChange.hints(label: String?): Line? {
 }
 
 @Composable
-private fun CoachWeekChange.range(today: LocalDate): String =
+private fun PlanWeekChange.range(today: LocalDate): String =
     range(monday, monday.plusDays(6), today)
 
 @Composable
-private fun CoachWorkoutChange.row(today: LocalDate): CardRow {
+private fun PlanWorkoutChange.row(today: LocalDate): CardRow {
     val lines =
         workoutLines(
             before,
@@ -201,7 +208,7 @@ private fun CoachWorkoutChange.row(today: LocalDate): CardRow {
 }
 
 @Composable
-private fun CoachTypicalWorkoutChange.row(week: CoachTypicalWeekChange): CardRow {
+private fun PlanTypicalWorkoutChange.row(week: PlanTypicalWeekChange): CardRow {
     val long = stringResource(R.string.plan_long)
     val name =
         stringResource(
@@ -260,7 +267,7 @@ private fun workoutLines(
 }
 
 @Composable
-private fun CoachDateChange.row(today: LocalDate): CardRow =
+private fun PlanDateChange.row(today: LocalDate): CardRow =
     CardRow(
         (after ?: before)?.kind?.icon,
         isRemoved = after == null,

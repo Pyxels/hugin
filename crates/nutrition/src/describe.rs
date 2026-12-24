@@ -383,7 +383,7 @@ mod tests {
     ];
 
     fn store() -> Store {
-        Store::open_in_memory(&[crate::MIGRATIONS]).unwrap()
+        Store::open_in_memory(&[hugin_store::setting::MIGRATIONS, crate::MIGRATIONS]).unwrap()
     }
 
     fn food(name: &str, how: &str, [kcal, protein, carbs, fat]: [f64; 4]) -> Value {

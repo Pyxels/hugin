@@ -328,7 +328,9 @@ mod tests {
     const DAY: i64 = 24 * 3_600_000;
 
     fn store() -> Mutex<Store> {
-        Mutex::new(Store::open_in_memory(&[crate::MIGRATIONS]).unwrap())
+        Mutex::new(
+            Store::open_in_memory(&[hugin_store::setting::MIGRATIONS, crate::MIGRATIONS]).unwrap(),
+        )
     }
 
     fn code() -> Code {

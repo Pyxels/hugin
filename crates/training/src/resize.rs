@@ -1,0 +1,195 @@
+//! A week with less or more time: its goals change alike.
+
+use hugin_store::Store;
+use jiff::civil::Date;
+
+use crate::plan::{Plan, WeekDraft, monday_of};
+use crate::{Number, TrainingError};
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WeekSize {
+    /// There is less time.
+    Less,
+    /// The load is too high. It is marked as an easy one.
+    Easier,
+    /// Measured by the last week before that was neither easy nor big, as the next one.
+    Easy,
+    Big,
+}
+
+const STEP: u32 = 30;
+const CLIMB_STEP: u32 = 10;
+const DISTANCE_STEP: u32 = 100;
+
+impl WeekSize {
+    fn percent(self) -> u32 {
+        match self {
+            Self::Less => 75,
+            Self::Easier => 80,
+            Self::Easy => 60,
+            Self::Big => 115,
+        }
+    }
+}
+
+/// The week of `day` with other goals: with these `minutes`, or as many as `size` proposes. None
+/// without a goal for the hours, or with one too small to have a part of.
+pub(crate) fn resized(
+    store: &Store,
+    day: Date,
+    size: WeekSize,
+    minutes: Option<u32>,
+) -> Result<Option<WeekDraft>, TrainingError> {
+    Ok(resize(
+        &Plan::load(store.conn())?,
+        monday_of(day),
+        size,
+        minutes,
+    ))
+}
+
+pub(crate) fn resize(
+    plan: &Plan,
+    monday: Date,
+    size: WeekSize,
+    minutes: Option<u32>,
+) -> Option<WeekDraft> {
+    let week = plan.week(monday).filter(|week| week.minutes > Some(0))?;
+    let mut before = plan.weeks.iter().rev().filter(|(earlier, other)| {
+        *earlier < monday && !other.is_key && !other.is_lighter && other.minutes > Some(0)
+    });
+    let base = match size {
+        WeekSize::Less | WeekSize::Easier => week,
+        WeekSize::Easy | WeekSize::Big => before.next().map_or(week, |(_, other)| other),
+    };
+    let usual = base.minutes.filter(|minutes| *minutes > 0)?;
+    let part = |value: u32, step, of: (u32, u32)| {
+        let (new, old) = (u64::from(of.0), u64::from(of.1) * u64::from(step));
+        ((u64::from(value) * new + old / 2) / old) as u32 * step
+    };
+    let steps = usual / STEP;
+    let proposed = part(usual, STEP, (size.percent(), 100));
+    let proposed = match size {
+        WeekSize::Big => proposed.max((steps + 1) * STEP),
+        _ if proposed < usual => proposed,
+        _ => usual.saturating_sub(1) / STEP * STEP,
+    };
+    let minutes = minutes.or(Some(proposed).filter(|minutes| *minutes > 0))?;
+    let minutes = minutes.min(Number::WeekMinutes.max());
+    let alike = |value: Option<u32>, step, number: Number| {
+        Some(part(value?, step, (minutes, usual)).min(number.max()))
+    };
+    Some(WeekDraft {
+        minutes: Some(minutes),
+        climb: alike(base.climb, CLIMB_STEP, Number::WeekClimb).or(week.climb),
+        longest: alike(base.longest, DISTANCE_STEP, Number::WeekLongest).or(week.longest),
+        is_key: match size {
+            WeekSize::Less => week.is_key,
+            size => size == WeekSize::Big,
+        },
+        is_lighter: match size {
+            WeekSize::Less => week.is_lighter,
+            size => size != WeekSize::Big,
+        },
+        ..week.clone()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::civil::date;
+
+    use super::*;
+    use crate::fixture::{edit, store};
+    use crate::save_week;
+
+    #[test]
+    fn a_size_scales_all_goals_alike() {
+        const MONDAY: Date = date(2026, 12, 28);
+        let store = store();
+        let add = |monday, minutes, is_key| {
+            let draft = WeekDraft {
+                minutes: Some(minutes),
+                climb: Some(minutes * 2),
+                longest: Some(minutes * 50),
+                is_key,
+                ..WeekDraft::default()
+            };
+            save_week(&store, &edit(MONDAY), monday, draft).unwrap();
+        };
+        add(MONDAY, 330, false);
+        add(date(2027, 1, 4), 600, true);
+        add(date(2027, 1, 11), 200, false);
+        let size = |day, size, minutes| {
+            let week = resized(&store, day, size, minutes).unwrap().unwrap();
+            let goals = [week.minutes, week.climb, week.longest].map(Option::unwrap);
+            (goals, week.is_key, week.is_lighter)
+        };
+        let last = date(2027, 1, 13);
+        for (day, size_of, minutes, expected) in [
+            (
+                MONDAY,
+                WeekSize::Less,
+                None,
+                ([240, 480, 12_000], false, false),
+            ),
+            (
+                MONDAY,
+                WeekSize::Less,
+                Some(200),
+                ([200, 400, 10_000], false, false),
+            ),
+            (
+                MONDAY,
+                WeekSize::Easier,
+                None,
+                ([270, 540, 13_500], false, true),
+            ),
+            // By the first week, for the one between them is a big one.
+            (
+                last,
+                WeekSize::Easy,
+                None,
+                ([210, 420, 10_500], false, true),
+            ),
+            (last, WeekSize::Big, None, ([390, 780, 19_500], true, false)),
+            // Nothing before it, so by its own goal.
+            (
+                MONDAY,
+                WeekSize::Easy,
+                None,
+                ([210, 420, 10_500], false, true),
+            ),
+        ] {
+            assert_eq!(size(day, size_of, minutes), expected, "{size_of:?}");
+        }
+        // Rounded, a small goal is still less, or there is none.
+        let last = date(2027, 1, 18);
+        for (goal, less, big) in [
+            (60, Some(30), 90),
+            (30, None, 60),
+            (20, None, 30),
+            (100, Some(90), 120),
+        ] {
+            add(last, goal, false);
+            let week = Plan::load(store.conn())
+                .unwrap()
+                .week(last)
+                .unwrap()
+                .clone();
+            let plan = Plan {
+                weeks: vec![(last, week)],
+                ..Plan::load(store.conn()).unwrap()
+            };
+            let minutes = |size| resize(&plan, last, size, None).map(|week| week.minutes.unwrap());
+            assert_eq!(minutes(WeekSize::Less), less);
+            assert_eq!(minutes(WeekSize::Big), Some(big));
+        }
+        // Without a goal there is nothing to be a part of, whatever the weeks before have.
+        let empty = date(2027, 1, 25);
+        save_week(&store, &edit(MONDAY), empty, WeekDraft::default()).unwrap();
+        assert_eq!(resized(&store, empty, WeekSize::Easy, None).unwrap(), None);
+        let gap = resized(&store, date(2027, 2, 1), WeekSize::Less, None);
+        assert_eq!(gap.unwrap(), None);
+    }
+}

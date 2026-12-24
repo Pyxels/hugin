@@ -6,14 +6,17 @@ use jiff::civil::{Date, Weekday};
 
 use crate::Number;
 use crate::json::Json;
-use crate::plan::{DateDraft, DateKind, Kind, WeekDraft, WorkoutDraft, filled, monday_of};
+use crate::plan::{DateDraft, DateKind, Kind, Source, WeekDraft, WorkoutDraft, filled, monday_of};
 
 /// A plan without any fault, to replace the one in the store.
 #[derive(Debug, PartialEq)]
 pub struct PlanFile {
     /// With their Mondays.
     pub weeks: Vec<(Date, WeekDraft)>,
+    /// But the races.
     pub workouts: Vec<WorkoutDraft>,
+    /// Those of the type `race`, which are not joined with their dates yet.
+    pub races: Vec<WorkoutDraft>,
     pub dates: Vec<DateDraft>,
 }
 
@@ -86,13 +89,16 @@ pub fn read(file: &[u8]) -> Result<PlanFile, FileError> {
         }
     }
     let workouts = plan.entries("workouts", &WORKOUT)?;
+    let workouts = workouts.iter().map(|entry| workout(entry, &mondays));
+    let workouts = workouts.collect::<Result<Vec<_>, _>>()?;
+    let (races, workouts): (Vec<_>, Vec<_>) =
+        workouts.into_iter().partition(|(is_race, _)| *is_race);
+    let drafts = |all: Vec<(bool, WorkoutDraft)>| all.into_iter().map(|(_, draft)| draft).collect();
     let dates = plan.entries("dates", &DATE)?;
     Ok(PlanFile {
         weeks,
-        workouts: workouts
-            .iter()
-            .map(|entry| workout(entry, &mondays))
-            .collect::<Result<_, _>>()?,
+        workouts: drafts(workouts),
+        races: drafts(races),
         dates: dates.iter().map(date).collect::<Result<_, _>>()?,
     })
 }
@@ -110,24 +116,29 @@ fn week(entry: &Entry<'_>) -> Result<(Date, WeekDraft), FileError> {
         note: entry.text("note")?,
         is_key: entry.flag("key")?,
         is_lighter: entry.flag("lighter")?,
-        typical_week: None,
+        source: Source::Usual,
     };
     Ok((monday, week))
 }
 
-fn workout(entry: &Entry<'_>, mondays: &HashSet<Date>) -> Result<WorkoutDraft, FileError> {
+/// Whether it is a race, and the workout.
+fn workout(entry: &Entry<'_>, mondays: &HashSet<Date>) -> Result<(bool, WorkoutDraft), FileError> {
     let day = entry.required("day", entry.date("day")?)?;
     if !mondays.contains(&monday_of(day)) {
         return Err(entry.fault("day", Problem::OutsideWeeks));
     }
-    let kind = entry.required("type", entry.word("type", Kind::named)?)?;
+    let kind = entry.word("type", |name| match name {
+        "race" => Some((true, Kind::Run)),
+        name => Kind::named(name).map(|kind| (false, kind)),
+    })?;
+    let (is_race, kind) = entry.required("type", kind)?;
     if kind == Kind::Rest {
         let mut others = ["effort", "minutes", "km", "climb_m"].into_iter();
         if let Some(field) = others.find(|field| entry.get(field).is_some()) {
             return Err(entry.fault(field, Problem::OnRest));
         }
     }
-    Ok(WorkoutDraft {
+    let draft = WorkoutDraft {
         day,
         kind,
         is_hard: entry
@@ -141,7 +152,8 @@ fn workout(entry: &Entry<'_>, mondays: &HashSet<Date>) -> Result<WorkoutDraft, F
         distance: entry.number("km", Number::WorkoutDistance)?,
         climb: entry.number("climb_m", Number::WorkoutClimb)?,
         note: entry.text("note")?,
-    })
+    };
+    Ok((is_race, draft))
 }
 
 fn date(entry: &Entry<'_>) -> Result<DateDraft, FileError> {
@@ -156,6 +168,10 @@ fn date(entry: &Entry<'_>) -> Result<DateDraft, FileError> {
         last_day,
         kind: entry.required("kind", entry.word("kind", DateKind::named)?)?,
         note: entry.text("note")?,
+        sport: None,
+        minutes: None,
+        distance: None,
+        climb: None,
     })
 }
 
@@ -316,7 +332,7 @@ mod tests {
             note: None,
             is_key: true,
             is_lighter: false,
-            typical_week: None,
+            source: Source::Usual,
         };
         let second = WeekDraft {
             is_lighter: true,
@@ -336,7 +352,7 @@ mod tests {
         assert_eq!(plan.workouts[0], run);
         assert!(!plan.workouts[1].is_hard);
         assert_eq!(plan.dates[0].last_day, date(2027, 5, 8));
-        assert_eq!(plan.dates[1].kind, DateKind::NoRunning);
+        assert_eq!(plan.dates[1].kind, DateKind::TimeOff);
     }
 
     #[test]

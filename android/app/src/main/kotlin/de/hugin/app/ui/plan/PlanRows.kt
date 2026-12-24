@@ -50,6 +50,11 @@ fun WorkoutRow(
         outcome?.let { OutcomeLine(it) }
     }
     val draft = workout.draft
+    val race = workout.race
+    if (race != null) {
+        PlanRow(R.drawable.ic_trophy, race, draft.details(), draft.note, onClick, more)
+        return
+    }
     WorkoutRow(
         if (workout.isEased) draft.copy(note = null) else draft,
         more = more,

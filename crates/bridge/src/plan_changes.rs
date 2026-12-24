@@ -1,0 +1,322 @@
+//! Every change of the plan: tried first or made at once, and one Undo for each.
+
+use hugin_checkins as checkins;
+use hugin_training as training;
+use jiff::civil::Date;
+
+use crate::plan::{
+    PlanDateDraft, PlanHint, PlanTypicalWeekDraft, PlanTypicalWorkout, PlanWeekDraft,
+    PlanWorkoutDraft, edit,
+};
+use crate::plan_actual::PlanCorrection;
+use crate::plan_adapting::{follow, of_body};
+use crate::plan_column::PlanColumn;
+use crate::{BridgeError, Hugin, now};
+
+/// An `id` of None is something new. A day names its week. What the user entered stays, and the rest
+/// is fitted around it.
+#[derive(uniffi::Enum)]
+pub enum PlanChange {
+    /// `start` is what the form began with, which may be another by now: only what the draft has
+    /// otherwise is changed.
+    SaveWorkout {
+        id: Option<String>,
+        start: Option<PlanWorkoutDraft>,
+        draft: PlanWorkoutDraft,
+    },
+    DeleteWorkout {
+        id: String,
+    },
+    /// A hard one is easy with the same size, an easy one a third shorter. Not for races.
+    MakeEasier {
+        id: String,
+    },
+    MoveWorkout {
+        id: String,
+        day: Date,
+    },
+    /// It stays visible and is never made up for.
+    SkipWorkout {
+        id: String,
+    },
+    /// "I did it" and what else the user puts right.
+    CorrectWorkout {
+        id: String,
+        correction: PlanCorrection,
+    },
+    SaveDate {
+        id: Option<String>,
+        draft: PlanDateDraft,
+    },
+    DeleteDate {
+        id: String,
+    },
+    /// After the last one, or this week in an empty or finished plan.
+    AddWeek,
+    /// Also puts a week back into a gap.
+    SaveWeek {
+        day: Date,
+        draft: PlanWeekDraft,
+    },
+    /// To `minutes`, by default what `size` proposes. Nothing without a goal for the hours.
+    ResizeWeek {
+        day: Date,
+        size: PlanWeekSize,
+        minutes: Option<u32>,
+    },
+    /// With its workouts. Dates stay.
+    DeleteWeek {
+        day: Date,
+    },
+    /// Fills the days after today anew in place of the own entries.
+    ReplaceOwn {
+        day: Date,
+    },
+    /// Fills an empty one from the usual week.
+    FillWeek {
+        day: Date,
+    },
+    /// This week keeps its planned workouts, whatever was missed.
+    StopMakingUp,
+    /// The first one is the usual week.
+    SaveTypicalWeek {
+        id: Option<String>,
+        draft: PlanTypicalWeekDraft,
+    },
+    /// It fills all weeks to come that have a goal and name no other one.
+    SetUsualWeek {
+        id: String,
+    },
+    /// The weeks filled from it keep their workouts.
+    DeleteTypicalWeek {
+        id: String,
+    },
+}
+
+#[derive(uniffi::Enum)]
+pub enum PlanWeekSize {
+    /// "Less time".
+    Less,
+    /// "Make this week easier". Marks it as an easy one.
+    Easier,
+    Easy,
+    Big,
+}
+
+/// Before and after, also with what follows from the change itself, such as the workouts of a week
+/// that is filled anew. The coach's cards have the same.
+#[derive(uniffi::Record)]
+pub struct PlanPreview {
+    /// The seven days of each week that changes, all on one scale.
+    pub pictures: Vec<PlanPicture>,
+    /// How many days then have other workouts or dates.
+    pub changed_days: u32,
+    /// Those that change themselves or in their workouts or hints.
+    pub weeks: Vec<PlanWeekChange>,
+    /// By day.
+    pub workouts: Vec<PlanWorkoutChange>,
+    pub dates: Vec<PlanDateChange>,
+    pub typical_weeks: Vec<PlanTypicalWeekChange>,
+}
+
+#[derive(uniffi::Record)]
+pub struct PlanPicture {
+    pub monday: Date,
+    pub before: Vec<PlanColumn>,
+    pub after: Vec<PlanColumn>,
+}
+
+/// Here and below None before is something new, and None afterwards something deleted.
+#[derive(uniffi::Record)]
+pub struct PlanWeekChange {
+    pub monday: Date,
+    pub before: Option<PlanWeekSums>,
+    pub after: Option<PlanWeekSums>,
+}
+
+#[derive(uniffi::Record)]
+pub struct PlanWeekSums {
+    /// Its goals and marks. Another typical week than the usual one has its name here, not its id.
+    pub draft: PlanWeekDraft,
+    /// What its workouts add up to on foot.
+    pub minutes: u32,
+    pub climb: u32,
+    /// Its longest day in metres.
+    pub longest: u32,
+    pub hints: Vec<PlanHint>,
+}
+
+#[derive(uniffi::Record)]
+pub struct PlanWorkoutChange {
+    pub before: Option<PlanWorkoutDraft>,
+    pub after: Option<PlanWorkoutDraft>,
+    /// Whether it is meant itself, and does not only follow from the rest.
+    pub is_proposed: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct PlanDateChange {
+    pub before: Option<PlanDateDraft>,
+    pub after: Option<PlanDateDraft>,
+}
+
+#[derive(uniffi::Record)]
+pub struct PlanTypicalWeekChange {
+    pub name: String,
+    pub is_new: bool,
+    /// Those that change, without ids.
+    pub workouts: Vec<PlanTypicalWorkoutChange>,
+}
+
+#[derive(uniffi::Record)]
+pub struct PlanTypicalWorkoutChange {
+    pub before: Option<PlanTypicalWorkout>,
+    pub after: Option<PlanTypicalWorkout>,
+}
+
+#[uniffi::export]
+impl Hugin {
+    /// What a change would lead to. Nothing is changed.
+    pub fn try_plan_change(
+        &self,
+        change: PlanChange,
+        today: Date,
+    ) -> Result<PlanPreview, BridgeError> {
+        let store = self.store();
+        let last = of_body(checkins::last_condition(&store, today)?);
+        let preview = training::try_change(&store, &edit(today), last, change.into())?;
+        Ok(preview.into())
+    }
+
+    /// Makes a change. Returns the id for `undo_plan_change`, None if nothing is another by it.
+    pub fn change_plan(
+        &self,
+        change: PlanChange,
+        today: Date,
+    ) -> Result<Option<String>, BridgeError> {
+        let store = self.store();
+        let last = of_body(checkins::last_condition(&store, today)?);
+        let id = training::make_change(&store, &edit(today), last, change.into())?;
+        follow(&store, today)?;
+        Ok(id)
+    }
+
+    /// False, and nothing is changed, if any of it was changed again since, or got done or over.
+    pub fn undo_plan_change(&self, id: String, today: Date) -> Result<bool, BridgeError> {
+        let store = self.adapted(today)?;
+        let is_undone = training::undo_change(&store, now(), today, &id)?;
+        follow(&store, today)?;
+        Ok(is_undone)
+    }
+
+    /// The id of the last change, if it can still be undone, also after a restart.
+    pub fn last_plan_change(&self, today: Date) -> Result<Option<String>, BridgeError> {
+        Ok(training::last_change(&*self.adapted(today)?, today)?)
+    }
+}
+
+same_variants!(PlanWeekSize => training::WeekSize: Less Easier Easy Big);
+
+impl From<PlanChange> for training::Change {
+    fn from(change: PlanChange) -> Self {
+        match change {
+            PlanChange::SaveWorkout { id, start, draft } => Self::SaveWorkout {
+                id,
+                start: start.map(Into::into),
+                draft: draft.into(),
+            },
+            PlanChange::DeleteWorkout { id } => Self::DeleteWorkout(id),
+            PlanChange::MakeEasier { id } => Self::MakeEasier(id),
+            PlanChange::MoveWorkout { id, day } => Self::MoveWorkout { id, day },
+            PlanChange::SkipWorkout { id } => Self::SkipWorkout(id),
+            PlanChange::CorrectWorkout { id, correction } => Self::CorrectWorkout {
+                id,
+                correction: correction.into(),
+            },
+            PlanChange::SaveDate { id, draft } => Self::SaveDate {
+                id,
+                draft: draft.into(),
+            },
+            PlanChange::DeleteDate { id } => Self::DeleteDate(id),
+            PlanChange::AddWeek => Self::AddWeek,
+            PlanChange::SaveWeek { day, draft } => Self::SaveWeek {
+                day,
+                draft: draft.into(),
+            },
+            PlanChange::ResizeWeek { day, size, minutes } => Self::ResizeWeek {
+                day,
+                size: size.into(),
+                minutes,
+            },
+            PlanChange::DeleteWeek { day } => Self::DeleteWeek(day),
+            PlanChange::ReplaceOwn { day } => Self::ReplaceOwn(day),
+            PlanChange::FillWeek { day } => Self::FillWeek(day),
+            PlanChange::StopMakingUp => Self::StopMakingUp,
+            PlanChange::SaveTypicalWeek { id, draft } => Self::SaveTypicalWeek {
+                id,
+                draft: draft.into(),
+            },
+            PlanChange::SetUsualWeek { id } => Self::SetUsualWeek(id),
+            PlanChange::DeleteTypicalWeek { id } => Self::DeleteTypicalWeek(id),
+        }
+    }
+}
+
+impl From<training::Preview> for PlanPreview {
+    fn from(preview: training::Preview) -> Self {
+        let columns = |days: Vec<training::Column>| days.into_iter().map(Into::into).collect();
+        let pictures = preview.pictures.into_iter().map(|picture| PlanPicture {
+            monday: picture.monday,
+            before: columns(picture.before),
+            after: columns(picture.after),
+        });
+        let weeks = preview.weeks.into_iter().map(|week| PlanWeekChange {
+            monday: week.monday,
+            before: week.before.map(Into::into),
+            after: week.after.map(Into::into),
+        });
+        let workouts = preview.workouts.into_iter();
+        let workouts = workouts.map(|workout| PlanWorkoutChange {
+            before: workout.before.map(Into::into),
+            after: workout.after.map(Into::into),
+            is_proposed: workout.is_proposed,
+        });
+        let dates = preview.dates.into_iter().map(|date| PlanDateChange {
+            before: date.before.map(Into::into),
+            after: date.after.map(Into::into),
+        });
+        let typical = preview.typical_weeks.into_iter();
+        let typical = typical.map(|week| {
+            let workouts = week.workouts.into_iter();
+            let workouts = workouts.map(|workout| PlanTypicalWorkoutChange {
+                before: workout.before.map(Into::into),
+                after: workout.after.map(Into::into),
+            });
+            PlanTypicalWeekChange {
+                name: week.name,
+                is_new: week.is_new,
+                workouts: workouts.collect(),
+            }
+        });
+        Self {
+            pictures: pictures.collect(),
+            changed_days: preview.changed_days,
+            weeks: weeks.collect(),
+            workouts: workouts.collect(),
+            dates: dates.collect(),
+            typical_weeks: typical.collect(),
+        }
+    }
+}
+
+impl From<training::WeekSums> for PlanWeekSums {
+    fn from(week: training::WeekSums) -> Self {
+        Self {
+            draft: week.draft.into(),
+            minutes: week.minutes,
+            climb: week.climb,
+            longest: week.longest,
+            hints: week.hints.into_iter().map(Into::into).collect(),
+        }
+    }
+}

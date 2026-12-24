@@ -1,5 +1,5 @@
 -- A year of made-up data up to today, for the emulator: `just seed-year`. Replaces what is there.
-DELETE FROM habit_timer; DELETE FROM habit_day; DELETE FROM habit_rule; DELETE FROM habit; DELETE FROM entry_original; DELETE FROM entry_ingredient; DELETE FROM food_entry; DELETE FROM plate_original; DELETE FROM plate_ingredient; DELETE FROM plate_entry; DELETE FROM weight_entry; DELETE FROM target; DELETE FROM expenditure; DELETE FROM food_day; DELETE FROM checkin_chosen_tag; DELETE FROM checkin; DELETE FROM daily_metric; DELETE FROM recipe_ingredient; DELETE FROM recipe; DELETE FROM checkin_dismissed; DELETE FROM plan_week; DELETE FROM plan_workout; DELETE FROM plan_date; DELETE FROM typical_week; DELETE FROM typical_workout; DELETE FROM activity; DELETE FROM plan_actual; DELETE FROM plan_refused; DELETE FROM plan_eased; DELETE FROM plan_adapted; DELETE FROM activity_climb; DELETE FROM training_week; DELETE FROM training_day;
+DELETE FROM habit_timer; DELETE FROM habit_day; DELETE FROM habit_rule; DELETE FROM habit; DELETE FROM entry_original; DELETE FROM entry_ingredient; DELETE FROM food_entry; DELETE FROM plate_original; DELETE FROM plate_ingredient; DELETE FROM plate_entry; DELETE FROM weight_entry; DELETE FROM target; DELETE FROM expenditure; DELETE FROM food_day; DELETE FROM checkin_chosen_tag; DELETE FROM checkin; DELETE FROM daily_metric; DELETE FROM recipe_ingredient; DELETE FROM recipe; DELETE FROM checkin_dismissed; DELETE FROM plan_week; DELETE FROM plan_workout; DELETE FROM plan_date; DELETE FROM typical_week; DELETE FROM typical_workout; DELETE FROM activity; DELETE FROM plan_actual; DELETE FROM plan_refused; DELETE FROM plan_eased; DELETE FROM plan_adapted; DELETE FROM activity_climb; DELETE FROM plan_change; DELETE FROM setting WHERE key IN('plan_kept','calories_follow_training'); DELETE FROM training_day;
 CREATE TEMP TABLE d AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<370) SELECT i, date(date('now','localtime'),'-'||i||' days') day FROM n;
 INSERT INTO weight_entry SELECT printf('01900000-0000-7000-8001-%012x',i),day,80000+i*12+abs(random()%600),0,NULL FROM d;
 INSERT INTO habit(id,name,icon,created_day,updated_at,counts_earlier) VALUES
@@ -45,11 +45,11 @@ INSERT INTO daily_metric(day,key,value) SELECT day,v.column1,v.column2+abs(rando
 -- A red morning, once its check-in is done: short sleep and a low HRV.
 INSERT INTO daily_metric(day,key,value) SELECT day,'hrv_low',44 FROM daily_metric WHERE key='hrv';
 UPDATE daily_metric SET value=CASE key WHEN 'hrv' THEN 36 ELSE 318 END WHERE day=date('now','localtime') AND key IN('hrv','sleep_minutes');
-CREATE TEMP TABLE w AS WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<29) SELECT i, date('now','localtime','weekday 0',(i*7-76)||' days') monday, 240+i*6-(i%4=3)*90 minutes FROM n;
+CREATE TEMP TABLE w AS WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<29) SELECT i, date('now','localtime','weekday 0',(i*7-76)||' days') monday, CASE WHEN i=6 THEN 230 ELSE 185+i%3*10 END minutes FROM n;
 INSERT INTO plan_week(id,monday,minutes,climb,longest,phase,note,is_key,is_lighter,created_at,updated_at,deleted_at) SELECT printf('01900000-0000-7000-8008-%012x',i),monday,minutes,300+i*20,12000+i*400,CASE WHEN i<12 THEN 'Base' WHEN i<26 THEN 'Build' ELSE 'Taper' END,CASE i%5 WHEN 0 THEN 'Keep the easy runs easy' END,i%8=6,i%4=3,0,0,NULL FROM w;
 INSERT INTO plan_workout(id,day,kind,is_hard,minutes,distance,climb,note,updated_at,deleted_at) SELECT printf('01900000-0000-7000-%04x-%012x',0x8400+v.column1,i),date(monday,v.column1||' days'),v.column2,v.column3,v.column4,v.column5,v.column6,v.column7,0,NULL
- FROM w JOIN (VALUES(0,'rest',0,NULL,NULL,NULL,NULL),(1,'run',0,50,8000,60,NULL),(3,'run',1,45,7500,250,'6 x 4 min uphill'),(4,'strength',0,30,NULL,NULL,NULL),(5,'run',0,100,15000,200,'Long run'),(6,'bike',0,75,NULL,NULL,NULL)) v WHERE i<>15;
-INSERT INTO typical_week(id,name,updated_at) VALUES('01900000-0000-7000-800b-000000000001','Build',0),('01900000-0000-7000-800b-000000000002','Easy',0);
+ FROM w JOIN (VALUES(0,'rest',0,NULL,NULL,NULL,NULL),(1,'run',0,50,8000,60,NULL),(3,'run',1,45,7500,250,'6 x 4 min uphill'),(4,'strength',0,30,NULL,NULL,NULL),(5,'run',0,100,15000,200,'Long run'),(6,'bike',0,75,NULL,NULL,NULL)) v WHERE i<11 AND NOT(i=6 AND v.column1=5);
+INSERT INTO typical_week(id,name,is_usual,updated_at) VALUES('01900000-0000-7000-800b-000000000001','Build',1,0),('01900000-0000-7000-800b-000000000002','Easy',0,0);
 INSERT INTO typical_workout(id,typical_week,weekday,is_long,kind,is_hard,minutes,distance,climb,note,updated_at)
  SELECT printf('01900000-0000-7000-%04x-%012x',0x8500+v.column1,v.column2),printf('01900000-0000-7000-800b-%012x',v.column1),v.column2,v.column3,v.column4,v.column5,v.column6,v.column7,v.column8,v.column9,0
  FROM (VALUES(1,1,0,'rest',0,NULL,NULL,NULL,NULL),(1,2,0,'run',0,50,8000,50,NULL),(1,4,0,'run',1,45,7500,250,'6 x 4 min uphill'),(1,5,0,'strength',0,30,NULL,NULL,NULL),(1,6,1,'run',0,100,15000,200,'Long run'),(1,7,0,'bike',0,75,NULL,NULL,NULL),
@@ -60,27 +60,38 @@ INSERT INTO typical_workout(id,typical_week,weekday,is_long,kind,is_hard,minutes
  SELECT printf('01900000-0000-7000-8503-%012x',wd),'01900000-0000-7000-800b-000000000003',wd,0,v.column2,v.column3,v.column4,v.column5,v.column6,v.column7,0
  FROM (SELECT v.*,(strftime('%w','now','localtime')+6)%7+1+v.column1 wd FROM (VALUES(-3,'bike',0,60,NULL,NULL,NULL),(-2,'run',0,40,6500,50,NULL),(-1,'run',0,40,6500,50,NULL),(0,'run',1,45,7500,250,'6 x 4 min uphill'),(1,'run',0,50,8000,60,NULL),(2,'strength',0,30,NULL,NULL,NULL),(3,'hike',0,90,7000,200,NULL)) v) v WHERE wd BETWEEN 1 AND 7;
 UPDATE plan_week SET typical_week='01900000-0000-7000-800b-000000000003',(minutes,climb,longest)=(SELECT sum(minutes),sum(climb),max(distance) FROM typical_workout WHERE typical_week='01900000-0000-7000-800b-000000000003' AND kind IN('run','hike')) WHERE monday=(SELECT monday FROM w WHERE i=10);
--- Weeks as the core fills them: their targets are the sums of their typical week.
-UPDATE plan_week SET typical_week='01900000-0000-7000-800b-000000000001',minutes=195,climb=500,longest=15000 WHERE monday IN(SELECT monday FROM w WHERE i IN(12,16,17,18));
-UPDATE plan_week SET typical_week='01900000-0000-7000-800b-000000000002',minutes=170,climb=300,longest=7000 WHERE monday IN(SELECT monday FROM w WHERE i IN(11,19));
-DELETE FROM plan_workout WHERE EXISTS(SELECT 1 FROM plan_week p WHERE p.typical_week IS NOT NULL AND day BETWEEN p.monday AND date(p.monday,'6 days'));
+-- The weeks to come as the core fills them: from the usual week with a longer and longer long run, or from the easy one. Week 15 has no workouts and week 20 no goal.
+UPDATE plan_week SET is_unfilled=1 WHERE monday IN(SELECT monday FROM w WHERE i<10 OR i=15);
+CREATE TEMP TABLE l AS SELECT i,monday,15000+(i-11)*400 metres FROM w WHERE i>10 AND i%4<>3 AND i<>20;
+ALTER TABLE l ADD COLUMN minutes; ALTER TABLE l ADD COLUMN climb;
+UPDATE l SET minutes=CAST(round(metres/750.0) AS INTEGER)*5,climb=CAST(round(metres/3750.0) AS INTEGER)*50;
+UPDATE plan_week SET (minutes,climb,longest)=(SELECT 95+l.minutes,300+l.climb,metres FROM l WHERE l.monday=plan_week.monday) WHERE monday IN(SELECT monday FROM l);
+UPDATE plan_week SET typical_week='01900000-0000-7000-800b-000000000002',minutes=170,climb=300,longest=7000 WHERE monday IN(SELECT monday FROM w WHERE i>10 AND i%4=3 AND i<>15);
+UPDATE plan_week SET minutes=225,climb=340 WHERE monday=(SELECT monday FROM w WHERE i=11);
+UPDATE plan_week SET minutes=NULL,climb=NULL,longest=NULL WHERE monday=(SELECT monday FROM w WHERE i=20);
+DELETE FROM plan_workout WHERE day BETWEEN (SELECT monday FROM w WHERE i=10) AND (SELECT date(monday,'6 days') FROM w WHERE i=10);
 INSERT INTO plan_workout(id,day,kind,is_hard,minutes,distance,climb,note,updated_at,typical_workout,filled_day,state)
- SELECT printf('01900000-0000-7000-%04x-%012x',0x8600+t.weekday,w.i),date(p.monday,(t.weekday-1)||' days'),t.kind,t.is_hard,t.minutes,t.distance,t.climb,t.note,0,t.id,date(p.monday,(t.weekday-1)||' days'),'filled'
- FROM plan_week p JOIN w ON w.monday=p.monday JOIN typical_workout t ON t.typical_week=p.typical_week;
+ SELECT printf('01900000-0000-7000-%04x-%012x',0x8600+t.weekday,w.i),date(p.monday,(t.weekday-1)||' days'),t.kind,t.is_hard,iif(t.is_long,coalesce(l.minutes,t.minutes),t.minutes),iif(t.is_long,coalesce(l.metres,t.distance),t.distance),iif(t.is_long,coalesce(l.climb,t.climb),t.climb),t.note,0,t.id,date(p.monday,(t.weekday-1)||' days'),'filled'
+ FROM plan_week p JOIN w ON w.monday=p.monday LEFT JOIN l ON l.i=w.i JOIN typical_workout t ON t.typical_week=coalesce(p.typical_week,'01900000-0000-7000-800b-000000000001') WHERE w.i>=10 AND p.is_unfilled=0 AND p.minutes>0;
+-- One of them the user made shorter, which stays.
+UPDATE plan_workout SET minutes=30,distance=5000,state='own' WHERE id=printf('01900000-0000-7000-%04x-%012x',0x8602,12);
 -- A long ride tomorrow, on a Sunday today, makes this week harder than usual: Food suggests more calories.
 INSERT INTO plan_workout(id,day,kind,is_hard,minutes,distance,climb,note,updated_at) SELECT '01900000-0000-7000-8700-000000000001',min(date('now','localtime','+1 day'),date(monday,'6 days')),'bike',0,300,NULL,NULL,'Ride around the lake',0 FROM w WHERE i=10;
-INSERT INTO plan_date(id,name,first_day,last_day,kind,note,updated_at) SELECT printf('01900000-0000-7000-800a-%012x',i),v.column2,date(monday,v.column3||' days'),date(monday,v.column4||' days'),v.column5,v.column6,0
- FROM w JOIN (VALUES(11,'Town Run',6,6,'race',NULL),(13,'Holiday by the sea',2,9,'no_running','No running shoes'),(20,'Club evening',3,3,'note',NULL),(28,'Lake Trail',5,5,'race','Start at 9:00')) v ON v.column1=i;
+-- A race of last month, one soon and a far one, and time off across two weeks, which clears the runs and hikes of its days.
+INSERT INTO plan_date(id,name,first_day,last_day,kind,note,sport,minutes,distance,climb,updated_at) SELECT printf('01900000-0000-7000-800a-%012x',i),v.column2,date(monday,v.column3||' days'),date(monday,v.column4||' days'),v.column5,v.column6,v.column7,v.column8,v.column9,v.column10,0
+ FROM w JOIN (VALUES(6,'Hill Race',5,5,'race',NULL,'run',75,12000,400),(11,'Town Run',6,6,'race',NULL,'run',55,10000,40),(13,'Holiday by the sea',2,9,'no_running','No running shoes',NULL,NULL,NULL,NULL),(20,'Club evening',3,3,'note',NULL,NULL,NULL,NULL,NULL),(28,'Lake Trail',5,5,'race','Start at 9:00','run',NULL,42000,900)) v ON v.column1=i;
+DELETE FROM plan_workout WHERE state='filled' AND kind IN('run','hike') AND EXISTS(SELECT 1 FROM plan_date x WHERE x.kind='no_running' AND plan_workout.day BETWEEN x.first_day AND x.last_day);
+DELETE FROM plan_workout WHERE state='filled' AND EXISTS(SELECT 1 FROM plan_date x WHERE x.kind='race' AND plan_workout.day BETWEEN x.first_day AND x.last_day);
 -- What was done of it, nearly as planned. Last week: Tuesday shorter, an extra walk on Wednesday, Thursday on a treadmill without climbing, no strength on Friday, Saturday faster.
 CREATE TEMP TABLE a AS SELECT 9000000000+p.rowid id,p.day,p.kind,w.i,strftime('%w',p.day) wd,p.minutes*60.0*(95+p.rowid%11)/100 s,p.distance*(97+p.rowid%7)/100.0 m,p.climb*1.05 c
- FROM plan_workout p JOIN w ON p.day BETWEEN w.monday AND date(w.monday,'6 days') WHERE p.deleted_at IS NULL AND p.kind<>'rest' AND p.day<date('now','localtime');
+ FROM (SELECT rowid,day,kind,minutes,distance,climb,deleted_at FROM plan_workout UNION ALL SELECT 5000+rowid,first_day,sport,minutes,distance,climb,deleted_at FROM plan_date WHERE kind='race') p JOIN w ON p.day BETWEEN w.monday AND date(w.monday,'6 days') WHERE p.deleted_at IS NULL AND p.kind<>'rest' AND p.day<date('now','localtime');
 DELETE FROM a WHERE i=9 AND wd='5';
 DELETE FROM a WHERE i=10 AND day=date('now','localtime','-1 day');
 UPDATE a SET s=1200,m=3300,c=25 WHERE i=9 AND wd='2';
 UPDATE a SET kind='treadmill',c=NULL WHERE i=9 AND wd='4';
 INSERT INTO a SELECT 9000009999,date(monday,'2 days'),'walk',i,'3',2700,3600,20 FROM w WHERE i=9;
 INSERT INTO activity(id,day,started_local,type,seconds,moving_seconds,metres,climb,kcal,load,zone_1,zone_2,zone_3,zone_4,zone_5)
- SELECT id,day,day||'T18:00:00',CASE kind WHEN 'run' THEN 'running' WHEN 'race' THEN 'running' WHEN 'hike' THEN 'hiking' WHEN 'walk' THEN 'walking' WHEN 'treadmill' THEN 'treadmill_running' WHEN 'bike' THEN 'road_biking' ELSE 'strength_training' END,
+ SELECT id,day,day||'T18:00:00',CASE kind WHEN 'run' THEN 'running' WHEN 'hike' THEN 'hiking' WHEN 'walk' THEN 'walking' WHEN 'treadmill' THEN 'treadmill_running' WHEN 'bike' THEN 'road_biking' ELSE 'strength_training' END,
   s*1.05,s,m,c,s/6,s/40,s*0.25,s*(CASE WHEN i=9 AND wd='6' THEN 0.15 ELSE 0.6 END),s*(CASE WHEN i=9 AND wd='6' THEN 0.35 ELSE 0.1 END),s*(CASE WHEN i=9 AND wd='6' THEN 0.25 ELSE 0.05 END),0 FROM a;
 INSERT OR REPLACE INTO metric_complete(key,from_day,until_day) SELECT 'activity',min(monday),date('now','localtime') FROM w;
 INSERT OR REPLACE INTO metric_complete(key,from_day,until_day) SELECT 'steps',min(day),date('now','localtime') FROM d;

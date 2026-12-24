@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use hugin_store::{Store, metric};
+use hugin_store::{Store, metric, setting};
 use jiff::ToSpan;
 use jiff::civil::{Date, date};
 use uuid::Uuid;
@@ -25,7 +25,7 @@ pub struct Fixture {
 
 impl Fixture {
     pub fn empty_store() -> Self {
-        let modules = [metric::MIGRATIONS, crate::MIGRATIONS];
+        let modules = [metric::MIGRATIONS, setting::MIGRATIONS, crate::MIGRATIONS];
         Self {
             store: Store::open_in_memory(&modules).unwrap(),
         }

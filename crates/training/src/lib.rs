@@ -1,7 +1,7 @@
 //! The training plan: weeks with targets, their workouts, the dates everything leads to, the
 //! typical weeks it is filled from, the file a plan is read from, and what was done of it.
 
-use hugin_store::{Holding, Migrations, Store};
+use hugin_store::{Holding, Migrations, Store, StoreError};
 use jiff::civil::Date;
 
 #[macro_use]
@@ -11,6 +11,8 @@ mod activity;
 mod actual;
 mod adapt;
 mod burn;
+mod change;
+mod column;
 mod easier;
 mod edit;
 mod file;
@@ -18,13 +20,17 @@ mod fill;
 #[cfg(test)]
 mod fixture;
 mod hint;
+mod join;
 mod json;
 mod load;
 mod month;
 mod number;
 mod plan;
+mod preview;
 mod propose;
 mod refill;
+mod resize;
+mod screen;
 mod spread;
 mod typical;
 mod undo;
@@ -36,14 +42,12 @@ pub use actual::{
     ByHand, Choice, Correction, DayActual, Done, Outcome, Progress, Totals, WeekActual,
     WorkoutActual, WorkoutSheet, correct, week_actual, workout_sheet,
 };
-pub use adapt::{
-    Adapting, Amount, Change, Condition, HoldBack, Missed, Share, Signal, adapt, put_back,
-};
+pub use adapt::{Adapting, Amount, Condition, HoldBack, MadeUp, Missed, Share, Signal, adapt};
 pub use burn::publish_burn;
+pub use change::{Change, last_change, make_change, try_change, undo_change};
+pub use column::{Column, ColumnPart, PartState, typical_columns};
 pub use easier::{EasierDay, EasierWorkout, Relief, easier_day, make_easier};
-pub use edit::{
-    add_week, delete_date, delete_week, delete_workout, replace, save_date, save_week, save_workout,
-};
+pub use edit::replace;
 pub use file::{FileError, PlanFile, Problem, read};
 pub use hint::Hint;
 pub use load::{EasyShare, Growth, Load, Part, load};
@@ -52,24 +56,32 @@ pub use month::{
     set_shows_calendar, shows_calendar,
 };
 pub use number::Number;
-pub use plan::{DateDraft, DateKind, KeyDate, Kind, WeekDraft, Workout, WorkoutDraft};
-pub use propose::{
-    Changed, Preview, Proposal, Refusal, WeekPreview, WeekSums, accept, can_take_back, propose,
-    take_back,
+pub use plan::{DateDraft, DateKind, KeyDate, Kind, Source, WeekDraft, Workout, WorkoutDraft};
+pub use preview::{Changed, Picture, Preview, TypicalWeekPreview, WeekPreview, WeekSums};
+pub use propose::{Proposal, Refusal, accept, can_take_back, take_back};
+pub use refill::{Edit, set_by_hand};
+pub use resize::WeekSize;
+pub use screen::{
+    Bar, DayAction, DayWorkout, Moment, Move, MoveDay, NextDay, Objection, Status, StatusAction,
+    StatusKind, Training, TrainingDay, TrainingWeek, keep_today, move_days, training,
 };
-pub use refill::{Edit, OwnChanges, Saved, refill_week, set_by_hand};
-pub use typical::{
-    TypicalWeek, TypicalWeekDraft, TypicalWorkout, can_be_long, delete_typical_week,
-    save_typical_week, typical_weeks,
-};
+pub use typical::{TypicalWeek, TypicalWeekDraft, TypicalWorkout, can_be_long, typical_weeks};
 pub use view::{
     Card, Day, Item, Overview, Race, WeekPage, WeekRow, WeekState, card, key_date, overview, week,
     workout,
 };
 pub use wish::Wish;
 
-/// Weeks are named by their Monday. A workout lies in a week of the plan, found by its day; a key
-/// date may lie anywhere. Times are in minutes, distances and climbing in metres.
+#[cfg(test)]
+use {
+    adapt::put_back,
+    edit::{delete_date, delete_week, delete_workout, save_date, save_week, save_workout},
+    refill::replace_own,
+    typical::{delete_typical_week, save_typical_week, set_usual_week},
+};
+
+/// Weeks are named by their Monday. A workout lies in a week of the plan, found by its day; a race
+/// and the other dates may lie anywhere. Times are in minutes, distances and climbing in metres.
 ///
 /// A workout that was filled keeps its `typical_workout` and the day it was filled for, also after
 /// it was changed, moved or deleted by hand; `state` says which.
@@ -179,6 +191,25 @@ pub const MIGRATIONS: Migrations = Migrations {
             made_up TEXT NOT NULL
         ) STRICT, WITHOUT ROWID;
         ALTER TABLE plan_week ADD COLUMN is_put_back INTEGER NOT NULL DEFAULT 0",
+        // A race is a date alone, with its size. A week without a `typical_week` uses the usual one,
+        // unless it is unfilled. `plan_change` has what takes the last changes back.
+        concat!(
+            "ALTER TABLE plan_date ADD COLUMN sport TEXT;
+        ALTER TABLE plan_date ADD COLUMN minutes INTEGER;
+        ALTER TABLE plan_date ADD COLUMN distance INTEGER;
+        ALTER TABLE plan_date ADD COLUMN climb INTEGER;
+        ALTER TABLE typical_week ADD COLUMN is_usual INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE plan_week ADD COLUMN is_unfilled INTEGER NOT NULL DEFAULT 0;
+        CREATE TABLE plan_change (id TEXT PRIMARY KEY, undo TEXT NOT NULL) STRICT, WITHOUT ROWID;
+        UPDATE typical_week SET is_usual = 1 WHERE id = (
+            SELECT t.id FROM typical_week t
+            LEFT JOIN plan_week w ON w.typical_week = t.id AND w.deleted_at IS NULL
+            WHERE t.deleted_at IS NULL GROUP BY t.id ORDER BY count(w.id) DESC, t.id LIMIT 1);
+        UPDATE plan_week SET typical_week = NULL
+            WHERE typical_week = (SELECT id FROM typical_week WHERE is_usual)
+                AND (minutes > 0 OR climb > 0 OR longest > 0);",
+            join::join_races!()
+        ),
     ],
 };
 
@@ -202,6 +233,8 @@ pub fn holding(store: &Store) -> Result<Holding, TrainingError> {
 pub enum TrainingError {
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
+    #[error(transparent)]
+    Store(#[from] StoreError),
     #[error("no week of the plan has the day")]
     DayOutsidePlan,
     #[error("the workout, key date or typical week was deleted")]
@@ -212,8 +245,6 @@ pub enum TrainingError {
     TypicalWeekNameMissing,
     #[error("a typical week has only one long workout")]
     SeveralLongWorkouts,
-    #[error("a typical week holds no race")]
-    TypicalRace,
     #[error("the last day is before the first")]
     DaysReversed,
     #[error("{number:?} is not a number")]

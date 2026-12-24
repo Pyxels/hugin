@@ -53,10 +53,10 @@ struct Pace {
 
 impl Pace {
     fn of(kind: Kind, done: &[&Activity], kg: f64) -> Self {
-        let same = done.iter().filter(|a| a.kind == done_as(kind));
+        let same = done.iter().filter(|a| a.kind == kind);
         let timed = || same.clone().filter_map(|a| Some((a, hours(a)?)));
         let (kcal_per_kg, metres) = match kind {
-            Kind::Run | Kind::Race => (8.0, 10_000.0),
+            Kind::Run => (8.0, 10_000.0),
             Kind::Touring => (7.0, 4000.0),
             Kind::Bike => (6.0, 20_000.0),
             Kind::Hike => (5.0, 4000.0),
@@ -101,12 +101,6 @@ fn effort_of(activity: &Activity, done: &[&Activity], kg: f64) -> Effort {
             None => hours * pace.kcal,
         },
     }
-}
-
-/// What the activities of a planned type are.
-fn done_as(kind: Kind) -> Kind {
-    // An activity is never a race, but a run.
-    if kind == Kind::Race { Kind::Run } else { kind }
 }
 
 fn hours(activity: &Activity) -> Option<f64> {
@@ -202,9 +196,7 @@ fn planned(
                 activity: Some(activity),
                 is_shorter,
                 ..
-            }) if is_shorter || activity.kind != done_as(draft.kind) => {
-                effort_of(&activity, done, kg)
-            }
+            }) if is_shorter || activity.kind != draft.kind => effort_of(&activity, done, kg),
             Some(_) => Pace::of(draft.kind, done, kg).planned(draft),
         };
         let day = &mut days[draft.day.weekday().to_monday_zero_offset() as usize];
@@ -242,12 +234,12 @@ mod tests {
 
     use super::*;
     use crate::fixture::{
-        add_typical_week, add_weeks, add_workout, done, edit, publish, store, typical, workout,
-        workouts,
+        add_typical_week, add_weeks, add_workout, date_of, done, edit, publish, store, typical,
+        workout, workouts,
     };
     use crate::{
-        Condition, Relief, WeekDraft, WorkoutDraft, adapt, delete_workout, make_easier, save_week,
-        save_workout,
+        Condition, DateDraft, DateKind, Relief, Source, WeekDraft, WorkoutDraft, adapt,
+        delete_workout, make_easier, save_date, save_week, save_workout,
     };
 
     const KG: f64 = 80.0;
@@ -332,7 +324,11 @@ mod tests {
         add_workout(&store, far);
         add_workout(&store, timed(3, Kind::Strength, 45));
         add_workout(&store, timed(5, Kind::Hike, 240));
-        add_workout(&store, timed(5, Kind::Race, 30));
+        let race = DateDraft {
+            minutes: Some(30),
+            ..date_of(DateKind::Race, day(5))
+        };
+        save_date(&store, &edit(MONDAY), "race", race).unwrap();
         add_workout(&store, workout(day(6), Kind::Rest));
         assert_eq!(planned(&store, 0), [0, 720, 1080, 240, 0, 1960, 0]);
         let minutes = all(&store, metric::PLANNED_MINUTES);
@@ -394,7 +390,6 @@ mod tests {
     fn the_defaults_go_by_type_and_weight() {
         for (kind, kcal) in [
             (Kind::Run, 640),
-            (Kind::Race, 640),
             (Kind::Touring, 560),
             (Kind::Bike, 480),
             (Kind::Hike, 400),
@@ -529,10 +524,14 @@ mod tests {
         // Without kcal it is 5 * 80 an hour.
         publish(&store, &done(1, day(1), "walking", 60, 5000));
         assert_eq!(planned(&store, 1)[1], 400);
-        // A run counts as planned, and so does a race that was run.
+        // A run counts as planned, and so does a race.
         publish(&store, &burned(1, day(1), "running", 100, 400.0));
         assert_eq!(planned(&store, 1)[1], 1440);
-        add_workout(&store, timed(2, Kind::Race, 60));
+        let race = DateDraft {
+            minutes: Some(60),
+            ..date_of(DateKind::Race, day(2))
+        };
+        save_date(&store, &edit(MONDAY), "race", race).unwrap();
         publish(&store, &burned(2, day(2), "trail_running", 50, 100.0));
         assert_eq!(planned(&store, 2)[2], 720);
     }
@@ -545,7 +544,7 @@ mod tests {
         add_typical_week(&store, "Base", easy);
         let week = WeekDraft {
             minutes: Some(90),
-            typical_week: Some("Base".to_owned()),
+            source: Source::Other("Base".to_owned()),
             ..WeekDraft::default()
         };
         save_week(&store, &edit(day(-1)), MONDAY, week).unwrap();

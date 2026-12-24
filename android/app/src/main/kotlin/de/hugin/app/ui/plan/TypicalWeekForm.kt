@@ -39,7 +39,7 @@ import de.hugin.app.ui.long
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
-import de.hugin.bridge.PlanOwnChanges
+import de.hugin.bridge.PlanChange
 import de.hugin.bridge.PlanTypicalWeekDraft
 import de.hugin.bridge.PlanTypicalWorkout
 import de.hugin.bridge.PlanWorkoutDraft
@@ -139,26 +139,24 @@ private fun Form(core: Core, id: String?, draft: PlanTypicalWeekDraft, onBack: (
             WorkoutsInput(draft.workouts.mapIndexed { at, workout -> Entry(at, workout) })
         }
     var open by rememberSaveable { mutableStateOf<OpenWorkout?>(null) }
-    var question by rememberSaveable { mutableStateOf<OwnChangesQuestion?>(null) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<BridgeException?>(null) }
     var isSaving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
 
-    fun save(answer: PlanOwnChanges?) {
+    fun save() {
         if (isSaving) return
         isSaving = true
         error = null
         val typed = PlanTypicalWeekDraft(name, input.workouts)
         scope.launch {
             try {
-                val saved = core.write {
-                    it.savePlanTypicalWeek(id, typed, LocalDate.now(), answer)
+                core.write {
+                    it.changePlan(PlanChange.SaveTypicalWeek(id, typed), LocalDate.now())
                 }
                 ensureActive()
-                question = saved.question()
-                if (question == null) onBack() else isSaving = false
+                onBack()
             } catch (e: BridgeException) {
                 error = e
                 isSaving = false
@@ -218,7 +216,7 @@ private fun Form(core: Core, id: String?, draft: PlanTypicalWeekDraft, onBack: (
             Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
                 if (id != null) DeleteButton { deleting = true }
                 Button(
-                    { save(answer = null) },
+                    ::save,
                     Modifier.weight(1f).heightIn(min = Space.touchTarget),
                 ) {
                     Text(stringResource(R.string.save))
@@ -242,21 +240,11 @@ private fun Form(core: Core, id: String?, draft: PlanTypicalWeekDraft, onBack: (
             )
         }
     }
-    question?.let {
-        OwnChangesDialog(
-            it,
-            onAnswer = { answer ->
-                question = null
-                save(answer)
-            },
-            onClose = { question = null },
-        )
-    }
     if (deleting && id != null) {
         DeleteDialog(
             stringResource(R.string.plan_typical_week_delete_question, draft.name),
             onDelete = {
-                core.send { it.deletePlanTypicalWeek(id) }
+                core.send { it.changePlan(PlanChange.DeleteTypicalWeek(id), LocalDate.now()) }
                 onBack()
             },
             onClose = { deleting = false },

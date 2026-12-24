@@ -1,0 +1,588 @@
+//! Every change of the plan by hand: tried out first or made, as one step that can be taken back.
+
+use hugin_store::Store;
+use jiff::civil::Date;
+use rusqlite::{Connection, OptionalExtension};
+
+use crate::TrainingError;
+use crate::actual::{Correction, correct};
+use crate::adapt::{Condition, put_back};
+use crate::easier::{Relief, eased, make_easier};
+use crate::edit::{
+    add_week, delete_date, delete_week, delete_workout, fill_week, save_date, save_week,
+    save_workout,
+};
+use crate::plan::{DateDraft, WeekDraft, WorkoutDraft};
+use crate::preview::{Preview, compared};
+use crate::propose::take_back;
+use crate::refill::{Edit, replace_own};
+use crate::resize::{WeekSize, resized};
+use crate::typical::{TypicalWeekDraft, delete_typical_week, save_typical_week, set_usual_week};
+use crate::undo;
+
+/// An `id` of None is something new. Days name their week.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Change {
+    /// `start` is what a form began with, as in [`save_workout`].
+    SaveWorkout {
+        id: Option<String>,
+        start: Option<WorkoutDraft>,
+        draft: WorkoutDraft,
+    },
+    DeleteWorkout(String),
+    /// A hard workout is easy with the same size, an easy one a third shorter.
+    MakeEasier(String),
+    MoveWorkout {
+        id: String,
+        day: Date,
+    },
+    /// It stays visible and is never made up for.
+    SkipWorkout(String),
+    CorrectWorkout {
+        id: String,
+        correction: Correction,
+    },
+    SaveDate {
+        id: Option<String>,
+        draft: DateDraft,
+    },
+    DeleteDate(String),
+    AddWeek,
+    SaveWeek {
+        day: Date,
+        draft: WeekDraft,
+    },
+    /// To `minutes`, by default what `size` proposes.
+    ResizeWeek {
+        day: Date,
+        size: WeekSize,
+        minutes: Option<u32>,
+    },
+    DeleteWeek(Date),
+    /// Fills it anew in place of the own entries.
+    ReplaceOwn(Date),
+    /// Fills an empty one from the usual week.
+    FillWeek(Date),
+    /// This week no longer makes up for what is missed.
+    StopMakingUp,
+    SaveTypicalWeek {
+        id: Option<String>,
+        draft: TypicalWeekDraft,
+    },
+    SetUsualWeek(String),
+    DeleteTypicalWeek(String),
+}
+
+/// How many changes can be taken back.
+const KEPT: u32 = 20;
+
+/// What a change would lead to. Nothing is changed. `last` is as for [`crate::adapt`].
+pub fn try_change(
+    store: &Store,
+    edit: &Edit,
+    last: Condition,
+    change: Change,
+) -> Result<Preview, TrainingError> {
+    let _undone = store.transaction()?;
+    Ok(carry_out(store, edit, last, change)?.0)
+}
+
+/// Makes a change. Returns the id for [`undo_change`], None if nothing is another by it.
+pub fn make_change(
+    store: &Store,
+    edit: &Edit,
+    last: Condition,
+    change: Change,
+) -> Result<Option<String>, TrainingError> {
+    let tx = store.transaction()?;
+    let (_, undo) = carry_out(store, edit, last, change)?;
+    let id = undo.map(|undo| {
+        let id = (edit.new_id)().to_string();
+        tx.execute(
+            "INSERT INTO plan_change (id, undo) VALUES (?1, ?2)",
+            (&id, undo),
+        )?;
+        tx.execute(
+            "DELETE FROM plan_change
+             WHERE id NOT IN (SELECT id FROM plan_change ORDER BY id DESC LIMIT ?1)",
+            [KEPT],
+        )?;
+        Ok::<_, TrainingError>(id)
+    });
+    let id = id.transpose()?;
+    tx.commit()?;
+    Ok(id)
+}
+
+fn carry_out(
+    store: &Store,
+    edit: &Edit,
+    last: Condition,
+    change: Change,
+) -> Result<(Preview, Option<String>), TrainingError> {
+    let new = |id: Option<String>| id.unwrap_or_else(|| (edit.new_id)().to_string());
+    // Something new has its id from now on.
+    let change = match change {
+        Change::SaveWorkout { id, start, draft } => Change::SaveWorkout {
+            id: Some(new(id)),
+            start,
+            draft,
+        },
+        Change::SaveDate { id, draft } => Change::SaveDate {
+            id: Some(new(id)),
+            draft,
+        },
+        other => other,
+    };
+    let proposed: Vec<_> = change.id().map(str::to_owned).into_iter().collect();
+    let (preview, undo) = compared(store, edit.today, last, &proposed, || {
+        make(store, edit, change)
+    })?;
+    Ok((preview, undo.json()))
+}
+
+impl Change {
+    /// Of the one workout or date it is about.
+    fn id(&self) -> Option<&str> {
+        match self {
+            Self::SaveWorkout { id, .. } | Self::SaveDate { id, .. } => id.as_deref(),
+            Self::DeleteWorkout(id)
+            | Self::MakeEasier(id)
+            | Self::MoveWorkout { id, .. }
+            | Self::SkipWorkout(id)
+            | Self::CorrectWorkout { id, .. }
+            | Self::DeleteDate(id) => Some(id),
+            _ => None,
+        }
+    }
+}
+
+fn make(store: &Store, edit: &Edit, change: Change) -> Result<(), TrainingError> {
+    let Edit { new_id, now, today } = *edit;
+    let id = |id: Option<String>| id.unwrap_or_else(|| new_id().to_string());
+    let shown = |id: &str| crate::workout(store, id)?.ok_or(TrainingError::Deleted);
+    match change {
+        Change::SaveWorkout {
+            id: it,
+            start,
+            draft,
+        } => save_workout(store, &id(it), now, start, draft),
+        Change::DeleteWorkout(id) => delete_workout(store, now, &id),
+        Change::MakeEasier(id) => {
+            let shown = shown(&id)?;
+            match eased(&shown) {
+                None => Ok(()),
+                Some(_) if shown.draft.is_hard => {
+                    make_easier(store, new_id(), now, &id, Some(Relief::Easy))
+                }
+                Some(shorter) => save_workout(store, &id, now, None, shorter),
+            }
+        }
+        Change::MoveWorkout { id, day } => {
+            let draft = WorkoutDraft {
+                day,
+                ..shown(&id)?.draft
+            };
+            save_workout(store, &id, now, None, draft)
+        }
+        Change::SkipWorkout(id) => make_easier(store, new_id(), now, &id, Some(Relief::Rest)),
+        Change::CorrectWorkout { id, correction } => correct(store, new_id(), now, &id, correction),
+        Change::SaveDate { id: it, draft } => save_date(store, edit, &id(it), draft),
+        Change::DeleteDate(id) => delete_date(store, edit, &id),
+        Change::AddWeek => add_week(store, new_id(), now, today).map(|_| ()),
+        Change::SaveWeek { day, draft } => save_week(store, edit, day, draft),
+        Change::ResizeWeek { day, size, minutes } => match resized(store, day, size, minutes)? {
+            Some(draft) => save_week(store, edit, day, draft),
+            None => Ok(()),
+        },
+        Change::DeleteWeek(day) => delete_week(store, now, day),
+        Change::ReplaceOwn(day) => replace_own(store, edit, day),
+        Change::FillWeek(day) => fill_week(store, edit, day),
+        Change::StopMakingUp => put_back(store, now, today),
+        Change::SaveTypicalWeek { id: it, draft } => save_typical_week(store, edit, &id(it), draft),
+        Change::SetUsualWeek(id) => set_usual_week(store, edit, &id),
+        Change::DeleteTypicalWeek(id) => delete_typical_week(store, now, &id),
+    }
+}
+
+/// Takes a change back. False, and nothing is changed, if any of it was changed again since, or got
+/// done or over.
+pub fn undo_change(store: &Store, now: i64, today: Date, id: &str) -> Result<bool, TrainingError> {
+    let tx = store.transaction()?;
+    let Some(undo) = undo_of(&tx, id)? else {
+        return Ok(false);
+    };
+    let is_possible = take_back(store, now, today, &undo)?;
+    if is_possible {
+        tx.execute("DELETE FROM plan_change WHERE id = ?1", [id])?;
+        tx.commit()?;
+    }
+    Ok(is_possible)
+}
+
+/// The id of the last change, if it can be taken back.
+pub fn last_change(store: &Store, today: Date) -> Result<Option<String>, TrainingError> {
+    let _undone = store.transaction()?;
+    let last: Option<String> =
+        store
+            .conn()
+            .query_row("SELECT max(id) FROM plan_change", (), |row| row.get(0))?;
+    let Some(id) = last else { return Ok(None) };
+    let undo = undo_of(store.conn(), &id)?.unwrap_or_default();
+    Ok(undo::restore(store, 0, today, &undo)?.then_some(id))
+}
+
+fn undo_of(conn: &Connection, id: &str) -> rusqlite::Result<Option<String>> {
+    let sql = "SELECT undo FROM plan_change WHERE id = ?1";
+    conn.query_row(sql, [id], |row| row.get(0)).optional()
+}
+
+#[cfg(test)]
+mod tests {
+    use hugin_store::metric;
+    use jiff::ToSpan;
+    use jiff::civil::date;
+
+    use super::*;
+    use crate::fixture::{
+        add_build_week, add_workout, build, date_of, done, edit, minutes, publish, store, workouts,
+    };
+    use crate::{DateKind, Kind, Outcome, Source, WorkoutActual, week_actual};
+
+    const MONDAY: Date = date(2026, 12, 28);
+    const LAST: Condition = Condition {
+        signal: None,
+        hurts: false,
+    };
+
+    fn day(offset: i32) -> Date {
+        MONDAY.saturating_add(offset.days())
+    }
+
+    /// This week and the next one, both from the typical week.
+    fn filled() -> Store {
+        let store = store();
+        add_build_week(&store);
+        for monday in [MONDAY, day(7)] {
+            save_week(&store, &edit(day(-1)), monday, build(260)).unwrap();
+        }
+        store
+    }
+
+    fn on(store: &Store, day: Date) -> crate::Workout {
+        let mut on_day = workouts(store, day);
+        on_day.retain(|workout| workout.draft.day == day);
+        on_day.remove(0)
+    }
+
+    fn columns(store: &Store, day: Date, today: Date) -> Vec<crate::Column> {
+        let moment = crate::Moment {
+            now: today.at(8, 0, 0, 0),
+            read: None,
+            morning: LAST,
+            last: LAST,
+        };
+        let training = crate::training(store, day, moment).unwrap().unwrap();
+        training.week.columns
+    }
+
+    fn both(store: &Store) -> Vec<(i8, u32)> {
+        [minutes(store, MONDAY), minutes(store, day(7))].concat()
+    }
+
+    /// Tries it, makes it and takes it back. Returns how many days change.
+    fn round(store: &Store, today: Date, change: Change) -> u32 {
+        let all = || {
+            let of = |day| week_actual(store, day, today).unwrap().days;
+            (
+                of(MONDAY),
+                of(day(7)),
+                crate::overview(store, today).unwrap(),
+            )
+        };
+        let before = all();
+        let preview = try_change(store, &edit(today), LAST, change.clone()).unwrap();
+        assert_eq!(all(), before, "trying {change:?}");
+        let id = make_change(store, &edit(today), LAST, change.clone()).unwrap();
+        for picture in &preview.pictures {
+            let shown = columns(store, picture.monday, today);
+            assert_eq!(picture.after.len(), 7);
+            for (after, shown) in picture.after.iter().zip(shown) {
+                let sizes = |column: &crate::Column| {
+                    let parts = column.parts.iter().map(|part| (part.kind, part.minutes));
+                    parts.collect::<Vec<_>>()
+                };
+                assert_eq!(sizes(after), sizes(&shown), "{change:?}");
+            }
+        }
+        assert_eq!(last_change(store, today).unwrap(), id);
+        assert!(undo_change(store, 2, today, &id.unwrap()).unwrap());
+        assert_eq!(all(), before, "taking back {change:?}");
+        preview.changed_days
+    }
+
+    #[test]
+    fn every_change_is_shown_before_and_undone_in_one_step() {
+        let store = filled();
+        let hard = on(&store, day(2)).id;
+        let easy = on(&store, day(1)).id;
+        let usual = crate::typical_weeks(&store).unwrap().remove(0);
+        let mut other = usual.draft.clone();
+        other.workouts.remove(0);
+        for (change, days) in [
+            (Change::MakeEasier(hard.clone()), 1),
+            (Change::MakeEasier(easy.clone()), 1),
+            (Change::SkipWorkout(easy.clone()), 1),
+            (
+                Change::MoveWorkout {
+                    id: hard,
+                    day: day(3),
+                },
+                2,
+            ),
+            (Change::DeleteWorkout(easy), 1),
+            (
+                Change::ResizeWeek {
+                    day: MONDAY,
+                    size: WeekSize::Less,
+                    minutes: None,
+                },
+                2,
+            ),
+            (Change::DeleteWeek(day(7)), 6),
+            (
+                Change::SaveTypicalWeek {
+                    id: Some(usual.id),
+                    draft: other,
+                },
+                4,
+            ),
+            (
+                Change::SaveDate {
+                    id: None,
+                    draft: DateDraft {
+                        last_day: day(6),
+                        ..date_of(DateKind::TimeOff, day(4))
+                    },
+                },
+                4,
+            ),
+            (Change::AddWeek, 0),
+        ] {
+            let changed = round(&store, day(-1), change.clone());
+            // Skipping and a week without workouts leave every workout as it is.
+            let is_kept = matches!(change, Change::SkipWorkout(_));
+            assert_eq!(changed, if is_kept { 0 } else { days }, "{change:?}");
+        }
+    }
+
+    #[test]
+    fn a_change_touches_neither_own_entries_nor_days_until_today() {
+        let store = filled();
+        let own = add_workout(
+            &store,
+            WorkoutDraft {
+                minutes: Some(20),
+                ..crate::fixture::workout(day(4), Kind::Run)
+            },
+        );
+        let today = day(2);
+        let less = Change::ResizeWeek {
+            day: today,
+            size: WeekSize::Less,
+            minutes: Some(120),
+        };
+        let before = both(&store);
+        make_change(&store, &edit(today), LAST, less).unwrap();
+        let after = both(&store);
+        // Tuesday and today, and the next week.
+        assert_eq!(after[..2], before[..2]);
+        assert_eq!(after[after.len() - 6..], before[before.len() - 6..]);
+        assert_eq!(on(&store, day(4)).id, own);
+        assert_ne!(after, before);
+    }
+
+    #[test]
+    fn a_missed_workout_can_be_marked_and_that_undone() {
+        let store = filled();
+        metric::set_complete(
+            store.conn(),
+            hugin_store::activity::COMPLETE,
+            day(-7)..day(2),
+        )
+        .unwrap();
+        let outcome = || {
+            let mut days = week_actual(&store, MONDAY, day(3)).unwrap().days;
+            let WorkoutActual { outcome, .. } = days.remove(1).workouts.remove(0);
+            outcome.unwrap()
+        };
+        assert_eq!(outcome(), Outcome::NotDone);
+        let mark = Change::CorrectWorkout {
+            id: on(&store, day(1)).id,
+            correction: Correction::Mark,
+        };
+        let id = make_change(&store, &edit(day(3)), LAST, mark)
+            .unwrap()
+            .unwrap();
+        assert!(matches!(outcome(), Outcome::Done { .. }));
+        assert!(undo_change(&store, 2, day(3), &id).unwrap());
+        assert_eq!(outcome(), Outcome::NotDone);
+        assert!(!undo_change(&store, 2, day(3), &id).unwrap(), "only once");
+    }
+
+    #[test]
+    fn undoing_a_refit_keeps_what_was_chosen_before() {
+        let store = filled();
+        let today = day(-1);
+        let make = |change| {
+            make_change(&store, &edit(today), LAST, change)
+                .unwrap()
+                .unwrap()
+        };
+        let id = on(&store, day(1)).id;
+        let skipped = make(Change::SkipWorkout(id.clone()));
+        let mut usual = crate::typical_weeks(&store).unwrap().remove(0);
+        usual.draft.workouts[0].weekday = jiff::civil::Weekday::Monday;
+        let refit = make(Change::SaveTypicalWeek {
+            id: Some(usual.id),
+            draft: usual.draft,
+        });
+        let state = || {
+            columns(&store, MONDAY, today)
+                .into_iter()
+                .flat_map(|c| c.parts)
+                .find(|part| part.workout.as_ref() == Some(&id))
+                .unwrap()
+                .state
+        };
+        assert_eq!(
+            (on(&store, MONDAY).id, state()),
+            (id.clone(), crate::PartState::Skipped)
+        );
+        assert!(undo_change(&store, 2, today, &refit).unwrap());
+        assert_eq!(
+            (on(&store, day(1)).id, state()),
+            (id.clone(), crate::PartState::Skipped)
+        );
+        assert!(undo_change(&store, 2, today, &skipped).unwrap());
+        assert_eq!(state(), crate::PartState::Planned);
+    }
+
+    #[test]
+    fn a_choice_can_be_undone_until_its_day_is_done_or_over() {
+        for change in [Change::MakeEasier, Change::SkipWorkout] {
+            let store = filled();
+            let id = on(&store, day(2)).id;
+            let undo = make_change(&store, &edit(day(2)), LAST, change(id))
+                .unwrap()
+                .unwrap();
+            assert!(!undo_change(&store, 2, day(3), &undo).unwrap());
+            assert_eq!(last_change(&store, day(3)).unwrap(), None);
+            assert_eq!(last_change(&store, day(2)).unwrap(), Some(undo.clone()));
+        }
+        let store = filled();
+        let eased = Change::MakeEasier(on(&store, day(2)).id);
+        let undo = make_change(&store, &edit(day(2)), LAST, eased)
+            .unwrap()
+            .unwrap();
+        publish(&store, &done(1, day(2), "running", 60, 9000));
+        assert!(!undo_change(&store, 2, day(2), &undo).unwrap());
+        // A run in spite of the skip then counts for it.
+        let store = filled();
+        let hard = on(&store, day(2)).id;
+        let undo = make_change(&store, &edit(day(2)), LAST, Change::SkipWorkout(hard))
+            .unwrap()
+            .unwrap();
+        publish(&store, &done(1, day(2), "running", 60, 9000));
+        let outcome = || {
+            let mut days = week_actual(&store, MONDAY, day(2)).unwrap().days;
+            days.remove(2).workouts.remove(0).outcome
+        };
+        assert_eq!(outcome(), Some(Outcome::Skipped));
+        assert!(undo_change(&store, 2, day(2), &undo).unwrap());
+        assert!(matches!(outcome(), Some(Outcome::Done { .. })));
+    }
+
+    #[test]
+    fn undoing_leaves_the_size_of_a_day_that_is_over() {
+        let store = filled();
+        let complete = |until| {
+            metric::set_complete(
+                store.conn(),
+                hugin_store::activity::COMPLETE,
+                day(-7)..until,
+            )
+            .unwrap()
+        };
+        complete(day(2));
+        crate::adapt(&store, day(2), LAST).unwrap();
+        let friday = || {
+            let id = on(&store, day(4)).id;
+            crate::workout(&store, &id).unwrap().unwrap().draft.minutes
+        };
+        assert!(friday() > Some(60));
+        let mark = Change::CorrectWorkout {
+            id: on(&store, day(1)).id,
+            correction: Correction::Mark,
+        };
+        let id = make_change(&store, &edit(day(2)), LAST, mark)
+            .unwrap()
+            .unwrap();
+        assert_eq!(friday(), Some(60));
+        assert!(undo_change(&store, 2, day(5), &id).unwrap());
+        assert_eq!(friday(), Some(60));
+    }
+
+    #[test]
+    fn there_is_never_a_second_usual_week() {
+        let store = filled();
+        let mut usual = crate::typical_weeks(&store).unwrap().remove(0);
+        let today = day(-1);
+        let delete = Change::DeleteTypicalWeek(usual.id);
+        let deleted = make_change(&store, &edit(today), LAST, delete)
+            .unwrap()
+            .unwrap();
+        usual
+            .draft
+            .workouts
+            .iter_mut()
+            .for_each(|workout| workout.id = None);
+        let new = Change::SaveTypicalWeek {
+            id: None,
+            draft: usual.draft,
+        };
+        make_change(&store, &edit(today), LAST, new).unwrap();
+        assert!(!undo_change(&store, 2, today, &deleted).unwrap());
+    }
+
+    #[test]
+    fn a_change_can_be_undone_until_what_it_touched_changes_again() {
+        let store = filled();
+        let today = day(-1);
+        let make = |change| make_change(&store, &edit(today), LAST, change).unwrap();
+        let easy = on(&store, day(1)).id;
+        let first = make(Change::MakeEasier(easy.clone())).unwrap();
+        let elsewhere = make(Change::SkipWorkout(on(&store, day(9)).id)).unwrap();
+        assert_eq!(last_change(&store, today).unwrap(), Some(elsewhere.clone()));
+        assert!(undo_change(&store, 2, today, &first).unwrap());
+        let first = make(Change::MakeEasier(easy.clone())).unwrap();
+        let second = make(Change::MakeEasier(easy.clone())).unwrap();
+        assert!(!undo_change(&store, 2, today, &first).unwrap());
+        assert!(undo_change(&store, 2, today, &second).unwrap());
+        assert!(undo_change(&store, 2, today, &elsewhere).unwrap());
+        // Nothing changes, so there is nothing to undo.
+        let week = crate::WeekDraft {
+            source: Source::Other("Build".to_owned()),
+            ..build(260)
+        };
+        let same = Change::SaveWeek {
+            day: MONDAY,
+            draft: week,
+        };
+        assert_eq!(make(same), None);
+        // Once it is done, it is done.
+        let eased = make(Change::MakeEasier(easy)).unwrap();
+        publish(&store, &done(1, day(1), "running", 30, 5000));
+        assert!(!undo_change(&store, 2, day(1), &eased).unwrap());
+    }
+}

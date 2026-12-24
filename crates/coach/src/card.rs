@@ -22,7 +22,7 @@ pub(crate) const ITEMS: [&str; 5] = [GOAL, "key_date", "typical_workout", "week"
 pub(crate) const ACTIONS: [&str; 3] = ["add", "change", "delete"];
 
 /// All that a change can set, whatever it is about.
-pub(crate) const FIELDS: [&str; 17] = [
+pub(crate) const FIELDS: [&str; 18] = [
     "climb",
     "day",
     "hard",
@@ -37,6 +37,7 @@ pub(crate) const FIELDS: [&str; 17] = [
     "name",
     "note",
     "phase",
+    "sport",
     "typical_week",
     "weekday",
     "weekly_percent",

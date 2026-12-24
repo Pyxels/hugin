@@ -221,20 +221,6 @@ impl Hugin {
         Ok(sheet.map(Into::into))
     }
 
-    pub fn correct_plan_workout(
-        &self,
-        id: String,
-        correction: PlanCorrection,
-    ) -> Result<(), BridgeError> {
-        Ok(training::correct(
-            &self.store(),
-            Uuid::now_v7(),
-            now(),
-            &id,
-            correction.into(),
-        )?)
-    }
-
     /// None once Garmin has deleted it.
     pub fn plan_activity(&self, id: i64) -> Result<Option<PlanActivity>, BridgeError> {
         Ok(training::activity(&self.store(), id)?.map(Into::into))

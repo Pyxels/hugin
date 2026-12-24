@@ -12,9 +12,8 @@ use crate::actual::{Actual, How, Outcome, take_back};
 use crate::easier::unease;
 use crate::fill::{CLIMB_STEP, LongDay, MINUTES_STEP};
 use crate::load::{Growth, load};
-use crate::plan::{DateKind, Kind, Plan, Workout, WorkoutDraft, monday_of};
+use crate::plan::{DateKind, Plan, WORKOUTS, Workout, WorkoutDraft, monday_of};
 use crate::spread::{Part, highest, spread};
-use crate::typical;
 
 /// How the body is, as a morning check-in says.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -38,7 +37,7 @@ pub struct Adapting {
     /// Those that are made up for, by day. A missed one that never is, is not among them.
     pub missed: Vec<Missed>,
     /// The workouts that make up for them, by day, also those that are done meanwhile.
-    pub changes: Vec<Change>,
+    pub changes: Vec<MadeUp>,
     /// Of all `changes`.
     pub added: Amount,
     /// What does not fit. Nothing while it is held back or put back.
@@ -59,7 +58,7 @@ pub struct Missed {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Change {
+pub struct MadeUp {
     /// The id of the workout.
     pub workout: String,
     /// More than planned.
@@ -72,7 +71,7 @@ pub struct Change {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Share {
     pub amount: Amount,
-    /// As in [`Change`].
+    /// As in [`MadeUp`].
     pub from: Vec<Date>,
 }
 
@@ -106,7 +105,7 @@ impl Amount {
     }
 
     /// Never below 0.
-    fn less(self, other: Self) -> Self {
+    pub(crate) fn less(self, other: Self) -> Self {
         Self {
             minutes: self.minutes.saturating_sub(other.minutes),
             climb: self.climb.saturating_sub(other.climb),
@@ -114,7 +113,7 @@ impl Amount {
     }
 
     /// Less than a step is only rounding.
-    fn in_steps(self) -> Self {
+    pub(crate) fn in_steps(self) -> Self {
         let from = |amount, step| if amount < step { 0 } else { amount };
         Self {
             minutes: from(self.minutes, MINUTES_STEP),
@@ -122,7 +121,7 @@ impl Amount {
         }
     }
 
-    fn sum(amounts: impl Iterator<Item = Self>) -> Self {
+    pub(crate) fn sum(amounts: impl Iterator<Item = Self>) -> Self {
         amounts.fold(Self::default(), |sum, amount| Self {
             minutes: sum.minutes + amount.minutes,
             climb: sum.climb + amount.climb,
@@ -286,7 +285,7 @@ struct Entry {
     from: Vec<Date>,
     outcome: Option<Outcome>,
     origin: Origin,
-    /// Whether it is an easy run or hike, and neither the long one nor a race.
+    /// Whether it is an easy run or hike, and not the long one.
     is_flexible: bool,
 }
 
@@ -330,7 +329,7 @@ impl Week {
     fn load(conn: &Connection, today: Date) -> rusqlite::Result<Option<Self>> {
         let monday = monday_of(today);
         let plan = Plan::load(conn)?;
-        let Some((_, week)) = plan.weeks.iter().find(|(m, _)| *m == monday) else {
+        let Some(week) = plan.week(monday) else {
             return Ok(None);
         };
         let shown = Plan::adapted(conn)?.workouts;
@@ -338,16 +337,16 @@ impl Week {
         let actual = Actual::load(conn)?;
         let completing = actual.completing(&shown);
         let mut origins = origins(conn)?;
-        let typical = typical::load(conn)?.into_iter();
-        let mut typical = typical.filter(|typical| Some(&typical.id) == week.typical_week.as_ref());
-        let typical = typical.next().map(|typical| typical.draft.workouts);
-        let long = LongDay::new(monday, week, typical.as_deref().unwrap_or_default());
+        let typical = plan
+            .typical_of(week)
+            .map(|typical| &*typical.draft.workouts);
+        let long = LongDay::new(monday, week, typical.unwrap_or_default());
         let entries = plan.workouts.iter().zip(&shown);
         let entries = entries.filter(|(planned, _)| monday_of(planned.draft.day) == monday);
         let entries = entries.filter_map(|(planned, shown)| {
             let origin = origins.remove(&planned.id)?;
             Some(Entry {
-                is_flexible: is_flexible(&plan, &long, &planned.draft, &origin),
+                is_flexible: is_flexible(&long, &planned.draft, &origin),
                 outcome: actual.outcome(shown, &completing, today),
                 shown: shown.draft.clone(),
                 from: overlay.from(planned),
@@ -368,11 +367,10 @@ impl Week {
 
 fn origins(conn: &Connection) -> rusqlite::Result<HashMap<String, Origin>> {
     // The typical workout may be deleted by now.
-    conn.prepare(
+    conn.prepare(&format!(
         "SELECT w.id, w.state = 'filled', coalesce(t.is_long, 0), t.minutes, t.climb
-         FROM plan_workout w LEFT JOIN typical_workout t ON t.id = w.typical_workout
-         WHERE w.deleted_at IS NULL",
-    )?
+         FROM {WORKOUTS} w LEFT JOIN typical_workout t ON t.id = w.typical_workout"
+    ))?
     .query_map((), |row| {
         let origin = Origin {
             is_filled: row.get(1)?,
@@ -385,12 +383,10 @@ fn origins(conn: &Connection) -> rusqlite::Result<HashMap<String, Origin>> {
     .collect()
 }
 
-fn is_flexible(plan: &Plan, long: &LongDay<'_>, workout: &WorkoutDraft, origin: &Origin) -> bool {
-    // One entered by hand can be the long one, and any on the day of a race is the race.
-    let is_long = long.is_like(workout);
-    let is_race = plan.has_race_on(workout.day);
-    let is_easy = matches!(workout.kind, Kind::Run | Kind::Hike) && !workout.is_hard;
-    is_easy && !origin.is_long && (origin.is_filled || !(is_long || is_race))
+fn is_flexible(long: &LongDay<'_>, workout: &WorkoutDraft, origin: &Origin) -> bool {
+    // One entered by hand can be the long one. A race is always hard.
+    let is_easy = workout.kind.is_on_foot() && !workout.is_hard;
+    is_easy && !origin.is_long && (origin.is_filled || !long.is_like(workout, false))
 }
 
 impl Plan {
@@ -428,7 +424,7 @@ pub fn adapt(
     let is_missed = |day: &Date| missed.iter().any(|m| m.workout.draft.day == *day);
     let mut changes: Vec<_> = settled
         .iter()
-        .map(|entry| Change {
+        .map(|entry| MadeUp {
             workout: entry.planned.id.clone(),
             added: entry.settled().less(planned(entry)),
             from: entry.from.iter().copied().filter(is_missed).collect(),
@@ -464,7 +460,7 @@ pub fn adapt(
             let mut from: Vec<_> = missed.iter().map(|m| m.workout.draft.day).collect();
             from.retain(|day| *day < entry.planned.draft.day);
             from.dedup();
-            Change {
+            MadeUp {
                 workout: entry.planned.id.clone(),
                 added,
                 from: if added.is_none() { Vec::new() } else { from },
@@ -483,7 +479,7 @@ pub fn adapt(
 
     changes.extend(spread);
     changes.retain(|change| !change.added.is_none());
-    let day_of = |change: &Change| {
+    let day_of = |change: &MadeUp| {
         week.entries
             .iter()
             .position(|e| e.planned.id == change.workout)
@@ -573,8 +569,8 @@ fn share_out(
 /// Writes what is new of the workouts that no longer change, and of those still open.
 fn keep(
     tx: Transaction<'_>,
-    (settled, made_up): (&[&Entry], &[Change]),
-    (open, sizes, spread): (&[&Entry], &[WorkoutDraft], &[Change]),
+    (settled, made_up): (&[&Entry], &[MadeUp]),
+    (open, sizes, spread): (&[&Entry], &[WorkoutDraft], &[MadeUp]),
 ) -> rusqlite::Result<()> {
     let settled = settled.iter().map(|entry| (*entry, entry.shown.size()));
     let open = open.iter().zip(sizes);
@@ -639,8 +635,8 @@ mod tests {
         workouts,
     };
     use crate::{
-        Correction, Relief, Saved, TypicalWorkout, WeekDraft, correct, delete_workout, make_easier,
-        read, refill_week, replace, save_week, save_workout, week_actual,
+        Correction, Kind, Relief, Source, TypicalWorkout, WeekDraft, correct, delete_workout,
+        make_easier, read, replace, save_week, save_workout, week_actual,
     };
 
     /// The week from here holds New Year.
@@ -697,7 +693,7 @@ mod tests {
     fn base(minutes: u32) -> WeekDraft {
         WeekDraft {
             minutes: Some(minutes),
-            typical_week: Some("Base".to_owned()),
+            source: Source::Other("Base".to_owned()),
             ..WeekDraft::default()
         }
     }
@@ -917,7 +913,7 @@ mod tests {
         let mut long = workouts(&store, MONDAY)[5].clone();
         long.draft.day = FRI;
         save_workout(&store, &long.id, 1, None, long.draft).unwrap();
-        add_workout(&store, workout(MONDAY, Kind::Race));
+        add_date(&store, "Town Run", DateKind::Race, MONDAY, MONDAY);
         let bike = WorkoutDraft {
             minutes: Some(60),
             ..workout(MONDAY, Kind::Bike)
@@ -925,7 +921,7 @@ mod tests {
         add_workout(&store, bike);
         assert_eq!(missed(&store, SUN), [TUE, THU, SAT]);
 
-        // By hand: on the day of a race, and nearly as far as the longest day.
+        // By hand: a race, and nearly as far as the longest day.
         let run = |day, distance| WorkoutDraft {
             minutes: Some(60),
             distance: Some(distance),
@@ -938,7 +934,6 @@ mod tests {
         };
         save_week(&store, &before(), MONDAY, draft).unwrap();
         add_date(&store, "Town Run", DateKind::Race, MONDAY, MONDAY);
-        add_workout(&store, run(MONDAY, 9000));
         add_workout(&store, run(FRI, 13_500));
         assert_eq!(missed(&store, SUN), [TUE, THU, SAT]);
         add_workout(&store, run(FRI, 13_400));
@@ -1023,7 +1018,8 @@ mod tests {
         let mut thursday = workouts(&store, MONDAY)[2].clone();
         // Saved as shown it is no own change, and with a note it keeps what it got.
         save_workout(&store, &thursday.id, 1, None, thursday.draft.clone()).unwrap();
-        assert_eq!(refill_week(&store, &before(), MONDAY).unwrap(), Saved::Done);
+        save_week(&store, &before(), MONDAY, base(345)).unwrap();
+        save_week(&store, &before(), MONDAY, base(340)).unwrap();
         adapted(&store, WED);
         thursday.draft.note = Some("Along the lake".to_owned());
         save_workout(&store, &thursday.id, 1, None, thursday.draft.clone()).unwrap();
@@ -1170,7 +1166,7 @@ mod tests {
             {"day": "2026-12-29", "type": "run", "minutes": 45},
             {"day": "2026-12-31", "type": "run", "minutes": 60}]}"#;
         adapted(&store, WED);
-        replace(&store, Uuid::now_v7, 3, &read(file.as_bytes()).unwrap()).unwrap();
+        replace(&store, &before(), &read(file.as_bytes()).unwrap()).unwrap();
         let week = adapted(&store, WED);
         assert_eq!(week.left_out, amount(45, 0));
         assert_eq!(sizes(&store), [[45, 0, 0], [60, 0, 0]]);

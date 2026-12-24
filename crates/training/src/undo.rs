@@ -13,20 +13,25 @@ use crate::TrainingError;
 use crate::actual::{Actual, How, Outcome, take_back};
 use crate::easier::unease;
 use crate::plan::{Plan, sunday_of};
+use crate::preview::Known;
 
 const WORKOUTS: &str = "plan_workout";
 const WEEKS: &str = "plan_week";
 const DATES: &str = "plan_date";
+const ACTUAL: &str = "plan_actual";
+const REFUSED: &str = "plan_refused";
+const EASED: &str = "plan_eased";
 
-/// Those a proposal can change.
-const TABLES: [&str; 7] = [
+/// Those a change can concern.
+const TABLES: [&str; 8] = [
     WORKOUTS,
     WEEKS,
     DATES,
     "typical_week",
     "typical_workout",
-    "plan_actual",
-    "plan_eased",
+    ACTUAL,
+    REFUSED,
+    EASED,
 ];
 
 /// By the names of their columns.
@@ -39,10 +44,23 @@ pub(crate) struct Rows {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Undo {
+pub(crate) struct Undo {
+    /// The day of the change.
+    made: Date,
     changed: Vec<ChangedRow>,
-    /// The worked out sizes of the changed workouts as they were.
+    /// The worked out sizes that changed or are of changed workouts, as they were.
     adapted: Vec<Row>,
+    /// The changed workouts that were done already, or are by the change.
+    done: Vec<String>,
+    /// What was chosen for the changed workouts before.
+    #[serde(default)]
+    choices: Vec<ChosenRow>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct ChosenRow {
+    table: String,
+    row: Row,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -77,6 +95,14 @@ fn text<'a>(row: &'a Row, column: &str) -> &'a str {
     row.get(column).and_then(Value::as_str).unwrap_or_default()
 }
 
+/// The id of the workout or date a row is or is about.
+fn subject<'a>(table: &str, id: &'a str, row: &'a Row) -> &'a str {
+    match table {
+        ACTUAL | REFUSED | EASED => text(row, "workout"),
+        _ => id,
+    }
+}
+
 fn is_live(row: &Row) -> bool {
     row.get("deleted_at").is_none_or(Value::is_null)
 }
@@ -99,14 +125,25 @@ impl Rows {
         Ok(Self { rows, adapted })
     }
 
-    /// What it takes to get back from now to these.
-    pub fn undo(mut self, conn: &Connection) -> rusqlite::Result<String> {
+    /// What it takes to get back to these, which `before` is of, from now, which `after` is of.
+    pub fn undo(
+        mut self,
+        conn: &Connection,
+        known: &Known,
+        known_after: &Known,
+    ) -> rusqlite::Result<Undo> {
         let mut changed = Vec::new();
-        for ((table, id), after) in Self::load(conn)?.rows {
+        let mut choices = Vec::new();
+        let now = Self::load(conn)?;
+        for ((table, id), after) in now.rows {
             let before = self.rows.remove(&(table, id.clone()));
             let is_same = before.as_ref().is_some_and(|row| is_same(row, &after));
-            if !is_same {
-                let table = table.to_owned();
+            let table = table.to_owned();
+            if is_same {
+                if [ACTUAL, EASED].contains(&table.as_str()) && is_live(&after) {
+                    choices.push(ChosenRow { table, row: after });
+                }
+            } else {
                 changed.push(ChangedRow {
                     table,
                     id,
@@ -116,14 +153,35 @@ impl Rows {
             }
         }
         let mut adapted = self.adapted;
-        adapted.retain(|row| changed.iter().any(|c| c.id == text(row, "workout")));
-        let undo = Undo { changed, adapted };
-        Ok(serde_json::to_value(undo).unwrap_or_default().to_string())
+        let is_changed = |id: &str| {
+            let mut changed = changed.iter();
+            changed.any(|c: &ChangedRow| subject(&c.table, &c.id, &c.after) == id)
+        };
+        adapted.retain(|row| is_changed(text(row, "workout")) || !now.adapted.contains(row));
+        let mut done = known.done();
+        done.extend(known_after.done());
+        done.retain(|id| is_changed(id));
+        choices.retain(|choice| is_changed(text(&choice.row, "workout")));
+        Ok(Undo {
+            made: known.today,
+            changed,
+            adapted,
+            done,
+            choices,
+        })
     }
 }
 
-/// Puts the rows back, if nothing of them has changed since, is done or in the past. To be undone
-/// if it returns false.
+impl Undo {
+    /// None if nothing changed.
+    pub fn json(&self) -> Option<String> {
+        let is_empty = self.changed.is_empty() && self.adapted.is_empty();
+        (!is_empty).then(|| serde_json::to_value(self).unwrap_or_default().to_string())
+    }
+}
+
+/// Puts the rows back, if nothing of them has changed since, or got done or over. To be undone if it
+/// returns false.
 pub(crate) fn restore(
     store: &Store,
     now: i64,
@@ -138,31 +196,52 @@ pub(crate) fn restore(
     let actual = Actual::load(conn)?;
     let completing = actual.completing(&shown);
     let is_done = |id: &str| {
+        if undo.done.iter().any(|done| done == id) {
+            return false;
+        }
         let workout = shown.iter().find(|workout| workout.id == id);
         let outcome = workout.and_then(|w| actual.outcome(w, &completing, today));
         matches!(outcome, Some(Outcome::Done { .. }))
     };
+    let is_past = |day: Date| (undo.made..today).contains(&day);
+    let is_past_workout = |id: &str| {
+        let workout = shown.iter().find(|workout| workout.id == id);
+        workout.is_some_and(|workout| is_past(workout.draft.day))
+    };
     let is_over = |row: &Row, table: &str| {
         let day = |column| text(row, column).parse::<Date>().unwrap_or(Date::MIN);
-        match table {
-            _ if !is_live(row) => false,
-            WORKOUTS => day("day") < today,
-            WEEKS => sunday_of(day("monday")) < today,
-            DATES => day("first_day") < today,
-            _ => false,
-        }
+        let end = match table {
+            _ if !is_live(row) => return false,
+            WORKOUTS => day("day"),
+            WEEKS => sunday_of(day("monday")),
+            DATES => day("first_day"),
+            ACTUAL | REFUSED | EASED => return is_past_workout(text(row, "workout")),
+            _ => return false,
+        };
+        is_past(end)
     };
     let Rows { rows, .. } = Rows::load(conn)?;
     // What was chosen for a workout meanwhile was for the day and kind it then had.
+    let was_chosen = |table: &str, workout: &str| {
+        let mut choices = undo.choices.iter();
+        choices.any(|ChosenRow { table: other, row }| {
+            let is_kept = |now: &Row| text(now, "workout") == workout && is_same(row, now);
+            other == table
+                && rows
+                    .iter()
+                    .any(|((name, _), now)| *name == table && is_kept(now))
+        })
+    };
     for change in undo.changed.iter().filter(|c| c.table == WORKOUTS) {
         let Some(before) = &change.before else {
             continue;
         };
         let differs = |column: &str| before.get(column) != change.after.get(column);
-        if differs("day") {
+        if differs("day") && !was_chosen(ACTUAL, &change.id) {
             take_back(conn, now, &change.id, How::Skipped)?;
         }
-        if differs("day") || differs("kind") || differs("is_hard") {
+        let is_other = differs("day") || differs("kind") || differs("is_hard");
+        if is_other && !was_chosen(EASED, &change.id) {
             unease(conn, now, &change.id)?;
         }
     }
@@ -175,9 +254,8 @@ pub(crate) fn restore(
             return Ok(false);
         };
         let states = change.before.iter().chain([&change.after]);
-        if states.into_iter().any(|row| is_over(row, table))
-            || (table == WORKOUTS && is_done(&change.id))
-        {
+        let subject = subject(table, &change.id, &change.after);
+        if states.into_iter().any(|row| is_over(row, table)) || is_done(subject) {
             return Ok(false);
         }
         write(conn, now, table, change, current)?;
@@ -186,12 +264,18 @@ pub(crate) fn restore(
         }
     }
     for row in &undo.adapted {
+        // One that is done or over keeps the size it then had.
+        let workout = text(row, "workout");
+        if is_done(workout) || is_past_workout(workout) {
+            continue;
+        }
+        conn.execute("DELETE FROM plan_adapted WHERE workout = ?1", [workout])?;
         let size = |column| row.get(column).and_then(Value::as_u64);
         conn.execute(
             "INSERT INTO plan_adapted (workout, minutes, distance, climb, made_up)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             (
-                text(row, "workout"),
+                workout,
                 size("minutes").map(|n| n as u32),
                 size("distance").map(|n| n as u32),
                 size("climb").map(|n| n as u32),
@@ -245,7 +329,7 @@ fn write(
     Ok(())
 }
 
-/// Whether every workout still has its week, and every week its typical one.
+/// Whether every workout still has its week, every week its typical one, and at most one is usual.
 fn is_whole(conn: &Connection) -> rusqlite::Result<bool> {
     let orphan: Option<bool> = conn
         .query_row(
@@ -256,6 +340,9 @@ fn is_whole(conn: &Connection) -> rusqlite::Result<bool> {
              SELECT 1 FROM plan_week w WHERE w.deleted_at IS NULL
                  AND w.typical_week IS NOT NULL AND NOT EXISTS (
                      SELECT 1 FROM typical_week WHERE deleted_at IS NULL AND id = w.typical_week)
+             UNION ALL
+             SELECT 1 FROM typical_week WHERE deleted_at IS NULL AND is_usual
+                 GROUP BY is_usual HAVING count(*) > 1
              LIMIT 1",
             (),
             |row| row.get(0),

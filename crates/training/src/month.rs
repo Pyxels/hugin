@@ -8,6 +8,7 @@ use jiff::civil::Date;
 
 use crate::TrainingError;
 use crate::actual::{Actual, Outcome};
+use crate::column::{Column, columns, scale};
 use crate::plan::{DateKind, KeyDate, Kind, Plan, monday_of};
 
 /// The workouts a day has room for. With more, the last place says that there are more.
@@ -36,12 +37,14 @@ pub struct MonthDay {
     pub dates: Vec<KeyDate>,
     pub has_race: bool,
     pub has_note: bool,
-    /// Its part of the bar for the days without running.
+    /// Its part of the bar for time off.
     pub bar: Option<BarPart>,
     /// As the week has them, rests too.
     pub workouts: Vec<MonthWorkout>,
     /// Whether there are more than those with a mark.
     pub has_more: bool,
+    /// On the scale of the month.
+    pub column: Column,
 }
 
 /// Without a start or an end the bar goes on, also from one week or month to the next.
@@ -111,7 +114,10 @@ pub fn month(store: &Store, day: Date, today: Date) -> Result<Month, TrainingErr
             is_lighter: week.is_some_and(|(_, week)| week.is_lighter),
         }
     };
-    let day = |day| {
+    let mut columns = columns(&plan, &actual, &completing, days.iter().copied(), today);
+    scale(&mut columns.iter_mut().collect::<Vec<_>>());
+    let day = |column: Column| {
+        let day = column.day;
         let dates = plan.dates.iter().filter(|date| date.draft.covers(day));
         let dates: Vec<_> = dates.cloned().collect();
         let has = |kind| dates.iter().any(|date| date.draft.kind == kind);
@@ -143,20 +149,21 @@ pub fn month(store: &Store, day: Date, today: Date) -> Result<Month, TrainingErr
                 .collect(),
             has_more,
             dates,
+            column,
         }
     };
     Ok(Month {
         weeks: mondays.into_iter().map(week).collect(),
-        days: days.into_iter().map(day).collect(),
+        days: columns.into_iter().map(day).collect(),
     })
 }
 
-/// Days without running that overlap are one bar, and those that only follow each other are two.
+/// Time off that overlaps are one bar, and some that only follows is another.
 fn bar(dates: &[KeyDate], day: Date) -> Option<BarPart> {
     let stays: Vec<_> = dates
         .iter()
         .map(|date| &date.draft)
-        .filter(|date| date.kind == DateKind::NoRunning)
+        .filter(|date| date.kind == DateKind::TimeOff)
         .collect();
     (!stays.is_empty()).then(|| BarPart {
         is_start: stays.iter().all(|stay| stay.first_day == day),
@@ -218,7 +225,7 @@ mod tests {
     #[test]
     fn a_bar_goes_on_over_weeks_months_and_a_year() {
         let store = store();
-        let add = |name, first, last| add_date(&store, name, DateKind::NoRunning, first, last);
+        let add = |name, first, last| add_date(&store, name, DateKind::TimeOff, first, last);
         add("Skiing", date(2026, 12, 26), date(2027, 2, 2));
         assert_eq!(bars(&store, DECEMBER), ".........................[=====");
         assert_eq!(bars(&store, JANUARY), "=".repeat(31));
@@ -231,7 +238,7 @@ mod tests {
         let store = store();
         let add = |name, first, last| {
             let day = |day| date(2026, 12, day);
-            add_date(&store, name, DateKind::NoRunning, day(first), day(last));
+            add_date(&store, name, DateKind::TimeOff, day(first), day(last));
         };
         add("Hut", 2, 5);
         add("Cold", 4, 7);

@@ -10,8 +10,11 @@ use crate::TrainingError;
 use crate::actual::carry_over;
 use crate::adapt::{ByHand, by_hand};
 use crate::file::PlanFile;
-use crate::plan::{DateDraft, DateKind, Plan, WeekDraft, WorkoutDraft, monday_of, sunday_of};
-use crate::refill::{Edit, Saved, State, refill};
+use crate::join::join_races;
+use crate::plan::{
+    DateDraft, DateKind, Kind, Plan, Source, WeekDraft, WorkoutDraft, monday_of, sunday_of,
+};
+use crate::refill::{Edit, OwnChanges, State, refill};
 
 /// Adds a week after the last one and returns its Monday. The first week, and one after a plan
 /// that is over, is the week of `today`.
@@ -28,37 +31,45 @@ pub fn add_week(store: &Store, id: Uuid, now: i64, today: Date) -> Result<Date, 
 }
 
 /// Changes the week of `day`, or puts one that is not in the plan into it. It is filled if its
-/// targets or its typical week change.
+/// goals or what it is filled from change.
 pub fn save_week(
     store: &Store,
     edit: &Edit,
     day: Date,
     draft: WeekDraft,
-) -> Result<Saved, TrainingError> {
+) -> Result<(), TrainingError> {
     let draft = draft.checked()?;
     let monday = monday_of(day);
     let tx = store.transaction()?;
-    if let Some(id) = &draft.typical_week {
-        let typical: Option<bool> = tx
-            .query_row(
-                "SELECT 1 FROM typical_week WHERE id = ?1 AND deleted_at IS NULL",
-                [id],
-                |row| row.get(0),
-            )
-            .optional()?;
-        typical.ok_or(TrainingError::Deleted)?;
+    let plan = Plan::load(&tx)?;
+    if let Source::Other(id) = &draft.source
+        && !plan.typical.iter().any(|typical| typical.id == *id)
+    {
+        return Err(TrainingError::Deleted);
     }
-    let mut weeks = Plan::load(&tx)?.weeks.into_iter();
-    let before = weeks.find(|(m, _)| *m == monday).map(|(_, week)| week);
     write_week(&tx, (edit.new_id)(), edit.now, monday, &draft)?;
-    let is_same = before.is_some_and(|before| {
-        let input = |week: &WeekDraft| (week.minutes, week.climb, week.longest);
-        input(&before) == input(&draft) && before.typical_week == draft.typical_week
+    let is_same = plan.week(monday).is_some_and(|before| {
+        let goals = |week: &WeekDraft| (week.minutes, week.climb, week.longest);
+        goals(before) == goals(&draft) && before.source == draft.source
     });
-    refill(tx, edit, None, |m, _| m == monday && !is_same)
+    refill(tx, edit, OwnChanges::Keep, |_, m| m == monday && !is_same)
 }
 
-/// Removes the week of `day` with its workouts. Key dates stay.
+/// Fills the week of `day` from the usual one around the own entries, also with what was deleted from
+/// it by hand.
+pub fn fill_week(store: &Store, edit: &Edit, day: Date) -> Result<(), TrainingError> {
+    let tx = store.transaction()?;
+    tx.execute(
+        "UPDATE plan_week SET updated_at = ?1, typical_week = NULL, is_unfilled = 0
+         WHERE monday = ?2 AND deleted_at IS NULL",
+        (edit.now, monday_of(day)),
+    )?;
+    refill(tx, edit, OwnChanges::BringBack, |_, monday| {
+        monday == monday_of(day)
+    })
+}
+
+/// Removes the week of `day` with its workouts. Races and the other dates stay.
 pub fn delete_week(store: &Store, now: i64, day: Date) -> Result<(), TrainingError> {
     let monday = monday_of(day);
     let tx = store.transaction()?;
@@ -83,8 +94,8 @@ pub fn delete_week(store: &Store, now: i64, day: Date) -> Result<(), TrainingErr
     Ok(tx.commit()?)
 }
 
-/// Changes the workout `id`, also to another day, or adds one that is new. Either is an own change,
-/// which filling the week asks about. The form that ended with `draft` began with `start`, by default
+/// Changes the workout `id`, also to another day, or adds one that is new. Filling the week leaves it
+/// then as it is. The form that ended with `draft` began with `start`, by default
 /// what the screens show now, and only what differs between them is changed.
 pub fn save_workout(
     store: &Store,
@@ -97,6 +108,8 @@ pub fn save_workout(
     let tx = store.transaction()?;
     let mut workouts = Plan::load(&tx)?.workouts.into_iter();
     let ByHand { draft, is_own } = match workouts.find(|workout| workout.id == id) {
+        // A race is changed as a date.
+        Some(planned) if planned.race.is_some() => return Err(TrainingError::Deleted),
         Some(planned) => by_hand(&tx, now, &planned, start, draft)?,
         None => ByHand {
             draft,
@@ -128,35 +141,42 @@ pub fn delete_workout(store: &Store, now: i64, id: &str) -> Result<(), TrainingE
     Ok(())
 }
 
-/// Changes the key date `id`, or adds one that is new. The weeks it lies in or lay in are filled if
-/// it changes their days.
+/// Changes the date `id`, or adds one that is new. The weeks it lies in or lay in are filled if it
+/// changes their days.
 pub fn save_date(
     store: &Store,
     edit: &Edit,
     id: &str,
     draft: DateDraft,
-) -> Result<Saved, TrainingError> {
+) -> Result<(), TrainingError> {
     let draft = draft.checked()?;
     let tx = store.transaction()?;
     let before = date_of(&tx, id)?;
     write_date(&tx, id, edit.now, &draft)?;
-    let input = |date: &DateDraft| (date.first_day, date.last_day, date.kind);
-    let is_same = before.as_ref().is_some_and(|b| input(b) == input(&draft));
-    refill(tx, edit, before.clone(), |monday, _| {
+    // Neither its name nor its note concern a week.
+    let is_same = before.as_ref().is_some_and(|before| {
+        let same = DateDraft {
+            name: draft.name.clone(),
+            note: draft.note.clone(),
+            ..before.clone()
+        };
+        same == draft
+    });
+    refill(tx, edit, OwnChanges::Keep, |_, monday| {
         let mut dates = before.iter().chain([&draft]);
         !is_same && dates.any(|date| date.kind != DateKind::Note && date.touches_week(monday))
     })
 }
 
-/// Deletes a key date and fills the weeks it lies in.
-pub fn delete_date(store: &Store, edit: &Edit, id: &str) -> Result<Saved, TrainingError> {
+/// Deletes a date and fills the weeks it lies in.
+pub fn delete_date(store: &Store, edit: &Edit, id: &str) -> Result<(), TrainingError> {
     let tx = store.transaction()?;
     let before = date_of(&tx, id)?;
     tx.execute(
         "UPDATE plan_date SET updated_at = ?1, deleted_at = ?1 WHERE id = ?2",
         (edit.now, id),
     )?;
-    refill(tx, edit, before.clone(), |monday, _| {
+    refill(tx, edit, OwnChanges::Keep, |_, monday| {
         let mut date = before.iter();
         date.any(|date| date.kind != DateKind::Note && date.touches_week(monday))
     })
@@ -167,15 +187,10 @@ fn date_of(conn: &Connection, id: &str) -> rusqlite::Result<Option<DateDraft>> {
     Ok(dates.find(|date| date.id == id).map(|date| date.draft))
 }
 
-/// Replaces the whole plan, past weeks included. Typical weeks stay, but no week uses one. What was
-/// set by hand about a workout goes over to the one in its place. `new_id` gives rising ids, which
-/// keep the workouts of a day in the order of the file.
-pub fn replace(
-    store: &Store,
-    new_id: fn() -> Uuid,
-    now: i64,
-    file: &PlanFile,
-) -> Result<(), TrainingError> {
+/// Replaces the whole plan, past weeks included, and fills the weeks to come around what the file has.
+/// Typical weeks stay. What was set by hand about a workout goes over to the one in its place.
+pub fn replace(store: &Store, edit: &Edit, file: &PlanFile) -> Result<(), TrainingError> {
+    let Edit { new_id, now, .. } = *edit;
     let tx = store.transaction()?;
     let before = Plan::load(&tx)?.workouts;
     for table in ["plan_week", "plan_workout", "plan_date"] {
@@ -197,12 +212,18 @@ pub fn replace(
     for workout in &file.workouts {
         write_workout(&tx, &new_id().to_string(), now, workout, None)?;
     }
+    for race in &file.races {
+        let id = new_id().to_string();
+        write_workout(&tx, &id, now, race, None)?;
+        tx.execute("UPDATE plan_workout SET kind = 'race' WHERE id = ?1", [id])?;
+    }
     for date in &file.dates {
         write_date(&tx, &new_id().to_string(), now, date)?;
     }
+    tx.execute_batch(join_races!())?;
     carry_over(&tx, now, &before, &Plan::load(&tx)?.workouts)?;
     tx.execute("DELETE FROM plan_adapted", ())?;
-    Ok(tx.commit()?)
+    refill(tx, edit, OwnChanges::Keep, |_, _| true)
 }
 
 fn write_week(
@@ -214,13 +235,13 @@ fn write_week(
 ) -> rusqlite::Result<()> {
     conn.execute(
         "INSERT INTO plan_week (id, monday, minutes, climb, longest, phase, note, is_key,
-             is_lighter, created_at, updated_at, typical_week)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11)
+             is_lighter, created_at, updated_at, typical_week, is_unfilled)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11, ?12)
          ON CONFLICT (monday) DO UPDATE SET minutes = excluded.minutes, climb = excluded.climb,
              longest = excluded.longest, phase = excluded.phase, note = excluded.note,
              is_key = excluded.is_key, is_lighter = excluded.is_lighter,
              updated_at = excluded.updated_at, typical_week = excluded.typical_week,
-             deleted_at = NULL",
+             is_unfilled = excluded.is_unfilled, deleted_at = NULL",
         (
             id.to_string(),
             monday,
@@ -232,7 +253,11 @@ fn write_week(
             week.is_key,
             week.is_lighter,
             now,
-            &week.typical_week,
+            match &week.source {
+                Source::Other(id) => Some(id),
+                Source::Usual | Source::None => None,
+            },
+            week.source == Source::None,
         ),
     )?;
     Ok(())
@@ -283,11 +308,13 @@ fn write_date(
     date: &DateDraft,
 ) -> Result<(), TrainingError> {
     let changed = conn.execute(
-        "INSERT INTO plan_date (id, name, first_day, last_day, kind, note, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        "INSERT INTO plan_date (id, name, first_day, last_day, kind, note, updated_at, sport,
+             minutes, distance, climb)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
          ON CONFLICT (id) DO UPDATE SET name = excluded.name, first_day = excluded.first_day,
              last_day = excluded.last_day, kind = excluded.kind, note = excluded.note,
-             updated_at = excluded.updated_at
+             updated_at = excluded.updated_at, sport = excluded.sport,
+             minutes = excluded.minutes, distance = excluded.distance, climb = excluded.climb
          WHERE deleted_at IS NULL",
         (
             id,
@@ -297,6 +324,10 @@ fn write_date(
             date.kind.name(),
             &date.note,
             now,
+            date.sport.map(Kind::name),
+            date.minutes,
+            date.distance,
+            date.climb,
         ),
     )?;
     written(changed)
@@ -315,7 +346,7 @@ mod tests {
     use jiff::civil::date;
 
     use super::*;
-    use crate::fixture::{add_date, add_weeks, add_workout, edit, store, workout};
+    use crate::fixture::{add_date, add_weeks, add_workout, date_of, edit, store, workout};
     use crate::{DateKind, Kind, Number, read};
 
     const MONDAY: Date = date(2026, 12, 28);
@@ -350,8 +381,8 @@ mod tests {
         add_weeks(&store, &[MONDAY]);
         let plan = Plan::load(store.conn()).unwrap();
         assert_eq!((plan.weeks.len(), plan.dates.len()), (2, 1));
-        assert_eq!(plan.workouts.len(), 1);
-        assert_eq!(plan.workouts[0].draft.day, NEXT);
+        let days = plan.workouts.iter().map(|w| w.draft.day);
+        assert_eq!(days.collect::<Vec<_>>(), [MONDAY, NEXT]);
     }
 
     #[test]
@@ -379,7 +410,7 @@ mod tests {
         let file = r#"{"weeks": [{"monday": "2026-12-28", "phase": "Base"}],
             "workouts": [{"day": "2026-12-28", "type": "run"},
                 {"day": "2026-12-28", "type": "strength"}]}"#;
-        replace(&store, Uuid::now_v7, 2, &read(file.as_bytes()).unwrap()).unwrap();
+        replace(&store, &edit(MONDAY), &read(file.as_bytes()).unwrap()).unwrap();
 
         let plan = Plan::load(store.conn()).unwrap();
         assert_eq!(mondays(&store), [MONDAY]);
@@ -406,7 +437,7 @@ mod tests {
         save_week(&store, &later, MONDAY, WeekDraft::default()).unwrap();
         assert_eq!(since(), (1, Some(date(1970, 1, 10))));
         let file = read(br#"{"weeks": [{"monday": "2027-01-04"}]}"#).unwrap();
-        replace(&store, Uuid::now_v7, 30 * DAY, &file).unwrap();
+        replace(&store, &later, &file).unwrap();
         assert_eq!(since(), (1, Some(date(1970, 1, 10))));
         delete_week(&store, 40 * DAY, NEXT).unwrap();
         assert_eq!(since(), (0, None));
@@ -439,10 +470,8 @@ mod tests {
         let date = |name: &str, last_day| {
             let draft = DateDraft {
                 name: name.to_owned(),
-                first_day: NEXT,
                 last_day,
-                kind: DateKind::Note,
-                note: None,
+                ..date_of(DateKind::Note, NEXT)
             };
             save_date(&store, &edit(MONDAY), "d", draft).map(|_| ())
         };

@@ -1,18 +1,15 @@
-//! More or fewer calories for the training of this week: the card that suggests them, and the week
-//! once it is accepted.
+//! More or fewer calories for the training of this week: the question whether they should follow it,
+//! and the week once they do.
 
 use hugin_nutrition::training;
 use hugin_store::Store;
 use jiff::civil::{Date, Weekday};
-use uuid::Uuid;
 
-use crate::{BridgeError, Hugin, now};
+use crate::{BridgeError, Hugin};
 
-/// "Hard week: 900 kcal more, Sat +600, Wed +300".
+/// With the question: what it would change this week, such as "Sat +600, Wed +300".
 #[derive(uniffi::Record)]
 pub struct TrainingSuggestion {
-    /// The Monday of its week, by which it is answered.
-    pub week: Date,
     /// Of all sports, in the whole week.
     pub planned_minutes: u32,
     pub usual_minutes: u32,
@@ -32,14 +29,10 @@ pub struct TrainingDay {
 /// This week on the targets screen, once a day of it has calories for training.
 #[derive(uniffi::Record)]
 pub struct TrainingWeek {
-    /// Its Monday, by which it is taken back.
-    pub week: Date,
     /// The sum of all days, below 0 for fewer.
     pub kcal: i32,
     /// The bars from Monday on, instead of those of the outlook.
     pub days: Vec<TrainingBar>,
-    /// Whether today or a day to come has any. Past days keep theirs.
-    pub can_be_taken_back: bool,
 }
 
 /// The target of a day as a bar. The shares are of the highest one.
@@ -57,23 +50,15 @@ pub struct TrainingBar {
 
 #[uniffi::export]
 impl Hugin {
-    /// Changes the targets from `today` on, which then follow the plan. `week` is that of the
-    /// suggestion, `is_more` whether it was for more. One that turned meanwhile stays unanswered.
-    pub fn accept_training_calories(
+    /// Answers whether calories should follow training, for good, and is the switch on the targets
+    /// screen. Targets change from `today` on.
+    pub fn set_calories_follow_training(
         &self,
-        week: Date,
-        is_more: bool,
+        follows: bool,
         today: Date,
     ) -> Result<(), BridgeError> {
         let store = self.adapted(today)?;
-        let id = Uuid::now_v7();
-        Ok(training::accept(&store, id, now(), week, is_more, today)?)
-    }
-
-    /// Declines the suggestion until next Monday, or takes back an accepted one from `today` on.
-    pub fn decline_training_calories(&self, week: Date, today: Date) -> Result<(), BridgeError> {
-        let id = Uuid::now_v7();
-        Ok(training::decline(&self.store(), id, now(), week, today)?)
+        Ok(training::set_follows(&store, follows, today)?)
     }
 }
 
@@ -83,7 +68,6 @@ pub(crate) fn suggestion(
 ) -> Result<Option<TrainingSuggestion>, BridgeError> {
     let suggestion = training::suggestion(store, today)?;
     Ok(suggestion.map(|suggestion| TrainingSuggestion {
-        week: suggestion.week,
         planned_minutes: suggestion.planned_minutes,
         usual_minutes: suggestion.usual_minutes,
         kcal: suggestion.kcal,
@@ -98,10 +82,8 @@ pub(crate) fn suggestion(
 pub(crate) fn week(store: &Store, today: Date) -> Result<Option<TrainingWeek>, BridgeError> {
     let week = training::week(store, today)?;
     Ok(week.map(|week| TrainingWeek {
-        week: week.monday,
         kcal: week.kcal,
         days: week.days.into_iter().map(Into::into).collect(),
-        can_be_taken_back: week.can_be_taken_back,
     }))
 }
 

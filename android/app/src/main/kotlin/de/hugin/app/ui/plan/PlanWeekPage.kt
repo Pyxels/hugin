@@ -299,7 +299,10 @@ fun DayCard(
         MovingRows(done.workouts, { it.workout.id }) {
             val outcome = it.outcome
             WorkoutRow(it.workout, outcome) {
-                actions.onOpen(PlanSheet.Workout(it.workout.id, day.day))
+                actions.onOpen(
+                    if (it.workout.race == null) PlanSheet.Workout(it.workout.id, day.day)
+                    else PlanSheet.Date(it.workout.id, day.day)
+                )
             }
             (outcome as? PlanOutcome.Done)?.activity?.let { activity ->
                 ClimbButton(activity) { climbOf(activity) }

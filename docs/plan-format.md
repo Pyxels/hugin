@@ -1,6 +1,6 @@
 # Plan file
 
-A JSON file with the whole training plan. Importing it replaces the plan, past weeks included. Typical weeks stay, but no imported week uses one. A workout linked, unlinked or marked as done stays so if the file has one of its type at the same place on its day.
+A JSON file with the whole training plan. Importing it replaces the plan, past weeks included. Typical weeks stay, and the usual one fills the days to come of the weeks with a target, around what the file has. A workout linked, unlinked or marked as done stays so if the file has one of its type at the same place on its day.
 
 ```json
 {
@@ -19,7 +19,7 @@ A JSON file with the whole training plan. Importing it replaces the plan, past w
 - Only `monday`, `day`, `type`, `name`, `kind` and `first_day` are required, and at least one week. Leave out what is not planned, or use `null`; 0 is a target of nothing.
 - Days are `YYYY-MM-DD`. A `monday` is a Monday and appears once. A workout lies in one of the weeks, a key date may lie anywhere. `last_day` is `first_day` if left out.
 - `hours` (up to 100) are on foot, `longest_km` (500) is the distance on foot of the longest day. `minutes` go up to 2880, `km` to 500, `climb_m` to 50000.
-- `type`: `run`, `hike`, `touring`, `bike`, `strength`, `race`, `rest`, `other`. A `race` is one on foot; give another its sport, and mark the day in `dates`.
+- `type`: `run`, `hike`, `touring`, `bike`, `strength`, `race`, `rest`, `other`. A `race` is a run and gives the race of its day in `dates` its size and note; without one there it becomes a race named "Race". For another sport give the workout that type: on the first day of a race it is joined with it all the same.
 - A `rest` has only a `note`: with an effort, time, distance or climbing it is a fault.
 - `effort`: `easy` (if left out) or `hard`.
 - `kind`: `race`, `no_running`, `note`.

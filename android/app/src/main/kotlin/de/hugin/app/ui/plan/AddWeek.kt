@@ -10,6 +10,8 @@ import androidx.compose.runtime.setValue
 import de.hugin.app.Core
 import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.bridge.BridgeException
+import de.hugin.bridge.PlanChange
+import de.hugin.bridge.PlanItem
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -29,7 +31,11 @@ fun rememberAddWeek(core: Core, today: LocalDate, onAdded: (LocalDate) -> Unit):
             isAdding = true
             scope.launch {
                 try {
-                    val monday = core.write { it.addPlanWeek(today) }
+                    val monday = core.write { hugin ->
+                        hugin.changePlan(PlanChange.AddWeek, today)
+                        val weeks = hugin.planOverview(today).items
+                        weeks.filterIsInstance<PlanItem.Week>().last().week.monday
+                    }
                     ensureActive()
                     added(monday)
                 } catch (e: BridgeException) {

@@ -42,8 +42,7 @@ pub mod weight;
 /// `expenditure` is its course: a row holds from its day on and is never calculated again. `kg` is
 /// the trend weight a weekly check proposes a target with, `is_kept` that the old target stayed.
 /// `target` holds what a target follows from; its day and the ones after it get that target.
-/// `training_week` has by its Monday what the user said to other calories for the training of a
-/// week: `more`, `less` or `declined`. `training_day` how many more or fewer a day has for it. Those of past days stay.
+/// `training_day` has how many kcal more or fewer a day has for training. Those of past days stay.
 /// `claude_cost` is about what the answers of Claude cost in a month such as "2026-12".
 pub const MIGRATIONS: Migrations = Migrations {
     module: "nutrition",
@@ -272,5 +271,12 @@ pub const MIGRATIONS: Migrations = Migrations {
             amount REAL NOT NULL,
             PRIMARY KEY (owner, food, base)
         ) STRICT, WITHOUT ROWID",
+        // Whether calories follow training is one setting for all weeks. Who accepted them for the last
+        // answered one has said yes; a no was one to that week only.
+        "INSERT INTO setting (key, value)
+         SELECT 'calories_follow_training', 'true' FROM training_week
+         WHERE deleted_at IS NULL AND answer IN ('more', 'less')
+             AND monday = (SELECT max(monday) FROM training_week WHERE deleted_at IS NULL);
+         DROP TABLE training_week",
     ],
 };

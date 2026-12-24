@@ -90,6 +90,8 @@ pub struct PlanDay {
 pub struct PlanWorkout {
     pub id: String,
     pub draft: PlanWorkoutDraft,
+    /// The name of the race it is, which is changed as a date with the same id.
+    pub race: Option<String>,
     /// As it was planned, if what makes up for others or an easier day changed it.
     pub planned: Option<PlanWorkoutDraft>,
     /// What it has more than planned, for missed ones.
@@ -108,6 +110,7 @@ pub struct PlanOverview {
     pub items: Vec<PlanItem>,
     /// The index of this week, else of the next one, else of the last. None without weeks.
     pub open_at: Option<u32>,
+    pub usual: Option<PlanUsualWeek>,
 }
 
 #[derive(uniffi::Enum)]
@@ -134,6 +137,21 @@ pub struct PlanWeekRow {
     pub done: Option<u32>,
     /// The length of its bar, on the same scale.
     pub done_share: Option<f64>,
+    pub note: Option<String>,
+    /// In the first of the weeks in a row with its phase: the last day of that.
+    pub phase_until: Option<Date>,
+    pub has_race: bool,
+    /// Every day of it is time off.
+    pub is_time_off: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct PlanUsualWeek {
+    pub id: String,
+    /// On foot.
+    pub minutes: u32,
+    /// How many weeks from this one on use it.
+    pub weeks: u32,
 }
 
 /// Here and in the other drafts an empty text counts as none.
@@ -146,13 +164,27 @@ pub struct PlanWeekDraft {
     pub note: Option<String>,
     pub is_key: bool,
     pub is_lighter: bool,
-    /// The id of the typical week it is filled from. Without one it stays as it is.
-    pub typical_week: Option<String>,
+    pub source: PlanWeekSource,
+}
+
+/// Where the workouts of a week come from.
+#[derive(uniffi::Enum)]
+pub enum PlanWeekSource {
+    /// The usual week, once the week has a goal.
+    Usual,
+    Other {
+        id: String,
+    },
+    /// By hand only.
+    None,
 }
 
 #[derive(uniffi::Record)]
 pub struct PlanTypicalWeek {
     pub id: String,
+    /// The usual week of the plan, which fills all weeks that name no other one. The first one of
+    /// the list.
+    pub is_usual: bool,
     pub draft: PlanTypicalWeekDraft,
 }
 
@@ -171,33 +203,12 @@ pub struct PlanTypicalWorkout {
     /// It takes the longest day of the week. At most one can be it; on another workout than an
     /// easy run or hike the mark is dropped.
     pub is_long: bool,
-    /// Not a race.
     pub kind: PlanWorkoutKind,
     pub is_hard: bool,
     pub minutes: Option<u32>,
     pub distance: Option<u32>,
     pub climb: Option<u32>,
     pub note: Option<String>,
-}
-
-/// The answer to [`PlanSaved::Asks`].
-#[derive(uniffi::Enum)]
-pub enum PlanOwnChanges {
-    /// Fits only the other workouts.
-    Keep,
-    /// Fills the whole week anew.
-    Replace,
-}
-
-#[derive(uniffi::Enum)]
-pub enum PlanSaved {
-    Done,
-    /// Nothing was changed: of the `weeks` to fill, `own` have own changes in days to come. The
-    /// same call with an answer does it.
-    Asks {
-        weeks: u32,
-        own: u32,
-    },
 }
 
 #[derive(uniffi::Record)]
@@ -218,17 +229,20 @@ pub struct PlanDateDraft {
     pub last_day: Date,
     pub kind: PlanDateKind,
     pub note: Option<String>,
+    /// Of a race, as the next ones; a run by default. It is the workout of its first day.
+    pub sport: Option<PlanWorkoutKind>,
+    pub minutes: Option<u32>,
+    pub distance: Option<u32>,
+    pub climb: Option<u32>,
 }
 
-#[derive(uniffi::Enum)]
+#[derive(Clone, uniffi::Enum)]
 pub enum PlanWorkoutKind {
     Run,
     Hike,
     Touring,
     Bike,
     Strength,
-    /// On foot.
-    Race,
     Rest,
     Other,
 }
@@ -236,7 +250,8 @@ pub enum PlanWorkoutKind {
 #[derive(Clone, uniffi::Enum)]
 pub enum PlanDateKind {
     Race,
-    NoRunning,
+    /// It clears the runs and hikes of its days.
+    TimeOff,
     Note,
 }
 
@@ -252,8 +267,9 @@ pub enum PlanNumber {
 
 /// What a checked file holds.
 #[derive(uniffi::Record)]
-pub struct PlanPreview {
+pub struct PlanFilePreview {
     pub weeks: u32,
+    /// Races too.
     pub workouts: u32,
     pub dates: u32,
 }
@@ -317,11 +333,11 @@ pub fn check_plan_typical_workout(
 /// Checks a plan file without changing anything; `import_plan` with the same bytes then replaces
 /// the plan. Reads no data, so it is called directly.
 #[uniffi::export]
-pub fn check_plan_file(file: Vec<u8>) -> Result<PlanPreview, BridgeError> {
+pub fn check_plan_file(file: Vec<u8>) -> Result<PlanFilePreview, BridgeError> {
     let plan = training::read(&file)?;
-    Ok(PlanPreview {
+    Ok(PlanFilePreview {
         weeks: plan.weeks.len() as u32,
-        workouts: plan.workouts.len() as u32,
+        workouts: (plan.workouts.len() + plan.races.len()) as u32,
         dates: plan.dates.len() as u32,
     })
 }
@@ -335,11 +351,7 @@ impl Hugin {
         Ok(card.map(|card| PlanCard {
             too_fast: card.too_fast,
             workouts: card.workouts.into_iter().map(Into::into).collect(),
-            race: card.race.map(|race| PlanRace {
-                name: race.name,
-                first_day: race.first_day,
-                days_left: race.days_left,
-            }),
+            race: card.race.map(Into::into),
         }))
     }
 
@@ -362,6 +374,11 @@ impl Hugin {
         Ok(PlanOverview {
             items: overview.items.into_iter().map(Into::into).collect(),
             open_at: overview.open_at.map(|index| index as u32),
+            usual: overview.usual.map(|usual| PlanUsualWeek {
+                id: usual.id,
+                minutes: usual.minutes,
+                weeks: usual.weeks,
+            }),
         })
     }
 
@@ -382,146 +399,38 @@ impl Hugin {
         Ok(date.map(|date| date.draft.into()))
     }
 
-    /// Adds a week after the last one, or this week to an empty or finished plan. Returns its
-    /// Monday.
-    pub fn add_plan_week(&self, today: Date) -> Result<Date, BridgeError> {
-        let id = Uuid::now_v7();
-        Ok(training::add_week(&self.store(), id, now(), today)?)
-    }
-
-    /// Changes the week of `day`, or puts it back into a gap. Its days after `today` are filled if
-    /// its targets or its typical week change. `answer` is None until `Asks` was returned, here and
-    /// below.
-    pub fn save_plan_week(
-        &self,
-        day: Date,
-        draft: PlanWeekDraft,
-        today: Date,
-        answer: Option<PlanOwnChanges>,
-    ) -> Result<PlanSaved, BridgeError> {
-        let edit = edit(today, answer);
-        Ok(training::save_week(&self.store(), &edit, day, draft.into())?.into())
-    }
-
-    /// Fills the days after `today` of the week of `day` anew. A week without a typical week stays
-    /// as it is.
-    pub fn refill_plan_week(
-        &self,
-        day: Date,
-        today: Date,
-        answer: Option<PlanOwnChanges>,
-    ) -> Result<PlanSaved, BridgeError> {
-        Ok(training::refill_week(&self.store(), &edit(today, answer), day)?.into())
-    }
-
-    /// By name.
+    /// The usual one, then the others by name.
     pub fn plan_typical_weeks(&self) -> Result<Vec<PlanTypicalWeek>, BridgeError> {
         let weeks = training::typical_weeks(&self.store())?;
         Ok(weeks.into_iter().map(Into::into).collect())
     }
 
-    /// `id` is None for a new one. Fills all weeks that use it if its workouts change.
-    pub fn save_plan_typical_week(
-        &self,
-        id: Option<String>,
-        draft: PlanTypicalWeekDraft,
-        today: Date,
-        answer: Option<PlanOwnChanges>,
-    ) -> Result<PlanSaved, BridgeError> {
-        let id = id.unwrap_or_else(new_id);
-        let edit = edit(today, answer);
-        Ok(training::save_typical_week(&self.store(), &edit, &id, draft.into())?.into())
-    }
-
-    /// The weeks that use it keep their workouts and are without a typical week.
-    pub fn delete_plan_typical_week(&self, id: String) -> Result<(), BridgeError> {
-        Ok(training::delete_typical_week(&self.store(), now(), &id)?)
-    }
-
-    /// Removes the week of `day` with its workouts. Key dates stay.
-    pub fn delete_plan_week(&self, day: Date) -> Result<(), BridgeError> {
-        Ok(training::delete_week(&self.store(), now(), day)?)
-    }
-
-    /// `id` is None for a new one. `start` is what the form began with, which may be another by now:
-    /// only what the draft has otherwise is changed. Another day moves it.
-    pub fn save_plan_workout(
-        &self,
-        id: Option<String>,
-        start: PlanWorkoutDraft,
-        draft: PlanWorkoutDraft,
-    ) -> Result<(), BridgeError> {
-        let id = id.unwrap_or_else(new_id);
-        Ok(training::save_workout(
-            &self.store(),
-            &id,
-            now(),
-            Some(start.into()),
-            draft.into(),
-        )?)
-    }
-
-    pub fn delete_plan_workout(&self, id: String) -> Result<(), BridgeError> {
-        Ok(training::delete_workout(&self.store(), now(), &id)?)
-    }
-
-    /// `id` is None for a new one. Fills the weeks whose days it changes, as deleting does.
-    pub fn save_plan_date(
-        &self,
-        id: Option<String>,
-        draft: PlanDateDraft,
-        today: Date,
-        answer: Option<PlanOwnChanges>,
-    ) -> Result<PlanSaved, BridgeError> {
-        let id = id.unwrap_or_else(new_id);
-        let edit = edit(today, answer);
-        Ok(training::save_date(&self.store(), &edit, &id, draft.into())?.into())
-    }
-
-    pub fn delete_plan_date(
-        &self,
-        id: String,
-        today: Date,
-        answer: Option<PlanOwnChanges>,
-    ) -> Result<PlanSaved, BridgeError> {
-        Ok(training::delete_date(&self.store(), &edit(today, answer), &id)?.into())
-    }
-
-    /// Replaces the whole plan. A faulty file changes nothing.
-    pub fn import_plan(&self, file: Vec<u8>) -> Result<(), BridgeError> {
+    /// Replaces the whole plan, but not the typical weeks, which fill the new one. A faulty file
+    /// changes nothing.
+    pub fn import_plan(&self, file: Vec<u8>, today: Date) -> Result<(), BridgeError> {
         let plan = training::read(&file)?;
-        Ok(training::replace(
-            &self.store(),
-            Uuid::now_v7,
-            now(),
-            &plan,
-        )?)
+        Ok(training::replace(&self.store(), &edit(today), &plan)?)
     }
 }
 
-pub(crate) fn edit(today: Date, answer: Option<PlanOwnChanges>) -> training::Edit {
+pub(crate) fn edit(today: Date) -> training::Edit {
     training::Edit {
         new_id: Uuid::now_v7,
         now: now(),
         today,
-        own_changes: answer.map(Into::into),
     }
-}
-
-fn new_id() -> String {
-    Uuid::now_v7().to_string()
 }
 
 impl From<TrainingError> for BridgeError {
     fn from(e: TrainingError) -> Self {
         match e {
             TrainingError::Sqlite(e) => Self::Store(e.to_string()),
+            TrainingError::Store(e) => Self::Store(e.to_string()),
             TrainingError::DayOutsidePlan => Self::PlanDayOutside,
             TrainingError::Deleted => Self::PlanEntryDeleted,
             TrainingError::DateNameMissing => Self::PlanDateNameMissing,
             TrainingError::TypicalWeekNameMissing => Self::PlanTypicalWeekNameMissing,
             TrainingError::SeveralLongWorkouts => Self::PlanSeveralLongWorkouts,
-            TrainingError::TypicalRace => Self::PlanTypicalRace,
             TrainingError::DaysReversed => Self::PlanDateReversed,
             TrainingError::NotNumber { number } => Self::PlanNumberInvalid {
                 number: number.into(),
@@ -556,26 +465,15 @@ impl From<FileError> for BridgeError {
 }
 
 same_variants!(training::Kind => PlanWorkoutKind:
-    Run Hike Touring Bike Strength Race Rest Other);
+    Run Hike Touring Bike Strength Rest Other);
 same_variants!(PlanWorkoutKind => training::Kind:
-    Run Hike Touring Bike Strength Race Rest Other);
-same_variants!(training::DateKind => PlanDateKind: Race NoRunning Note);
-same_variants!(PlanDateKind => training::DateKind: Race NoRunning Note);
+    Run Hike Touring Bike Strength Rest Other);
+same_variants!(training::DateKind => PlanDateKind: Race TimeOff Note);
+same_variants!(PlanDateKind => training::DateKind: Race TimeOff Note);
 same_variants!(training::Number => PlanNumber:
     WeekMinutes WeekClimb WeekLongest WorkoutMinutes WorkoutDistance WorkoutClimb);
 same_variants!(PlanNumber => training::Number:
     WeekMinutes WeekClimb WeekLongest WorkoutMinutes WorkoutDistance WorkoutClimb);
-
-same_variants!(PlanOwnChanges => training::OwnChanges: Keep Replace);
-
-impl From<training::Saved> for PlanSaved {
-    fn from(saved: training::Saved) -> Self {
-        match saved {
-            training::Saved::Done => Self::Done,
-            training::Saved::Asks { weeks, own } => Self::Asks { weeks, own },
-        }
-    }
-}
 
 impl From<training::Hint> for PlanHint {
     fn from(hint: training::Hint) -> Self {
@@ -591,6 +489,7 @@ impl From<training::TypicalWeek> for PlanTypicalWeek {
     fn from(week: training::TypicalWeek) -> Self {
         Self {
             id: week.id,
+            is_usual: week.is_usual,
             draft: week.draft.into(),
         }
     }
@@ -666,6 +565,10 @@ impl From<training::WeekRow> for PlanWeekRow {
             share: week.share,
             done: week.done,
             done_share: week.done_share,
+            note: week.note,
+            phase_until: week.phase_until,
+            has_race: week.has_race,
+            is_time_off: week.is_time_off,
         }
     }
 }
@@ -675,6 +578,7 @@ impl From<training::Workout> for PlanWorkout {
         Self {
             id: workout.id,
             draft: workout.draft.into(),
+            race: workout.race,
             planned: workout.planned.map(Into::into),
             added: workout.added.map(Into::into),
         }
@@ -707,9 +611,70 @@ macro_rules! same_fields {
 }
 
 same_fields!(PlanWeekDraft, training::WeekDraft:
-    minutes climb longest phase note is_key is_lighter typical_week);
+    minutes climb longest phase note is_key is_lighter source);
 same_fields!(PlanWorkoutDraft, training::WorkoutDraft:
     day kind is_hard minutes distance climb note);
 same_fields!(PlanTypicalWorkout, training::TypicalWorkout:
     id weekday is_long kind is_hard minutes distance climb note);
-same_fields!(PlanDateDraft, training::DateDraft: name first_day last_day kind note);
+
+impl From<training::DateDraft> for PlanDateDraft {
+    fn from(draft: training::DateDraft) -> Self {
+        Self {
+            name: draft.name,
+            first_day: draft.first_day,
+            last_day: draft.last_day,
+            kind: draft.kind.into(),
+            note: draft.note,
+            sport: draft.sport.map(Into::into),
+            minutes: draft.minutes,
+            distance: draft.distance,
+            climb: draft.climb,
+        }
+    }
+}
+
+impl From<PlanDateDraft> for training::DateDraft {
+    fn from(draft: PlanDateDraft) -> Self {
+        Self {
+            name: draft.name,
+            first_day: draft.first_day,
+            last_day: draft.last_day,
+            kind: draft.kind.into(),
+            note: draft.note,
+            sport: draft.sport.map(Into::into),
+            minutes: draft.minutes,
+            distance: draft.distance,
+            climb: draft.climb,
+        }
+    }
+}
+
+impl From<training::Source> for PlanWeekSource {
+    fn from(source: training::Source) -> Self {
+        match source {
+            training::Source::Usual => Self::Usual,
+            training::Source::Other(id) => Self::Other { id },
+            training::Source::None => Self::None,
+        }
+    }
+}
+
+impl From<PlanWeekSource> for training::Source {
+    fn from(source: PlanWeekSource) -> Self {
+        match source {
+            PlanWeekSource::Usual => Self::Usual,
+            PlanWeekSource::Other { id } => Self::Other(id),
+            PlanWeekSource::None => Self::None,
+        }
+    }
+}
+
+impl From<training::Race> for PlanRace {
+    fn from(race: training::Race) -> Self {
+        Self {
+            name: race.name,
+            first_day: race.first_day,
+            days_left: race.days_left,
+        }
+    }
+}

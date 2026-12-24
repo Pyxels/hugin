@@ -3,7 +3,7 @@
 use jiff::civil::{Date, Weekday};
 
 use crate::number::Number;
-use crate::plan::{DateDraft, DateKind, Kind, WeekDraft, WorkoutDraft};
+use crate::plan::{DateDraft, DateKind, Kind, Source, WeekDraft, WorkoutDraft};
 use crate::propose::Refusal;
 use crate::typical::{TypicalWeek, TypicalWeekDraft, TypicalWorkout};
 
@@ -140,7 +140,12 @@ impl Wish {
                     "weekday", "kind", "hard", "long", "minutes", "km", "climb", "note",
                 ],
             ),
-            Item::KeyDate => ("a key date", &["name", "day", "last_day", "kind", "note"]),
+            Item::KeyDate => (
+                "a key date",
+                &[
+                    "name", "day", "last_day", "kind", "note", "sport", "minutes", "km", "climb",
+                ],
+            ),
         };
         for (index, (field, _)) in self.values.iter().enumerate() {
             if !known.contains(&&**field) {
@@ -224,22 +229,7 @@ impl Wish {
         before: WeekDraft,
         typical: &[TypicalWeek],
     ) -> Result<WeekDraft, Refusal> {
-        let typical_week = match self.value("typical_week") {
-            None => before.typical_week,
-            Some("") => None,
-            Some(name) => {
-                let mut weeks = typical.iter();
-                let same = |week: &&TypicalWeek| {
-                    week.draft.name.trim().to_lowercase() == name.to_lowercase()
-                };
-                let Some(week) = weeks.find(same) else {
-                    let all = list(typical.iter().map(|week| week.draft.name.clone()));
-                    return wrong(format!("there is no typical week \"{name}\", only: {all}"));
-                };
-                Some(week.id.clone())
-            }
-        };
-        Ok(WeekDraft {
+        let mut week = WeekDraft {
             minutes: self.number("minutes", Number::WeekMinutes, before.minutes)?,
             climb: self.number("climb", Number::WeekClimb, before.climb)?,
             longest: self.number("longest_km", Number::WeekLongest, before.longest)?,
@@ -247,8 +237,24 @@ impl Wish {
             note: self.text("note", before.note),
             is_key: self.flag("key", before.is_key)?,
             is_lighter: self.flag("lighter", before.is_lighter)?,
-            typical_week,
-        })
+            source: before.source,
+        };
+        match self.value("typical_week") {
+            None => {}
+            Some("") => week.source = Source::None,
+            Some(name) => {
+                let mut weeks = typical.iter();
+                let same = |week: &&TypicalWeek| {
+                    week.draft.name.trim().to_lowercase() == name.to_lowercase()
+                };
+                let Some(typical) = weeks.find(same) else {
+                    let all = list(typical.iter().map(|week| week.draft.name.clone()));
+                    return wrong(format!("there is no typical week \"{name}\", only: {all}"));
+                };
+                week.source = typical.as_source(week.has_goal());
+            }
+        }
+        Ok(week)
     }
 
     pub(crate) fn workout(
@@ -294,6 +300,14 @@ impl Wish {
             (None, Some(date)) => date.kind,
             (None, None) => return wrong("a new key date needs a kind"),
         };
+        let sport = match self.value("sport") {
+            Some(name) => Some(
+                Kind::named(name)
+                    .map_or_else(|| wrong(format!("no sport is called \"{name}\"")), Ok)?,
+            ),
+            None => before.and_then(|date| date.sport),
+        };
+        let old = |of: fn(&DateDraft) -> Option<u32>| before.and_then(of);
         let name = self.value("name").unwrap_or(self.name());
         Ok(DateDraft {
             name: name.to_owned(),
@@ -301,6 +315,10 @@ impl Wish {
             last_day: self.value("last_day").map_or(Ok(last_day), date)?,
             kind,
             note: self.text("note", before.and_then(|date| date.note.clone())),
+            sport,
+            minutes: self.number("minutes", Number::WorkoutMinutes, old(|date| date.minutes))?,
+            distance: self.number("km", Number::WorkoutDistance, old(|date| date.distance))?,
+            climb: self.number("climb", Number::WorkoutClimb, old(|date| date.climb))?,
         })
     }
 

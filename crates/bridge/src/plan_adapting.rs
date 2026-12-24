@@ -95,11 +95,6 @@ impl Hugin {
         Ok(adapting.map(|adapting| PlanAdapting::new(adapting, last.level_on.unwrap_or(today))))
     }
 
-    /// Gives this week its planned workouts back, which it then keeps.
-    pub fn put_back_plan_week(&self, today: Date) -> Result<(), BridgeError> {
-        Ok(training::put_back(&self.store(), now(), today)?)
-    }
-
     /// `today` is the real one, also in a check-in of another day, which offers nothing: this week is
     /// worked out as of it.
     pub fn plan_easier_day(&self, today: Date) -> Result<PlanEasierDay, BridgeError> {

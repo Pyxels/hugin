@@ -29,9 +29,15 @@ Modules never call each other. `garmin` publishes its daily numbers (steps, slee
 
 `plan_workout` keeps the planned sizes, `plan_adapted` those that make up for missed workouts. Everything that uses the sizes, also outside the plan screens, takes the store from `Hugin::adapted`, which first works out this week anew, with what the check-ins said as plain values. Its `today` is always the real one. It changes the size only of workouts of days to come, so one keeps the size last shown once its day begins. No event has to start it, and what a read writes is never announced.
 
+## Changing the plan
+
+Every change, by hand (`training::Change`) or by the coach, goes through `training::preview::compared`: it compares the plan before and after with what filling and adapting then do, and notes the rows it touched. Tried in a transaction that is undone it is the preview. `plan_change` keeps those rows for the last 20 changes by hand, `coach_card` for the coach's; both are put back by `training::undo`, only while nothing of it was changed since, done or over.
+
+A race is a row of `plan_date` alone; `plan::WORKOUTS` adds the workout of its first day, with the same id.
+
 ## Calories for training
 
-`Hugin::adapted` also has `training` publish the planned burn of this week and `nutrition` work out what it changes, so everything that shows a target takes the store from it too. The body weight a burn needs is that of the target, passed as a plain value. `training_day` keeps the change of each day: today and later days are worked out anew, past ones stay.
+`Hugin::adapted` also has `training` publish the planned burn of this week and `nutrition` work out what it changes, so everything that shows a target takes the store from it too. The body weight a burn needs is that of the target, passed as a plain value. `training_day` keeps the change of each day: today and later days are worked out anew, past ones stay. Whether they follow at all is a setting of `nutrition`.
 
 ## Settings
 

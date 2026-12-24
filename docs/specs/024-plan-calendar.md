@@ -11,7 +11,7 @@ See races, vacations and workouts of a month at a glance, and enter them by tapp
 Calendar
 - "All weeks" has a switch between List and Calendar and remembers the last choice.
 - One month per page, weeks from Monday, opened at the current month. Swiping changes the month; months before and after the plan can be opened too. Away from the current month a button leads back.
-- A day shows a small mark per workout, hard ones told apart by more than colour, and done and not done ones as on the week page. A race shows a trophy. "No running" is a bar across its days, also over a week or month change; a note is a mark of its own.
+- A day shows a small mark per workout, hard ones told apart by more than colour, and done and not done ones as on the week page. A race shows a trophy. "Time off" is a bar across its days, also over a week or month change; a note is a mark of its own.
 - Key weeks and lighter weeks are marked beside their row. A legend explains the marks.
 
 A day

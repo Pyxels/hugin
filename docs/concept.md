@@ -18,7 +18,7 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 - Foods come from a barcode scan or name search in Open Food Facts (kept on the phone), the bundled BLS 4.0 generic foods (German names), own foods and recipes, and AI logging: a photo or text sent to the Claude API with the user's own key.
 - Body weight is entered by hand. Hugin shows a smoothed trend weight.
 - Adaptive expenditure: estimated from logged intake and the weight trend; the calorie target follows it weekly.
-- When the planned week is clearly harder or lighter than usual, Hugin suggests more or fewer calories for it.
+- After one yes, calories follow the training: more in a week clearly harder than usual, fewer in a lighter one.
 - The app credits the Max Rubner-Institut for the BLS data (CC BY 4.0) and Open Food Facts (ODbL).
 
 ### Habits
@@ -37,8 +37,9 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 
 ### Training plan
 
-- One plan: weeks with targets for hours, climbing and the longest day, the workouts of each day, and key dates such as races.
-- Typical weeks fill the days to come and are fitted to the targets, by fixed calculation.
+- One plan: weeks with targets for hours, climbing and the longest day, the workouts of each day, races with their size, time off and notes.
+- One usual week fills the season and is fitted to the targets, by fixed calculation. What the user entered always stays.
+- Every change can be seen before and after, and is one step with one Undo.
 - Garmin activities complete the workouts. Each week shows what is done against its targets, how much was easy, and whether the load grows too fast.
 - All weeks as a list, or as a calendar with the races, vacations and workouts of a month.
 - Missed easy workouts are spread over the rest of the week, and a bad morning offers an easier day.

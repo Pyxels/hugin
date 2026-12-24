@@ -9,9 +9,9 @@ use crate::actual::{Actual, Outcome, WorkoutActual};
 use crate::hint::{Hint, hints};
 use crate::load::{Growth, load};
 use crate::plan::{
-    DateKind, KeyDate, Plan, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
+    DateDraft, DateKind, KeyDate, Plan, Source, WeekDraft, Workout, WorkoutDraft, monday_of,
+    sunday_of,
 };
-use crate::typical::typical_weeks;
 
 #[derive(Debug, PartialEq)]
 pub struct Card {
@@ -79,6 +79,7 @@ pub struct Overview {
     pub items: Vec<Item>,
     /// The index of this week, else of the next one, else of the last. None without weeks.
     pub open_at: Option<usize>,
+    pub usual: Option<UsualWeek>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -104,6 +105,21 @@ pub struct WeekRow {
     pub done: Option<u32>,
     /// On the scale of `share`.
     pub done_share: Option<f64>,
+    pub note: Option<String>,
+    /// In the first of the weeks in a row with its phase: the last day of that.
+    pub phase_until: Option<Date>,
+    pub has_race: bool,
+    /// Every day of it is time off.
+    pub is_time_off: bool,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct UsualWeek {
+    pub id: String,
+    /// On foot.
+    pub minutes: u32,
+    /// How many weeks from this one on use it.
+    pub weeks: u32,
 }
 
 /// None without a plan.
@@ -112,6 +128,7 @@ pub fn card(store: &Store, today: Date) -> Result<Option<Card>, TrainingError> {
         weeks,
         workouts,
         dates,
+        ..
     } = Plan::adapted(store.conn())?;
     if weeks.is_empty() && dates.is_empty() {
         return Ok(None);
@@ -142,12 +159,18 @@ pub fn card(store: &Store, today: Date) -> Result<Option<Card>, TrainingError> {
         workouts: ahead
             .take_while(|w| Some(w.workout.draft.day) == day)
             .collect(),
-        race: race.map(|race| Race {
+        race: race.map(|race| Race::of(&race, today)),
+    }))
+}
+
+impl Race {
+    pub(crate) fn of(race: &DateDraft, today: Date) -> Self {
+        Self {
             days_left: u32::try_from((race.first_day - today).get_days()).unwrap_or_default(),
             first_day: race.first_day,
-            name: race.name,
-        }),
-    }))
+            name: race.name.clone(),
+        }
+    }
 }
 
 /// The workout `id`. None once it is deleted, as below.
@@ -183,7 +206,9 @@ pub fn week(store: &Store, day: Date, today: Date) -> Result<WeekPage, TrainingE
         (None, _) | (_, None) => WeekState::NoPlan,
         _ => match plan.weeks.iter().find(|(m, _)| *m == monday) {
             Some((_, week)) => WeekState::InPlan {
-                filled_from: typical_week_name(store, week)?,
+                filled_from: plan
+                    .typical_of(week)
+                    .map(|typical| typical.draft.name.clone()),
                 week: week.clone(),
                 untimed,
             },
@@ -206,25 +231,32 @@ pub fn week(store: &Store, day: Date, today: Date) -> Result<WeekPage, TrainingE
     })
 }
 
-fn typical_week_name(store: &Store, week: &WeekDraft) -> Result<Option<String>, TrainingError> {
-    let Some(id) = &week.typical_week else {
-        return Ok(None);
-    };
-    let mut typical = typical_weeks(store)?.into_iter();
-    let typical = typical.find(|typical| typical.id == *id);
-    Ok(typical.map(|typical| typical.draft.name))
-}
-
 pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
     let plan = Plan::load(store.conn())?;
     let actual = Actual::load(store.conn())?;
     let shown = Plan::adapted(store.conn())?.workouts;
     let completing = actual.completing(&shown);
-    let weeks: Vec<_> = plan
+    let usual = plan.typical.iter().find(|typical| typical.is_usual);
+    let usual = usual.map(|usual| {
+        let ahead = plan.weeks.iter().filter(|(m, _)| *m >= monday_of(today));
+        let mut of_foot = Vec::from_iter(&usual.draft.workouts);
+        of_foot.retain(|workout| workout.kind.is_on_foot());
+        let uses = |week: &WeekDraft| week.source == Source::Usual && week.has_goal();
+        UsualWeek {
+            id: usual.id.clone(),
+            minutes: of_foot.iter().filter_map(|workout| workout.minutes).sum(),
+            weeks: ahead.filter(|(_, week)| uses(week)).count() as u32,
+        }
+    });
+    let mut weeks: Vec<_> = plan
         .weeks
         .into_iter()
         .map(|(monday, week)| {
             let sunday = sunday_of(monday);
+            let has = |kind, day| {
+                let mut dates = plan.dates.iter().map(|date| &date.draft);
+                dates.any(|date| date.kind == kind && date.covers(day))
+            };
             let planned = plan.workouts.iter().map(|w| &w.draft);
             let planned = minutes_on_foot(planned.filter(|w| (monday..=sunday).contains(&w.day)));
             WeekRow {
@@ -239,9 +271,25 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
                 share: 0.0,
                 done: actual.past_minutes(monday, &shown, &completing, today),
                 done_share: None,
+                note: week.note,
+                phase_until: None,
+                has_race: monday
+                    .series(1.day())
+                    .take(7)
+                    .any(|day| has(DateKind::Race, day)),
+                is_time_off: monday
+                    .series(1.day())
+                    .take(7)
+                    .all(|day| has(DateKind::TimeOff, day)),
             }
         })
         .collect();
+    for phase in weeks.chunk_by_mut(|week, next| week.phase == next.phase) {
+        let until = phase.last().map(|week| week.sunday);
+        if let Some(first) = phase.first_mut().filter(|week| week.phase.is_some()) {
+            first.phase_until = until;
+        }
+    }
     let sizes = weeks.iter().flat_map(|w| [w.minutes, w.done]);
     let most = sizes.flatten().max().unwrap_or(0);
     let weeks = weeks.into_iter().map(|week| {
@@ -265,7 +313,11 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
         .iter()
         .position(is_ahead)
         .or_else(|| items.iter().rposition(|i| matches!(i, Item::Week(_))));
-    Ok(Overview { items, open_at })
+    Ok(Overview {
+        items,
+        open_at,
+        usual,
+    })
 }
 
 fn minutes_on_foot<'a>(workouts: impl Iterator<Item = &'a WorkoutDraft>) -> u32 {
@@ -287,8 +339,10 @@ mod tests {
     use jiff::civil::date;
 
     use super::*;
-    use crate::fixture::{add_date, add_weeks, add_workout, done, edit, publish, store, workout};
-    use crate::{Correction, Kind, Progress, correct, save_week, week_actual};
+    use crate::fixture::{
+        add_date, add_weeks, add_workout, date_of, done, edit, publish, store, workout,
+    };
+    use crate::{Correction, Kind, Progress, correct, save_date, save_week, week_actual};
 
     /// The week from here holds New Year.
     const MONDAY: Date = date(2026, 12, 28);
@@ -321,11 +375,17 @@ mod tests {
         add(2, Kind::Touring, 180, 15, 900);
         add(3, Kind::Strength, 30, 0, 0);
         // One day has two, after New Year.
-        add(5, Kind::Race, 60, 10, 200);
+        let race = DateDraft {
+            minutes: Some(60),
+            distance: Some(10_000),
+            climb: Some(200),
+            ..date_of(DateKind::Race, day(5))
+        };
+        save_date(&store, &edit(MONDAY), "race", race).unwrap();
         add(5, Kind::Hike, 60, 5, 100);
         add(6, Kind::Run, 80, 14, 0);
         add(7, Kind::Run, 500, 80, 5000);
-        for kind in [Kind::Hike, Kind::Race, Kind::Bike, Kind::Rest] {
+        for kind in [Kind::Hike, Kind::Run, Kind::Bike, Kind::Rest] {
             add_workout(&store, workout(day(1), kind));
         }
 
@@ -449,7 +509,7 @@ mod tests {
     fn all_weeks_have_the_key_dates_between_them() {
         let store = store();
         let open_at = |offset| overview(&store, day(offset)).unwrap().open_at;
-        add_date(&store, "Holiday", DateKind::NoRunning, MONDAY, day(9));
+        add_date(&store, "Holiday", DateKind::TimeOff, MONDAY, day(9));
         assert_eq!(open_at(0), None);
         add_weeks(&store, &[MONDAY, day(14)]);
         let half = WeekDraft {

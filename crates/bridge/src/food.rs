@@ -160,7 +160,7 @@ pub struct FoodCard {
     /// None without a goal.
     pub target: Option<DayTarget>,
     pub proposal: Option<TargetProposal>,
-    /// Beside the proposal and answered on its own.
+    /// With the question whether calories should follow training, until it is answered.
     pub training_suggestion: Option<TrainingSuggestion>,
     /// How many foods are on the plate, not logged yet.
     pub on_plate: u32,
@@ -174,7 +174,7 @@ pub struct FoodDay {
     pub has_goal: bool,
     /// The one of today, whatever day this is.
     pub proposal: Option<TargetProposal>,
-    /// The same, beside it and answered on its own.
+    /// As on [`FoodCard`].
     pub training_suggestion: Option<TrainingSuggestion>,
     /// The day to ask about here.
     pub doubt: Option<DayDoubt>,

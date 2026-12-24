@@ -1,25 +1,17 @@
 //! Changes that someone else proposes and the user accepts: tried out to show what they lead to,
 //! made by the same functions as the user's own, and taken back.
 
-use std::collections::HashSet;
-
 use hugin_store::Store;
 use jiff::civil::Date;
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::TrainingError;
-use crate::actual::{Actual, Completing, Outcome, Progress, own_without_climb};
 use crate::adapt::{Condition, adapt};
 use crate::edit::{delete_date, delete_workout, save_date, save_week, save_workout};
-use crate::hint::{Hint, hints};
-use crate::plan::{
-    DateDraft, KeyDate, Plan, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
-};
-use crate::refill::{Edit, OwnChanges};
-use crate::typical::{
-    TypicalWeek, TypicalWeekDraft, TypicalWorkout, save_typical_week, typical_weeks,
-};
+use crate::plan::{DateDraft, KeyDate, WeekDraft, WorkoutDraft, monday_of, sunday_of};
+use crate::preview::{Known, Preview, compared};
+use crate::refill::Edit;
+use crate::typical::{TypicalWeekDraft, save_typical_week};
 use crate::undo;
 use crate::wish::{Action, Item, TypicalChange, Wish, list};
 
@@ -66,71 +58,7 @@ pub struct Proposal {
     pub undo: String,
 }
 
-/// Everything that changes, also what filling and adapting then do by themselves. Old ones are read
-/// again, so a field added here or in what it holds needs a default.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Preview {
-    pub weeks: Vec<WeekPreview>,
-    /// By day. Their sizes are those the screens show.
-    pub workouts: Vec<Changed<WorkoutDraft>>,
-    pub dates: Vec<Changed<DateDraft>>,
-    pub typical_weeks: Vec<TypicalWeekPreview>,
-}
-
-/// At least one of the two is there.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Changed<T> {
-    pub before: Option<T>,
-    pub after: Option<T>,
-    /// Whether it was proposed itself, and does not only follow from that.
-    pub is_proposed: bool,
-}
-
-/// All that changes in it was proposed itself.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TypicalWeekPreview {
-    pub name: String,
-    pub is_new: bool,
-    /// Without ids.
-    pub workouts: Vec<Changed<TypicalWorkout>>,
-}
-
-/// A week that changes, or that has other hints or workouts afterwards.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct WeekPreview {
-    pub monday: Date,
-    /// None if it is not in the plan.
-    pub before: Option<WeekSums>,
-    pub after: Option<WeekSums>,
-}
-
-/// In `draft` the typical week is named, not by its id.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct WeekSums {
-    pub draft: WeekDraft,
-    /// What is done and still planned on foot, as the week shows it.
-    pub minutes: u32,
-    /// On foot and touring.
-    pub climb: u32,
-    /// The longest day on foot in metres.
-    pub longest: u32,
-    pub hints: Vec<Hint>,
-}
-
-/// Tries out what is proposed. Nothing is changed. `last` is as for [`adapt`]. Own changes in weeks
-/// that are filled again are kept.
-pub fn propose(
-    store: &Store,
-    edit: &Edit,
-    last: Condition,
-    wishes: &[Wish],
-) -> Result<Proposal, Refusal> {
-    let _undone = store.transaction()?;
-    make(store, edit, last, wishes)
-}
-
-/// Like [`propose`], and changes the plan.
+/// Makes what is proposed, once it keeps every rule. `last` is as for [`adapt`].
 pub fn accept(
     store: &Store,
     edit: &Edit,
@@ -158,19 +86,6 @@ pub fn take_back(store: &Store, now: i64, today: Date, undo: &str) -> Result<boo
 pub fn can_take_back(store: &Store, today: Date, undo: &str) -> Result<bool, TrainingError> {
     let _undone = store.transaction()?;
     undo::restore(store, 0, today, undo)
-}
-
-/// What is there to change, as the user sees it.
-struct Known {
-    planned: Plan,
-    /// As the screens show them, in the same order.
-    shown: Vec<Workout>,
-    actual: Actual,
-    without_climb: HashSet<String>,
-    typical: Vec<TypicalWeek>,
-    /// The ids of the workouts that can still change.
-    open: Vec<String>,
-    today: Date,
 }
 
 /// Something found by its name or day, ready to be changed. Of several, the ones that others are
@@ -218,13 +133,8 @@ impl Step<'_> {
 }
 
 fn make(store: &Store, edit: &Edit, last: Condition, wishes: &[Wish]) -> Result<Proposal, Refusal> {
-    let edit = &Edit {
-        own_changes: Some(OwnChanges::Keep),
-        ..*edit
-    };
     adapt(store, edit.today, last)?;
     let known = Known::load(store, edit.today)?;
-    let rows = undo::Rows::load(store.conn())?;
 
     let mut steps = Vec::new();
     let mut basis = Vec::new();
@@ -239,20 +149,19 @@ fn make(store: &Store, edit: &Edit, last: Condition, wishes: &[Wish]) -> Result<
         .filter_map(Step::id)
         .map(str::to_owned)
         .collect();
-    for step in steps {
-        carry_out(store, edit, step)?;
-    }
-    adapt(store, edit.today, last)?;
-
-    let after = Known::load(store, edit.today)?;
-    let preview = known.compared(&after, &proposed);
+    let (preview, undo) = compared(store, edit.today, last, &proposed, || {
+        for step in steps {
+            carry_out(store, edit, step)?;
+        }
+        Ok::<_, Refusal>(())
+    })?;
     if preview == Preview::default() {
         return wrong("nothing would change");
     }
     Ok(Proposal {
         preview,
         basis: Value::from(basis).to_string(),
-        undo: rows.undo(store.conn())?,
+        undo: undo.json().unwrap_or_default(),
     })
 }
 
@@ -290,35 +199,18 @@ fn carry_out(store: &Store, edit: &Edit, step: Step) -> Result<(), Refusal> {
         Step::Week { monday, wish } => {
             let known = Known::load(store, edit.today)?;
             let before = known.addable(monday)?;
-            save_week(store, edit, monday, wish.week(before, &known.typical)?)?;
+            save_week(
+                store,
+                edit,
+                monday,
+                wish.week(before, &known.planned.typical)?,
+            )?;
         }
     }
     Ok(())
 }
 
 impl Known {
-    fn load(store: &Store, today: Date) -> Result<Self, TrainingError> {
-        let conn = store.conn();
-        let planned = Plan::load(conn)?;
-        let shown = Plan::adapted(conn)?.workouts;
-        let actual = Actual::load(conn)?;
-        let completing = actual.completing(&shown);
-        let is_open = |workout: &&Workout| {
-            let outcome = actual.outcome(workout, &completing, today);
-            workout.draft.day >= today && matches!(outcome, None | Some(Outcome::Ahead))
-        };
-        let open = shown.iter().filter(is_open).map(|w| w.id.clone()).collect();
-        Ok(Self {
-            planned,
-            shown,
-            typical: typical_weeks(store)?,
-            open,
-            without_climb: own_without_climb(conn)?,
-            actual,
-            today,
-        })
-    }
-
     /// What to do, and what it concerns as it is now. None if it only changes an earlier step.
     fn step<'a>(
         &self,
@@ -337,8 +229,7 @@ impl Known {
                 if wish.action()? == Action::Delete {
                     return wrong("a week cannot be deleted, only its workouts");
                 }
-                let mut weeks = self.planned.weeks.iter();
-                let before = weeks.find(|(m, _)| *m == monday).map(|(_, week)| week);
+                let before = self.planned.week(monday);
                 let basis = json!([monday, before]);
                 Ok((Some(Step::Week { monday, wish }), basis))
             }
@@ -351,7 +242,7 @@ impl Known {
                 Ok((Some(step), basis))
             }
             Item::TypicalWorkout => {
-                let mut typical = self.typical.iter();
+                let mut typical = self.planned.typical.iter();
                 let old = typical.find(|week| wish.names(&week.draft.name));
                 let basis = json!([wish.name(), old.map(|week| (&week.id, &week.draft))]);
                 // All that is said about one typical week is one change of it.
@@ -394,7 +285,12 @@ impl Known {
     ) -> Result<(Option<Step<'a>>, Value), Refusal> {
         let day = wish.date()?;
         self.check_ahead(day)?;
-        let on_day: Vec<_> = self.shown.iter().filter(|w| w.draft.day == day).collect();
+        let on_day: Vec<_> = self
+            .shown
+            .workouts
+            .iter()
+            .filter(|w| w.draft.day == day)
+            .collect();
         let planned = |id: &str| {
             let mut planned = self.planned.workouts.iter();
             planned.find(|w| w.id == id).map(|w| (&w.id, &w.draft))
@@ -422,6 +318,11 @@ impl Known {
                 }
             }
         };
+        if let Some(race) = &workout.race {
+            return wrong(format!(
+                "on {day} is the race \"{race}\", which is a key_date"
+            ));
+        }
         if !self.open.contains(&workout.id) {
             return wrong(format!("the workout of {day} is done or skipped already"));
         }
@@ -442,10 +343,7 @@ impl Known {
     }
 
     fn workout<'a>(&self, id: String, draft: Option<WorkoutDraft>) -> Step<'a> {
-        let has_week = |day| {
-            let mut weeks = self.planned.weeks.iter();
-            weeks.any(|(monday, _)| *monday == monday_of(day))
-        };
+        let has_week = |day| self.planned.week(monday_of(day)).is_some();
         Step::Workout {
             is_late: draft.as_ref().is_some_and(|draft| !has_week(draft.day)),
             id,
@@ -515,7 +413,7 @@ impl Known {
             return wrong(format!("the week from {monday} is over"));
         }
         let weeks = &self.planned.weeks;
-        if let Some((_, week)) = weeks.iter().find(|(m, _)| *m == monday) {
+        if let Some(week) = self.planned.week(monday) {
             return Ok(week.clone());
         }
         let after = |sunday: Date| sunday.tomorrow().unwrap_or(sunday);
@@ -533,140 +431,6 @@ impl Known {
             next.max(this_week)
         ))
     }
-
-    fn compared(&self, after: &Self, proposed: &[String]) -> Preview {
-        let drafts = |known: &Self| -> Vec<_> {
-            let workouts = known.shown.iter();
-            workouts.map(|w| (w.id.clone(), w.draft.clone())).collect()
-        };
-        let mut workouts = changed(drafts(self), drafts(after), proposed);
-        workouts.sort_by_key(|w| w.before.as_ref().or(w.after.as_ref()).map(|w| w.day));
-        let dates = |known: &Self| -> Vec<_> {
-            let dates = known.planned.dates.iter();
-            dates.map(|d| (d.id.clone(), d.draft.clone())).collect()
-        };
-        Preview {
-            weeks: self.weeks_compared(after, &workouts),
-            workouts,
-            dates: changed(dates(self), dates(after), proposed),
-            typical_weeks: self.typical_compared(after),
-        }
-    }
-
-    fn typical_compared(&self, after: &Self) -> Vec<TypicalWeekPreview> {
-        let drafts = |week: &TypicalWeek| -> Vec<_> {
-            let workouts = week.draft.workouts.iter().map(|workout| {
-                let id = workout.id.clone().unwrap_or_default();
-                (
-                    id,
-                    TypicalWorkout {
-                        id: None,
-                        ..workout.clone()
-                    },
-                )
-            });
-            workouts.collect()
-        };
-        let weeks = after.typical.iter().map(|week| {
-            let old = self.typical.iter().find(|old| old.id == week.id);
-            let workouts = changed(old.map(drafts).unwrap_or_default(), drafts(week), &[]);
-            TypicalWeekPreview {
-                name: week.draft.name.clone(),
-                is_new: old.is_none(),
-                workouts: workouts
-                    .into_iter()
-                    .map(|workout| Changed {
-                        is_proposed: true,
-                        ..workout
-                    })
-                    .collect(),
-            }
-        });
-        weeks
-            .filter(|week| week.is_new || !week.workouts.is_empty())
-            .collect()
-    }
-
-    fn weeks_compared(&self, after: &Self, workouts: &[Changed<WorkoutDraft>]) -> Vec<WeekPreview> {
-        let mondays = |known: &Self| -> Vec<Date> {
-            let weeks = known.planned.weeks.iter().map(|(monday, _)| *monday);
-            weeks.filter(|m| sunday_of(*m) >= known.today).collect()
-        };
-        let mut all = mondays(self);
-        all.extend(mondays(after));
-        all.sort_unstable();
-        all.dedup();
-        let has_workout = |monday: Date| {
-            let drafts = workouts
-                .iter()
-                .flat_map(|w| w.before.iter().chain(&w.after));
-            drafts.into_iter().any(|w| monday_of(w.day) == monday)
-        };
-        let [completing, completing_after] =
-            [self, after].map(|known| known.actual.completing(&known.shown));
-        let weeks = all.into_iter().map(|monday| WeekPreview {
-            monday,
-            before: self.week(monday, &completing),
-            after: after.week(monday, &completing_after),
-        });
-        weeks
-            .filter(|week| week.before != week.after || has_workout(week.monday))
-            .collect()
-    }
-
-    fn week(&self, monday: Date, completing: &Completing<'_>) -> Option<WeekSums> {
-        let mut weeks = self.planned.weeks.iter();
-        let (_, week) = weeks.find(|(m, _)| *m == monday)?;
-        let mut draft = week.clone();
-        let typical = self
-            .typical
-            .iter()
-            .find(|typical| Some(&typical.id) == week.typical_week.as_ref());
-        draft.typical_week = typical.map(|typical| typical.draft.name.clone());
-        let totals = self.actual.totals(
-            monday,
-            week,
-            &self.shown,
-            completing,
-            self.today,
-            &self.without_climb,
-        );
-        let longest = totals.longest;
-        let sum = |progress: Progress| progress.done.unwrap_or(0) + progress.planned;
-        Some(WeekSums {
-            draft,
-            minutes: sum(totals.minutes),
-            climb: sum(totals.climb),
-            longest: longest.done.unwrap_or(0).max(longest.planned),
-            hints: hints(&self.planned, monday),
-        })
-    }
-}
-
-/// Those that differ, the old ones in their order and then the new.
-fn changed<T: PartialEq>(
-    before: Vec<(String, T)>,
-    mut after: Vec<(String, T)>,
-    proposed: &[String],
-) -> Vec<Changed<T>> {
-    let mut all = Vec::new();
-    for (id, before) in before {
-        let index = after.iter().position(|(other, _)| *other == id);
-        let after = index.map(|index| after.remove(index).1);
-        if after.as_ref() != Some(&before) {
-            all.push(Changed {
-                before: Some(before),
-                after,
-                is_proposed: proposed.contains(&id),
-            });
-        }
-    }
-    all.extend(after.into_iter().map(|(id, after)| Changed {
-        before: None,
-        after: Some(after),
-        is_proposed: proposed.contains(&id),
-    }));
-    all
 }
 
 #[cfg(test)]
@@ -674,12 +438,28 @@ mod tests {
     use jiff::civil::{Weekday, date};
 
     use super::*;
+    use crate::actual::{Actual, Outcome};
     use crate::fixture::{
         add_build_week, add_date, add_weeks, add_workout, build, done, edit, minutes, publish,
         store, workout, workouts,
     };
-    use crate::{Correction, DateKind, Kind, Relief, correct, make_easier, week_actual};
+    use crate::plan::Plan;
+    use crate::{
+        Correction, DateKind, Kind, Relief, Source, TypicalWorkout, WeekSums, correct, make_easier,
+        typical_weeks, week_actual,
+    };
     use uuid::Uuid;
+
+    /// Tries out what is proposed, as the coach does.
+    fn propose(
+        store: &Store,
+        edit: &Edit,
+        last: Condition,
+        wishes: &[Wish],
+    ) -> Result<Proposal, Refusal> {
+        let _undone = store.transaction()?;
+        accept(store, edit, last, wishes)
+    }
 
     const MONDAY: Date = date(2026, 12, 28);
     const NEXT: Date = date(2027, 1, 4);
@@ -1027,13 +807,9 @@ mod tests {
         };
         let sums = |sums: &Option<WeekSums>| {
             let sums = sums.as_ref().unwrap();
-            (
-                sums.draft.minutes,
-                sums.minutes,
-                sums.draft.typical_week.clone(),
-            )
+            (sums.draft.minutes, sums.minutes, sums.draft.source.clone())
         };
-        let typical = Some("Build".to_owned());
+        let typical = Source::Other("Build".to_owned());
         assert_eq!(sums(&week.before), (Some(300), 300, typical.clone()));
         assert_eq!(sums(&week.after), (Some(240), 240, typical));
         assert!(!preview.workouts.is_empty());
@@ -1086,6 +862,7 @@ mod tests {
         let store = filled();
         add_workout(&store, workout(day(1), Kind::Strength));
         add_date(&store, "Town Run", DateKind::Race, day(-2), day(-2));
+        add_date(&store, "Night Run", DateKind::Race, day(3), day(3));
         let change = |item, day, values| wish(item, "change", day, "", values);
         let before = all(&store);
         for (wrong, problem) in [
@@ -1155,7 +932,7 @@ mod tests {
             ),
             (
                 wish("key_date", "delete", "", "Town Run", &[]),
-                "only: none",
+                "only: Night Run",
             ),
             (
                 wish("key_date", "add", "2027-01-02", "", &[("kind", "race")]),
@@ -1179,7 +956,11 @@ mod tests {
                     "Build",
                     &[("kind", "race")],
                 ),
-                "no race",
+                "\"race\"",
+            ),
+            (
+                change("workout", "2026-12-31", &[("minutes", "5")]),
+                "a key_date",
             ),
             (
                 wish("typical_workout", "delete", "Monday", "Build", &[]),

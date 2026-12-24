@@ -4,6 +4,7 @@ use hugin_training as training;
 use jiff::civil::Date;
 
 use crate::plan::{PlanDate, PlanWorkoutKind};
+use crate::plan_column::PlanColumn;
 use crate::{BridgeError, Hugin};
 
 #[derive(uniffi::Record)]
@@ -32,6 +33,8 @@ pub struct PlanMonthDay {
     pub workouts: Vec<PlanMonthWorkout>,
     /// Whether there are more than those with a mark.
     pub has_more: bool,
+    /// On the scale of the month.
+    pub column: PlanColumn,
 }
 
 /// Without a start or an end the bar goes on, also from one week or month to the next.
@@ -135,6 +138,7 @@ impl From<training::MonthDay> for PlanMonthDay {
                 })
                 .collect(),
             has_more: day.has_more,
+            column: day.column.into(),
         }
     }
 }

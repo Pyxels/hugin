@@ -117,7 +117,7 @@ fun FoodScreen(
                         Appearing(proposal, below = Space.gap, id = { it.day }) {
                             ProposalCard(core, it)
                         }
-                        Appearing(training, below = Space.gap, id = { it.week }) {
+                        Appearing(training, below = Space.gap) {
                             TrainingCard(core, it, today)
                         }
                         Appearing(log.doubt, below = Space.gap, id = { it.day }) {

@@ -336,7 +336,7 @@ mod tests {
     const TODAY: Date = date(2026, 3, 1);
 
     fn store() -> Store {
-        Store::open_in_memory(&[crate::MIGRATIONS]).unwrap()
+        Store::open_in_memory(&[hugin_store::setting::MIGRATIONS, crate::MIGRATIONS]).unwrap()
     }
 
     fn draft(name: &str, base: Base, kcal: f64, sugar: Option<f64>) -> Draft {

@@ -33,7 +33,10 @@ mod label;
 mod plan;
 mod plan_actual;
 mod plan_adapting;
+mod plan_changes;
+mod plan_column;
 mod plan_month;
+mod plan_training;
 mod plate;
 mod product;
 mod recipe;
@@ -219,8 +222,6 @@ pub enum BridgeError {
     PlanTypicalWeekNameMissing,
     #[error("the typical week has several long workouts")]
     PlanSeveralLongWorkouts,
-    #[error("a typical week holds no race")]
-    PlanTypicalRace,
     #[error("the key date ends before it begins")]
     PlanDateReversed,
     #[error("what was typed is not a number")]

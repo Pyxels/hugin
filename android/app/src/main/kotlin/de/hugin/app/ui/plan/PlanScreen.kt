@@ -50,7 +50,9 @@ import de.hugin.app.ui.components.weekPage
 import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.PlanChange
 import de.hugin.bridge.PlanWeekDraft
+import de.hugin.bridge.PlanWeekSource
 import java.io.Serializable
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -108,7 +110,7 @@ private val EmptyWeek =
         null,
         isKey = false,
         isLighter = false,
-        typicalWeek = null,
+        source = PlanWeekSource.Usual,
     )
 
 /**
@@ -150,7 +152,7 @@ fun PlanScreen(
             onShowWeek = ::showWeek,
             onAddWeek = addWeek,
             onPutBack = { day ->
-                core.send { it.savePlanWeek(day, EmptyWeek, today, answer = null) }
+                core.send { it.changePlan(PlanChange.SaveWeek(day, EmptyWeek), today) }
             },
             onOpenTypicalWeeks = { part = PlanPart.TypicalWeeks },
             onImport = onImport,
@@ -190,11 +192,17 @@ fun PlanScreen(
     when (val open = sheet) {
         null -> {}
         is PlanSheet.Week -> WeekSheet(core, open.day, close)
-        is PlanSheet.Refill -> RefillDialog(core, open.day, open.typicalWeek, close)
+        is PlanSheet.Refill ->
+            DeleteDialog(
+                stringResource(R.string.plan_refill_question, open.typicalWeek),
+                onDelete = { core.send { it.changePlan(PlanChange.ReplaceOwn(open.day), today) } },
+                close,
+                action = stringResource(R.string.plan_refill),
+            )
         is PlanSheet.UndoAdapting ->
             DeleteDialog(
                 stringResource(R.string.plan_undo_adapting_question),
-                onDelete = { core.send { it.putBackPlanWeek(open.day) } },
+                onDelete = { core.send { it.changePlan(PlanChange.StopMakingUp, open.day) } },
                 close,
                 action = stringResource(R.string.plan_undo_adapting),
             )

@@ -7,12 +7,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::TrainingError;
 use crate::edit::written;
-use crate::plan::{Kind, WorkoutDraft, filled};
-use crate::refill::{Edit, Saved, refill};
+use crate::plan::{Kind, Source, WorkoutDraft, filled, monday_of};
+use crate::refill::{Edit, OwnChanges, refill};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypicalWeek {
     pub id: String,
+    /// Whether it fills all weeks with a goal that name no other.
+    pub is_usual: bool,
     pub draft: TypicalWeekDraft,
 }
 
@@ -37,6 +39,17 @@ pub struct TypicalWorkout {
     pub distance: Option<u32>,
     pub climb: Option<u32>,
     pub note: Option<String>,
+}
+
+impl TypicalWeek {
+    /// How a week uses it. The usual one fills by itself only what has a goal.
+    pub(crate) fn as_source(&self, has_goal: bool) -> Source {
+        if self.is_usual && has_goal {
+            Source::Usual
+        } else {
+            Source::Other(self.id.clone())
+        }
+    }
 }
 
 /// As its number from Monday, 1.
@@ -74,9 +87,6 @@ impl TypicalWorkout {
     /// Without what a rest cannot have, and without the mark of the long one on a workout that cannot
     /// be it.
     pub fn checked(self) -> Result<Self, TrainingError> {
-        if self.kind == Kind::Race {
-            return Err(TrainingError::TypicalRace);
-        }
         let workout = self.on(Date::ZERO).checked()?;
         Ok(Self {
             id: self.id,
@@ -104,24 +114,25 @@ impl TypicalWeekDraft {
     }
 }
 
-/// All typical weeks by name.
+/// All typical weeks, the usual one first and the others by name.
 pub fn typical_weeks(store: &Store) -> Result<Vec<TypicalWeek>, TrainingError> {
     Ok(load(store.conn())?)
 }
 
-/// Changes the typical week `id`, or adds one that is new, and fits the weeks that use it. A
-/// workout missing in the draft is deleted.
+/// Changes the typical week `id`, or adds one that is new, and fits the weeks to come that use it. The
+/// first one is the usual one. A workout missing in the draft is deleted.
 pub fn save_typical_week(
     store: &Store,
     edit: &Edit,
     id: &str,
     draft: TypicalWeekDraft,
-) -> Result<Saved, TrainingError> {
+) -> Result<(), TrainingError> {
     let mut draft = draft.checked()?;
     let tx = store.transaction()?;
     let before = load(&tx)?.into_iter().find(|week| week.id == id);
     let changed = tx.execute(
-        "INSERT INTO typical_week (id, name, updated_at) VALUES (?1, ?2, ?3)
+        "INSERT INTO typical_week (id, name, updated_at, is_usual) VALUES (?1, ?2, ?3, NOT EXISTS (
+             SELECT 1 FROM typical_week WHERE is_usual AND deleted_at IS NULL))
          ON CONFLICT (id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at
          WHERE deleted_at IS NULL",
         (id, &draft.name, edit.now),
@@ -145,20 +156,44 @@ pub fn save_typical_week(
     // In the order of the store, which a form need not keep.
     let after = load(&tx)?.into_iter().find(|week| week.id == id);
     let is_same = after.is_some_and(|week| week.draft.workouts == before);
-    refill(tx, edit, None, |_, week| {
-        !is_same && week.typical_week.as_deref() == Some(id)
+    refill(tx, edit, OwnChanges::Keep, |plan, monday| {
+        let mut typical = plan.week(monday).and_then(|week| plan.typical_of(week));
+        // One saved as it was still fills what is empty.
+        let mut workouts = plan.workouts.iter();
+        let is_filled = workouts.any(|w| monday_of(w.draft.day) == monday && w.race.is_none());
+        typical.take_if(|typical| typical.id == id).is_some() && !(is_same && is_filled)
     })
 }
 
-/// Deletes a typical week. The weeks of the plan that used it stay as they are.
+/// Makes the typical week `id` the usual one, and fits the weeks to come that use the usual one.
+pub fn set_usual_week(store: &Store, edit: &Edit, id: &str) -> Result<(), TrainingError> {
+    let tx = store.transaction()?;
+    let changed = tx.execute(
+        "UPDATE typical_week SET updated_at = ?1, is_usual = 1 WHERE id = ?2 AND deleted_at IS NULL",
+        (edit.now, id),
+    )?;
+    written(changed)?;
+    tx.execute(
+        "UPDATE typical_week SET updated_at = ?1, is_usual = 0 WHERE id <> ?2 AND is_usual",
+        (edit.now, id),
+    )?;
+    refill(tx, edit, OwnChanges::Keep, |plan, monday| {
+        plan.week(monday)
+            .is_some_and(|week| week.source == Source::Usual)
+    })
+}
+
+/// Deletes a typical week. The weeks of the plan that used it keep their workouts. Those with the
+/// usual one are filled again once there is another.
 pub fn delete_typical_week(store: &Store, now: i64, id: &str) -> Result<(), TrainingError> {
     let tx = store.transaction()?;
     for statement in [
-        "UPDATE typical_week SET updated_at = ?1, deleted_at = ?1
+        "UPDATE typical_week SET updated_at = ?1, deleted_at = ?1, is_usual = 0
          WHERE id = ?2 AND deleted_at IS NULL",
         "UPDATE typical_workout SET updated_at = ?1, deleted_at = ?1
          WHERE typical_week = ?2 AND deleted_at IS NULL",
-        "UPDATE plan_week SET updated_at = ?1, typical_week = NULL WHERE typical_week = ?2",
+        "UPDATE plan_week SET updated_at = ?1, typical_week = NULL, is_unfilled = 1
+         WHERE typical_week = ?2",
     ] {
         tx.execute(statement, (now, id))?;
     }
@@ -220,10 +255,14 @@ pub(crate) fn load(conn: &Connection) -> rusqlite::Result<Vec<TypicalWeek>> {
         })
     };
     let mut weeks = conn
-        .prepare("SELECT id, name FROM typical_week WHERE deleted_at IS NULL ORDER BY name, id")?
+        .prepare(
+            "SELECT id, name, is_usual FROM typical_week
+             WHERE deleted_at IS NULL ORDER BY is_usual DESC, name, id",
+        )?
         .query_map((), |row| {
             Ok(TypicalWeek {
                 id: row.get(0)?,
+                is_usual: row.get(2)?,
                 draft: TypicalWeekDraft {
                     name: row.get(1)?,
                     workouts: Vec::new(),

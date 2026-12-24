@@ -167,8 +167,10 @@ pub enum TargetsScreen {
         is_goal_new: bool,
         /// The outlook is that of the target before it.
         proposal: Option<TargetProposal>,
-        /// Beside the proposal and answered on its own.
+        /// With the question whether calories should follow training, until it is answered.
         training_suggestion: Option<TrainingSuggestion>,
+        /// The answer, which is the switch.
+        follows_training: Option<bool>,
         training_week: Option<TrainingWeek>,
     },
 }
@@ -327,6 +329,7 @@ impl From<TargetError> for BridgeError {
     fn from(e: TargetError) -> Self {
         match e {
             TargetError::Sqlite(e) => Self::Store(e.to_string()),
+            TargetError::Store(e) => Self::Store(e.to_string()),
             TargetError::Food(e) => e.into(),
             TargetError::Weight(e) => e.into(),
             TargetError::NoWeight => Self::TargetWithoutWeight,
@@ -447,6 +450,7 @@ fn targets(store: &Store, today: Date, screen: plan::Screen) -> Result<TargetsSc
         is_goal_new: screen.is_goal_new,
         proposal: proposal(store, today)?,
         training_suggestion: training_calories::suggestion(store, today)?,
+        follows_training: hugin_nutrition::training::follows(store)?,
         training_week: training_calories::week(store, today)?,
     })
 }

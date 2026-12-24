@@ -2,13 +2,12 @@
 //! expenditure holds the usual training, so only the difference to it counts.
 
 use std::cmp::Reverse;
+use std::ops::RangeInclusive;
 
-use hugin_store::{Store, metric};
+use hugin_store::{Store, StoreError, metric, setting};
 use jiff::ToSpan;
 use jiff::civil::{Date, Weekday};
-use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 use rusqlite::{Connection, OptionalExtension};
-use uuid::Uuid;
 
 use crate::expenditure::monday;
 use crate::plan::{self, TargetError};
@@ -26,48 +25,8 @@ const LEAST_PERCENT: f64 = 15.0;
 /// Fewer kcal on a day go to the other days.
 const LEAST_KCAL_OF_DAY: u32 = 50;
 
-/// What the user said to a suggestion. An accepted one keeps its direction.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Answer {
-    More,
-    Less,
-    Declined,
-}
-
-impl Answer {
-    const ALL: [Self; 3] = [Self::More, Self::Less, Self::Declined];
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::More => "more",
-            Self::Less => "less",
-            Self::Declined => "declined",
-        }
-    }
-
-    /// What is left of the change of a day.
-    fn keep(self, kcal: i32) -> i32 {
-        match self {
-            Self::More => kcal.max(0),
-            Self::Less => kcal.min(0),
-            Self::Declined => 0,
-        }
-    }
-}
-
-impl ToSql for Answer {
-    fn to_sql(&self, a: Assign) -> rusqlite::Result<()> {
-        self.name().to_sql(a)
-    }
-}
-
-impl FromSql for Answer {
-    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-        let stored = value.as_str()?;
-        let answer = Self::ALL.into_iter().find(|answer| answer.name() == stored);
-        answer.ok_or(FromSqlError::InvalidType)
-    }
-}
+/// Whether the user wants it. Unset until the question is answered.
+const FOLLOWS: &str = "calories_follow_training";
 
 /// What the training of a week burns, beyond what the body does at rest.
 struct Burn {
@@ -174,11 +133,9 @@ fn days_of_week() -> [Weekday; 7] {
     std::array::from_fn(|offset| Weekday::Monday.wrapping_add(offset as i8))
 }
 
-/// Other calories for the rest of this week, to accept or decline.
+/// What the training would change in the rest of this week.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Suggestion {
-    /// The Monday of its week, by which it is answered.
-    pub week: Date,
     /// Of all sports, in the whole week.
     pub planned_minutes: u32,
     pub usual_minutes: u32,
@@ -188,24 +145,20 @@ pub struct Suggestion {
     pub days: Vec<(Date, i32)>,
 }
 
-/// None if there is nothing to suggest, once it is answered, and without a goal.
+/// With what the question whether calories should follow training is asked: only until it is
+/// answered, in a week that has something to suggest. None without a goal.
 pub fn suggestion(store: &Store, today: Date) -> Result<Option<Suggestion>, TargetError> {
-    suggested(store.conn(), today)
-}
-
-fn suggested(conn: &Connection, today: Date) -> Result<Option<Suggestion>, TargetError> {
-    let week = monday(today);
-    let Some(burn) = Burn::load(conn, week)?.filter(|burn| burn.suggested() != 0.0) else {
-        return Ok(None);
-    };
-    if answer(conn, week)?.is_some() {
+    let conn = store.conn();
+    if follows(store)?.is_some() {
         return Ok(None);
     }
+    let Some(burn) = Burn::load(conn, monday(today))?.filter(|burn| burn.suggested() != 0.0) else {
+        return Ok(None);
+    };
     let mut days = worked_out(conn, today)?;
     days.retain(|(_, kcal)| *kcal != 0);
     days.sort_by_key(|(_, kcal)| Reverse(kcal.abs()));
     Ok((!days.is_empty()).then(|| Suggestion {
-        week,
         planned_minutes: burn.planned_minutes.round() as u32,
         usual_minutes: burn.usual_minutes.round() as u32,
         kcal: days.iter().map(|(_, kcal)| kcal).sum(),
@@ -224,72 +177,24 @@ fn worked_out(conn: &Connection, today: Date) -> Result<Vec<(Date, i32)>, Target
     Ok(days.zip(shares).filter(|(day, _)| *day >= today).collect())
 }
 
-/// None as long as the week of `monday` has none.
-fn answer(conn: &Connection, monday: Date) -> rusqlite::Result<Option<Answer>> {
-    conn.query_row(
-        "SELECT answer FROM training_week WHERE monday = ?1 AND deleted_at IS NULL",
-        [monday],
-        |row| row.get(0),
-    )
-    .optional()
+/// None as long as nobody said.
+pub fn follows(store: &Store) -> Result<Option<bool>, TargetError> {
+    Ok(read(store.conn())?)
 }
 
-fn set_answer(
-    conn: &Connection,
-    id: Uuid,
-    now: i64,
-    monday: Date,
-    answer: Answer,
-) -> rusqlite::Result<()> {
-    conn.execute(
-        "INSERT INTO training_week (id, monday, answer, updated_at) VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT (monday) DO UPDATE SET answer = excluded.answer,
-             updated_at = excluded.updated_at, deleted_at = NULL",
-        (id.to_string(), monday, answer, now),
-    )?;
-    Ok(())
+fn read(conn: &Connection) -> Result<Option<bool>, StoreError> {
+    setting::read(conn, FOLLOWS, |follows| follows.parse().ok())
 }
 
-/// Changes the targets from `today` on, and from then on as the plan does, but never from more to
-/// fewer kcal or back. `week` is that of the suggestion, `is_more` whether it was for more. Does
-/// nothing if it is no longer like that.
-pub fn accept(
-    store: &Store,
-    id: Uuid,
-    now: i64,
-    week: Date,
-    is_more: bool,
-    today: Date,
-) -> Result<(), TargetError> {
+/// Changes the targets from `today` on, past days keep theirs. Nothing is asked any more.
+pub fn set_follows(store: &Store, follows: bool, today: Date) -> Result<(), TargetError> {
     let tx = store.transaction()?;
-    let suggestion = suggested(&tx, today)?;
-    if suggestion.is_some_and(|s| s.week == week && (s.kcal > 0) == is_more) {
-        let answer = if is_more { Answer::More } else { Answer::Less };
-        set_answer(&tx, id, now, week, answer)?;
-        refresh(&tx, today)?;
-    }
+    setting::write(&tx, FOLLOWS, &follows.to_string())?;
+    refresh(&tx, today)?;
     Ok(tx.commit()?)
 }
 
-/// Suggests nothing more in this week. Also takes an accepted suggestion back: the targets from
-/// `today` on are the normal ones again, past days keep theirs.
-pub fn decline(
-    store: &Store,
-    id: Uuid,
-    now: i64,
-    week: Date,
-    today: Date,
-) -> Result<(), TargetError> {
-    let tx = store.transaction()?;
-    set_answer(&tx, id, now, week, Answer::Declined)?;
-    tx.execute(
-        "DELETE FROM training_day WHERE day BETWEEN ?1 AND ?2",
-        (today.max(week), sunday(week)),
-    )?;
-    Ok(tx.commit()?)
-}
-
-/// Works out an accepted week anew. Called before the targets are read, once the plan of this week
+/// Works out this week anew. Called before the targets are read, once the plan of this week
 /// is worked out and published.
 pub fn follow(store: &Store, today: Date) -> Result<(), TargetError> {
     let tx = store.transaction()?;
@@ -304,14 +209,12 @@ pub(crate) fn refresh(conn: &Connection, today: Date) -> Result<(), TargetError>
     Ok(write(conn, &outdated(conn, today)?)?)
 }
 
-/// The days from `today` on that change, if the week is answered.
+/// The days from `today` on that change. Without a yes they have nothing for training.
 fn outdated(conn: &Connection, today: Date) -> Result<Vec<(Date, i32)>, TargetError> {
-    let Some(answer) = answer(conn, monday(today))? else {
-        return Ok(Vec::new());
-    };
+    let follows = read(conn)?.unwrap_or(false);
     let mut days = Vec::new();
     for (day, kcal) in worked_out(conn, today)? {
-        let kcal = answer.keep(kcal);
+        let kcal = if follows { kcal } else { 0 };
         if self::kcal(conn, day)? != kcal {
             days.push((day, kcal));
         }
@@ -340,6 +243,16 @@ pub(crate) fn kcal(conn: &Connection, day: Date) -> rusqlite::Result<i32> {
     Ok(kcal.unwrap_or(0))
 }
 
+/// The days with calories for training, below 0 for fewer.
+pub fn days(store: &Store, range: RangeInclusive<Date>) -> Result<Vec<(Date, i32)>, TargetError> {
+    let sql = "SELECT day, kcal FROM training_day WHERE day BETWEEN ?1 AND ?2 ORDER BY day";
+    let mut stmt = store.conn().prepare(sql)?;
+    let days = stmt.query_map((range.start(), range.end()), |row| {
+        Ok((row.get(0)?, row.get(1)?))
+    })?;
+    Ok(days.collect::<Result<_, _>>()?)
+}
+
 /// This week with the calories for its training.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Week {
@@ -348,8 +261,6 @@ pub struct Week {
     pub kcal: i32,
     /// From Monday on.
     pub days: [Bar; 7],
-    /// Whether today or a day to come has any, which [`decline`] takes back.
-    pub can_be_taken_back: bool,
 }
 
 /// A day of the week. Its shares are of the highest bar.
@@ -379,7 +290,6 @@ pub fn week(store: &Store, today: Date) -> Result<Option<Week>, TargetError> {
     if trainings == [0; 7] {
         return Ok(None);
     }
-    let today = today.weekday().to_monday_zero_offset() as usize;
     let targets = days_of_week().map(|weekday| {
         let offset = weekday.to_monday_zero_offset();
         let day = start.saturating_add(offset.days());
@@ -397,7 +307,6 @@ pub fn week(store: &Store, today: Date) -> Result<Option<Week>, TargetError> {
     Ok(Some(Week {
         monday: start,
         kcal: trainings.iter().sum(),
-        can_be_taken_back: trainings[today..].iter().any(|kcal| *kcal != 0),
         days: targets.map(|(day, target)| Bar {
             day,
             target,
@@ -413,6 +322,8 @@ fn without_training(target: &Target) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use uuid::Uuid;
+
     use super::*;
     use crate::fixture::{Fixture, day as date};
     use crate::target::{Choice, Goal};
@@ -447,20 +358,12 @@ mod tests {
         suggestion(&f.store, date(today)).unwrap()
     }
 
-    /// What is suggested by then.
     fn accept(f: &Fixture, today: i32) {
-        let is_more = suggested(f, today).is_none_or(|suggestion| suggestion.kcal > 0);
-        accept_card(f, monday(date(today)), is_more, today);
-    }
-
-    fn accept_card(f: &Fixture, week: Date, is_more: bool, today: i32) {
-        let id = Uuid::now_v7();
-        super::accept(&f.store, id, 1, week, is_more, date(today)).unwrap();
+        set_follows(&f.store, true, date(today)).unwrap();
     }
 
     fn decline(f: &Fixture, today: i32) {
-        let week = monday(date(today));
-        super::decline(&f.store, Uuid::now_v7(), 1, week, date(today)).unwrap();
+        set_follows(&f.store, false, date(today)).unwrap();
     }
 
     fn follow(f: &Fixture, today: i32) {
@@ -482,7 +385,6 @@ mod tests {
         let f = holding(2000.0);
         plan_week(&f, 0, HARD, USUAL);
         let hard = Suggestion {
-            week: date(0),
             planned_minutes: 636,
             usual_minutes: 420,
             kcal: 890,
@@ -631,11 +533,10 @@ mod tests {
         plan_week(&f, 0, [0.0, 800.0, 1100.0, 500.0, 0.0, 0.0, 2200.0], USUAL);
         follow(&f, 3);
         assert_eq!(targets(&f, 0)[2..], [2160, 2000, 2000, 2000, 2360]);
-        // Then skipped, which leaves a week lighter than usual: 2400 - 3500, half are -550. Nobody
-        // said yes to less.
+        // Then skipped, which leaves a week lighter than usual: 2400 - 3500, half are -550 or 80 a day.
         plan_week(&f, 0, [0.0, 800.0, 1100.0, 500.0, 0.0, 0.0, 0.0], USUAL);
         follow(&f, 3);
-        assert_eq!(targets(&f, 0)[2..], [2160, 2000, 2000, 2000, 2000]);
+        assert_eq!(targets(&f, 0)[2..], [2160, 1920, 1920, 1920, 1920]);
         // Nearly as usual, the normal targets return.
         plan_week(&f, 0, [0.0, 800.0, 1100.0, 500.0, 0.0, 0.0, 1000.0], USUAL);
         follow(&f, 3);
@@ -650,58 +551,35 @@ mod tests {
         follow(&f, 3);
         assert_eq!(targets(&f, 0)[2..], [2160, 2000, 2000, 2650, 2000]);
 
-        // It ends with the week, and nothing of it changes any more.
+        // The next week follows its own plan, and nothing of this one changes any more.
         plan_week(&f, 0, LIGHT, USUAL);
         plan_week(&f, 7, HARD, USUAL);
         follow(&f, 7);
         assert_eq!(targets(&f, 0)[2..], [2160, 2000, 2000, 2650, 2000]);
-        assert_eq!(targets(&f, 7), [2000; 7]);
-        assert_eq!(suggested(&f, 7).unwrap().week, date(7));
+        assert_eq!(targets(&f, 7), [2000, 2080, 2160, 2000, 2000, 2650, 2000]);
     }
 
     #[test]
-    fn a_declined_week_stays_as_it_is_until_monday() {
+    fn it_asks_once_and_a_no_takes_everything_back_from_today_on() {
         let f = holding(2000.0);
         plan_week(&f, 0, HARD, USUAL);
-        decline(&f, 0);
-        assert_eq!(suggested(&f, 0), None);
-        accept(&f, 1);
-        plan_week(&f, 0, LIGHT, USUAL);
-        follow(&f, 1);
-        assert_eq!((suggested(&f, 1), targets(&f, 0)), (None, [2000; 7]));
-        plan_week(&f, 7, LIGHT, USUAL);
-        assert_eq!(suggested(&f, 7).unwrap().kcal, -700);
-        // An answer to the card of last week is none to the one of this.
-        accept_card(&f, date(0), false, 7);
-        assert!(suggested(&f, 7).is_some());
-    }
-
-    #[test]
-    fn an_answer_to_more_is_none_to_less() {
-        let f = holding(2000.0);
-        for (planned, is_more, kcal) in [(LIGHT, true, -700), (HARD, false, 890)] {
-            plan_week(&f, 0, planned, USUAL);
-            accept_card(&f, date(0), is_more, 0);
-            assert_eq!(suggested(&f, 0).unwrap().kcal, kcal);
-            assert_eq!(targets(&f, 0), [2000; 7]);
-        }
-        accept_card(&f, date(0), true, 0);
-        assert_eq!((suggested(&f, 0), targets(&f, 0)[5]), (None, 2650));
-    }
-
-    #[test]
-    fn an_accepted_lighter_week_never_gets_more() {
-        let f = holding(2000.0);
-        plan_week(&f, 0, LIGHT, USUAL);
+        assert_eq!(week(&f.store, date(0)).unwrap(), None);
         accept(&f, 0);
-        plan_week(&f, 0, HARD, USUAL);
-        follow(&f, 1);
-        assert_eq!(targets(&f, 0), [1900, 2000, 2000, 2000, 2000, 2000, 2000]);
-        assert_eq!(suggested(&f, 1), None);
-        // Lighter again, it follows: 1400 - 3500, half are 1050 or 150 a day.
-        plan_week(&f, 0, [1400.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], USUAL);
-        follow(&f, 1);
-        assert_eq!(targets(&f, 0), [1900, 1850, 1850, 1850, 1850, 1850, 1850]);
+        let shown = week(&f.store, date(2)).unwrap().unwrap();
+        assert_eq!(
+            (shown.kcal, shown.days.map(|bar| bar.target.kcal)),
+            (890, targets(&f, 0))
+        );
+        decline(&f, 2);
+        follow(&f, 2);
+        assert_eq!(targets(&f, 0), [2000, 2080, 2000, 2000, 2000, 2000, 2000]);
+        // Never again, and the switch changes that.
+        plan_week(&f, 7, LIGHT, USUAL);
+        follow(&f, 7);
+        assert_eq!((suggested(&f, 7), targets(&f, 7)), (None, [2000; 7]));
+        accept(&f, 8);
+        assert_eq!(targets(&f, 7)[..2], [2000, 1900]);
+        assert_eq!(suggested(&f, 8), None);
     }
 
     #[test]
@@ -718,25 +596,6 @@ mod tests {
         assert_eq!((hard[0], hard[5]), ([75.0, 0.0], [75.0, 25.0]));
         // Of 2000, 1900 are 95 %.
         assert_eq!(bars(LIGHT), [[95.0, 5.0]; 7]);
-    }
-
-    #[test]
-    fn an_accepted_week_can_be_taken_back_from_today_on() {
-        let f = holding(2000.0);
-        plan_week(&f, 0, HARD, USUAL);
-        assert_eq!(week(&f.store, date(0)).unwrap(), None);
-        accept(&f, 0);
-        let shown = |today| {
-            let week = week(&f.store, date(today)).unwrap().unwrap();
-            let kcal = week.days.map(|bar| bar.target.kcal);
-            assert_eq!(kcal, targets(&f, 0));
-            (week.kcal, week.can_be_taken_back)
-        };
-        assert_eq!((shown(2), shown(6)), ((890, true), (890, false)));
-        decline(&f, 2);
-        follow(&f, 2);
-        assert_eq!(targets(&f, 0), [2000, 2080, 2000, 2000, 2000, 2000, 2000]);
-        assert_eq!((shown(2), suggested(&f, 2)), ((80, false), None));
     }
 
     #[test]
@@ -775,7 +634,6 @@ mod tests {
         f.weigh(0, 80.0);
         plan_week(&f, 0, HARD, USUAL);
         assert_eq!(suggested(&f, 0), None);
-        accept(&f, 0);
         assert_eq!(week(&f.store, date(0)).unwrap(), None);
         f.choose(2, Choice::new(Goal::Hold));
         assert_eq!(suggested(&f, 2).unwrap().days.len(), 2);
@@ -789,5 +647,38 @@ mod tests {
         plan_week(&f, 0, HARD, USUAL);
         metric::publish(f.store.conn(), date(0), metric::USUAL_KCAL, None).unwrap();
         assert_eq!(suggested(&f, 0), None);
+    }
+
+    #[test]
+    fn who_accepted_the_last_suggestion_has_said_yes() {
+        let steps = crate::MIGRATIONS.steps;
+        let dropped = |sql: &&str| sql.contains("DROP TABLE training_week");
+        let steps = &steps[..steps.iter().position(dropped).unwrap()];
+        let old = || hugin_store::Migrations {
+            module: crate::MIGRATIONS.module,
+            steps,
+        };
+        for (answers, expected) in [
+            (
+                "('1', '2026-12-14', 'declined', 0), ('2', '2026-12-21', 'less', 0)",
+                Some(true),
+            ),
+            (
+                "('1', '2026-12-14', 'more', 0), ('2', '2026-12-21', 'declined', 0)",
+                None,
+            ),
+        ] {
+            let path = std::env::temp_dir().join(format!("hugin-follow-{}", Uuid::now_v7()));
+            let store = Store::open(&path, &[setting::MIGRATIONS, old()]).unwrap();
+            let sql = "INSERT INTO training_week (id, monday, answer, updated_at) VALUES ";
+            store
+                .conn()
+                .execute_batch(&format!("{sql}{answers}"))
+                .unwrap();
+            drop(store);
+            let store = Store::open(&path, &[setting::MIGRATIONS, crate::MIGRATIONS]).unwrap();
+            std::fs::remove_file(&path).unwrap();
+            assert_eq!(follows(&store).unwrap(), expected);
+        }
     }
 }

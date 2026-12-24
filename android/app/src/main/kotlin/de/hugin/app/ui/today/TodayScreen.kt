@@ -158,7 +158,6 @@ fun TodayScreen(
                         Appearing(
                             foodCard.trainingSuggestion,
                             below = Space.gap,
-                            id = { it.week },
                         ) {
                             TrainingCard(core, it, foodDay)
                         }

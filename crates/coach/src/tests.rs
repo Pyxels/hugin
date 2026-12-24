@@ -261,6 +261,7 @@ fn a_question_comes_with_the_data_and_its_sums() {
     }];
     facts.typical_weeks = vec![TypicalWeek {
         name: "Build".to_owned(),
+        is_usual: true,
         workouts: vec![TypicalWorkout {
             weekday: Weekday::Sunday,
             kind: Kind::Run,
@@ -352,7 +353,7 @@ fn a_question_comes_with_the_data_and_its_sums() {
         "The 3 past weeks together, each value of the weeks in which it is known: on foot 2 h 40, \
          on average 1 h 20 a week (2 weeks); distance on foot 25 km, on average 12.5 km a week (2 \
          weeks).",
-        "# Typical weeks\n## \"Build\"\n- Sunday: easy run, the long one, 1 h 30",
+        "# Typical weeks\n## \"Build\", the usual week\n- Sunday: easy run, the long one, 1 h 30",
         "## Week from Mon 21 Dec 2026, this week, not over yet, not in the plan, filled from the \
          typical week \"Build\"",
         "- Thu 24 Dec hard run, 1 h 45, \"6 x '4' min uphill\", set by hand",
@@ -399,16 +400,19 @@ fn claude_knows_the_calories_for_training() {
     let store = store();
     let id = ask_about(&store, None, "How much can I eat?");
     let days = vec![(date(2026, 12, 24), 820), (date(2026, 12, 26), -90)];
-    for (is_accepted, told) in [
+    for (follows, told) in [
         (
             true,
-            "On top of it for the training of this week, as accepted: ",
+            "On top of it for training this week, as the person wants: ",
         ),
-        (false, "for the training of this week, not answered yet: "),
+        (
+            false,
+            "the person has not said yet whether calories should follow training: ",
+        ),
     ] {
         let facts = Facts {
             training_calories: Some(TrainingCalories {
-                is_accepted,
+                follows,
                 days: days.clone(),
             }),
             ..bare(NOW)

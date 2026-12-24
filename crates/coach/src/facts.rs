@@ -169,6 +169,8 @@ pub struct Workout {
 #[derive(Debug, Clone)]
 pub struct TypicalWeek {
     pub name: String,
+    /// It fills the weeks that name no other one.
+    pub is_usual: bool,
     /// In order.
     pub workouts: Vec<TypicalWorkout>,
 }
@@ -217,6 +219,9 @@ pub struct KeyDate {
     pub first_day: Date,
     pub last_day: Date,
     pub kind: Aim,
+    /// None for all but a race, which also is the workout of its first day.
+    pub sport: Option<Kind>,
+    pub sizes: Sizes,
     pub note: Option<String>,
 }
 
@@ -251,11 +256,11 @@ pub struct Goal {
     pub expenditure: f64,
 }
 
-/// What the days of this week have more or fewer for the training of the week.
+/// What the days of this week have more or fewer for training.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrainingCalories {
-    /// Else Hugin only suggests it.
-    pub is_accepted: bool,
+    /// Else nobody answered yet whether calories should follow training.
+    pub follows: bool,
     /// Those that have any, below 0 for fewer.
     pub days: Vec<(Date, i32)>,
 }

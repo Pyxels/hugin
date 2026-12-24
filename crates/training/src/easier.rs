@@ -8,7 +8,8 @@ use uuid::Uuid;
 use crate::TrainingError;
 use crate::actual::{Actual, How, Outcome, note, take_back};
 use crate::adapt::{Condition, Overlay, Signal};
-use crate::plan::{Kind, Plan, Workout};
+use crate::fill::MINUTES_STEP;
+use crate::plan::{Kind, Plan, Workout, WorkoutDraft};
 
 /// What makes a hard workout easier.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -37,9 +38,6 @@ pub struct EasierWorkout {
     pub chosen: Option<Relief>,
 }
 
-/// The shortest activity taken for a race that is only a key date, if it is not on foot.
-const RACE_MINUTES: u32 = 30;
-
 /// `morning` is what the check-in of today said.
 pub fn easier_day(
     store: &Store,
@@ -62,17 +60,9 @@ pub fn easier_day(
     let is_race_day = planned.has_race_on(today);
     let of_today = planned.workouts.iter().zip(&shown);
     let of_today = of_today.filter(|(planned, _)| planned.draft.day == today);
-    // Only a day without a workout of the type takes the others for the race.
-    let has_own_race = of_today
-        .clone()
-        .any(|(planned, _)| planned.draft.kind == Kind::Race);
-    let has_workout = of_today
-        .clone()
-        .any(|(planned, _)| planned.draft.kind != Kind::Rest);
-    // Without one, whatever may have been the race: a longer activity, or any on foot.
-    let mut done = actual.activities.iter().filter(|a| a.day == today);
-    let is_done = done.any(|a| a.kind.is_on_foot() || a.minutes() >= Some(RACE_MINUTES));
-    let mut has_race = is_race_day && !has_workout && !is_done;
+    // On its later days nobody knows what of it is still to come.
+    let has_race_workout = of_today.clone().any(|(planned, _)| planned.race.is_some());
+    let mut has_race = is_race_day && !has_race_workout;
     let mut workouts = Vec::new();
     for (planned, shown) in of_today {
         let chosen = match actual.outcome(shown, &completing, today) {
@@ -80,11 +70,9 @@ pub fn easier_day(
             Some(Outcome::Ahead) => overlay.is_eased(planned).then_some(Relief::Easy),
             _ => continue,
         };
-        let is_own_race = planned.draft.kind == Kind::Race;
-        let is_race = is_race_day || is_own_race;
-        has_race |= is_race && (is_own_race || !has_own_race);
+        has_race |= planned.race.is_some() && chosen.is_none();
         let offers = match chosen {
-            None if planned.draft.is_hard && !is_race => offers.to_vec(),
+            None if planned.draft.is_hard && !is_race_day => offers.to_vec(),
             _ => Vec::new(),
         };
         if chosen.is_some() || !offers.is_empty() {
@@ -99,6 +87,26 @@ pub fn easier_day(
         workouts,
         is_race_at_risk: has_race && !offers.is_empty(),
     })
+}
+
+/// What a workout is once it is easier: a hard one is easy with the same size, and an easy one a third
+/// shorter. None for a race, a rest and what cannot be shorter.
+pub(crate) fn eased(shown: &Workout) -> Option<WorkoutDraft> {
+    let mut draft = shown.draft.clone();
+    if shown.race.is_some() || draft.kind == Kind::Rest {
+        return None;
+    }
+    if draft.is_hard {
+        draft.is_hard = false;
+        return Some(draft);
+    }
+    let shorter = |value: u32, step: u32| (value * 2 + step * 3 / 2) / (step * 3) * step;
+    match (draft.minutes, draft.distance) {
+        (Some(minutes), _) => draft.resize(shorter(minutes, MINUTES_STEP).max(MINUTES_STEP)),
+        (None, distance) => draft.distance = Some(shorter(distance?, 100)),
+    }
+    draft.climb = draft.climb.map(|climb| shorter(climb, 10));
+    (draft != shown.draft).then_some(draft)
 }
 
 /// Makes a workout easier, or takes that back with None.
@@ -140,17 +148,16 @@ pub(crate) fn unease(conn: &Connection, now: i64, workout: &str) -> rusqlite::Re
 
 #[cfg(test)]
 mod tests {
-    use hugin_store::activity;
     use jiff::civil::date;
 
     use super::*;
     use crate::fixture::{
-        add_build_week, add_date, add_weeks, add_workout, build, done, edit, publish, store,
+        add_build_week, add_weeks, add_workout, build, date_of, done, edit, publish, store,
         workout, workouts,
     };
     use crate::{
-        Correction, DateKind, OwnChanges, Saved, WorkoutDraft, correct, delete_workout, read,
-        refill_week, replace, save_week, save_workout, week_actual,
+        Correction, DateDraft, DateKind, correct, read, replace, replace_own, save_date, save_week,
+        save_workout, week_actual,
     };
 
     const MONDAY: Date = date(2026, 12, 28);
@@ -222,40 +229,28 @@ mod tests {
         };
         let store = store();
         add_weeks(&store, &[MONDAY]);
-        let race = add_workout(&store, hard(Kind::Race));
-        add_workout(&store, hard(Kind::Bike));
         let of = |store: &Store| {
             let day = day(store);
             (day.workouts.len(), day.is_race_at_risk)
         };
-        assert_eq!(of(&store), (1, true));
+        let ride = DateDraft {
+            last_day: TODAY.tomorrow().unwrap(),
+            sport: Some(Kind::Bike),
+            ..date_of(DateKind::Race, TODAY)
+        };
+        save_date(&store, &edit(TODAY), "ride", ride).unwrap();
+        add_workout(&store, hard(Kind::Run));
+        assert_eq!(of(&store), (0, true));
         let fine = easier_day(&store, TODAY, Condition::default()).unwrap();
         assert!(!fine.is_race_at_risk);
-        correct(&store, Uuid::now_v7(), 1, &race, Correction::Mark).unwrap();
-        assert_eq!(of(&store), (1, false));
-        add_date(&store, "Town Run", DateKind::Race, TODAY, TODAY);
-        assert_eq!(of(&store), (0, false));
-
-        // One of another sport is known by its date, which may have no workout.
-        let store = crate::fixture::store();
-        add_date(&store, "Hill Ride", DateKind::Race, TODAY, TODAY);
-        assert_eq!(of(&store), (0, true));
-        add_weeks(&store, &[MONDAY]);
-        let rest = add_workout(&store, workout(TODAY, Kind::Rest));
-        assert_eq!(of(&store), (0, true));
-        // It is over with its activity, and not with a short one before it.
-        publish(&store, &done(1, TODAY, "road_biking", 29, 9000));
+        // The run is not the race.
+        publish(&store, &done(1, TODAY, "running", 20, 5000));
         assert_eq!(of(&store), (0, true));
         publish(&store, &done(2, TODAY, "road_biking", 30, 9000));
         assert_eq!(of(&store), (0, false));
-        activity::withdraw(store.conn(), 2).unwrap();
-        publish(&store, &done(2, TODAY, "running", 20, 5000));
-        assert_eq!(of(&store), (0, false));
-        activity::withdraw(store.conn(), 1).unwrap();
-        activity::withdraw(store.conn(), 2).unwrap();
-        delete_workout(&store, 1, &rest).unwrap();
-        add_workout(&store, hard(Kind::Bike));
-        assert_eq!(of(&store), (0, true));
+        // Its second day has no workout of its own.
+        let second = easier_day(&store, TODAY.tomorrow().unwrap(), RED).unwrap();
+        assert!(second.is_race_at_risk);
     }
 
     #[test]
@@ -298,18 +293,13 @@ mod tests {
             let chosen = shown(&store);
             // Also as of the day before, when it could still be filled.
             for today in [date(2026, 12, 29), TODAY] {
-                let saved = save_week(&store, &edit(today), MONDAY, build(300)).unwrap();
-                assert_eq!(saved, Saved::Done);
-                let anew = crate::Edit {
-                    own_changes: Some(OwnChanges::Replace),
-                    ..edit(today)
-                };
-                refill_week(&store, &anew, MONDAY).unwrap();
+                save_week(&store, &edit(today), MONDAY, build(300)).unwrap();
+                replace_own(&store, &edit(today), MONDAY).unwrap();
                 assert_eq!(shown(&store), chosen);
             }
             let file = r#"{"weeks": [{"monday": "2026-12-28"}], "workouts": [
                 {"day": "2026-12-30", "type": "run", "effort": "hard", "minutes": 45}]}"#;
-            replace(&store, Uuid::now_v7, 3, &read(file.as_bytes()).unwrap()).unwrap();
+            replace(&store, &edit(TODAY), &read(file.as_bytes()).unwrap()).unwrap();
             assert_eq!(shown(&store), chosen);
         }
     }

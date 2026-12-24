@@ -10,10 +10,9 @@ use hugin_training::{self as training, Refusal, Wish};
 use jiff::civil::{Date, DateTime};
 use uuid::Uuid;
 
-use crate::plan::{
-    PlanDateDraft, PlanHint, PlanTypicalWorkout, PlanWeekDraft, PlanWorkoutDraft, edit,
-};
+use crate::plan::edit;
 use crate::plan_adapting::{follow, of_body};
+use crate::plan_changes::PlanPreview;
 use crate::target::{TargetGoal, TargetLimit, goal};
 use crate::{BridgeError, Hugin, now};
 
@@ -46,15 +45,8 @@ pub enum CoachCardState {
 
 #[derive(uniffi::Enum)]
 pub enum CoachChange {
-    /// Also with what follows from the change itself, such as the workouts of a week that is filled
-    /// anew.
     Plan {
-        /// Those that change themselves or in their workouts or hints.
-        weeks: Vec<CoachWeekChange>,
-        /// By day.
-        workouts: Vec<CoachWorkoutChange>,
-        dates: Vec<CoachDateChange>,
-        typical_weeks: Vec<CoachTypicalWeekChange>,
+        preview: PlanPreview,
     },
     Goal {
         /// None without a goal so far.
@@ -65,54 +57,6 @@ pub enum CoachChange {
     },
     /// Decided in another version of Hugin, which showed it in a way this one does not know.
     Unreadable,
-}
-
-/// Here and below None before is something new, and None afterwards something deleted.
-#[derive(uniffi::Record)]
-pub struct CoachWeekChange {
-    pub monday: Date,
-    pub before: Option<CoachWeek>,
-    pub after: Option<CoachWeek>,
-}
-
-#[derive(uniffi::Record)]
-pub struct CoachWeek {
-    /// Its targets and marks. `typical_week` is a name here, not an id.
-    pub draft: PlanWeekDraft,
-    /// What its workouts add up to on foot.
-    pub minutes: u32,
-    pub climb: u32,
-    /// Its longest day in metres.
-    pub longest: u32,
-    pub hints: Vec<PlanHint>,
-}
-
-#[derive(uniffi::Record)]
-pub struct CoachWorkoutChange {
-    pub before: Option<PlanWorkoutDraft>,
-    pub after: Option<PlanWorkoutDraft>,
-    /// Whether the coach proposes it, and it does not only follow from the rest.
-    pub is_proposed: bool,
-}
-
-#[derive(uniffi::Record)]
-pub struct CoachDateChange {
-    pub before: Option<PlanDateDraft>,
-    pub after: Option<PlanDateDraft>,
-}
-
-#[derive(uniffi::Record)]
-pub struct CoachTypicalWeekChange {
-    pub name: String,
-    pub is_new: bool,
-    /// Those that change, without ids.
-    pub workouts: Vec<CoachTypicalWorkoutChange>,
-}
-
-#[derive(uniffi::Record)]
-pub struct CoachTypicalWorkoutChange {
-    pub before: Option<PlanTypicalWorkout>,
-    pub after: Option<PlanTypicalWorkout>,
 }
 
 #[derive(uniffi::Record)]
@@ -225,7 +169,7 @@ fn make(
     });
     let wishes: Vec<_> = wishes.collect();
     let last = of_body(checkins::last_condition(store, today)?);
-    let proposal = match training::accept(store, &edit(today, None), last, &wishes) {
+    let proposal = match training::accept(store, &edit(today), last, &wishes) {
         Ok(proposal) => proposal,
         Err(Refusal::Wrong(problem)) => return Ok(Err(problem)),
         Err(Refusal::Failed(error)) => return Err(error.into()),
@@ -317,7 +261,9 @@ pub(crate) fn card(
         Aim::read(&shown).map(Into::into)
     } else {
         let preview = serde_json::from_str::<training::Preview>(&shown);
-        preview.ok().map(Into::into)
+        preview.ok().map(|preview| CoachChange::Plan {
+            preview: preview.into(),
+        })
     };
     Ok(CoachCard {
         id: card.id,
@@ -326,57 +272,6 @@ pub(crate) fn card(
         state,
         seen: shown,
     })
-}
-
-impl From<training::Preview> for CoachChange {
-    fn from(preview: training::Preview) -> Self {
-        let weeks = preview.weeks.into_iter().map(|week| CoachWeekChange {
-            monday: week.monday,
-            before: week.before.map(Into::into),
-            after: week.after.map(Into::into),
-        });
-        let workouts = preview.workouts.into_iter();
-        let workouts = workouts.map(|workout| CoachWorkoutChange {
-            before: workout.before.map(Into::into),
-            after: workout.after.map(Into::into),
-            is_proposed: workout.is_proposed,
-        });
-        let dates = preview.dates.into_iter().map(|date| CoachDateChange {
-            before: date.before.map(Into::into),
-            after: date.after.map(Into::into),
-        });
-        let typical = preview.typical_weeks.into_iter();
-        let typical = typical.map(|week| {
-            let workouts = week.workouts.into_iter();
-            let workouts = workouts.map(|workout| CoachTypicalWorkoutChange {
-                before: workout.before.map(Into::into),
-                after: workout.after.map(Into::into),
-            });
-            CoachTypicalWeekChange {
-                name: week.name,
-                is_new: week.is_new,
-                workouts: workouts.collect(),
-            }
-        });
-        Self::Plan {
-            weeks: weeks.collect(),
-            workouts: workouts.collect(),
-            dates: dates.collect(),
-            typical_weeks: typical.collect(),
-        }
-    }
-}
-
-impl From<training::WeekSums> for CoachWeek {
-    fn from(week: training::WeekSums) -> Self {
-        Self {
-            draft: week.draft.into(),
-            minutes: week.minutes,
-            climb: week.climb,
-            longest: week.longest,
-            hints: week.hints.into_iter().map(Into::into).collect(),
-        }
-    }
 }
 
 impl From<Aimed> for CoachGoal {

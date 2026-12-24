@@ -29,7 +29,6 @@ val PlanWorkoutKind.label: Int
             PlanWorkoutKind.TOURING -> R.string.plan_touring
             PlanWorkoutKind.BIKE -> R.string.plan_bike
             PlanWorkoutKind.STRENGTH -> R.string.plan_strength
-            PlanWorkoutKind.RACE -> R.string.plan_race
             PlanWorkoutKind.REST -> R.string.plan_rest
             PlanWorkoutKind.OTHER -> R.string.plan_other
         }
@@ -43,7 +42,6 @@ val PlanWorkoutKind.icon: Int
             PlanWorkoutKind.TOURING -> R.drawable.ic_mountain
             PlanWorkoutKind.BIKE -> R.drawable.ic_bike
             PlanWorkoutKind.STRENGTH -> R.drawable.ic_dumbbell
-            PlanWorkoutKind.RACE -> R.drawable.ic_trophy
             PlanWorkoutKind.REST -> R.drawable.ic_moon
             PlanWorkoutKind.OTHER -> R.drawable.ic_pulse
         }
@@ -53,7 +51,7 @@ val PlanDateKind.label: Int
     get() =
         when (this) {
             PlanDateKind.RACE -> R.string.plan_race
-            PlanDateKind.NO_RUNNING -> R.string.plan_no_running
+            PlanDateKind.TIME_OFF -> R.string.plan_no_running
             PlanDateKind.NOTE -> R.string.plan_only_note
         }
 
@@ -62,7 +60,7 @@ val PlanDateKind.icon: Int
     get() =
         when (this) {
             PlanDateKind.RACE -> R.drawable.ic_trophy
-            PlanDateKind.NO_RUNNING -> R.drawable.ic_pause
+            PlanDateKind.TIME_OFF -> R.drawable.ic_pause
             PlanDateKind.NOTE -> R.drawable.ic_book
         }
 

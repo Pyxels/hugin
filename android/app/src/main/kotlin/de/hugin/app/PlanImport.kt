@@ -2,10 +2,11 @@ package de.hugin.app
 
 import android.content.ContentResolver
 import android.net.Uri
-import de.hugin.bridge.PlanPreview
+import de.hugin.bridge.PlanFilePreview
 import de.hugin.bridge.checkPlanFile
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +20,7 @@ sealed interface PlanImportState {
     data object Working : PlanImportState
 
     /** The picked file has no fault. */
-    class Checked(val preview: PlanPreview, val file: ByteArray) : PlanImportState
+    class Checked(val preview: PlanFilePreview, val file: ByteArray) : PlanImportState
 
     data object Done : PlanImportState
 
@@ -50,7 +51,7 @@ class PlanImport(private val core: Core, private val resolver: ContentResolver) 
     fun import() {
         val checked = _state.value as? PlanImportState.Checked ?: return
         run {
-            core.write { it.importPlan(checked.file) }
+            core.write { it.importPlan(checked.file, LocalDate.now()) }
             PlanImportState.Done
         }
     }

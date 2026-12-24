@@ -1,6 +1,6 @@
 //! The targets as they were decided: from which day on which one holds, and the weekly proposal.
 
-use hugin_store::Store;
+use hugin_store::{Store, StoreError};
 use jiff::ToSpan;
 use jiff::civil::{Date, Weekday};
 use rusqlite::{Connection, Row, params};
@@ -23,6 +23,8 @@ const LEAST_CHANGE: u32 = 50;
 pub enum TargetError {
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
+    #[error(transparent)]
+    Store(#[from] StoreError),
     #[error(transparent)]
     Food(#[from] FoodError),
     #[error(transparent)]
