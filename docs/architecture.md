@@ -32,6 +32,10 @@ Kotlin keeps the key and the token, encrypted by the Android Keystore, and passe
 
 The core stores instants, so nothing runs while a timer does. `HabitTimer` in the app gives it a notification that counts by itself and an exact alarm at the target, again after every write, when the app opens, when the clock is set and after a restart of the phone. The alarm and the notification's buttons reach the core through `TimerReceiver`, also when the app is closed.
 
+## Check-in reminders
+
+`CheckInReminders` in the app keeps the settings and what the core knows of the phone's alarm clock, and sets one exact alarm for each reminder. The core names the next ones. It is asked again after every write, when the app opens, and by `ReminderReceiver` when the alarm clock, the time or the time zone changes, after a restart and after an update.
+
 ## Open Food Facts
 
 A request carries the app name and version and either a barcode or the search text, nothing else.

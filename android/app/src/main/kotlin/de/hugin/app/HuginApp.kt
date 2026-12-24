@@ -15,6 +15,7 @@ class HuginApp : Application(), CameraXConfig.Provider {
     }
     val backup by lazy { Backup(core, contentResolver) }
     val habitTimer by lazy { HabitTimer(this, core) }
+    val checkInReminders by lazy { CheckInReminders(this, core) }
     val garmin by lazy { Garmin(this, core) }
     val claude by lazy { Claude(this, core) }
     val labelReader by lazy { LabelReader(claude) }

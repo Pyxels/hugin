@@ -1,5 +1,6 @@
 package de.hugin.app.ui.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -33,12 +34,13 @@ import kotlinx.coroutines.launch
 fun HuginSheet(
     onClose: () -> Unit,
     state: SheetState = rememberHuginSheetState(),
+    scroll: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(onClose, sheetState = state) {
         Column(
             Modifier.fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(start = Space.screen, end = Space.screen, bottom = Space.screen),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
             content = content,

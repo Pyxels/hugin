@@ -18,3 +18,9 @@ type_name = "DayOfWeek"
 imports = ["java.time.DayOfWeek"]
 lift = "DayOfWeek.of({}.toInt())"
 lower = "{}.value.toByte()"
+
+[bindings.kotlin.custom_types.DateTime]
+type_name = "LocalDateTime"
+imports = ["java.time.LocalDateTime"]
+lift = "LocalDateTime.parse({})"
+lower = "{}.toString()"

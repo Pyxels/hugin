@@ -19,9 +19,9 @@ pub use answer::{
 };
 pub use card::{Card, CardState, Due, Part, card, day_of};
 pub use history::{Day, MonthDay, day, month};
-pub use reminder::{Alarms, Moment, next_evening, next_morning, settled};
+pub use reminder::{Alarms, Moment, needs_reminder, next_evening, next_morning, settled};
 pub use signal::{Level, Measure, Normal, Reading, Signal, signal};
-pub use step::{Step, Todo, next_open, steps};
+pub use step::{Next, Step, Todo, after, open_at, steps};
 pub use tag::{Choice, Tag, add_tag, choices, hide_tag, tags};
 
 /// `checkin` has a row once the first question is answered. `passed` names the steps left with

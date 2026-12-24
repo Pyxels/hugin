@@ -20,6 +20,8 @@ import de.hugin.app.Core
 import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.checkins.CheckInCard
+import de.hugin.app.ui.checkins.CheckInOnDay
 import de.hugin.app.ui.components.CardsBelow
 import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.RoundButton
@@ -55,6 +57,8 @@ fun TodayScreen(
     onOpenSettings: () -> Unit,
     onOpenGarmin: () -> Unit,
     onOpenData: () -> Unit,
+    onOpenCheckIn: (CheckInOnDay) -> Unit,
+    onOpenPastCheckIns: () -> Unit,
 ) {
     val today = now.toLocalDate()
     val food = core.query(today) { it.foodCard(today) }
@@ -64,12 +68,15 @@ fun TodayScreen(
     val reminder = core.query(today) { it.exportReminder(today) }
     val garminState by garmin.state.collectAsStateWithLifecycle()
     val keyExpiresOn = garminState?.expiresOn
+    val hasKey = keyExpiresOn != null
+    val checkIn = core.query(now, hasKey) { it.checkInCard(now, hasKey) }
     val keyHint = core.garminKeyHint(keyExpiresOn, today)
     Scaffold(bottomBar = bottomBar) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
         if (food == null || weight == null || habits == null) return@Scaffold
         if (health == null || reminder == null) return@Scaffold
-        if (garminState == null || keyHint == null) return@Scaffold
+        val access = garminState
+        if (access == null || keyHint == null || checkIn == null) return@Scaffold
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -92,7 +99,18 @@ fun TodayScreen(
                     onLater = { core.send { it.snoozeExportReminder(today) } },
                 )
             }
-            CardsBelow(listOf(food.value.proposal)) {
+            CardsBelow(listOf(checkIn.value, food.value.proposal)) {
+                checkIn.value?.let {
+                    CheckInCard(
+                        core,
+                        garmin,
+                        access,
+                        it,
+                        today,
+                        onOpen = { onOpenCheckIn(CheckInOnDay(it.day, it.part)) },
+                        onOpenPast = onOpenPastCheckIns,
+                    )
+                }
                 food.value.proposal?.let { ProposalCard(core, it) }
                 FoodCard(food.value, onOpenFood, onSetGoal = onOpenTargets)
                 if (keyExpiresOn != null || health.value.hasData) {

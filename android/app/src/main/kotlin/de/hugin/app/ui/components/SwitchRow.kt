@@ -18,7 +18,7 @@ import de.hugin.app.ui.theme.Space
 
 /** A switch with what it does and [about] it. The whole row is the button. */
 @Composable
-fun SwitchRow(text: String, about: String, isOn: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRow(text: String, about: String?, isOn: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .heightIn(min = Space.touchTarget)
@@ -28,7 +28,9 @@ fun SwitchRow(text: String, about: String, isOn: Boolean, onChange: (Boolean) ->
     ) {
         Column(Modifier.weight(1f)) {
             Text(text, style = MaterialTheme.typography.bodyLarge)
-            Text(about, color = Palette.muted, style = MaterialTheme.typography.bodySmall)
+            about?.let {
+                Text(it, color = Palette.muted, style = MaterialTheme.typography.bodySmall)
+            }
         }
         Switch(isOn, onCheckedChange = null)
     }

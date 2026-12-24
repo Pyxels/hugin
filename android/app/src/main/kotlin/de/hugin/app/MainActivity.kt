@@ -15,11 +15,15 @@ import androidx.compose.runtime.setValue
 import de.hugin.app.ui.App
 import de.hugin.app.ui.AppLocale
 import de.hugin.app.ui.HabitOnDay
+import de.hugin.app.ui.checkins.CheckInOnDay
 import de.hugin.app.ui.theme.HuginTheme
+import de.hugin.bridge.CheckInPart
 import java.time.LocalDate
+import java.time.format.DateTimeParseException
 
 class MainActivity : ComponentActivity() {
     private var habitToOpen by mutableStateOf<HabitOnDay?>(null)
+    private var checkInToOpen by mutableStateOf<CheckInOnDay?>(null)
 
     /** The app is English whatever the phone's language is: numbers and dates follow the texts. */
     override fun attachBaseContext(base: Context) {
@@ -33,9 +37,9 @@ class MainActivity : ComponentActivity() {
         val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
         val app = application as HuginApp
-        // One that Android brings back has shown its habit already.
+        // One that Android brings back has shown what was tapped already.
         val isFromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (savedInstanceState == null && !isFromRecents) openHabit(intent)
+        if (savedInstanceState == null && !isFromRecents) openTapped(intent)
         setContent {
             HuginTheme {
                 App(
@@ -47,8 +51,11 @@ class MainActivity : ComponentActivity() {
                     app.claude,
                     app.labelReader,
                     app.habitTimer,
+                    app.checkInReminders,
                     habitToOpen,
                     onHabitOpened = { habitToOpen = null },
+                    checkInToOpen,
+                    onCheckInOpened = { checkInToOpen = null },
                 )
             }
         }
@@ -56,26 +63,43 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        openHabit(intent)
+        openTapped(intent)
     }
 
-    private fun openHabit(intent: Intent) {
-        val id = intent.getStringExtra(HABIT_ID) ?: return
-        val day = intent.getStringExtra(DAY) ?: return
-        habitToOpen = HabitOnDay(id, LocalDate.parse(day))
+    /** What the notification behind the [intent] is about. */
+    private fun openTapped(intent: Intent) {
+        // Any app can send one, with anything in it.
+        val day =
+            try {
+                LocalDate.parse(intent.getStringExtra(DAY) ?: return)
+            } catch (_: DateTimeParseException) {
+                return
+            }
+        intent.getStringExtra(HABIT_ID)?.let { habitToOpen = HabitOnDay(it, day) }
+        val checkIn = intent.getStringExtra(CHECK_IN)
+        CheckInPart.entries
+            .find { it.name == checkIn }
+            ?.let { checkInToOpen = CheckInOnDay(day, it) }
     }
 
     companion object {
         private const val HABIT_ID = "habit_id"
+        private const val CHECK_IN = "check_in"
         private const val DAY = "day"
 
         /** Opens the sheet of a habit over whatever is shown. */
         fun openHabit(context: Context, id: String, day: LocalDate): Intent =
+            open(context, day).putExtra(HABIT_ID, id)
+
+        /** Opens the sheet of a check-in over whatever is shown. */
+        fun openCheckIn(context: Context, day: LocalDate, part: CheckInPart): Intent =
+            open(context, day).putExtra(CHECK_IN, part.name)
+
+        private fun open(context: Context, day: LocalDate) =
             Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(HABIT_ID, id)
                 .putExtra(DAY, day.toString())
     }
 }

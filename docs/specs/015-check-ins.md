@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Check-ins
@@ -14,7 +14,7 @@ Cards on Today
 
 One question at a time
 - The card opens a sheet with one question per step, large answers in reach of the thumb, and dots for the progress.
-- Tapping an answer saves it and goes to the next step at once, without a Next button. Only steps with several answers or typing have one.
+- Tapping an answer saves it and goes to the next step at once, without a Next button. Only steps with several answers or typing have one, and an answered step reached with Back.
 - Every step but the first can be skipped. Back returns to the step before, with its answer marked. No keyboard opens by itself, except for the weight.
 - Leaving in between keeps the answers, and the card continues at the next open step. A quick second tap never answers the next question.
 
@@ -30,7 +30,7 @@ Morning
 
 Evening
 - Steps: how the day was, 1 to 5; tags; an optional note; then what is still open. Steps with nothing to do are left out.
-- What is open can be done there: due habits, and meals without an entry, which open Add food. With a calorie goal, "Not everything is logged" from spec 011 is offered too.
+- What is open can be done there: due habits, and breakfast, lunch and dinner without an entry, which open Add food. With a calorie goal, "Not everything is logged" from spec 011 is offered too.
 - Tags start as alcohol, late meal, stress, sick, travel, social. Own ones can be added, any can be hidden. Past days keep a hidden tag.
 
 History
@@ -41,19 +41,19 @@ Reminders
 - Settings has one for the morning and one for the evening, both off by default.
 - Morning: 30 minutes after the phone's alarm clock (or 15 or 60), if it rings between 4:00 and 12:00. Snoozing or a second alarm moves it along. Without such an alarm it comes at a set time, 9:30 until changed. Alarms on the watch cannot be seen, and Settings says so.
 - Evening: at a set time, 21:30 until changed.
-- Tapping one opens its sheet. A finished or dismissed check-in is not reminded of.
+- Tapping one opens its sheet. A finished or dismissed check-in is not reminded of. One missed while the phone was off comes late, as long as its card is shown.
 
 Data
 - Answers, tags and notes stay on the phone and are part of the export.
 
 ## Acceptance
 
-- [ ] Both check-ins can be done, dismissed, added later, changed and deleted; the cards come and go at their times, also over midnight and a time change.
-- [ ] Reminders come on time after a restart, and stay silent when done. The morning one follows an alarm that is set, moved, snoozed or removed.
-- [ ] A morning without pain and with the weight logged takes two taps to the result.
-- [ ] Before the watch has synced, the morning check-in can be finished; the signal follows by itself after a sync.
-- [ ] No Garmin key, no goal, no habits and a night without the watch each show something sensible.
-- [ ] Rust tests cover each flag at its limit, missing values, the median, which day a check-in belongs to, and hidden tags.
+- [x] Both check-ins can be done, dismissed, added later, changed and deleted; the cards come and go at their times, also over midnight and a time change.
+- [x] Reminders come on time after a restart, and stay silent when done. The morning one follows an alarm that is set, moved, snoozed or removed.
+- [x] A morning without pain and with the weight logged takes two taps to the result.
+- [x] Before the watch has synced, the morning check-in can be finished; the signal follows by itself after a sync.
+- [x] No Garmin key, no goal, no habits and a night without the watch each show something sensible.
+- [x] Rust tests cover each flag at its limit, missing values, the median, which day a check-in belongs to, and hidden tags.
 
 ## Out of scope
 

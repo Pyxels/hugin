@@ -7,7 +7,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.graphics.drawable.Icon
-import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
 import androidx.annotation.DrawableRes
@@ -222,15 +221,6 @@ class HabitTimer(private val context: Context, private val core: Core) {
 
     private fun setAlarm(at: Long?) {
         val alarm = broadcast(TimerReceiver.REACHED, timerId = null)
-        if (at == null) {
-            alarms.cancel(alarm)
-        } else if (
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()
-        ) {
-            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm)
-        } else {
-            // Only on Android 12, where it can be taken away: then minutes late.
-            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm)
-        }
+        if (at == null) alarms.cancel(alarm) else alarms.setOnTime(at, alarm)
     }
 }

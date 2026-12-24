@@ -22,6 +22,19 @@ object Palette {
     val sleepLight = Color(0xFF5A9BEA)
     val sleepRem = Color(0xFFA9CBF7)
     val sleepAwake = Color(0xFFD5DCD8)
+    val signalGreen = Color(0xFF1E8E5A)
+    val signalAmber = Color(0xFFBF7E00)
+    val signalRed = Color(0xFFC8372D)
+
+    /** From 1 to 5. */
+    val ratings =
+        listOf(
+            Color(0xFFDB8760),
+            Color(0xFFF0CBB4),
+            Color(0xFFD5DCD8),
+            Color(0xFFA5D3C9),
+            Color(0xFF45A899),
+        )
 }
 
 object Space {
@@ -57,6 +70,12 @@ object CameraView {
 
     /** All that the sensor sees, held upright. */
     const val PHOTO_ASPECT = 3f / 4f
+}
+
+object CheckInMark {
+    val face = 52.dp
+    val answer = 60.dp
+    val body = 216.dp
 }
 
 object ChartMark {

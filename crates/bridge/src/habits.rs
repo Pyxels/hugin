@@ -490,7 +490,7 @@ impl Hugin {
     }
 }
 
-fn rows(rows: Vec<habits::Row>, are_today: bool) -> Vec<HabitRow> {
+pub(crate) fn rows(rows: Vec<habits::Row>, are_today: bool) -> Vec<HabitRow> {
     rows.into_iter().map(|r| row(r, are_today)).collect()
 }
 
@@ -665,19 +665,6 @@ impl From<HabitSchedule> for habits::Schedule {
             HabitSchedule::EveryDays { days } => Self::EveryDays(days),
         }
     }
-}
-
-/// Maps an enum to one with the same plain variants.
-macro_rules! same_variants {
-    ($from:ty => $to:ty: $($variant:ident)*) => {
-        impl From<$from> for $to {
-            fn from(value: $from) -> Self {
-                match value {
-                    $(<$from>::$variant => Self::$variant,)*
-                }
-            }
-        }
-    };
 }
 
 same_variants!(habits::Icon => HabitIcon:

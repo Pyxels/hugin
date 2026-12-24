@@ -10,6 +10,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -79,14 +80,6 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
         if (kg != null) writer.writeAndClose { it.saveWeight(day, kg, today) }
     }
 
-    fun step(up: Boolean) {
-        if (writer.isWriting) return
-        val next = input.text.toDoubleOrNull()?.let { stepWeight(it, up) } ?: return
-        input = selected(next.oneDecimal())
-        typed = true
-        writer.error = null
-    }
-
     HuginSheet(onClose, writer.state) {
         Row(
             Modifier.fillMaxWidth(),
@@ -99,37 +92,18 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
             )
             TextButton({ pickingDay = true }) { Text(day.withWeekday()) }
         }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(Space.gap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StepButton(
-                R.drawable.ic_minus,
-                stringResource(R.string.weight_less),
-                enabled = kg != null && stepWeight(kg, false) != null,
-                onStep = { step(up = false) },
-            )
-            BigNumberField(
-                writer.state,
-                input,
-                WeightInput,
-                stringResource(R.string.weight_unit),
-                isError = writer.error != null,
-                onChange = {
-                    typed = typed || it.text != input.text
-                    input = it
-                    writer.error = null
-                },
-                onDone = ::save,
-                Modifier.weight(1f),
-            )
-            StepButton(
-                R.drawable.ic_plus,
-                stringResource(R.string.weight_more),
-                enabled = kg != null && stepWeight(kg, true) != null,
-                onStep = { step(up = true) },
-            )
-        }
+        WeightField(
+            writer.state,
+            input,
+            isError = writer.error != null,
+            onChange = {
+                if (writer.isWriting) return@WeightField
+                typed = typed || it.text != input.text
+                input = it
+                writer.error = null
+            },
+            onDone = ::save,
+        )
         writer.error?.let {
             Text(
                 it.text(),
@@ -163,7 +137,50 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
     }
 }
 
-private fun WeightForm.input() = selected(kg?.oneDecimal().orEmpty())
+/** The weight to type or to step, large and with the keyboard open. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WeightField(
+    sheet: SheetState,
+    input: TextFieldValue,
+    isError: Boolean,
+    onChange: (TextFieldValue) -> Unit,
+    onDone: () -> Unit,
+) {
+    fun next(up: Boolean) = input.text.toDoubleOrNull()?.let { stepWeight(it, up) }
+    fun step(up: Boolean) {
+        next(up)?.let { onChange(selected(it.oneDecimal())) }
+    }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Space.gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StepButton(
+            R.drawable.ic_minus,
+            stringResource(R.string.weight_less),
+            enabled = next(up = false) != null,
+            onStep = { step(up = false) },
+        )
+        BigNumberField(
+            sheet,
+            input,
+            WeightInput,
+            stringResource(R.string.weight_unit),
+            isError,
+            onChange,
+            onDone,
+            Modifier.weight(1f),
+        )
+        StepButton(
+            R.drawable.ic_plus,
+            stringResource(R.string.weight_more),
+            enabled = next(up = true) != null,
+            onStep = { step(up = true) },
+        )
+    }
+}
+
+fun WeightForm.input() = selected(kg?.oneDecimal().orEmpty())
 
 /** The Material picker counts in UTC days. */
 @OptIn(ExperimentalMaterial3Api::class)

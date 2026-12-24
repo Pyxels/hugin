@@ -181,6 +181,13 @@ pub fn day(store: &Store, day: Date) -> Result<Day, FoodError> {
     })
 }
 
+/// The main meals without an entry. Nobody has to have a snack.
+pub fn open_meals(store: &Store, day: Date) -> Result<Vec<Meal>, FoodError> {
+    let entries = of_day(store.conn(), day)?;
+    let is_open = |meal: &Meal| *meal != Meal::Snacks && entries.iter().all(|e| e.meal != *meal);
+    Ok(Meal::ALL.into_iter().filter(is_open).collect())
+}
+
 /// What was eaten with an entry: its food, or as much of the ingredients of a recipe.
 pub(crate) fn foods(conn: &Connection, entry: &Entry) -> Result<Vec<Ingredient>, FoodError> {
     if matches!(entry.food.id, FoodId::Recipe(_)) {

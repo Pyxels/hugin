@@ -25,22 +25,28 @@ private const val SETTLE_MILLIS = 400L
  */
 @Composable
 fun CardsBelow(answerable: List<Any?>, content: @Composable ColumnScope.() -> Unit) {
-    var settled by remember { mutableStateOf(answerable) }
-    val isMoving by rememberUpdatedState(settled != answerable)
-    LaunchedEffect(answerable) {
-        delay(SETTLE_MILLIS)
-        settled = answerable
-    }
     Column(
-        Modifier.pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (isMoving) event.changes.forEach { it.consume() }
-                }
-            }
-        },
+        Modifier.ignoringTapsAfter(answerable, SETTLE_MILLIS),
         verticalArrangement = Arrangement.spacedBy(Space.gap),
         content = content,
     )
+}
+
+/** Ignores taps for [millis] after [key] changes, for another button may be under the finger. */
+@Composable
+fun Modifier.ignoringTapsAfter(key: Any?, millis: Long): Modifier {
+    var settled by remember { mutableStateOf(key) }
+    val isMoving by rememberUpdatedState(settled != key)
+    LaunchedEffect(key) {
+        delay(millis)
+        settled = key
+    }
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (isMoving) event.changes.forEach { it.consume() }
+            }
+        }
+    }
 }

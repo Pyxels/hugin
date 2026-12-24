@@ -54,7 +54,7 @@ impl Step {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Todo {
     pub weight_missing: bool,
-    /// Whether a due habit is not done or a meal has no entry.
+    /// Whether a due habit is not done or a main meal has no entry.
     pub anything_open: bool,
 }
 
@@ -75,9 +75,42 @@ pub fn steps(part: Part, check_in: Option<&CheckIn>, todo: Todo) -> Vec<Step> {
     all.iter().copied().filter(applies).collect()
 }
 
-/// The first of `steps` neither answered nor passed, where a check-in goes on. None when it can be
-/// finished.
-pub fn next_open(steps: &[Step], check_in: Option<&CheckIn>) -> Option<Step> {
+/// Where a check-in goes on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Next {
+    Ask(Step),
+    /// Nothing is left to ask.
+    Finish,
+    /// It is finished already and shows its result.
+    Result,
+}
+
+impl Next {
+    fn of(step: Option<Step>) -> Self {
+        step.map_or(Self::Finish, Self::Ask)
+    }
+}
+
+/// Where a check-in goes on when it is opened. An evening has no result, so a finished one begins
+/// again.
+pub fn open_at(part: Part, steps: &[Step], check_in: Option<&CheckIn>) -> Next {
+    match part {
+        _ if !check_in.is_some_and(|check_in| check_in.finished) => {
+            Next::of(next_open(steps, check_in))
+        }
+        Part::Morning => Next::Result,
+        Part::Evening => Next::Ask(Step::Rating),
+    }
+}
+
+/// What follows `step`, whether it is answered or not: Back may have led there.
+pub fn after(steps: &[Step], step: Step) -> Next {
+    let mut from = steps.iter().copied().skip_while(|other| *other != step);
+    Next::of(from.nth(1))
+}
+
+/// The first of `steps` neither answered nor passed. None when the check-in can be finished.
+fn next_open(steps: &[Step], check_in: Option<&CheckIn>) -> Option<Step> {
     let Some(check_in) = check_in else {
         return Some(Step::Rating);
     };
@@ -94,7 +127,7 @@ pub fn next_open(steps: &[Step], check_in: Option<&CheckIn>) -> Option<Step> {
 mod tests {
     use super::*;
     use crate::fixture::{TODAY, rated, store};
-    use crate::{Pain, check_in, pass, set_pain, set_place};
+    use crate::{Pain, check_in, finish, pass, set_pain, set_place};
     use hugin_store::Store;
 
     const MISSING: Todo = Todo {
@@ -169,5 +202,40 @@ mod tests {
         let evening = check_in(&store, TODAY, Part::Evening).unwrap();
         let steps = steps(Part::Evening, evening.as_ref(), NOTHING);
         assert_eq!(steps.last(), Some(&Step::Open));
+    }
+
+    #[test]
+    fn an_answer_leads_to_the_step_after_it_whether_that_is_answered_or_not() {
+        let store = store();
+        rated(&store, TODAY, Part::Morning, 2);
+        set_pain(&store, 1, TODAY, Pain::Minor).unwrap();
+        set_place(&store, 1, TODAY, "Knee").unwrap();
+        let morning = check_in(&store, TODAY, Part::Morning).unwrap();
+        let of = |todo| steps(Part::Morning, morning.as_ref(), todo);
+        assert_eq!(after(&of(NOTHING), Step::Rating), Next::Ask(Step::Pain));
+        assert_eq!(after(&of(NOTHING), Step::Pain), Next::Ask(Step::Place));
+        assert_eq!(after(&of(NOTHING), Step::Place), Next::Finish);
+        assert_eq!(after(&of(MISSING), Step::Place), Next::Ask(Step::Weight));
+    }
+
+    #[test]
+    fn a_finished_morning_opens_at_its_result_and_an_evening_begins_again() {
+        let store = store();
+        let open = |part| {
+            let check_in = check_in(&store, TODAY, part).unwrap();
+            // Something new to do does not reopen it.
+            let steps = steps(part, check_in.as_ref(), MISSING);
+            open_at(part, &steps, check_in.as_ref())
+        };
+        for (part, second, finished) in [
+            (Part::Morning, Step::Pain, Next::Result),
+            (Part::Evening, Step::Tags, Next::Ask(Step::Rating)),
+        ] {
+            assert_eq!(open(part), Next::Ask(Step::Rating));
+            rated(&store, TODAY, part, 4);
+            assert_eq!(open(part), Next::Ask(second));
+            finish(&store, 1, TODAY, part).unwrap();
+            assert_eq!(open(part), finished);
+        }
     }
 }

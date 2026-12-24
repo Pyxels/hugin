@@ -6,8 +6,8 @@ use hugin_store::Store;
 use jiff::ToSpan;
 use jiff::civil::{Date, DateTime, Time};
 
-use crate::card::{MORNING, NOON};
-use crate::{CheckInError, Part, day_of};
+use crate::card::{self, MORNING, NOON};
+use crate::{CheckInError, Due, Part, day_of};
 
 /// An instant with what the phone's clock shows at it. Only the instant tells whether it has come:
 /// a new time zone moves the clock.
@@ -113,6 +113,22 @@ pub fn settled(store: &Store, part: Part, from: Date) -> Result<BTreeSet<Date>, 
     Ok(days.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Whether to remind of `due` at `now`: it is neither finished nor dismissed and its day is not
+/// over. One that `is_late`, for the phone was off at its time, only while its card is shown.
+pub fn needs_reminder(
+    store: &Store,
+    due: Due,
+    now: DateTime,
+    is_late: bool,
+) -> Result<bool, CheckInError> {
+    let is_in_time = if is_late {
+        card::due(now) == Some(due)
+    } else {
+        day_of(due.part, now) == due.day
+    };
+    Ok(is_in_time && !settled(store, due.part, due.day)?.contains(&due.day))
+}
+
 pub(crate) fn is_dismissed(store: &Store, day: Date, part: Part) -> rusqlite::Result<bool> {
     store
         .conn()
@@ -161,6 +177,27 @@ mod tests {
     /// What is known at `now`, when the phone names `next`.
     fn told(alarms: Alarms, now: DateTime, next: Option<DateTime>) -> Alarms {
         alarms.update(moment(now), next.map(moment))
+    }
+
+    #[test]
+    fn a_late_reminder_comes_only_while_its_card_is_shown() {
+        let store = store();
+        let needs = |part, now, is_late| {
+            let due = Due { day: TODAY, part };
+            needs_reminder(&store, due, now, is_late).unwrap()
+        };
+        assert!(needs(Part::Morning, at(20, 11, 59), true));
+        assert!(!needs(Part::Morning, at(20, 12, 0), true));
+        assert!(!needs(Part::Morning, at(21, 7, 45), true));
+        assert!(needs(Part::Evening, at(21, 3, 59), true));
+        assert!(!needs(Part::Evening, at(21, 4, 0), true));
+        // One on time may be set to when there is no card.
+        assert!(needs(Part::Evening, at(20, 18, 0), false));
+        assert!(!needs(Part::Evening, at(20, 18, 0), true));
+
+        dismiss(&store, TODAY, Part::Morning).unwrap();
+        assert!(!needs(Part::Morning, at(20, 8, 0), true));
+        assert!(!needs(Part::Morning, at(20, 8, 0), false));
     }
 
     #[test]

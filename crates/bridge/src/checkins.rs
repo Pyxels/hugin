@@ -1,0 +1,674 @@
+//! The check-ins of the morning and the evening: their card on Today, the sheet that asks one
+//! question at a time, the month of past ones, the tags and the reminders.
+
+use hugin_checkins::{self as checkins, CheckInError, Due, Next, Part, Step, Todo};
+use hugin_habits as habits;
+use hugin_nutrition::days::{self, Mark};
+use hugin_nutrition::{log, plan, weight};
+use hugin_store::Store;
+use jiff::ToSpan;
+use jiff::civil::{Date, DateTime, Time};
+use uuid::Uuid;
+
+use crate::food::Meal;
+use crate::habits::{HabitRow, rows};
+use crate::weight::WeightForm;
+use crate::{BridgeError, Hugin, now};
+
+#[derive(Clone, Copy, uniffi::Enum)]
+pub enum CheckInPart {
+    Morning,
+    Evening,
+}
+
+#[derive(uniffi::Record)]
+pub struct CheckInCard {
+    pub day: Date,
+    pub part: CheckInPart,
+    pub state: CheckInCardState,
+}
+
+#[derive(uniffi::Enum)]
+pub enum CheckInCardState {
+    NotBegun,
+    Begun,
+    /// Finished, but last night is not here yet.
+    AwaitsNight,
+    /// Last night came after it was finished.
+    Signal {
+        signal: MorningSignal,
+    },
+}
+
+#[derive(uniffi::Record)]
+pub struct MorningSignal {
+    pub level: SignalLevel,
+    /// One of each measure.
+    pub readings: Vec<SignalReading>,
+}
+
+#[derive(uniffi::Enum)]
+pub enum SignalLevel {
+    Green,
+    Amber,
+    Red,
+}
+
+#[derive(uniffi::Record)]
+pub struct SignalReading {
+    pub measure: SignalMeasure,
+    /// None when it is missing.
+    pub value: Option<u32>,
+    /// The normal range, both ends included. None while it is not known.
+    pub normal: Option<NormalRange>,
+    pub flagged: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct NormalRange {
+    pub low: Option<u32>,
+    pub high: Option<u32>,
+}
+
+#[derive(uniffi::Enum)]
+pub enum SignalMeasure {
+    SleepMinutes,
+    SleepScore,
+    /// In milliseconds.
+    Hrv,
+    RestingHeartRate,
+    /// The highest of the day.
+    BodyBattery,
+}
+
+#[derive(Clone, Copy, PartialEq, uniffi::Enum)]
+pub enum CheckInStep {
+    Rating,
+    Pain,
+    Place,
+    Weight,
+    Tags,
+    Note,
+    /// The habits and meals still open.
+    Open,
+    /// What a morning ends with. Not a question.
+    Result,
+}
+
+#[derive(uniffi::Enum)]
+pub enum CheckInPain {
+    None,
+    Minor,
+    Noticeable,
+}
+
+#[derive(uniffi::Enum)]
+pub enum CheckInAnswer {
+    /// 1 to 5.
+    Rating {
+        rating: u8,
+    },
+    Pain {
+        pain: CheckInPain,
+    },
+    Place {
+        place: String,
+    },
+    Weight {
+        kg: f64,
+    },
+    Note {
+        note: String,
+    },
+}
+
+/// All a check-in asks and what is answered.
+#[derive(uniffi::Record)]
+pub struct CheckInSheet {
+    /// The questions that apply, in order. One that is done stays on screen all the same.
+    pub steps: Vec<CheckInStep>,
+    pub check_in: Option<CheckIn>,
+    /// To choose from.
+    pub places: Vec<String>,
+    pub weight: WeightForm,
+    pub tags: Vec<CheckInTag>,
+    /// Due or done on the day.
+    pub habits: Vec<HabitRow>,
+    /// The main meals without an entry.
+    pub open_meals: Vec<Meal>,
+    /// Whether the day is marked as not all logged. None without a goal.
+    pub is_food_incomplete: Option<bool>,
+    /// None before the morning is finished and without its night.
+    pub signal: Option<MorningSignal>,
+}
+
+#[derive(uniffi::Record)]
+pub struct CheckIn {
+    /// 1 to 5.
+    pub rating: u8,
+    /// None while not answered.
+    pub pain: Option<CheckInPain>,
+    pub place: Option<String>,
+    /// The names of its tags, hidden ones too.
+    pub tags: Vec<String>,
+    pub note: Option<String>,
+    pub is_finished: bool,
+}
+
+/// A tag, and whether the day has it.
+#[derive(uniffi::Record)]
+pub struct CheckInTag {
+    pub id: String,
+    pub name: String,
+    pub chosen: bool,
+}
+
+/// A tag in the settings.
+#[derive(uniffi::Record)]
+pub struct CheckInTagSetting {
+    pub id: String,
+    pub name: String,
+    pub hidden: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct CheckInMonthDay {
+    pub day: Date,
+    /// How the day was, 1 to 5.
+    pub rating: Option<u8>,
+    /// Also true with only a morning.
+    pub has_check_in: bool,
+    pub is_future: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct CheckInDay {
+    pub morning: Option<CheckIn>,
+    pub evening: Option<CheckIn>,
+    /// None before the morning is finished and without its night.
+    pub signal: Option<MorningSignal>,
+}
+
+/// An instant with what the phone's clock shows at it.
+#[derive(uniffi::Record)]
+pub struct PhoneTime {
+    /// UTC milliseconds.
+    pub at: i64,
+    pub local: DateTime,
+}
+
+/// What is known of the phone's alarm clock. The app keeps it between two calls.
+#[derive(uniffi::Record)]
+pub struct PhoneAlarms {
+    pub rang: Option<DateTime>,
+    pub dropped: Option<DateTime>,
+    pub next: Option<PhoneTime>,
+}
+
+/// None for a reminder that is off.
+#[derive(uniffi::Record)]
+pub struct ReminderSettings {
+    pub morning: Option<MorningReminder>,
+    pub evening: Option<Time>,
+}
+
+#[derive(uniffi::Record)]
+pub struct MorningReminder {
+    /// After the alarm clock.
+    pub minutes: u32,
+    /// Without an alarm.
+    pub fixed: Time,
+}
+
+#[derive(uniffi::Record)]
+pub struct Reminders {
+    /// To keep for the next call.
+    pub alarms: PhoneAlarms,
+    pub next: Vec<Reminder>,
+}
+
+#[derive(uniffi::Record)]
+pub struct Reminder {
+    pub part: CheckInPart,
+    /// The day its check-in counts for.
+    pub day: Date,
+    pub at: DateTime,
+}
+
+#[uniffi::export]
+impl Hugin {
+    /// None while none is due.
+    pub fn check_in_card(
+        &self,
+        at: DateTime,
+        has_garmin_key: bool,
+    ) -> Result<Option<CheckInCard>, BridgeError> {
+        let card = checkins::card(&self.store(), at, has_garmin_key)?;
+        Ok(card.map(|card| CheckInCard {
+            day: card.due.day,
+            part: card.due.part.into(),
+            state: card.state.into(),
+        }))
+    }
+
+    /// Takes the card away for its day and silences the reminder.
+    pub fn dismiss_check_in(&self, day: Date, part: CheckInPart) -> Result<(), BridgeError> {
+        Ok(checkins::dismiss(&self.store(), day, part.into())?)
+    }
+
+    pub fn check_in_sheet(
+        &self,
+        day: Date,
+        part: CheckInPart,
+        today: Date,
+    ) -> Result<CheckInSheet, BridgeError> {
+        let store = self.store();
+        let part = part.into();
+        let check_in = checkins::check_in(&store, day, part)?;
+        let steps = checkins::steps(part, check_in.as_ref(), todo(&store, day, today)?);
+        let form = weight::form(&store, day)?;
+        let is_food_incomplete = if plan::has_goal(&store, today)? {
+            Some(days::marked(&store, day)? == Some(Mark::Incomplete))
+        } else {
+            None
+        };
+        Ok(CheckInSheet {
+            steps: steps.into_iter().map(Into::into).collect(),
+            check_in: check_in.map(Into::into),
+            places: checkins::places(&store)?,
+            weight: WeightForm {
+                kg: form.kg,
+                logged: form.logged,
+            },
+            tags: checkins::choices(&store, day)?
+                .into_iter()
+                .map(|choice| CheckInTag {
+                    id: choice.tag.id,
+                    name: choice.tag.name,
+                    chosen: choice.chosen,
+                })
+                .collect(),
+            habits: rows(habits::day(&store, day, today)?.due, day == today),
+            open_meals: log::open_meals(&store, day)?
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            is_food_incomplete,
+            signal: checkins::day(&store, day)?.signal.map(Into::into),
+        })
+    }
+
+    /// The step a check-in goes on at when it is opened. Finishes one that has nothing left to
+    /// ask; None when its sheet can close.
+    pub fn continue_check_in(
+        &self,
+        day: Date,
+        part: CheckInPart,
+        today: Date,
+    ) -> Result<Option<CheckInStep>, BridgeError> {
+        let store = self.store();
+        let check_in = checkins::check_in(&store, day, part.into())?;
+        let steps = checkins::steps(part.into(), check_in.as_ref(), todo(&store, day, today)?);
+        let next = checkins::open_at(part.into(), &steps, check_in.as_ref());
+        go_on(&store, day, part, next)
+    }
+
+    /// Saves an answer and returns the next step. Finishes the check-in after its last one; None
+    /// when its sheet can close.
+    pub fn answer_check_in(
+        &self,
+        day: Date,
+        part: CheckInPart,
+        answer: CheckInAnswer,
+        today: Date,
+    ) -> Result<Option<CheckInStep>, BridgeError> {
+        let store = self.store();
+        let step = match answer {
+            CheckInAnswer::Rating { rating } => {
+                let id = Uuid::now_v7();
+                checkins::set_rating(&store, id, now(), today, day, part.into(), rating)?;
+                Step::Rating
+            }
+            CheckInAnswer::Pain { pain } => {
+                checkins::set_pain(&store, now(), day, pain.into())?;
+                Step::Pain
+            }
+            CheckInAnswer::Place { place } => {
+                checkins::set_place(&store, now(), day, &place)?;
+                Step::Place
+            }
+            CheckInAnswer::Weight { kg } => {
+                weight::save(&store, Uuid::now_v7(), now(), today, day, kg)?;
+                checkins::pass(&store, now(), day, part.into(), Step::Weight)?;
+                Step::Weight
+            }
+            CheckInAnswer::Note { note } => {
+                checkins::set_note(&store, now(), day, &note)?;
+                checkins::pass(&store, now(), day, part.into(), Step::Note)?;
+                Step::Note
+            }
+        };
+        after(&store, day, part, step, today)
+    }
+
+    /// Leaves a step with Next or Skip and returns the next one, like `answer_check_in`.
+    pub fn pass_check_in_step(
+        &self,
+        day: Date,
+        part: CheckInPart,
+        step: CheckInStep,
+        today: Date,
+    ) -> Result<Option<CheckInStep>, BridgeError> {
+        let Some(step) = step.question() else {
+            return Ok(None);
+        };
+        let store = self.store();
+        checkins::pass(&store, now(), day, part.into(), step)?;
+        after(&store, day, part, step, today)
+    }
+
+    pub fn set_check_in_tag(
+        &self,
+        day: Date,
+        tag_id: String,
+        chosen: bool,
+    ) -> Result<(), BridgeError> {
+        let id = Uuid::now_v7();
+        Ok(checkins::set_tag(
+            &self.store(),
+            id,
+            now(),
+            day,
+            &tag_id,
+            chosen,
+        )?)
+    }
+
+    /// Adds a tag of the user's own and chooses it for the day.
+    pub fn add_check_in_tag(&self, day: Date, name: String) -> Result<(), BridgeError> {
+        let store = self.store();
+        let id = checkins::add_tag(&store, Uuid::now_v7(), now(), &name)?;
+        Ok(checkins::set_tag(
+            &store,
+            Uuid::now_v7(),
+            now(),
+            day,
+            &id,
+            true,
+        )?)
+    }
+
+    /// Keeps a note whose step is left without Next.
+    pub fn save_check_in_note(&self, day: Date, note: String) -> Result<(), BridgeError> {
+        Ok(checkins::set_note(&self.store(), now(), day, &note)?)
+    }
+
+    pub fn delete_check_in(&self, day: Date, part: CheckInPart) -> Result<(), BridgeError> {
+        Ok(checkins::delete(&self.store(), now(), day, &[part.into()])?)
+    }
+
+    /// Every day of the month `day` is in.
+    pub fn check_in_month(
+        &self,
+        day: Date,
+        today: Date,
+    ) -> Result<Vec<CheckInMonthDay>, BridgeError> {
+        let days = checkins::month(&self.store(), day)?;
+        Ok(days
+            .into_iter()
+            .map(|d| CheckInMonthDay {
+                day: d.day,
+                rating: d.rating,
+                has_check_in: d.has_check_in,
+                is_future: d.day > today,
+            })
+            .collect())
+    }
+
+    pub fn check_in_day(&self, day: Date) -> Result<CheckInDay, BridgeError> {
+        let found = checkins::day(&self.store(), day)?;
+        Ok(CheckInDay {
+            morning: found.morning.map(Into::into),
+            evening: found.evening.map(Into::into),
+            signal: found.signal.map(Into::into),
+        })
+    }
+
+    pub fn check_in_tags(&self) -> Result<Vec<CheckInTagSetting>, BridgeError> {
+        let tags = checkins::tags(&self.store())?;
+        Ok(tags
+            .into_iter()
+            .map(|tag| CheckInTagSetting {
+                id: tag.id,
+                name: tag.name,
+                hidden: tag.hidden,
+            })
+            .collect())
+    }
+
+    /// Stops offering a tag, or offers it again. Days that have it keep it.
+    pub fn hide_check_in_tag(&self, id: String, hidden: bool) -> Result<(), BridgeError> {
+        Ok(checkins::hide_tag(&self.store(), now(), &id, hidden)?)
+    }
+
+    /// When to remind next. To be called whenever the phone's alarm or clock, a check-in or the
+    /// settings change, with the `alarms` the last call returned.
+    pub fn next_reminders(
+        &self,
+        alarms: PhoneAlarms,
+        now: PhoneTime,
+        next_alarm: Option<PhoneTime>,
+        settings: ReminderSettings,
+    ) -> Result<Reminders, BridgeError> {
+        let store = self.store();
+        let now = checkins::Moment::from(now);
+        let alarms = checkins::Alarms::from(alarms).update(now, next_alarm.map(Into::into));
+        // Before 4:00 the evening is that of the day before.
+        let from = now.local.date().saturating_sub(1.day());
+        let morning = match settings.morning {
+            Some(MorningReminder { minutes, fixed }) => {
+                let settled = checkins::settled(&store, Part::Morning, from)?;
+                checkins::next_morning(now.local, alarms, minutes, fixed, &settled)
+            }
+            None => None,
+        };
+        let evening = match settings.evening {
+            Some(fixed) => {
+                let settled = checkins::settled(&store, Part::Evening, from)?;
+                checkins::next_evening(now.local, fixed, &settled)
+            }
+            None => None,
+        };
+        let reminder = |part, at: Option<DateTime>| {
+            at.map(|at| Reminder {
+                part: CheckInPart::from(part),
+                day: checkins::day_of(part, at),
+                at,
+            })
+        };
+        let next = [
+            reminder(Part::Morning, morning),
+            reminder(Part::Evening, evening),
+        ];
+        Ok(Reminders {
+            alarms: alarms.into(),
+            next: next.into_iter().flatten().collect(),
+        })
+    }
+
+    /// See [`checkins::needs_reminder`].
+    pub fn needs_reminder(
+        &self,
+        day: Date,
+        part: CheckInPart,
+        now: DateTime,
+        is_late: bool,
+    ) -> Result<bool, BridgeError> {
+        let due = Due {
+            day,
+            part: part.into(),
+        };
+        Ok(checkins::needs_reminder(&self.store(), due, now, is_late)?)
+    }
+}
+
+fn todo(store: &Store, day: Date, today: Date) -> Result<Todo, BridgeError> {
+    let habits = habits::day(store, day, today)?;
+    Ok(Todo {
+        weight_missing: !weight::form(store, day)?.logged,
+        anything_open: habits.due.iter().any(|habit| !habit.done)
+            || !log::open_meals(store, day)?.is_empty(),
+    })
+}
+
+/// What follows `step`, for the sheet.
+fn after(
+    store: &Store,
+    day: Date,
+    part: CheckInPart,
+    step: Step,
+    today: Date,
+) -> Result<Option<CheckInStep>, BridgeError> {
+    let check_in = checkins::check_in(store, day, part.into())?;
+    let steps = checkins::steps(part.into(), check_in.as_ref(), todo(store, day, today)?);
+    go_on(store, day, part, checkins::after(&steps, step))
+}
+
+fn go_on(
+    store: &Store,
+    day: Date,
+    part: CheckInPart,
+    next: Next,
+) -> Result<Option<CheckInStep>, BridgeError> {
+    match next {
+        Next::Ask(step) => return Ok(Some(step.into())),
+        Next::Finish => checkins::finish(store, now(), day, part.into())?,
+        Next::Result => {}
+    }
+    Ok(match part {
+        CheckInPart::Morning => Some(CheckInStep::Result),
+        CheckInPart::Evening => None,
+    })
+}
+
+impl CheckInStep {
+    fn question(self) -> Option<Step> {
+        Some(match self {
+            Self::Rating => Step::Rating,
+            Self::Pain => Step::Pain,
+            Self::Place => Step::Place,
+            Self::Weight => Step::Weight,
+            Self::Tags => Step::Tags,
+            Self::Note => Step::Note,
+            Self::Open => Step::Open,
+            Self::Result => return None,
+        })
+    }
+}
+
+impl From<CheckInError> for BridgeError {
+    fn from(e: CheckInError) -> Self {
+        match e {
+            CheckInError::FutureDay => Self::FutureDay,
+            // The screens offer nothing that leads to the others.
+            CheckInError::Sqlite(_)
+            | CheckInError::RatingOutOfRange
+            | CheckInError::RatingMissing
+            | CheckInError::TagNameMissing => Self::Store(e.to_string()),
+        }
+    }
+}
+
+impl From<checkins::CheckIn> for CheckIn {
+    fn from(check_in: checkins::CheckIn) -> Self {
+        Self {
+            rating: check_in.rating,
+            pain: check_in.pain.map(Into::into),
+            place: check_in.place,
+            tags: check_in.tags.into_iter().map(|tag| tag.name).collect(),
+            note: check_in.note,
+            is_finished: check_in.finished,
+        }
+    }
+}
+
+impl From<checkins::CardState> for CheckInCardState {
+    fn from(state: checkins::CardState) -> Self {
+        match state {
+            checkins::CardState::NotBegun => Self::NotBegun,
+            checkins::CardState::Begun => Self::Begun,
+            checkins::CardState::AwaitsNight => Self::AwaitsNight,
+            checkins::CardState::Signal(signal) => Self::Signal {
+                signal: signal.into(),
+            },
+        }
+    }
+}
+
+impl From<checkins::Signal> for MorningSignal {
+    fn from(signal: checkins::Signal) -> Self {
+        Self {
+            level: signal.level.into(),
+            readings: signal
+                .readings
+                .into_iter()
+                .map(|reading| SignalReading {
+                    measure: reading.measure.into(),
+                    value: reading.value,
+                    normal: reading.normal.map(|normal| NormalRange {
+                        low: normal.low,
+                        high: normal.high,
+                    }),
+                    flagged: reading.flagged,
+                })
+                .collect(),
+        }
+    }
+}
+
+impl From<checkins::Moment> for PhoneTime {
+    fn from(moment: checkins::Moment) -> Self {
+        Self {
+            at: moment.at,
+            local: moment.local,
+        }
+    }
+}
+
+impl From<PhoneTime> for checkins::Moment {
+    fn from(time: PhoneTime) -> Self {
+        Self {
+            at: time.at,
+            local: time.local,
+        }
+    }
+}
+
+impl From<checkins::Alarms> for PhoneAlarms {
+    fn from(alarms: checkins::Alarms) -> Self {
+        Self {
+            rang: alarms.rang,
+            dropped: alarms.dropped,
+            next: alarms.next.map(Into::into),
+        }
+    }
+}
+
+impl From<PhoneAlarms> for checkins::Alarms {
+    fn from(alarms: PhoneAlarms) -> Self {
+        Self {
+            rang: alarms.rang,
+            dropped: alarms.dropped,
+            next: alarms.next.map(Into::into),
+        }
+    }
+}
+
+same_variants!(Part => CheckInPart: Morning Evening);
+same_variants!(CheckInPart => Part: Morning Evening);
+same_variants!(Step => CheckInStep: Rating Pain Place Weight Tags Note Open);
+same_variants!(checkins::Pain => CheckInPain: None Minor Noticeable);
+same_variants!(CheckInPain => checkins::Pain: None Minor Noticeable);
+same_variants!(checkins::Level => SignalLevel: Green Amber Red);
+same_variants!(checkins::Measure => SignalMeasure:
+    SleepMinutes SleepScore Hrv RestingHeartRate BodyBattery);

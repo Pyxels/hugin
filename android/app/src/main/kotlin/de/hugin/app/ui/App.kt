@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Backup
+import de.hugin.app.CheckInReminders
 import de.hugin.app.Claude
 import de.hugin.app.Core
 import de.hugin.app.FoodLogger
@@ -33,6 +34,10 @@ import de.hugin.app.LabelReader
 import de.hugin.app.LogMessage
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
+import de.hugin.app.ui.checkins.CheckInOnDay
+import de.hugin.app.ui.checkins.CheckInSettingsScreen
+import de.hugin.app.ui.checkins.CheckInSheet
+import de.hugin.app.ui.checkins.CheckInsScreen
 import de.hugin.app.ui.components.BottomBar
 import de.hugin.app.ui.components.Tab
 import de.hugin.app.ui.food.AddFoodScreen
@@ -126,6 +131,10 @@ private sealed interface Screen : Serializable {
 
     data object FoodData : Screen
 
+    data object CheckIns : Screen
+
+    data object CheckInSettings : Screen
+
     /** [id] is null for a new habit. */
     data class HabitForm(val id: String?) : Screen
 }
@@ -139,12 +148,15 @@ private data class EntryOnDay(val id: String, val day: LocalDate) : Serializable
 /** The food the amount sheet asks about, and where it is logged. */
 private data class FoodToLog(val id: String, val meal: MealOnDay) : Serializable
 
+/** The check-in in the sheet. Add food can cover it: it comes back with the screen it is [over]. */
+private data class OpenCheckIn(val checkIn: CheckInOnDay, val over: Screen) : Serializable
+
 private fun Screen.isTab() =
     this == Screen.Today || this == Screen.Food || this == Screen.Habits || this == Screen.Health
 
 /**
  * Opens the core, then shows the screens, or what went wrong until the app comes back.
- * [habitToOpen] was tapped in a notification.
+ * [habitToOpen] and [checkInToOpen] were tapped in a notification.
  */
 @Composable
 fun App(
@@ -156,8 +168,11 @@ fun App(
     claude: Claude,
     labelReader: LabelReader,
     habitTimer: HabitTimer,
+    reminders: CheckInReminders,
     habitToOpen: HabitOnDay?,
     onHabitOpened: () -> Unit,
+    checkInToOpen: CheckInOnDay?,
+    onCheckInOpened: () -> Unit,
 ) {
     val now = core.timeOfBegunDay()
     val failure by core.failure.collectAsStateWithLifecycle()
@@ -165,9 +180,10 @@ fun App(
         core.retry()
         onPauseOrDispose {}
     }
-    LifecycleStartEffect(garmin, habitTimer) {
+    LifecycleStartEffect(garmin, habitTimer, reminders) {
         garmin.onAppShown()
         habitTimer.onShown()
+        reminders.onShown()
         onStopOrDispose { garmin.onAppHidden() }
     }
     failure?.let {
@@ -191,8 +207,11 @@ fun App(
             claude,
             labelReader,
             habitTimer,
+            reminders,
             habitToOpen,
             onHabitOpened,
+            checkInToOpen,
+            onCheckInOpened,
         )
     }
 }
@@ -208,8 +227,11 @@ private fun Screens(
     claude: Claude,
     labelReader: LabelReader,
     habitTimer: HabitTimer,
+    reminders: CheckInReminders,
     habitToOpen: HabitOnDay?,
     onHabitOpened: () -> Unit,
+    checkInToOpen: CheckInOnDay?,
+    onCheckInOpened: () -> Unit,
 ) {
     val today = now.toLocalDate()
     val timer = rememberTimerControls(core, habitTimer, today)
@@ -227,6 +249,16 @@ private fun Screens(
             onHabitOpened()
         }
     }
+    var checkIn by rememberSaveable { mutableStateOf<OpenCheckIn?>(null) }
+    fun openCheckIn(opened: CheckInOnDay) {
+        checkIn = OpenCheckIn(opened, over = stack.last())
+    }
+    LaunchedEffect(checkInToOpen) {
+        if (checkInToOpen != null) {
+            openCheckIn(checkInToOpen)
+            onCheckInOpened()
+        }
+    }
     // Keeps the scroll position and choices of the screens under the current one, and of the tabs.
     val states = rememberSaveableStateHolder()
 
@@ -239,6 +271,7 @@ private fun Screens(
             foodLogger.clear()
             productFinder.clear()
         }
+        if (checkIn?.over !in next) checkIn = null
         stack = next
     }
     fun open(screen: Screen) {
@@ -317,6 +350,8 @@ private fun Screens(
                     onOpenSettings = { open(Screen.Settings) },
                     onOpenGarmin = { open(Screen.Garmin) },
                     onOpenData = openData,
+                    onOpenCheckIn = ::openCheckIn,
+                    onOpenPastCheckIns = { open(Screen.CheckIns) },
                 )
             Screen.Food ->
                 FoodScreen(
@@ -440,17 +475,27 @@ private fun Screens(
                     core = core,
                     garmin = garmin,
                     claude = claude,
+                    reminders = reminders,
                     today = today,
                     onBack = back,
                     onOpenGarmin = { open(Screen.Garmin) },
                     onOpenClaude = { open(Screen.Claude) },
                     onOpenData = openData,
                     onOpenFoodData = { open(Screen.FoodData) },
+                    onOpenCheckIns = { open(Screen.CheckInSettings) },
                 )
             Screen.Garmin -> GarminScreen(core, garmin, today, onBack = back)
             Screen.Claude -> ClaudeScreen(core, claude, today, onBack = back)
             Screen.YourData -> YourDataScreen(core, backup, today, onBack = back)
             Screen.FoodData -> FoodDataScreen(onBack = back)
+            Screen.CheckIns -> CheckInsScreen(core, today, onBack = back, onOpen = ::openCheckIn)
+            Screen.CheckInSettings ->
+                CheckInSettingsScreen(
+                    core = core,
+                    reminders = reminders,
+                    onBack = back,
+                    onOpenPast = { open(Screen.CheckIns) },
+                )
             is Screen.HabitForm ->
                 HabitFormScreen(
                     core = core,
@@ -533,6 +578,27 @@ private fun Screens(
             )
         }
     }
+    checkIn
+        ?.takeIf { it.over == stack.last() }
+        ?.let { opened ->
+            val shown = opened.checkIn
+            key(shown.day, shown.part) {
+                CheckInSheet(
+                    core = core,
+                    garmin = garmin,
+                    timer = timer,
+                    checkIn = shown,
+                    today = today,
+                    onStep = { checkIn = opened.copy(checkIn = shown.copy(step = it)) },
+                    onAddFood = { meal ->
+                        val food = Screen.AddFood(MealOnDay(shown.day, meal))
+                        // A reminder can have opened the sheet over that very screen.
+                        if (stack.last() == food) checkIn = null else open(food)
+                    },
+                    onClose = { checkIn = null },
+                )
+            }
+        }
     DiscardTimerDialog(timer)
 }
 

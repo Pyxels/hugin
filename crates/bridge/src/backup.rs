@@ -47,6 +47,7 @@ pub enum Content {
     WeightDays,
     FoodEntries,
     Habits,
+    CheckInDays,
     GarminDays,
 }
 
@@ -56,6 +57,7 @@ fn holdings(store: &Store) -> Result<Vec<(Content, Holding)>, BridgeError> {
         (Content::WeightDays, weight::holding(store)?),
         (Content::FoodEntries, log::holding(store)?),
         (Content::Habits, hugin_habits::holding(store)?),
+        (Content::CheckInDays, hugin_checkins::holding(store)?),
         (Content::GarminDays, hugin_garmin::holding(store)?),
     ])
 }

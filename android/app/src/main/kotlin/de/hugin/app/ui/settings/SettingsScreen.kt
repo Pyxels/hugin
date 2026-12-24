@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.hugin.app.CheckInReminders
 import de.hugin.app.Claude
 import de.hugin.app.Core
 import de.hugin.app.Garmin
@@ -38,22 +39,25 @@ fun SettingsScreen(
     core: Core,
     garmin: Garmin,
     claude: Claude,
+    reminders: CheckInReminders,
     today: LocalDate,
     onBack: () -> Unit,
     onOpenGarmin: () -> Unit,
     onOpenClaude: () -> Unit,
     onOpenData: () -> Unit,
     onOpenFoodData: () -> Unit,
+    onOpenCheckIns: () -> Unit,
 ) {
     val backup = core.query(today) { it.backupStatus(today) }?.value
     val access by garmin.state.collectAsStateWithLifecycle()
     val garminLine = access?.let { garminLine(core, it, today) }
     val claudeState by claude.state.collectAsStateWithLifecycle()
     val claudeLine = claudeState?.let { claudeLine(it) }
+    val reminderState by reminders.state.collectAsStateWithLifecycle()
     GroupScreen(
         stringResource(R.string.settings),
         onBack,
-        isLoaded = backup != null && garminLine != null && claudeLine != null,
+        isLoaded = listOf(backup, garminLine, claudeLine, reminderState).all { it != null },
     ) {
         garminLine?.let {
             GroupRow(stringResource(R.string.garmin), it.text, onOpenGarmin, it.isError)
@@ -61,6 +65,12 @@ fun SettingsScreen(
         claudeLine?.let {
             GroupRow(stringResource(R.string.claude), it.text, onOpenClaude, it.isError)
         }
+        val isReminding = reminderState?.run { isMorningOn || isEveningOn } == true
+        GroupRow(
+            stringResource(R.string.check_ins),
+            stringResource(if (isReminding) R.string.reminders_on else R.string.reminders_off),
+            onOpenCheckIns,
+        )
         GroupRow(stringResource(R.string.your_data), lastExportText(backup?.exported), onOpenData)
         GroupRow(
             stringResource(R.string.food_data),
@@ -74,7 +84,7 @@ fun SettingsScreen(
 class GroupLine(val text: String, val isError: Boolean)
 
 @Composable
-private fun GroupRow(
+fun GroupRow(
     title: String,
     line: String,
     onClick: () -> Unit,

@@ -4,7 +4,21 @@
 // The UniFFI scaffolding is generated unsafe code.
 #![allow(unsafe_code)]
 
+/// Maps an enum to one with the same plain variants.
+macro_rules! same_variants {
+    ($from:ty => $to:ty: $($variant:ident)*) => {
+        impl From<$from> for $to {
+            fn from(value: $from) -> Self {
+                match value {
+                    $(<$from>::$variant => Self::$variant,)*
+                }
+            }
+        }
+    };
+}
+
 mod backup;
+mod checkins;
 mod claude;
 mod food;
 mod garmin;
@@ -23,7 +37,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use hugin_backup::Files;
 use hugin_store::{Migrations, Store, StoreError, metric};
 use jiff::Timestamp;
-use jiff::civil::{Date, Time, Weekday};
+use jiff::civil::{Date, DateTime, Time, Weekday};
 
 uniffi::setup_scaffolding!();
 
@@ -39,6 +53,13 @@ uniffi::custom_type!(Time, String, {
     remote,
     lower: |time| time.to_string(),
     try_lift: |time| Ok(time.parse()?),
+});
+
+// A local date and time is a `java.time.LocalDateTime` in Kotlin.
+uniffi::custom_type!(DateTime, String, {
+    remote,
+    lower: |at| at.to_string(),
+    try_lift: |at| Ok(at.parse()?),
 });
 
 // A weekday is a `java.time.DayOfWeek` in Kotlin, numbered the same way.
