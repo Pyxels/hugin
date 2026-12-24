@@ -2,7 +2,6 @@ package de.hugin.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +23,10 @@ import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 
-/** The header of a main screen: the feather, the title, a line under it and [action] at the end. */
+/**
+ * The header of a main screen: the feather, the title, a line under it and [action] at the end or
+ * below.
+ */
 @Composable
 fun MainHeader(
     title: String,
@@ -38,7 +40,17 @@ fun MainHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Feather()
-        Column(Modifier.weight(1f)) {
+        StartAndEnd(
+            Modifier.weight(1f),
+            end = {
+                Row(
+                    Modifier.padding(start = Space.gap),
+                    horizontalArrangement = Arrangement.spacedBy(Space.gap),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = action,
+                )
+            },
+        ) {
             Text(
                 title,
                 Modifier.semantics { heading() },
@@ -52,7 +64,6 @@ fun MainHeader(
                 )
             }
         }
-        action()
     }
 }
 

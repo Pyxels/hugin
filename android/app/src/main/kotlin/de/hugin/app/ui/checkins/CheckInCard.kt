@@ -1,6 +1,7 @@
 package de.hugin.app.ui.checkins
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -112,7 +113,7 @@ private fun DueCard(
         // After midnight it is still about the day before.
         if (card.day != today) About(card.day.long())
         About(stringResource(if (isBegun) R.string.check_in_go_on else R.string.check_in_about))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onDismiss, contentPadding = PaddingValues()) {
                 Text(stringResource(R.string.check_in_dismiss))
             }
