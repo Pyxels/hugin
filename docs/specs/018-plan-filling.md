@@ -1,0 +1,42 @@
+---
+status: ready
+---
+
+# Filling plan weeks
+
+Hugin fills the days of a week from a typical week and fits them to the week's targets. All of it is fixed calculation, without Claude: the same input always gives the same week.
+
+## Behaviour
+
+Typical weeks
+- A typical week has a name, such as "Build", and workouts on weekdays. One easy workout can be the long one. Each week of the plan names the typical week it uses, or none and stays as it is.
+
+Filling
+- A week is filled when it is given a typical week, or when its targets, its typical week or a key date in it change. Only days after today are filled.
+- On a race day the race is the only workout. On days without running, runs and hikes are left out.
+- The long workout takes the longest day of the week as its distance; its time grows with it.
+- Hard workouts, strength, bike and races keep their size. The hours still missing are spread over the other easy runs and hikes in proportion to their usual time, and the climbing over the easy workouts that usually have some, the long one included.
+- Times are rounded to 5 minutes, climbing to 50 m. No workout but the long one gets less than half or more than one and a half times its usual size. What then does not fit is said in the week: "1 h 20 less than the target".
+
+Own changes
+- A workout that was added, changed, moved or deleted by hand in days to come is an own change. If a week with own changes is to be filled again, Hugin asks each time: keep them, and fit only the others, or fill the whole week anew.
+- When a typical week changes, it asks once for all weeks concerned and says how many have own changes.
+- A button fills the shown week anew, after a confirmation.
+
+Hints
+- In the week, never blocking: hours or climbing more than 15 % above the last week that was not lighter, and more than four weeks in a row without a lighter one.
+
+## Acceptance
+
+- [ ] Every week of the real plan with a typical week is filled, and its sums are near the targets or say what is missing.
+- [ ] Changing a target, a typical week or a key date refits the week; own changes are kept or replaced as answered, and past days and today never change.
+- [ ] Rust tests cover spreading, rounding, limits, races, days without running, own changes and both hints.
+
+## Out of scope
+
+- Claude: the coach will later propose changes to targets, dates and workouts, which you accept one by one; the calculation here then fits the rest.
+- Easier days around a race, moving workouts by itself, changing a week because of how you feel.
+
+## Design
+
+- Derived from the plan screen (017).
