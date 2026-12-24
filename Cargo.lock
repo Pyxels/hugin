@@ -945,6 +945,7 @@ dependencies = [
  "hugin-habits",
  "hugin-nutrition",
  "hugin-store",
+ "hugin-training",
  "jiff",
  "thiserror 2.0.23",
  "uniffi",
@@ -1008,6 +1009,19 @@ dependencies = [
  "jiff",
  "rusqlite",
  "thiserror 2.0.23",
+]
+
+[[package]]
+name = "hugin-training"
+version = "0.0.0"
+dependencies = [
+ "hugin-store",
+ "jiff",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.23",
+ "uuid",
 ]
 
 [[package]]

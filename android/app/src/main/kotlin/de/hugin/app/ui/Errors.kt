@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.R
 import de.hugin.bridge.BridgeException
+import de.hugin.bridge.PlanFileProblem
+import de.hugin.bridge.PlanNumber
 
 /** Why a write was refused, in the words of the form that shows it. */
 @Composable
@@ -62,5 +64,38 @@ fun BridgeException.text(): String =
         is BridgeException.ClaudeNotAnswering -> stringResource(R.string.claude_not_answering)
         is BridgeException.ClaudeUnusable -> stringResource(R.string.claude_unusable)
         is BridgeException.ClaudeNothingFound -> stringResource(R.string.label_not_found)
+        is BridgeException.PlanDayOutside -> stringResource(R.string.plan_day_outside)
+        is BridgeException.PlanEntryDeleted -> stringResource(R.string.plan_entry_deleted)
+        is BridgeException.PlanDateNameMissing -> stringResource(R.string.plan_date_name_missing)
+        is BridgeException.PlanDateReversed -> stringResource(R.string.plan_date_reversed)
+        is BridgeException.PlanNumberOutOfRange ->
+            stringResource(
+                when (number) {
+                    PlanNumber.WEEK_MINUTES -> R.string.plan_hours_out_of_range
+                    PlanNumber.WORKOUT_MINUTES -> R.string.plan_minutes_out_of_range
+                    PlanNumber.WEEK_LONGEST,
+                    PlanNumber.WORKOUT_DISTANCE -> R.string.plan_distance_out_of_range
+                    PlanNumber.WEEK_CLIMB,
+                    PlanNumber.WORKOUT_CLIMB -> R.string.plan_climb_out_of_range
+                },
+                high.toInt(),
+            )
+        is BridgeException.PlanFileInvalid ->
+            stringResource(R.string.plan_file_invalid, place, problem.text())
         is BridgeException.Store -> stringResource(R.string.write_failed, v1)
+    }
+
+@Composable
+private fun PlanFileProblem.text(): String =
+    when (this) {
+        is PlanFileProblem.NotJson -> stringResource(R.string.plan_file_not_json)
+        is PlanFileProblem.Missing -> stringResource(R.string.plan_file_missing)
+        is PlanFileProblem.NotUnderstood -> stringResource(R.string.plan_file_not_understood)
+        is PlanFileProblem.NotMonday -> stringResource(R.string.plan_file_not_monday)
+        is PlanFileProblem.OutOfRange ->
+            stringResource(R.string.plan_file_out_of_range, high.toInt())
+        is PlanFileProblem.Unknown -> stringResource(R.string.plan_file_unknown)
+        is PlanFileProblem.Repeated -> stringResource(R.string.plan_file_repeated)
+        is PlanFileProblem.OutsideWeeks -> stringResource(R.string.plan_file_outside_weeks)
+        is PlanFileProblem.EndsBeforeStart -> stringResource(R.string.plan_file_ends_before_start)
     }

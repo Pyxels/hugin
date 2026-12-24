@@ -27,6 +27,7 @@ mod habit_timer;
 mod habits;
 mod health;
 mod label;
+mod plan;
 mod product;
 mod recipe;
 mod settings;
@@ -41,6 +42,7 @@ use hugin_store::{Migrations, Store, StoreError, metric, setting};
 use jiff::Timestamp;
 use jiff::civil::{Date, DateTime, Time, Weekday};
 
+use crate::plan::{PlanFileProblem, PlanNumber};
 use crate::settings::Settings;
 
 uniffi::setup_scaffolding!();
@@ -73,7 +75,7 @@ uniffi::custom_type!(Weekday, i8, {
     try_lift: |day| Ok(Weekday::from_monday_one_offset(day)?),
 });
 
-const MODULES: [Migrations; 7] = [
+const MODULES: [Migrations; 8] = [
     metric::MIGRATIONS,
     setting::MIGRATIONS,
     hugin_backup::MIGRATIONS,
@@ -81,6 +83,7 @@ const MODULES: [Migrations; 7] = [
     hugin_nutrition::MIGRATIONS,
     hugin_habits::MIGRATIONS,
     hugin_checkins::MIGRATIONS,
+    hugin_training::MIGRATIONS,
 ];
 
 /// What went wrong, for the screen to say in its own words.
@@ -178,6 +181,24 @@ pub enum BridgeError {
     ClaudeUnusable { cost: f64 },
     #[error("Claude finds nothing")]
     ClaudeNothingFound { cost: f64 },
+    #[error("no week of the plan has the day")]
+    PlanDayOutside,
+    #[error("the workout or key date was deleted")]
+    PlanEntryDeleted,
+    #[error("the key date has no name")]
+    PlanDateNameMissing,
+    #[error("the key date ends before it begins")]
+    PlanDateReversed,
+    /// `high` is in what the number is entered in: hours for a week, minutes for a workout, km, and
+    /// metres of climbing.
+    #[error("the number is over {high}")]
+    PlanNumberOutOfRange { number: PlanNumber, high: u32 },
+    /// `place` names where in the file, such as "line 12" or "workouts 4, day".
+    #[error("the plan file is wrong at {place}")]
+    PlanFileInvalid {
+        place: String,
+        problem: PlanFileProblem,
+    },
 }
 
 impl From<StoreError> for BridgeError {

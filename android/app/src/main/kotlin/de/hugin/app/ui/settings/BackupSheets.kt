@@ -170,6 +170,7 @@ private fun Content.label(): String =
             Content.HABITS -> R.string.habits
             Content.CHECK_IN_DAYS -> R.string.content_check_in_days
             Content.GARMIN_DAYS -> R.string.content_garmin_days
+            Content.PLAN_WEEKS -> R.string.content_plan_weeks
         }
     )
 

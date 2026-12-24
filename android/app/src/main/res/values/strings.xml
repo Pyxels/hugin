@@ -463,6 +463,7 @@
     <string name="garmin">Garmin</string>
     <string name="content_check_in_days">Days with a check-in</string>
     <string name="content_garmin_days">Days of Garmin data</string>
+    <string name="content_plan_weeks">Weeks of the training plan</string>
     <string name="garmin_no_key">Not connected</string>
     <string name="garmin_no_key_about">With an API key from the settings of Garmin Connect, Hugin fetches your sleep, daily, HRV and activity data.</string>
     <string name="key_enter">Enter a key</string>
@@ -741,4 +742,24 @@
     <string name="icon_cookie">Cookie</string>
     <string name="icon_pencil">Pencil</string>
     <string name="icon_music">Note</string>
+
+    <string name="plan_day_outside">No week of the plan has this day.</string>
+    <string name="plan_entry_deleted">This was deleted meanwhile.</string>
+    <string name="plan_date_name_missing">Enter a name.</string>
+    <string name="plan_date_reversed">The last day is before the first.</string>
+    <string name="plan_hours_out_of_range">At most %1$,d h.</string>
+    <string name="plan_minutes_out_of_range">At most %1$,d min.</string>
+    <string name="plan_distance_out_of_range">At most %1$,d km.</string>
+    <string name="plan_climb_out_of_range">At most %1$,d m of climbing.</string>
+    <!-- The place in the file, such as "workouts 4, day", and what is wrong there. -->
+    <string name="plan_file_invalid">%1$s: %2$s</string>
+    <string name="plan_file_not_json">This is not valid JSON.</string>
+    <string name="plan_file_missing">This is missing.</string>
+    <string name="plan_file_not_understood">Hugin does not understand this value.</string>
+    <string name="plan_file_not_monday">This is not a Monday.</string>
+    <string name="plan_file_out_of_range">This is not between 0 and %1$,d.</string>
+    <string name="plan_file_unknown">Hugin does not know this name.</string>
+    <string name="plan_file_repeated">The file has this twice.</string>
+    <string name="plan_file_outside_weeks">No week of the file has this day.</string>
+    <string name="plan_file_ends_before_start">This is before the first day.</string>
 </resources>
