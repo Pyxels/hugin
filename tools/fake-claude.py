@@ -17,7 +17,7 @@ Change how it acts:  curl localhost:8098/mode/<modes joined with +>, until the n
                      grow (an answer after which the conversation is long),
                      refuse, cutoff, schema and empty (an unusable answer, each asked for twice),
                      retention (Opus is not allowed, Sonnet is), reject (401), credit, model (404),
-                     429, 500, slow (20 s for each answer)
+                     429, 500, slow (20 s for each answer), slow:<seconds>
                      none (no food or table on the photo)
 After `just clock`:  curl localhost:8098/today/<YYYY-MM-DD>, to give it the same day
 It prints every request without its key and content. A meal is always spaghetti, a label muesli.
@@ -225,8 +225,10 @@ class Claude(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        if "slow" in modes:
-            time.sleep(20)
+        print("arrived", flush=True)
+        for mode in modes:
+            if mode.startswith("slow"):
+                time.sleep(int(mode.partition(":")[2] or 20))
         if self.is_refused(request["model"]):
             return
         reason, content = answer(request)
