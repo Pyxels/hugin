@@ -2,7 +2,7 @@
 //! to.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 
 use hugin_store::{Store, activity, metric};
@@ -112,6 +112,8 @@ pub struct Progress {
     /// In a week with a typical week that is not over: how much more than the target both are
     /// together, less below 0. None if it fits. Never for the longest day.
     pub off: Option<i32>,
+    /// Whether something in it has no value, so that it may be more than it says.
+    pub lacks_some: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -184,6 +186,7 @@ pub fn week_actual(store: &Store, day: Date, today: Date) -> Result<WeekActual, 
         .iter()
         .filter(|w| in_week(w.draft.day))
         .collect();
+    let no_climb = own_without_climb(store.conn())?;
     Ok(WeekActual {
         monday,
         totals: targets.map(|(_, week)| {
@@ -198,21 +201,25 @@ pub fn week_actual(store: &Store, day: Date, today: Date) -> Result<WeekActual, 
                         || (!is_known
                             && matches!(outcome, Some(Outcome::Unknown | Outcome::NotDone)))
                 })
-                .map(|workout| Effort::planned(&workout.draft))
+                .copied()
                 .collect();
-            let planned = Sums::of(&ahead);
+            let efforts: Vec<_> = ahead.iter().map(|w| Effort::planned(&w.draft)).collect();
+            let planned = Sums::of(&efforts);
             let can_be_off = week.typical_week.is_some() && sunday_of(monday) >= today;
-            let add = |target: Option<u32>, done: Option<u32>, planned: u32, step| {
+            let add = |target: Option<u32>, done: Option<u32>, planned: u32, step, lacks_some| {
                 let total = done.unwrap_or(0) + planned;
                 // Less than a step is only rounding.
                 let off = target.filter(|target| can_be_off && total.abs_diff(*target) >= step);
                 Progress {
                     off: off.map(|target| total.cast_signed() - target.cast_signed()),
+                    lacks_some: lacks_some || (is_known && done.is_none()),
                     ..progress(target, done, planned, total)
                 }
             };
-            let ahead = planned.distances.iter();
-            let longest = longest(ahead.map(|(day, metres)| metres + done.distance_on(*day)));
+            let lacks_time = |w: &&Workout| w.draft.kind.is_on_foot() && w.draft.minutes.is_none();
+            let lacks_climb = |w: &&Workout| w.draft.kind.climbs() && no_climb.contains(&w.id);
+            let days_ahead = planned.distances.iter();
+            let longest = longest(days_ahead.map(|(day, metres)| metres + done.distance_on(*day)));
             let longest_done = self::longest(done.distances.values().copied());
             let [has_time, has_climb, has_distance] = done.is_measured;
             let known = |done, is_measured: bool| (is_known && is_measured).then_some(done);
@@ -223,12 +230,14 @@ pub fn week_actual(store: &Store, day: Date, today: Date) -> Result<WeekActual, 
                     known(done.minutes(), has_time),
                     planned.minutes(),
                     MINUTES_STEP,
+                    ahead.iter().any(lacks_time),
                 ),
                 climb: add(
                     week.climb,
                     known(done.climb(), has_climb),
                     planned.climb(),
                     CLIMB_STEP,
+                    ahead.iter().any(lacks_climb),
                 ),
                 longest: progress(
                     week.longest,
@@ -243,6 +252,16 @@ pub fn week_actual(store: &Store, day: Date, today: Date) -> Result<WeekActual, 
             .map(|days| day(monday.saturating_add(days.days())))
             .collect(),
     })
+}
+
+/// The own workouts that say no climbing. A filled one without it has none.
+fn own_without_climb(conn: &Connection) -> rusqlite::Result<HashSet<String>> {
+    conn.prepare(
+        "SELECT id FROM plan_workout
+         WHERE state = 'own' AND climb IS NULL AND deleted_at IS NULL",
+    )?
+    .query_map((), |row| row.get(0))?
+    .collect()
 }
 
 /// None for a rest and once the workout is deleted.
@@ -648,6 +667,7 @@ fn progress(target: Option<u32>, done: Option<u32>, planned: u32, total: u32) ->
             .zip(done_share)
             .map(|(all, done)| all - done),
         off: None,
+        lacks_some: false,
     }
 }
 
@@ -1338,6 +1358,25 @@ mod tests {
         assert_eq!(minutes_off(&store, day(2)), Some(15));
         // Once the week is over, nothing is planned any more.
         assert_eq!(minutes_off(&store, day(7)), None);
+    }
+
+    #[test]
+    fn an_own_workout_without_a_value_leaves_open_how_much_is_missing() {
+        let store = store();
+        add_build_week(&store);
+        save_week(&store, &edit(day(-1)), MONDAY, build(260)).unwrap();
+        let lacks = |today| {
+            let totals = week_actual(&store, MONDAY, today).unwrap().totals.unwrap();
+            [totals.minutes, totals.climb].map(|progress| progress.lacks_some)
+        };
+        assert_eq!(lacks(MONDAY), [false, false]);
+        add_workout(&store, planned(1, Kind::Run, 30));
+        assert_eq!(lacks(MONDAY), [false, true]);
+        add_workout(&store, workout(day(1), Kind::Run));
+        assert_eq!(lacks(MONDAY), [true, true]);
+        // Once they are missed, it is known what the week lacks.
+        upload(&store, day(2));
+        assert_eq!(lacks(day(2)), [false, false]);
     }
 
     #[test]

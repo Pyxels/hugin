@@ -253,7 +253,7 @@ private fun Goal(
                 )
             }
         }
-        progress.off?.let { Caption(number.offText(it)) }
+        progress.off?.let { Caption(number.offText(it, progress.lacksSome)) }
         remark?.let { Caption(it) }
     }
 }

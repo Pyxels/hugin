@@ -65,19 +65,6 @@ pub enum WeekState {
     },
 }
 
-/// What the workouts of a week add up to against its targets.
-pub(crate) struct Targets {
-    /// On foot.
-    pub minutes: Goal,
-    /// On foot and touring.
-    pub climb: Goal,
-}
-
-pub(crate) struct Goal {
-    pub target: Option<u32>,
-    pub planned: u32,
-}
-
 #[derive(Debug, PartialEq)]
 pub struct Day {
     pub day: Date,
@@ -279,25 +266,6 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
         .position(is_ahead)
         .or_else(|| items.iter().rposition(|i| matches!(i, Item::Week(_))));
     Ok(Overview { items, open_at })
-}
-
-pub(crate) fn targets(workouts: &[Workout], monday: Date, week: &WeekDraft) -> Targets {
-    let sunday = sunday_of(monday);
-    let planned = workouts.iter().map(|w| &w.draft);
-    let planned: Vec<_> = planned
-        .filter(|w| (monday..=sunday).contains(&w.day))
-        .collect();
-    let climbing = planned.iter().filter(|w| w.kind.climbs());
-    Targets {
-        minutes: Goal {
-            target: week.minutes,
-            planned: minutes_on_foot(planned.iter().copied()),
-        },
-        climb: Goal {
-            target: week.climb,
-            planned: climbing.filter_map(|w| w.climb).sum(),
-        },
-    }
 }
 
 fn minutes_on_foot<'a>(workouts: impl Iterator<Item = &'a WorkoutDraft>) -> u32 {

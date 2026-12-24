@@ -49,6 +49,8 @@ pub struct PlanProgress {
     /// In a week with a typical week that is not over: how much more than the target both are
     /// together, less below 0. None if it fits.
     pub off: Option<i32>,
+    /// Whether something in it has no value, so that `off` may be nearer to the target.
+    pub lacks_some: bool,
 }
 
 /// The shares add up to 1.
@@ -295,6 +297,7 @@ impl From<training::Progress> for PlanProgress {
             done_share: progress.done_share,
             planned_share: progress.planned_share,
             off: progress.off,
+            lacks_some: progress.lacks_some,
         }
     }
 }

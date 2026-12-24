@@ -105,11 +105,18 @@ fun PlanNumber.valueText(value: UInt): String =
             stringResource(R.string.plan_metres, showPlanNumber(this, value).short())
     }
 
-/** How far the plan is from the target: 1 h 20 less planned than the target */
+/**
+ * How far the plan is from the target: 1 h 20 less planned than the target. With [lacksSome], what
+ * is planned has more than it says.
+ */
 @Composable
-fun PlanNumber.offText(off: Int): String =
-    if (off < 0) stringResource(R.string.plan_less_than_target, valueText((-off).toUInt()))
-    else stringResource(R.string.plan_more_than_target, valueText(off.toUInt()))
+fun PlanNumber.offText(off: Int, lacksSome: Boolean): String =
+    if (off < 0) {
+        val less = if (lacksSome) R.string.plan_up_to_less else R.string.plan_less_than_target
+        stringResource(less, valueText((-off).toUInt()))
+    } else {
+        stringResource(R.string.plan_more_than_target, valueText(off.toUInt()))
+    }
 
 @Composable
 fun PlanHint.text(): String =

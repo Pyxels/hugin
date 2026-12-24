@@ -12,30 +12,104 @@ use crate::typical::TypicalWorkout;
 pub(crate) const MINUTES_STEP: u32 = 5;
 pub(crate) const CLIMB_STEP: u32 = 50;
 const DISTANCE_STEP: u32 = 100;
+/// The most climbing of the long workout, in metres per km.
+const STEEPEST: u32 = 100;
 
 pub(crate) struct Week<'a> {
     pub monday: Date,
     pub targets: &'a WeekDraft,
     /// Those of its typical week that are still to be placed.
     pub typical: Vec<&'a TypicalWorkout>,
-    /// What stays: all until today, and what the user keeps.
+    pub long: LongDay<'a>,
+    /// What else stays, as all until today does.
     pub fixed: Vec<&'a WorkoutDraft>,
+    /// What stays of what the user entered, imported or changed.
+    pub own: Vec<Own<'a>>,
     pub dates: Vec<&'a DateDraft>,
+}
+
+pub(crate) struct Own<'a> {
+    pub planned: &'a WorkoutDraft,
+    /// With the size of the activity linked to it.
+    pub done: Option<&'a WorkoutDraft>,
+}
+
+/// The longest day of a week.
+pub(crate) struct LongDay<'a> {
+    longest: Option<u32>,
+    typical: Option<(Date, &'a TypicalWorkout)>,
+}
+
+impl<'a> LongDay<'a> {
+    pub fn new(monday: Date, targets: &WeekDraft, typical: &'a [TypicalWorkout]) -> Self {
+        let typical = typical.iter().find(|workout| workout.is_long);
+        let longest = targets.longest.filter(|longest| *longest > 0);
+        Self {
+            longest: longest.or(typical.and_then(|workout| workout.distance)),
+            typical: typical.map(|workout| (workout.day_in(monday), workout)),
+        }
+    }
+
+    /// Whether an own workout is the long one: nearly as far, a hard one as far, or half as far on
+    /// its day.
+    pub fn is_like(&self, own: &WorkoutDraft) -> bool {
+        let is_its_day = self.typical.is_some_and(|(day, _)| day == own.day);
+        let percent = match own.kind {
+            _ if is_its_day => 50,
+            Kind::Run | Kind::Hike if own.is_hard => 100,
+            _ => 90,
+        };
+        let both = own.distance.zip(self.longest);
+        let is_far = |(distance, longest)| {
+            u64::from(distance) * 100 >= u64::from(longest) * percent && distance > 0
+        };
+        own.kind.is_on_foot() && both.is_some_and(is_far)
+    }
+
+    /// What an own workout counts with. A long one without its time or climbing gets what the
+    /// typical one has as far.
+    fn counted(&self, own: &Own<'_>) -> WorkoutDraft {
+        let is_long = self.is_like(own.planned);
+        let mut own = own.done.unwrap_or(own.planned).clone();
+        let Some((_, typical)) = self.typical.filter(|_| is_long) else {
+            return own;
+        };
+        if let (Some(distance), Some(before @ 1..)) = (own.distance, typical.distance) {
+            let as_far =
+                |usual, step, number: Number| Some(scaled(usual?, distance, before, step, number));
+            let minutes = || as_far(typical.minutes, MINUTES_STEP, Number::WorkoutMinutes);
+            own.minutes = own.minutes.or_else(minutes);
+            let climb = || as_far(typical.climb, CLIMB_STEP, Number::WorkoutClimb);
+            let climb = || climb().map(|climb| climb.min(steepest(distance)));
+            own.climb = own.climb.or_else(climb);
+        }
+        own
+    }
+}
+
+/// The most climbing of the long workout.
+fn steepest(distance: u32) -> u32 {
+    distance / (1000 / STEEPEST) / CLIMB_STEP * CLIMB_STEP
+}
+
+impl TypicalWorkout {
+    fn day_in(&self, monday: Date) -> Date {
+        let days = self.weekday.to_monday_zero_offset();
+        monday.saturating_add(i32::from(days).days())
+    }
 }
 
 /// Each new workout with the typical one it is from. Only days after `today` get any.
 pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout, WorkoutDraft)> {
-    let day_of = |workout: &TypicalWorkout| {
-        let days = workout.weekday.to_monday_zero_offset();
-        week.monday.saturating_add(i32::from(days).days())
-    };
+    let day_of = |workout: &TypicalWorkout| workout.day_in(week.monday);
     let is_marked = |day: Date, kind| {
         let mut dates = week.dates.iter().filter(|date| date.kind == kind);
         dates.any(|date| date.covers(day))
     };
     let races: Vec<_> = week
-        .fixed
+        .own
         .iter()
+        .map(|own| own.planned)
         .filter(|w| w.kind == Kind::Race)
         .map(|w| w.day)
         .collect();
@@ -45,14 +119,17 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
         let is_running = matches!(workout.kind, Kind::Run | Kind::Hike);
         day > today && !is_race_day && !(is_running && is_marked(day, DateKind::NoRunning))
     };
-    let placed = week.typical.iter().filter(|workout| has_place(workout));
+    let has_long = week.own.iter().any(|own| week.long.is_like(own.planned));
+    let placed = week
+        .typical
+        .iter()
+        .filter(|w| has_place(w) && !(w.is_long && has_long));
     let mut filled: Vec<_> = placed
         .map(|workout| (*workout, workout.on(day_of(workout))))
         .collect();
 
-    let longest = week.targets.longest.filter(|longest| *longest > 0);
     for (_, long) in filled.iter_mut().filter(|(typical, _)| typical.is_long) {
-        if let Some(longest) = longest {
+        if let Some(longest) = week.targets.longest.filter(|longest| *longest > 0) {
             if let (Some(minutes), Some(distance @ 1..)) = (long.minutes, long.distance) {
                 long.minutes = Some(scaled(
                     minutes,
@@ -72,22 +149,39 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
             is_running && !w.is_hard && !typical.is_long
         };
         let counted = |w: &WorkoutDraft| w.minutes.filter(|_| w.kind.is_on_foot());
-        fit(week, &mut filled, target, MINUTES_STEP, takes, counted)
-            .into_iter()
-            .for_each(|(workout, minutes)| workout.resize(minutes));
+        let most = |_: &WorkoutDraft| None;
+        fit(
+            week,
+            &mut filled,
+            target,
+            MINUTES_STEP,
+            takes,
+            counted,
+            most,
+        )
+        .into_iter()
+        .for_each(|(workout, minutes)| workout.resize(minutes));
     }
     if let Some(target) = week.targets.climb {
         let takes = |_: &TypicalWorkout, w: &WorkoutDraft| !w.is_hard;
         let counted = |w: &WorkoutDraft| w.climb.filter(|_| w.kind.climbs());
-        fit(week, &mut filled, target, CLIMB_STEP, takes, counted)
+        // Touring may be most of the target.
+        let most = |w: &WorkoutDraft| w.distance.map(steepest);
+        fit(week, &mut filled, target, CLIMB_STEP, takes, counted, most)
             .into_iter()
             .for_each(|(workout, climb)| workout.climb = Some(climb));
+    }
+    for (_, long) in filled.iter_mut().filter(|(typical, _)| typical.is_long) {
+        let most = long.distance.map(steepest);
+        long.climb = long
+            .climb
+            .map(|climb| most.map_or(climb, |most| climb.min(most)));
     }
     filled
 }
 
 /// Spreads what the week lacks of `target` over the new workouts that take some, and returns them
-/// with their new size.
+/// with their new size. `most` is what the long one may get.
 fn fit<'f>(
     week: &Week<'_>,
     filled: &'f mut [(&TypicalWorkout, WorkoutDraft)],
@@ -95,8 +189,11 @@ fn fit<'f>(
     step: u32,
     takes: impl Fn(&TypicalWorkout, &WorkoutDraft) -> bool,
     counted: impl Fn(&WorkoutDraft) -> Option<u32>,
+    most: impl Fn(&WorkoutDraft) -> Option<u32>,
 ) -> Vec<(&'f mut WorkoutDraft, u32)> {
-    let fixed: u32 = week.fixed.iter().filter_map(|w| counted(w)).sum();
+    let own = week.own.iter().map(|own| week.long.counted(own));
+    let own: u32 = own.filter_map(|w| counted(&w)).sum();
+    let fixed: u32 = week.fixed.iter().filter_map(|w| counted(w)).sum::<u32>() + own;
     let (taking, others): (Vec<_>, Vec<_>) = filled
         .iter_mut()
         .partition(|(typical, w)| takes(typical, w) && counted(w).is_some_and(|usual| usual > 0));
@@ -107,6 +204,7 @@ fn fit<'f>(
             usual: counted(w).unwrap_or_default(),
             least: None,
             is_limited: !typical.is_long,
+            most: most(w).filter(|_| typical.is_long),
         })
         .collect();
     let sizes = spread(target.saturating_sub(fixed + others), &parts, step);
@@ -159,10 +257,12 @@ mod tests {
 
     use super::*;
     use crate::fixture::{
-        add_build_week, add_date, add_typical_week, add_workout, build, edit, minutes, store,
-        typical, workout, workouts,
+        add_build_week, add_date, add_typical_week, add_workout, build, done, edit, minutes,
+        publish, store, typical, workout, workouts,
     };
-    use crate::{TypicalWorkout, save_week, week_actual};
+    use uuid::Uuid;
+
+    use crate::{Correction, TypicalWorkout, correct, save_week, week_actual};
 
     /// The week from here holds New Year.
     const MONDAY: Date = date(2026, 12, 28);
@@ -362,6 +462,187 @@ mod tests {
         // Sunday is over.
         save(&store, date(2027, 1, 3), build(200));
         assert_eq!(minutes(&store, MONDAY), fitted);
+    }
+
+    fn keep(today: Date) -> crate::Edit {
+        crate::Edit {
+            own_changes: Some(crate::OwnChanges::Keep),
+            ..edit(today)
+        }
+    }
+
+    #[test]
+    fn a_kept_long_day_takes_the_place_of_the_long_workout() {
+        let is_filled = |day, kind, distance| {
+            let store = store();
+            add_build_week(&store);
+            save(&store, BEFORE, WeekDraft::default());
+            let own = WorkoutDraft {
+                distance: Some(distance),
+                ..workout(day, kind)
+            };
+            add_workout(&store, own);
+            let draft = WeekDraft {
+                longest: Some(26_000),
+                ..build(335)
+            };
+            save_week(&store, &keep(BEFORE), MONDAY, draft).unwrap();
+            let all = workouts(&store, MONDAY);
+            let easy = [all[0].draft.minutes, all[3].draft.minutes];
+            // It counts with 175 minutes, the usual ones of 26 km, or as itself.
+            if kind != Kind::Bike && distance == 26_000 {
+                assert_eq!(easy, [Some(40), Some(60)]);
+            }
+            all.iter().any(|w| w.draft.minutes == Some(175))
+        };
+        let [saturday, sunday] = [date(2027, 1, 2), date(2027, 1, 3)];
+        assert!(!is_filled(saturday, Kind::Run, 26_000));
+        assert!(!is_filled(saturday, Kind::Hike, 23_400));
+        assert!(is_filled(saturday, Kind::Run, 23_300));
+        assert!(!is_filled(sunday, Kind::Run, 13_000));
+        assert!(is_filled(sunday, Kind::Run, 12_900));
+        assert!(is_filled(sunday, Kind::Bike, 60_000));
+    }
+
+    #[test]
+    fn a_hard_run_takes_the_place_of_the_long_one_only_if_it_is_as_far() {
+        let is_filled = |kind, is_hard, distance| {
+            let store = store();
+            add_build_week(&store);
+            save(&store, BEFORE, WeekDraft::default());
+            let own = WorkoutDraft {
+                is_hard,
+                distance: Some(distance),
+                minutes: Some(57),
+                ..workout(date(2027, 1, 2), kind)
+            };
+            add_workout(&store, own);
+            let draft = WeekDraft {
+                longest: Some(11_000),
+                ..build(300)
+            };
+            save_week(&store, &keep(BEFORE), MONDAY, draft).unwrap();
+            let mut all = workouts(&store, MONDAY).into_iter();
+            all.any(|w| w.draft.distance == Some(11_000) && w.draft.minutes != Some(57))
+        };
+        assert!(is_filled(Kind::Run, true, 10_900));
+        assert!(!is_filled(Kind::Run, true, 11_000));
+        assert!(!is_filled(Kind::Run, false, 10_000));
+        assert!(!is_filled(Kind::Race, true, 10_000));
+    }
+
+    #[test]
+    fn a_linked_long_run_stays_the_long_one_and_counts_as_it_was_done() {
+        let store = store();
+        add_build_week(&store);
+        save(&store, BEFORE, WeekDraft::default());
+        let own = WorkoutDraft {
+            minutes: Some(175),
+            distance: Some(26_000),
+            climb: Some(0),
+            ..workout(date(2027, 1, 2), Kind::Run)
+        };
+        let id = add_workout(&store, own);
+        publish(&store, &done(1, MONDAY, "running", 75, 12_000));
+        correct(&store, Uuid::now_v7(), 1, &id, Correction::Link(1)).unwrap();
+        let draft = WeekDraft {
+            longest: Some(26_000),
+            ..build(235)
+        };
+        save_week(&store, &keep(BEFORE), MONDAY, draft).unwrap();
+        // 60 hard minutes and 75 done leave 100.
+        let filled = [(2, 40), (3, 60), (4, 30), (5, 60), (6, 90), (6, 175)];
+        assert_eq!(minutes(&store, MONDAY), filled);
+    }
+
+    #[test]
+    fn climbing_the_user_entered_counts_as_it_is() {
+        let store = store();
+        let long = TypicalWorkout {
+            is_long: true,
+            ..typical(Weekday::Sunday, Kind::Run, 150, 20_000, 1500)
+        };
+        let easy = |day| typical(day, Kind::Run, 60, 9000, 300);
+        let all = vec![easy(Weekday::Tuesday), easy(Weekday::Thursday), long];
+        add_typical_week(&store, "Build", all);
+        save(&store, BEFORE, WeekDraft::default());
+        let hike = WorkoutDraft {
+            distance: Some(20_000),
+            climb: Some(2500),
+            ..workout(date(2027, 1, 2), Kind::Hike)
+        };
+        add_workout(&store, hike);
+        let draft = WeekDraft {
+            climb: Some(3100),
+            longest: Some(20_000),
+            ..build(400)
+        };
+        save_week(&store, &keep(BEFORE), MONDAY, draft).unwrap();
+        assert_eq!(workouts_climb(&store), [300, 300, 2500]);
+    }
+
+    #[test]
+    fn a_filled_run_never_takes_the_place_of_the_long_one() {
+        let store = store();
+        add_build_week(&store);
+        let draft = |minutes| WeekDraft {
+            longest: Some(11_000),
+            ..build(minutes)
+        };
+        save(&store, BEFORE, draft(230));
+        // On Wednesday, after its hard 10 km.
+        save(&store, date(2026, 12, 30), draft(235));
+        let long = &workouts(&store, MONDAY)[5].draft;
+        assert_eq!(long.distance, Some(11_000));
+    }
+
+    #[test]
+    fn the_long_workout_climbs_100_m_per_km_at_most() {
+        let store = store();
+        let long = TypicalWorkout {
+            is_long: true,
+            ..typical(Weekday::Sunday, Kind::Run, 100, 15_000, 150)
+        };
+        let easy = typical(Weekday::Tuesday, Kind::Run, 60, 9000, 100);
+        add_typical_week(&store, "Build", vec![easy, long]);
+        let climbs = |climb| {
+            let draft = WeekDraft {
+                climb: Some(climb),
+                longest: Some(16_000),
+                ..build(160)
+            };
+            save(&store, BEFORE, draft);
+            (workouts_climb(&store), off(&store).1)
+        };
+        assert_eq!(climbs(1700), (vec![150, 1550], None));
+        assert_eq!(climbs(3850), (vec![150, 1600], Some(-2100)));
+    }
+
+    /// The long run has 1,500 m on 20 km, so 1,200 m on 12 km, and the easy ones 150 m each, which
+    /// may become 200 m.
+    #[test]
+    fn what_the_long_workout_cannot_climb_goes_to_the_others() {
+        let store = store();
+        let long = TypicalWorkout {
+            is_long: true,
+            ..typical(Weekday::Sunday, Kind::Run, 150, 20_000, 1500)
+        };
+        let easy = |day| typical(day, Kind::Run, 60, 9000, 150);
+        let all = vec![easy(Weekday::Tuesday), easy(Weekday::Thursday), long];
+        add_typical_week(&store, "Build", all);
+        let climbs = |climb| {
+            let draft = WeekDraft {
+                climb,
+                longest: Some(12_000),
+                ..build(210)
+            };
+            save(&store, BEFORE, draft);
+            (workouts_climb(&store), off(&store).1)
+        };
+        assert_eq!(climbs(Some(1500)), (vec![150, 150, 1200], None));
+        assert_eq!(climbs(Some(1650)), (vec![200, 200, 1200], Some(-50)));
+        assert_eq!(climbs(Some(1800)), (vec![200, 200, 1200], Some(-200)));
+        assert_eq!(climbs(None), (vec![150, 150, 1200], None));
     }
 
     #[test]

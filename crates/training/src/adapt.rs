@@ -10,10 +10,11 @@ use rusqlite::{Connection, Transaction};
 use crate::TrainingError;
 use crate::actual::{Actual, How, Outcome, take_back};
 use crate::easier::unease;
-use crate::fill::{CLIMB_STEP, MINUTES_STEP};
+use crate::fill::{CLIMB_STEP, LongDay, MINUTES_STEP};
 use crate::load::{Growth, load};
-use crate::plan::{DateKind, Kind, Plan, WeekDraft, Workout, WorkoutDraft, monday_of};
+use crate::plan::{DateKind, Kind, Plan, Workout, WorkoutDraft, monday_of};
 use crate::spread::{Part, highest, spread};
+use crate::typical;
 
 /// How the body is, as a morning check-in says.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -337,12 +338,16 @@ impl Week {
         let actual = Actual::load(conn)?;
         let completing = actual.completing(&shown);
         let mut origins = origins(conn)?;
+        let typical = typical::load(conn)?.into_iter();
+        let mut typical = typical.filter(|typical| Some(&typical.id) == week.typical_week.as_ref());
+        let typical = typical.next().map(|typical| typical.draft.workouts);
+        let long = LongDay::new(monday, week, typical.as_deref().unwrap_or_default());
         let entries = plan.workouts.iter().zip(&shown);
         let entries = entries.filter(|(planned, _)| monday_of(planned.draft.day) == monday);
         let entries = entries.filter_map(|(planned, shown)| {
             let origin = origins.remove(&planned.id)?;
             Some(Entry {
-                is_flexible: is_flexible(&plan, week, &planned.draft, &origin),
+                is_flexible: is_flexible(&plan, &long, &planned.draft, &origin),
                 outcome: actual.outcome(shown, &completing, today),
                 shown: shown.draft.clone(),
                 from: overlay.from(planned),
@@ -380,11 +385,9 @@ fn origins(conn: &Connection) -> rusqlite::Result<HashMap<String, Origin>> {
     .collect()
 }
 
-fn is_flexible(plan: &Plan, week: &WeekDraft, workout: &WorkoutDraft, origin: &Origin) -> bool {
-    // One entered by hand is the long one if it is as far as the longest day, and any on the day of
-    // a race is the race.
-    let longest = week.longest.filter(|longest| *longest > 0);
-    let is_long = longest.is_some_and(|longest| workout.distance >= Some(longest));
+fn is_flexible(plan: &Plan, long: &LongDay<'_>, workout: &WorkoutDraft, origin: &Origin) -> bool {
+    // One entered by hand can be the long one, and any on the day of a race is the race.
+    let is_long = long.is_like(workout);
     let is_race = plan.has_race_on(workout.day);
     let is_easy = matches!(workout.kind, Kind::Run | Kind::Hike) && !workout.is_hard;
     is_easy && !origin.is_long && (origin.is_filled || !(is_long || is_race))
@@ -557,6 +560,7 @@ fn share_out(
             usual: *usual,
             least: Some(*planned),
             is_limited: true,
+            most: None,
         })
         .collect();
     let planned: u32 = taking.iter().map(|(_, (planned, _))| planned).sum();
@@ -635,8 +639,8 @@ mod tests {
         workouts,
     };
     use crate::{
-        Correction, Relief, Saved, TypicalWorkout, correct, delete_workout, make_easier, read,
-        refill_week, replace, save_week, save_workout, week_actual,
+        Correction, Relief, Saved, TypicalWorkout, WeekDraft, correct, delete_workout, make_easier,
+        read, refill_week, replace, save_week, save_workout, week_actual,
     };
 
     /// The week from here holds New Year.
@@ -921,7 +925,7 @@ mod tests {
         add_workout(&store, bike);
         assert_eq!(missed(&store, SUN), [TUE, THU, SAT]);
 
-        // By hand: on the day of a race, and as far as the longest day.
+        // By hand: on the day of a race, and nearly as far as the longest day.
         let run = |day, distance| WorkoutDraft {
             minutes: Some(60),
             distance: Some(distance),
@@ -935,9 +939,9 @@ mod tests {
         save_week(&store, &before(), MONDAY, draft).unwrap();
         add_date(&store, "Town Run", DateKind::Race, MONDAY, MONDAY);
         add_workout(&store, run(MONDAY, 9000));
-        add_workout(&store, run(FRI, 15_000));
+        add_workout(&store, run(FRI, 13_500));
         assert_eq!(missed(&store, SUN), [TUE, THU, SAT]);
-        add_workout(&store, run(FRI, 14_900));
+        add_workout(&store, run(FRI, 13_400));
         assert_eq!(missed(&store, SUN), [TUE, THU, FRI, SAT]);
     }
 

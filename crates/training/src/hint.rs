@@ -3,10 +3,9 @@
 use jiff::ToSpan;
 use jiff::civil::Date;
 
-use crate::plan::Plan;
-use crate::view::{Goal, targets};
+use crate::plan::{Plan, WeekDraft};
 
-/// `percent` is how much more it is than in the last week before that was not lighter.
+/// `percent` is how much more the target is than the last one before of a week that was not lighter.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Hint {
     MoreMinutes {
@@ -28,19 +27,20 @@ pub(crate) fn hints(plan: &Plan, monday: Date) -> Vec<Hint> {
     let Some((_, week)) = plan.weeks.iter().find(|(m, _)| *m == monday) else {
         return Vec::new();
     };
-    let before = plan.weeks.iter().rev();
-    let before = before
-        .filter(|(earlier, week)| *earlier < monday && !week.is_lighter)
-        .map(|(earlier, week)| targets(&plan.workouts, *earlier, week))
-        .next();
+    // A race week without targets has too little planned to compare with.
+    let percent_more = |target: fn(&WeekDraft) -> Option<u32>| {
+        let mut before = plan.weeks.iter().rev();
+        let before = before.find_map(|(earlier, week)| {
+            let counts = *earlier < monday && !week.is_lighter;
+            target(week).filter(|_| counts)
+        });
+        percent_more(target(week)?, before?)
+    };
+    let minutes = percent_more(|week| week.minutes);
+    let climb = percent_more(|week| week.climb);
     let mut hints = Vec::new();
-    if let Some(before) = before {
-        let now = targets(&plan.workouts, monday, week);
-        let minutes = percent_more(&now.minutes, &before.minutes);
-        hints.extend(minutes.map(|percent| Hint::MoreMinutes { percent }));
-        let climb = percent_more(&now.climb, &before.climb);
-        hints.extend(climb.map(|percent| Hint::MoreClimb { percent }));
-    }
+    hints.extend(minutes.map(|percent| Hint::MoreMinutes { percent }));
+    hints.extend(climb.map(|percent| Hint::MoreClimb { percent }));
     let mut weeks = 0;
     let mut at = monday;
     while plan.weeks.iter().any(|(m, w)| *m == at && !w.is_lighter) {
@@ -53,10 +53,9 @@ pub(crate) fn hints(plan: &Plan, monday: Date) -> Vec<Hint> {
     hints
 }
 
-/// None within the limit, and after a week with nothing.
-fn percent_more(now: &Goal, before: &Goal) -> Option<u32> {
-    let size = |goal: &Goal| u64::from(goal.target.unwrap_or(goal.planned));
-    let (now, before) = (size(now), size(before));
+/// None within the limit, and after nothing.
+fn percent_more(now: u32, before: u32) -> Option<u32> {
+    let (now, before) = (u64::from(now), u64::from(before));
     let is_much = before > 0 && now * 100 > before * (100 + MOST_MORE_PERCENT);
     is_much
         .then(|| ((now - before) * 100 + before / 2) / before)
@@ -99,8 +98,9 @@ mod tests {
         add(&store, 1, Some(200), 500, true);
         add(&store, 2, Some(460), 1000, false);
         add(&store, 3, Some(530), 1200, false);
-        // Without a target its workouts count.
+        // Without a target it is neither compared nor compared with, whatever its workouts.
         add(&store, 4, None, 1380, false);
+        add(&store, 5, Some(620), 1380, false);
         let long = WorkoutDraft {
             minutes: Some(620),
             ..workout(monday(4), Kind::Hike)
@@ -111,7 +111,9 @@ mod tests {
         assert_eq!(hints(&store, 2), []);
         let climb = Hint::MoreClimb { percent: 20 };
         assert_eq!(hints(&store, 3), [Hint::MoreMinutes { percent: 15 }, climb]);
-        assert_eq!(hints(&store, 4), [Hint::MoreMinutes { percent: 17 }]);
+        assert_eq!(hints(&store, 4), []);
+        let minutes = Hint::MoreMinutes { percent: 17 };
+        assert_eq!(hints(&store, 5)[0], minutes);
     }
 
     #[test]

@@ -14,10 +14,10 @@ Typical weeks
 Filling
 - A week is filled when it is given a typical week, or when its targets, its typical week or a key date in it change. Only days after today are filled.
 - On a race day the race is the only workout. It is entered by hand, never created and never replaced; when its date moves, it stays on its day. What was entered or changed by hand on a race day counts as the race. On days without running, runs and hikes are left out.
-- The long workout takes the longest day of the week as its distance; its time grows with it.
+- The long workout takes the longest day of the week as its distance; its time grows with it, and it gets at most 100 m of climbing per km. A kept run, hike or race on foot of the user takes its place if it has at least 90 % of the longest day, a hard one all of it, or any half of it on the same day; without a time or climbing it counts with the usual one.
 - Hard workouts, strength, bike and races keep their size. The hours still missing are spread over the other easy runs and hikes in proportion to their usual time, and the climbing over the easy workouts that usually have some, the long one included.
 - The distance of an easy run or hike changes with its time. Times are rounded to 5 minutes, climbing to 50 m, distances to 100 m. No workout but the long one gets less than half or more than one and a half times its usual size. What then does not fit is said in the week: "1 h 20 less than the target".
-- The week says how many workouts on foot have no time, for its hours lack them.
+- The week says how many workouts on foot have no time, for its hours lack them; what they lack is then "up to", and so is the climbing while an own workout has none.
 
 Own changes
 - A workout that was added, changed, moved or deleted by hand in days to come is an own change. If a week with own changes is to be filled again, Hugin asks each time: keep them, and fit only the others, or fill the whole week anew. Imported workouts count as own changes.
@@ -26,7 +26,7 @@ Own changes
 - A button fills the shown week anew, after a confirmation.
 
 Hints
-- In the week, never blocking: hours or climbing more than 15 % above the last week that was not lighter, and more than four weeks in a row without a lighter one.
+- In the week, never blocking: hours or climbing more than 15 % above the last week with a target that was not lighter, and more than four weeks in a row without a lighter one.
 
 ## Acceptance
 

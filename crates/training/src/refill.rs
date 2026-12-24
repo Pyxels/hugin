@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::TrainingError;
 use crate::actual::Actual;
 use crate::edit::write_workout;
-use crate::fill::{Week, fill};
+use crate::fill::{LongDay, Own, Week, fill};
 use crate::plan::{
     DateDraft, DateKind, Kind, Plan, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
     workout_of,
@@ -169,10 +169,10 @@ pub(crate) fn refill(
     Ok(Saved::Done)
 }
 
-fn write(
+fn write<'a>(
     conn: &Connection,
     edit: &Edit,
-    stock: &Stock,
+    stock: &'a Stock,
     monday: Date,
     targets: &WeekDraft,
     typical: &[TypicalWorkout],
@@ -208,14 +208,23 @@ fn write(
             })
         })
     };
+    let size = |entry: &'a Entry| entry.done.as_ref().unwrap_or(&entry.workout.draft);
+    let (own, others): (Vec<&Entry>, Vec<_>) = fixed
+        .into_iter()
+        .partition(|entry| entry.state == State::Own);
     let week = Week {
         monday,
         targets,
         typical: typical.iter().filter(|w| !is_placed(w)).collect(),
-        fixed: fixed
-            .iter()
-            .map(|entry| entry.done.as_ref().unwrap_or(&entry.workout.draft))
+        long: LongDay::new(monday, targets, typical),
+        own: own
+            .into_iter()
+            .map(|entry| Own {
+                planned: &entry.workout.draft,
+                done: entry.done.as_ref(),
+            })
             .collect(),
+        fixed: others.into_iter().map(size).collect(),
         dates: stock.dates.iter().collect(),
     };
     let filled = fill(&week, today);

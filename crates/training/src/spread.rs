@@ -1,6 +1,7 @@
 //! Spreading what is missing of a target over workouts.
 
 /// A workout that takes some of it.
+#[derive(Clone, Copy)]
 pub(crate) struct Part {
     /// Its usual size.
     pub usual: u32,
@@ -9,6 +10,8 @@ pub(crate) struct Part {
     /// Between half and one and a half times its usual size. One without limits, at most one of
     /// all, takes what the others leave.
     pub is_limited: bool,
+    /// The most one without limits takes.
+    pub most: Option<u32>,
 }
 
 /// One and a half times the usual size, in a multiple of `step`.
@@ -19,6 +22,7 @@ pub(crate) fn highest(usual: i64, step: i64) -> i64 {
 /// The new sizes, which add up to `total` as near as the limits allow: in proportion to the usual
 /// ones and in multiples of `step`. One too small for a multiple within its limits keeps its size.
 pub(crate) fn spread(total: u32, parts: &[Part], step: u32) -> Vec<u32> {
+    let again = |total, parts: &[Part]| spread(total, parts, step);
     let (total, step) = (i64::from(total), i64::from(step));
     let usual: i64 = parts.iter().map(|part| i64::from(part.usual)).sum();
     if usual == 0 {
@@ -75,6 +79,19 @@ pub(crate) fn spread(total: u32, parts: &[Part], step: u32) -> Vec<u32> {
     let left = (total - sizes.iter().sum::<i64>()).max(0);
     if let Some(open) = parts.iter().position(|part| !part.is_limited) {
         sizes[open] = (left + step / 2) / step * step;
+        let most = parts[open].most.map(|most| i64::from(most) / step * step);
+        if let Some(most) = most.filter(|most| *most < sizes[open]) {
+            // The others take what they can of the rest.
+            let others: Vec<_> = parts
+                .iter()
+                .filter(|part| part.is_limited)
+                .copied()
+                .collect();
+            let rest = u32::try_from(total - most).unwrap_or_default();
+            let mut sizes = again(rest, &others);
+            sizes.insert(open, u32::try_from(most).unwrap_or_default());
+            return sizes;
+        }
     }
     sizes
         .into_iter()
