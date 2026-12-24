@@ -5,6 +5,7 @@ use hugin_store::{Holding, Migrations, Store};
 
 mod answer;
 mod card;
+mod condition;
 #[cfg(test)]
 mod fixture;
 mod history;
@@ -19,6 +20,7 @@ pub use answer::{
     set_place, set_rating, set_tag,
 };
 pub use card::{Card, CardState, Due, Part, card, day_of, due_as_of};
+pub use condition::{Condition, condition, last_condition};
 pub use history::{Day, MonthDay, day, month};
 pub use reminder::{Alarms, Moment, needs_reminder, next_evening, next_morning, settled};
 pub use settings::{
