@@ -274,9 +274,14 @@ fun DoneFields(links: PlanWorkoutLinks, onCorrect: (PlanCorrection) -> Unit) {
     val outcome = links.outcome
     val byHand = links.byHand
     val isMarked = byHand is PlanByHand.Done
+    val isSkipped = byHand is PlanByHand.Skipped
     val isAhead = outcome is PlanOutcome.Ahead
     val hasActions =
-        links.canBeMarked || isMarked || links.isCorrected || links.choices.isNotEmpty()
+        links.canBeMarked ||
+            isMarked ||
+            isSkipped ||
+            links.isCorrected ||
+            links.choices.isNotEmpty()
     if (isAhead && !hasActions) return
     val done = (outcome as? PlanOutcome.Done)?.activity
     var isLinking by rememberSaveable { mutableStateOf(false) }
@@ -302,6 +307,7 @@ fun DoneFields(links: PlanWorkoutLinks, onCorrect: (PlanCorrection) -> Unit) {
             if (links.canBeMarked && !isMarked) {
                 Correct(R.string.plan_mark) { onCorrect(PlanCorrection.Mark) }
             }
+            if (isSkipped) Correct(R.string.plan_relief_undo) { onCorrect(PlanCorrection.Unmark) }
             if (isMarked) Correct(R.string.plan_unmark) { onCorrect(PlanCorrection.Unmark) }
             if (links.choices.isNotEmpty()) {
                 Correct(if (done == null) R.string.plan_link else R.string.plan_link_other) {

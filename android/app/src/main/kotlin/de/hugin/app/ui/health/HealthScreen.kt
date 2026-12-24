@@ -60,7 +60,12 @@ fun HealthScreen(
     onImportPlan: () -> Unit,
 ) {
     val loaded =
-        core.query(today) { Triple(today, it.healthScreen(today), it.planCard(today)) }?.value
+        core
+            .query(today) {
+                val plan = it.planCard(today) to it.planEasierDay(today)
+                Triple(today, it.healthScreen(today), plan)
+            }
+            ?.value
     val status = core.query(today) { it.garminStatus(today) }?.value
     val dailySyncedAt = status?.dailySyncedAt
     val watchData = core.query(dailySyncedAt) { it.oldWatchData(utcOffset(dailySyncedAt)) }
@@ -73,7 +78,8 @@ fun HealthScreen(
         if (loaded == null || status == null || state == null || hint == null || watchData == null)
             return@Scaffold
         val hasKey = state.expiresOn != null
-        val (day, screen, plan) = loaded
+        val (day, screen, planToday) = loaded
+        val (plan, easier) = planToday
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -109,7 +115,7 @@ fun HealthScreen(
                         }
                         AllNumbersCard(screen.cards.numbers, screen.moreNumbers, today)
                     }
-                    PlanCard(plan, day, onOpenPlan, onStart = startPlan, onImportPlan)
+                    PlanCard(core, plan, easier, day, onOpenPlan, onStart = startPlan, onImportPlan)
                     if (isShown) {
                         ActivitiesCard(
                             screen.activities,

@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Adapting the plan
@@ -23,10 +23,10 @@ Bad mornings
 
 ## Acceptance
 
-- [ ] A missed easy run is spread, a late activity takes it back, and each reason to hold back stops it with its explanation.
-- [ ] Amber, red and pain offer the right choices in both places, and each can be taken back.
-- [ ] Without check-ins, Garmin or a plan everything else works as before.
-- [ ] Rust tests cover spreading, taking back, every reason to hold back, and what is offered for which signal.
+- [x] A missed easy run is spread, a late activity takes it back, and each reason to hold back stops it with its explanation.
+- [x] Amber, red and pain offer the right choices in both places, and each can be taken back.
+- [x] Without check-ins, Garmin or a plan everything else works as before.
+- [x] Rust tests cover spreading, taking back, every reason to hold back, and what is offered for which signal.
 
 ## Out of scope
 

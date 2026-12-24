@@ -30,18 +30,42 @@ import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.PlanDateDraft
 import de.hugin.bridge.PlanOutcome
+import de.hugin.bridge.PlanWorkout
 import de.hugin.bridge.PlanWorkoutDraft
 import java.time.LocalDate
 
 /**
- * A planned workout with its [outcome], or one of a typical week, where one can be the long one.
- * Without [onClick] the card around it is the button.
+ * A planned workout with what was added for others, what was planned if it is no longer that, and
+ * its [outcome].
+ */
+@Composable
+fun WorkoutRow(
+    workout: PlanWorkout,
+    outcome: PlanOutcome?,
+    onClick: (() -> Unit)? = null,
+) {
+    val more: @Composable () -> Unit = {
+        workout.added?.text()?.let { Caption(it) }
+        workout.plannedText()?.let { Caption(it) }
+        outcome?.let { OutcomeLine(it) }
+    }
+    val draft = workout.draft
+    WorkoutRow(
+        if (workout.isEased) draft.copy(note = null) else draft,
+        more = more,
+        onClick = onClick,
+    )
+}
+
+/**
+ * A workout, or one of a typical week, where one can be the long one. Without [onClick] the card
+ * around it is the button.
  */
 @Composable
 fun WorkoutRow(
     workout: PlanWorkoutDraft,
     isLong: Boolean = false,
-    outcome: PlanOutcome? = null,
+    more: @Composable () -> Unit = {},
     onClick: (() -> Unit)? = null,
 ) {
     val long = if (isLong) listOf(stringResource(R.string.plan_long)) else listOf()
@@ -51,9 +75,8 @@ fun WorkoutRow(
         long + workout.details(),
         workout.note,
         onClick,
-    ) {
-        outcome?.let { OutcomeLine(it) }
-    }
+        more,
+    )
 }
 
 @Composable

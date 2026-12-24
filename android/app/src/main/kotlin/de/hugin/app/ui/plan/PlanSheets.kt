@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -178,6 +179,27 @@ private fun WeekFields(
     }
 }
 
+/** What a form began with is kept with its input: only what differs from it is saved. */
+private val DraftSaver =
+    listSaver<PlanWorkoutDraft, Any?>(
+        save = {
+            val sizes = listOf(it.minutes, it.distance, it.climb).map { size -> size?.toInt() }
+            listOf(it.day, it.kind, it.isHard, it.note) + sizes
+        },
+        restore = {
+            val sizes = it.drop(4).map { size -> (size as Int?)?.toUInt() }
+            PlanWorkoutDraft(
+                day = it[0] as LocalDate,
+                kind = it[1] as PlanWorkoutKind,
+                isHard = it[2] as Boolean,
+                minutes = sizes[0],
+                distance = sizes[1],
+                climb = sizes[2],
+                note = it[3] as String?,
+            )
+        },
+    )
+
 /** Changes, moves or deletes the workout [id], or adds one on [day]. */
 @Composable
 fun WorkoutSheet(core: Core, id: String?, day: LocalDate, onClose: () -> Unit) {
@@ -185,34 +207,35 @@ fun WorkoutSheet(core: Core, id: String?, day: LocalDate, onClose: () -> Unit) {
         if (id == null) null
         else
             core.query(id) { hugin ->
-                hugin.planWorkout(id, LocalDate.now())?.let {
-                    it.draft to hugin.planWorkoutLinks(id, LocalDate.now())
-                }
+                val today = LocalDate.now()
+                hugin.planWorkout(id, today)?.let { it to hugin.planWorkoutLinks(id, today) }
             }
+    val workout = if (id == null) null else (loaded.start(onClose) ?: return).first
     val start =
-        if (id == null) {
-            PlanWorkoutDraft(
-                day = day,
-                kind = PlanWorkoutKind.RUN,
-                isHard = false,
-                minutes = null,
-                distance = null,
-                climb = null,
-                note = null,
-            )
-        } else {
-            loaded.start(onClose)?.first ?: return
+        rememberSaveable(saver = DraftSaver) {
+            workout?.draft
+                ?: PlanWorkoutDraft(
+                    day = day,
+                    kind = PlanWorkoutKind.RUN,
+                    isHard = false,
+                    minutes = null,
+                    distance = null,
+                    climb = null,
+                    note = null,
+                )
         }
-    WorkoutFields(core, id, start, loaded?.value?.second, onClose)
+    val changes = workout?.let { listOfNotNull(it.added?.text(), it.plannedText()) }.orEmpty()
+    WorkoutFields(core, id, start, changes, loaded?.value?.second, onClose)
 }
 
-/** The [links] are those of the workout as it was saved. */
+/** It starts as the week shows it, with the [changes] to the plan. The [links] are as saved. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WorkoutFields(
     core: Core,
     id: String?,
     start: PlanWorkoutDraft,
+    changes: List<String>,
     links: PlanWorkoutLinks?,
     onClose: () -> Unit,
 ) {
@@ -257,6 +280,7 @@ private fun WorkoutFields(
                 writer.write({ it.correctPlanWorkout(id, correction) }) { false }
             }
         }
+        if (changes.isNotEmpty()) Column { changes.forEach { Caption(it) } }
         WorkoutInputs(input, writer.error, onEdited = { writer.error = null })
     }
     if (pickingDay) {

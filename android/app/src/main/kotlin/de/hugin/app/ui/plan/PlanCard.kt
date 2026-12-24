@@ -16,26 +16,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.NoneText
+import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.app.ui.components.StartAndEnd
+import de.hugin.app.ui.components.ignoringTapsAfter
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.PlanCard
+import de.hugin.bridge.PlanEasierDay
 import de.hugin.bridge.PlanRace
 import java.time.LocalDate
 
 /**
- * Today's workouts, or the next ones, the next race, and whether the load rises too fast. Without a
- * [plan] it offers to make one.
+ * Today's workouts with what makes them [easier], or the next ones, the next race, and whether the
+ * load rises too fast. Without a [plan] it offers to make one.
  */
 @Composable
 fun PlanCard(
+    core: Core,
     plan: PlanCard?,
+    easier: PlanEasierDay,
     today: LocalDate,
     onOpen: () -> Unit,
     onStart: () -> Unit,
@@ -45,7 +51,8 @@ fun PlanCard(
         NoPlanCard(onStart, onImport)
         return
     }
-    HuginCard(onClick = onOpen) {
+    // The second of a double tap must reach neither another button nor the card.
+    HuginCard(Modifier.ignoringTapsAfter(easier, SETTLE_MILLIS), onOpen) {
         val day = plan.workouts.firstOrNull()?.workout?.draft?.day
         StartAndEnd(
             end = {
@@ -61,7 +68,15 @@ fun PlanCard(
             CardLabel(R.drawable.ic_run, stringResource(R.string.plan))
         }
         if (plan.workouts.isEmpty()) NoneText(stringResource(R.string.plan_none_ahead))
-        Column { plan.workouts.forEach { WorkoutRow(it.workout.draft, outcome = it.outcome) } }
+        Column {
+            plan.workouts.forEach { (workout, outcome) ->
+                WorkoutRow(workout, outcome)
+                easier.workouts
+                    .find { it.workout.id == workout.id }
+                    ?.let { EasierButtons(core, it) }
+            }
+        }
+        if (easier.isRaceAtRisk) RaceCare()
         plan.race?.let { Race(it, today) }
         plan.tooFast?.let { TooFast(it) }
     }

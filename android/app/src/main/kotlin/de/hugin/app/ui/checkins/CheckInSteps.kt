@@ -58,12 +58,15 @@ import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.Label
+import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.app.ui.components.SwitchRow
+import de.hugin.app.ui.components.ignoringTapsAfter
 import de.hugin.app.ui.food.icon
 import de.hugin.app.ui.food.label
 import de.hugin.app.ui.habits.HabitCircle
 import de.hugin.app.ui.habits.TimerControls
 import de.hugin.app.ui.habits.circleInset
+import de.hugin.app.ui.plan.EasierDay
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.CheckInMark
 import de.hugin.app.ui.theme.IconSize
@@ -78,6 +81,7 @@ import de.hugin.bridge.CheckInTag
 import de.hugin.bridge.DayMark
 import de.hugin.bridge.HabitRow
 import de.hugin.bridge.Meal
+import de.hugin.bridge.PlanEasierDay
 import de.hugin.bridge.WeightForm
 import java.time.LocalDate
 
@@ -386,6 +390,7 @@ internal fun ResultStep(
     garmin: Garmin,
     timer: TimerControls,
     sheet: CheckInSheet,
+    easier: PlanEasierDay?,
     day: LocalDate,
     today: LocalDate,
 ) {
@@ -393,7 +398,13 @@ internal fun ResultStep(
     val signal = sheet.signal
     val garminState = access
     val checkIn = sheet.checkIn?.takeIf { it.isFinished }
-    if (checkIn != null) {
+    if (checkIn == null) return
+    Column(
+        // The signal comes with a sync and brings offers, and each choice puts another in its
+        // place.
+        Modifier.ignoringTapsAfter(signal?.level to easier, SETTLE_MILLIS),
+        verticalArrangement = Arrangement.spacedBy(Space.gap),
+    ) {
         if (signal != null) {
             SignalView(signal)
         } else if (garminState?.expiresOn != null) {
@@ -411,6 +422,7 @@ internal fun ResultStep(
                 style = MaterialTheme.typography.titleMedium,
             )
         }
+        easier?.let { EasierDay(core, it) }
         if (sheet.habits.isEmpty()) {
             About(
                 stringResource(

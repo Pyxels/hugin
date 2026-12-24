@@ -57,22 +57,23 @@ import java.time.LocalDate
 @Composable
 fun PlanWeekPage(core: Core, monday: LocalDate, today: LocalDate, actions: PlanActions) {
     // Composed with its cards only: an empty column would forget how far it was scrolled.
-    val (week, actual, load) =
+    val (week, actual, ofToday) =
         core
             .query(monday, today) {
                 val isThisWeek = monday == mondayOf(weekPage(today))
                 Triple(
                     it.planWeek(monday, today),
                     it.planWeekActual(monday, today),
-                    if (isThisWeek) it.planLoad(today) else null,
+                    if (isThisWeek) it.planLoad(today) to it.planAdapting(today) else null,
                 )
             }
             ?.value ?: return
+    val (load, adapting) = ofToday ?: (null to null)
     val state = week.state
     Column(
         Modifier.fillMaxSize()
             // Another card takes the place of the one with the button.
-            .ignoringTapsAfter(state.javaClass, SETTLE_MILLIS)
+            .ignoringTapsAfter(state.javaClass to adapting?.isPutBack, SETTLE_MILLIS)
             .verticalScroll(rememberScrollState())
             .padding(start = Space.screen, end = Space.screen, bottom = Space.screen),
         verticalArrangement = Arrangement.spacedBy(Space.gap),
@@ -107,11 +108,14 @@ fun PlanWeekPage(core: Core, monday: LocalDate, today: LocalDate, actions: PlanA
                 )
         }
         val isInPlan = state is PlanWeekState.InPlan
+        adapting?.let { AdaptingCard(it, today) { actions.onOpen(PlanSheet.UndoAdapting(today)) } }
         load?.let { LoadCard(it) }
         if (isInPlan) actual.easyShare?.let { EasyShareCard(it) }
         week.days.zip(actual.days).forEach { (day, done) ->
             if (isInPlan || day.dates.isNotEmpty()) {
-                key(day.day) { DayCard(day, done, isInPlan, today, actions) }
+                key(day.day) {
+                    DayCard(day, done, isInPlan, today, actions)
+                }
             }
         }
         OutlinedButton(
@@ -289,7 +293,7 @@ private fun DayCard(
         }
         MovingRows(done.workouts, { it.workout.id }) {
             val outcome = it.outcome
-            WorkoutRow(it.workout.draft, outcome = outcome) {
+            WorkoutRow(it.workout, outcome) {
                 actions.onOpen(PlanSheet.Workout(it.workout.id, day.day))
             }
             (outcome as? PlanOutcome.Done)?.activity?.let { activity ->

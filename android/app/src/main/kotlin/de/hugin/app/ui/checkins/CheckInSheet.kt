@@ -53,6 +53,7 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.CheckInAnswer
+import de.hugin.bridge.CheckInPart
 import de.hugin.bridge.CheckInStep
 import de.hugin.bridge.Hugin
 import de.hugin.bridge.Meal
@@ -81,7 +82,14 @@ fun CheckInSheet(
 ) {
     val (day, part, step) = checkIn
     val today = now.toLocalDate()
-    val sheet = core.query(day, part, now) { it.checkInSheet(day, part, now) }?.value
+    val loaded =
+        core
+            .query(day, part, now) {
+                val hasOffers = part == CheckInPart.MORNING && day == today
+                it.checkInSheet(day, part, now) to if (hasOffers) it.planEasierDay(today) else null
+            }
+            ?.value
+    val sheet = loaded?.first
     val state = rememberHuginSheetState()
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -254,7 +262,8 @@ fun CheckInSheet(
                             NoteStep(core, day, sheet.checkIn?.note.orEmpty(), ::onAnswer)
                         CheckInStep.OPEN ->
                             OpenStep(core, timer, sheet, day, today, onAddFood, onNext = onSkip)
-                        CheckInStep.RESULT -> ResultStep(core, garmin, timer, sheet, day, today)
+                        CheckInStep.RESULT ->
+                            ResultStep(core, garmin, timer, sheet, loaded.second, day, today)
                     }
                     error?.let { ErrorText(it.text()) }
                 }

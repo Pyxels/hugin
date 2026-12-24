@@ -818,6 +818,35 @@
     <string name="plan_outcome_unknown">Not known whether it was done</string>
     <!-- An activity that was not planned -->
     <string name="plan_extra">Extra</string>
+    <string name="plan_adapting">Missed training</string>
+    <!-- A time, climbing or both, and the days: 35 min from Tuesday added -->
+    <string name="plan_added_from">%1$s from %2$s added</string>
+    <string name="plan_added">%1$s added</string>
+    <!-- The last two of a list: Tuesday and Thursday -->
+    <string name="plan_and">%1$s and %2$s</string>
+    <!-- A time, climbing or both: 1 h 20 left out -->
+    <string name="plan_left_out">%1$s left out, as it does not fit in this week</string>
+    <string name="plan_held_back">What you missed on %1$s is not added right now.</string>
+    <string name="plan_held_back_more">Nothing more is added right now.</string>
+    <string name="plan_held_amber">Your signal today is amber.</string>
+    <string name="plan_held_amber_on">Your last signal, on %1$s, was amber.</string>
+    <string name="plan_held_red">Your signal today is red.</string>
+    <string name="plan_held_red_on">Your last signal, on %1$s, was red.</string>
+    <string name="plan_held_pain">You had noticeable pain in your last morning check-in.</string>
+    <string name="plan_held_load">Your training load is too high.</string>
+    <string name="plan_as_planned">You put this week back as it was planned</string>
+    <string name="plan_rest_as_planned">The rest of the week is as it was planned</string>
+    <string name="plan_undo_adapting">Put the week back</string>
+    <string name="plan_undo_adapting_question">Put this week back as it was planned? For the rest of the week, nothing you miss is added to other days.</string>
+    <!-- The sizes from before: Planned: 45 min, 7 km -->
+    <string name="plan_planned_size">Planned: %1$s</string>
+    <string name="plan_planned_hard_note">Planned as hard: %1$s</string>
+    <string name="plan_planned_hard">Planned as hard</string>
+    <string name="plan_training_today">Training today</string>
+    <string name="plan_relief_easy">Make it easy</string>
+    <string name="plan_relief_rest">Rest instead</string>
+    <string name="plan_relief_undo">Take it back</string>
+    <string name="plan_race_care">Take care in the race today.</string>
     <string name="plan_what_was_done">What was done</string>
     <string name="plan_linked">Linked by hand</string>
     <string name="plan_link">Link an activity</string>

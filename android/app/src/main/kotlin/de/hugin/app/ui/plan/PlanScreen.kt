@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import de.hugin.app.Core
 import de.hugin.app.R
+import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.MovingScreens
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SETTLE_MILLIS
@@ -69,6 +70,9 @@ sealed interface PlanSheet : Serializable {
 
     /** The question before the week is filled anew from [typicalWeek]. */
     data class Refill(override val day: LocalDate, val typicalWeek: String) : PlanSheet
+
+    /** The question before this week no longer makes up for what was missed. */
+    data class UndoAdapting(override val day: LocalDate) : PlanSheet
 }
 
 /** What the cards of the plan lead to. */
@@ -178,6 +182,13 @@ fun PlanScreen(core: Core, today: LocalDate, onBack: () -> Unit, onImport: () ->
         null -> {}
         is PlanSheet.Week -> WeekSheet(core, open.day, close)
         is PlanSheet.Refill -> RefillDialog(core, open.day, open.typicalWeek, close)
+        is PlanSheet.UndoAdapting ->
+            DeleteDialog(
+                stringResource(R.string.plan_undo_adapting_question),
+                onDelete = { core.send { it.putBackPlanWeek(open.day) } },
+                close,
+                action = stringResource(R.string.plan_undo_adapting),
+            )
         is PlanSheet.Workout ->
             key(open.id.orEmpty()) { WorkoutSheet(core, open.id, open.day, close) }
         is PlanSheet.Climb -> key(open.id) { ClimbSheet(core, open.id, close) }
