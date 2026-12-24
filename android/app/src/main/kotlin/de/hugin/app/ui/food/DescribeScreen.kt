@@ -51,11 +51,12 @@ import de.hugin.app.ui.ClaudeNote
 import de.hugin.app.ui.claudeCost
 import de.hugin.app.ui.claudeErrorText
 import de.hugin.app.ui.components.DeleteDialog
+import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.CameraView
-import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.ingredientTotals
@@ -324,19 +325,10 @@ private fun MealList(
     }
     IngredientsCard(foods, stringResource(R.string.describe_none))
     TotalsCard(remember(foods.foods) { ingredientTotals(foods.list) }) {
-        Text(
-            stringResource(R.string.describe_total),
-            color = Palette.muted,
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        Label(stringResource(R.string.describe_total))
     }
     (reader.logged as? LogMessage.Refused)?.let {
-        Text(
-            it.error.text(),
-            Modifier.padding(horizontal = Space.tight),
-            color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        ErrorText(it.error.text(), Modifier.padding(horizontal = Space.tight))
     }
     Button(
         onLog,
