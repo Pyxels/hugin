@@ -3,7 +3,7 @@
 The look is Calm: light theme only, white cards on a soft green-grey ground, Manrope, one teal accent. Canvas: <https://claude.ai/artifact/2cXep9YqQBMHijpsL9KrWt>.
 
 - `tokens.json`: colours, type, spacing, radii, chart marks. Sizes in dp and sp.
-- `screens/<name>.html`: the screen at 390 x 844. `screens/<name>.png`: its render (headless Chromium, same size).
+- `screens/<name>.html`: the screen at 390 x 844. `screens/<name>.png`: its render (`nix shell nixpkgs#chromium -c chromium --headless --window-size=390,844 --force-device-scale-factor=2 --screenshot=<name>.png <name>.html`).
 - `icon.svg`: the app icon, a white feather on `text`. Its path is the launcher foreground and the in-app mark.
 
 ## Navigation

@@ -26,8 +26,8 @@ fmt:
     prek run --all-files > /dev/null || prek run --all-files
 
 # Release APK, signed with the release key when set, else the debug key: android/app/build/outputs/apk/release
-apk:
-    cd android && gradle --console=plain assembleRelease
+apk abi=env("HUGIN_ABI", ""):
+    cd android && HUGIN_ABI={{ abi }} gradle --console=plain assembleRelease
     ls -lh android/app/build/outputs/apk/release/*.apk
 
 # Runs the emulator until `just emulator-stop`, headless unless other flags are given; the first run downloads it and creates its device
@@ -144,6 +144,10 @@ seed sql:
     @adb -s emulator-5554 wait-for-device
     @adb -s emulator-5554 shell "sqlite3 /data/data/de.hugin.app.debug/files/hugin.db" <<< {{ quote("PRAGMA foreign_keys = ON; " + sql) }}
     @adb -s emulator-5554 shell {{ open }} > /dev/null
+
+# Loads a year of made-up data up to today into the emulator, replacing what is there
+seed-year:
+    @{{ just_executable() }} seed "$(cat tools/seed-year.sql)"
 
 # Deletes all data of the debug app on the emulator with its exports and stops it, for a clean start
 reset:

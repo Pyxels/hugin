@@ -1,0 +1,36 @@
+-- A year of made-up data up to today, for the emulator: `just seed-year`. Replaces what is there.
+DELETE FROM habit_day; DELETE FROM habit_rule; DELETE FROM habit; DELETE FROM food_entry; DELETE FROM weight_entry; DELETE FROM target; DELETE FROM expenditure; DELETE FROM food_day; DELETE FROM checkin_chosen_tag; DELETE FROM checkin; DELETE FROM daily_metric; DELETE FROM recipe_ingredient; DELETE FROM recipe; DELETE FROM checkin_dismissed;
+CREATE TEMP TABLE d AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<370) SELECT i, date(date('now','localtime'),'-'||i||' days') day FROM n;
+INSERT INTO weight_entry SELECT printf('01900000-0000-7000-8001-%012x',i),day,80000+i*12+abs(random()%600),0,NULL FROM d;
+INSERT INTO habit(id,name,icon,created_day,updated_at,counts_earlier) VALUES
+('01900000-0000-7000-8002-000000000001','Read','book',date('now','localtime','-366 days'),0,0),
+('01900000-0000-7000-8002-000000000002','Stretch','heart',date('now','localtime','-366 days'),0,0),
+('01900000-0000-7000-8002-000000000003','Drink water','water',date('now','localtime','-366 days'),0,0),
+('01900000-0000-7000-8002-000000000004','Meditate','moon',date('now','localtime','-366 days'),0,0),
+('01900000-0000-7000-8002-000000000005','Gym','dumbbell',date('now','localtime','-366 days'),0,0),
+('01900000-0000-7000-8002-000000000006','No sweets','cookie',date('now','localtime','-366 days'),0,0),
+('01900000-0000-7000-8002-000000000007','Journal','pencil',date('now','localtime','-366 days'),0,0),
+('01900000-0000-7000-8002-000000000008','Walk','steps',date('now','localtime','-366 days'),0,0);
+INSERT INTO habit_rule(id,habit_id,from_day,kind,target,unit,schedule,schedule_value,archived,updated_at,source)
+SELECT replace(id,'8002','8003'),id,date('now','localtime','-366 days'),
+ CASE icon WHEN 'water' THEN 'count' WHEN 'moon' THEN 'timed' WHEN 'steps' THEN 'count' ELSE 'yes_no' END,
+ CASE icon WHEN 'water' THEN 8 WHEN 'moon' THEN 10 WHEN 'steps' THEN 8000 ELSE 1 END,
+ CASE icon WHEN 'water' THEN 'glasses' WHEN 'steps' THEN 'steps' ELSE '' END,
+ CASE icon WHEN 'dumbbell' THEN 'times_a_week' ELSE 'daily' END, CASE icon WHEN 'dumbbell' THEN 3 ELSE 0 END,0,0,
+ CASE icon WHEN 'steps' THEN 'steps' END FROM habit;
+INSERT INTO habit_day(id,habit_id,day,amount,updated_at) SELECT printf('01900000-0000-7000-%04x-%012x',0x8100+row_number() OVER (PARTITION BY d.i),d.i),h.id,d.day,r.target,0
+ FROM d JOIN habit h JOIN habit_rule r ON r.habit_id=h.id WHERE h.icon<>'steps' AND (d.i*7+h.rowid*5)%11<9 AND (h.icon<>'dumbbell' OR d.i%2=0) AND d.i<366;
+CREATE TEMP TABLE f(meal,name,kcal,p,c,f,fi,su,sa,g,k);
+INSERT INTO f VALUES('breakfast','Oats',370,13,59,7,10,1,0.02,80,1),('breakfast','Skyr',63,11,4,0.2,0,4,0.1,250,2),('breakfast','Blueberries',46,0.6,9.5,0.4,3,8,0,125,3),('lunch','Lentil soup',95,6,13,2,4,2,0.9,450,4),('lunch','Rye bread',220,6,43,1.2,8,2,1.2,90,5),('dinner','Pasta',355,12.5,71,1.8,3,3,0.02,120,6),('dinner','Tomato sauce',52,1.5,7,1.9,1.6,6,0.9,200,7),('dinner','Parmesan',402,35,0,29,0,0,1.6,30,8),('snacks','Banana',90,1.1,20,0.3,2.3,17,0,120,9),('snacks','Almonds',610,24,6,53,11,5,0.02,30,10);
+INSERT INTO own_food SELECT printf('01900000-0000-7000-8004-%012x',k),name,'g',kcal,p,c,f,fi,su,sa,0,NULL,NULL FROM f WHERE true ON CONFLICT DO NOTHING;
+INSERT INTO food_entry(id,day,meal,food,name,base,kcal,protein,carbs,fat,fibre,sugar,salt,quantity,updated_at)
+ SELECT printf('01900000-0000-7000-%04x-%012x',0x8200+f.k,d.i),d.day,f.meal,'own:'||printf('01900000-0000-7000-8004-%012x',k),f.name,'g',kcal,p,c,f,fi,su,sa,g+abs(random()%30),0 FROM d JOIN f WHERE (d.i<>3 OR f.k=1);
+INSERT INTO food_entry(id,day,meal,food,name,base,kcal,protein,carbs,fat,fibre,sugar,salt,quantity,updated_at)
+ SELECT printf('01900000-0000-7000-%04x-%012x',0x8200+f.k,0),date('now','localtime'),f.meal,'own:'||printf('01900000-0000-7000-8004-%012x',k),f.name,'g',kcal,p,c,f,fi,su,sa,g,0 FROM f WHERE k<4;
+INSERT INTO recipe VALUES('01900000-0000-7000-8005-000000000001','Lentil stew',4,1600,0,NULL),('01900000-0000-7000-8005-000000000002','Porridge',2,600,0,NULL);
+INSERT INTO recipe_ingredient SELECT '01900000-0000-7000-8005-000000000001',k,'own:'||printf('01900000-0000-7000-8004-%012x',k),name,'g',kcal,p,c,f,fi,su,sa,g*2,NULL,NULL FROM f WHERE k IN(4,5,7,8);
+INSERT INTO recipe_ingredient SELECT '01900000-0000-7000-8005-000000000002',k,'own:'||printf('01900000-0000-7000-8004-%012x',k),name,'g',kcal,p,c,f,fi,su,sa,g*2,NULL,NULL FROM f WHERE k<4;
+INSERT INTO target VALUES('01900000-0000-7000-8006-000000000001',date('now','localtime','-366 days'),-0.5,1500,1.8,30,96,15,2650,84,0,NULL);
+INSERT INTO expenditure VALUES('01900000-0000-7000-8007-000000000001',date('now','localtime','-366 days'),2650,'typed',NULL,0,0,NULL),('01900000-0000-7000-8007-000000000002',date('now','localtime'),2420,'learned',80.4,0,0,NULL);
+INSERT INTO checkin(id,day,part,rating,finished,updated_at) SELECT printf('01900000-0000-7000-%04x-%012x',0x8300+p.column1,i),day,p.column2,1+abs(random()%5),1,0 FROM d JOIN (VALUES(1,'morning'),(2,'evening')) p WHERE i>1;
+INSERT INTO daily_metric(day,key,value) SELECT day,v.column1,v.column2+abs(random()%v.column3) FROM (SELECT day FROM d UNION ALL SELECT date('now','localtime')) JOIN (VALUES('steps',5000,7000),('floors',3,12),('sleep_minutes',390,110),('sleep_score',65,30),('intensity_minutes',0,60),('resting_heart_rate',50,8),('hrv',45,20),('stress',20,20),('body_battery',60,40),('active_kcal',300,500),('total_kcal',2300,500)) v;
