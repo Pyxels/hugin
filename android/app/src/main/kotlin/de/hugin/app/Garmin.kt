@@ -1,7 +1,6 @@
 package de.hugin.app
 
 import android.content.Context
-import androidx.core.content.edit
 import de.hugin.bridge.AcceptedKey
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.GarminClient
@@ -10,7 +9,6 @@ import de.hugin.bridge.Hugin
 import de.hugin.bridge.KeyValidity
 import de.hugin.bridge.SyncTrigger
 import java.time.LocalDate
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.NonCancellable
@@ -27,12 +25,10 @@ import kotlinx.coroutines.withContext
 private const val KEY = "garmin.key"
 private const val EXPIRES_ON = "garmin.expires_on"
 private const val TOKEN = "garmin.token"
-private const val INTERVAL = "garmin.interval"
 
 data class GarminState(
     /** Null without a key. */
     val expiresOn: LocalDate?,
-    val interval: SyncInterval,
     val isSyncing: Boolean = false,
     /** Why the last sync failed, if not for a reason the core notes. */
     val syncError: BridgeException? = null,
@@ -48,9 +44,6 @@ data class GarminState(
 class Garmin(private val context: Context, private val core: Core) {
     private val scope = MainScope()
     private val secrets = Secrets(context)
-    private val settings by lazy {
-        context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    }
 
     private val _state = MutableStateFlow<GarminState?>(null)
     /** Null until it is read. */
@@ -70,11 +63,11 @@ class Garmin(private val context: Context, private val core: Core) {
 
     init {
         scope.launch { asking.withLock { load() } }
+        // The interval changes in the settings and with an import.
+        scope.launch { core.changes.collect { schedule() } }
     }
 
     private suspend fun load() {
-        val stored = withContext(Dispatchers.IO) { settings.getString(INTERVAL, null) }
-        val interval = SyncInterval.entries.find { it.name == stored } ?: SyncInterval.ThreeHours
         var isUnreadable = false
         val expiresOn =
             try {
@@ -84,10 +77,9 @@ class Garmin(private val context: Context, private val core: Core) {
                 null
             }
         // Read again it keeps the rest, such as why a new key was refused.
-        val before = _state.value ?: GarminState(expiresOn = null, interval)
+        val before = _state.value ?: GarminState(expiresOn = null)
         _state.value = before.copy(expiresOn = expiresOn, isKeyUnreadable = isUnreadable)
-        // Else the job stays: a later one may be able to read it.
-        if (!isUnreadable) schedule()
+        schedule()
     }
 
     fun onAppShown() {
@@ -232,18 +224,19 @@ class Garmin(private val context: Context, private val core: Core) {
         }
     }
 
-    fun setInterval(interval: SyncInterval) {
-        change { it.copy(interval = interval) }
-        settings.edit { putString(INTERVAL, interval.name) }
-        schedule()
-    }
-
-    private fun schedule() {
+    private suspend fun schedule() {
+        val hours =
+            try {
+                core.read { it.syncInterval() }.toInt()
+            } catch (e: BridgeException) {
+                core.fail(e)
+                return
+            }
+        // Only now, for the key can have gone meanwhile.
         val state = _state.value ?: return
-        GarminJob.schedule(
-            context,
-            if (state.expiresOn == null) SyncInterval.Off else state.interval,
-        )
+        // The job stays: a later one may be able to read the key.
+        if (state.isKeyUnreadable) return
+        GarminJob.schedule(context, if (state.expiresOn == null) 0 else hours)
     }
 
     private fun change(new: (GarminState) -> GarminState) = _state.update { it?.let(new) }

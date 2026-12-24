@@ -3,6 +3,7 @@
 
 pub mod day;
 pub mod metric;
+pub mod setting;
 
 use std::path::Path;
 use std::time::Duration;

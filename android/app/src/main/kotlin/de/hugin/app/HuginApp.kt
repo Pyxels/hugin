@@ -8,7 +8,9 @@ import de.hugin.bridge.Hugin
 import java.time.LocalDate
 
 class HuginApp : Application(), CameraXConfig.Provider {
-    val core by lazy { Core { Hugin.open(filesDir.resolve("hugin.db").path, LocalDate.now()) } }
+    val core by lazy {
+        Core { Hugin.open(filesDir.resolve("hugin.db").path, LocalDate.now(), oldSettings()) }
+    }
     val foodLogger by lazy { FoodLogger(core) }
     val productFinder by lazy {
         ProductFinder(core, packageManager.getPackageInfo(packageName, 0).versionName.orEmpty())

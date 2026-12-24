@@ -5,7 +5,6 @@ use hugin_nutrition::{describe, log, recipe};
 use jiff::civil::Date;
 use uuid::Uuid;
 
-use crate::claude::ClaudeModel;
 use crate::food::{FoodSheet, Meal};
 use crate::recipe::{Ingredient, into_all};
 use crate::{BridgeError, Hugin, now};
@@ -41,12 +40,11 @@ impl Hugin {
     pub fn describe_meal(
         &self,
         key: String,
-        model: ClaudeModel,
         text: String,
         photo: Option<Vec<u8>>,
         today: Date,
     ) -> Result<DescribedMeal, BridgeError> {
-        let (items, cost) = self.ask_claude(&key, model, today, |client| {
+        let (items, cost) = self.ask_claude(&key, today, |client| {
             describe::read(&self.store, client, &text, photo.as_deref(), Uuid::now_v7)
         })?;
         Ok(DescribedMeal {

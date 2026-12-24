@@ -7,15 +7,16 @@ use crate::{
     BackupError, Checked, Files, check, record, reminder, replace, seal, snapshot, snooze, status,
     undo, verify,
 };
-use hugin_store::{Migrations, Store};
+use hugin_store::{Migrations, Store, setting};
 use jiff::ToSpan;
 use jiff::civil::{Date, date};
 use uuid::Uuid;
 
 const NOTES: &str = "CREATE TABLE note (id INTEGER PRIMARY KEY, body TEXT NOT NULL) STRICT";
 
-const MODULES: [Migrations; 2] = [
+const MODULES: [Migrations; 3] = [
     crate::MIGRATIONS,
+    setting::MIGRATIONS,
     Migrations {
         module: "notes",
         steps: &[NOTES],
@@ -23,8 +24,9 @@ const MODULES: [Migrations; 2] = [
 ];
 
 /// The next version of the app.
-const NEXT: [Migrations; 2] = [
+const NEXT: [Migrations; 3] = [
     crate::MIGRATIONS,
+    setting::MIGRATIONS,
     Migrations {
         module: "notes",
         steps: &[
@@ -69,6 +71,14 @@ impl App {
 
     fn notes(&self) -> Vec<String> {
         notes(&self.store)
+    }
+
+    fn set(&self, value: &str) {
+        setting::write(self.store.conn(), "model", value).unwrap();
+    }
+
+    fn setting(&self) -> Option<String> {
+        setting::read(self.store.conn(), "model", |value| Some(value.to_owned())).unwrap()
     }
 
     fn export(&self, today: Date, password: &str) -> Vec<u8> {
@@ -259,6 +269,31 @@ fn undo_brings_the_replaced_data_back_for_thirty_days() {
     app.files.tidy(&app.store, day(31)).unwrap();
     assert_eq!(app.replaced_files(), 0);
     assert_eq!(app.notes(), ["new"]);
+}
+
+#[test]
+fn settings_come_with_an_import_and_go_with_its_undo() {
+    let other = App::new(&[]);
+    // From before settings were exported.
+    let old = other.export(day(0), "");
+    other.set("theirs");
+    let new = other.export(day(0), "");
+
+    let mut app = App::new(&[]);
+    app.set("mine");
+    app.import(&old, None, day(0));
+    assert_eq!(app.setting().unwrap(), "mine");
+    app.import(&new, None, day(0));
+    assert_eq!(app.setting().unwrap(), "theirs");
+    app.undo(day(0)).unwrap();
+    assert_eq!(app.setting().unwrap(), "mine");
+
+    // Data that was replaced before an update of the app has none either.
+    let mut app = App::new(&[]);
+    app.import(&new, None, day(0));
+    app.set("changed");
+    app.undo(day(0)).unwrap();
+    assert_eq!(app.setting().unwrap(), "changed");
 }
 
 #[test]

@@ -15,26 +15,19 @@ import de.hugin.app.ui.checkins.title
 import de.hugin.app.ui.theme.Palette
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.CheckInPart
-import de.hugin.bridge.MorningReminder
 import de.hugin.bridge.PhoneAlarms
 import de.hugin.bridge.PhoneTime
 import de.hugin.bridge.Reminder
-import de.hugin.bridge.ReminderSettings
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.time.ZoneId
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 
 private const val CHANNEL = "check_ins"
 private const val DAY = "day"
@@ -42,39 +35,20 @@ private const val DAY = "day"
 /** A check-in writes with every answer; the alarms wait until it pauses. */
 private const val SETTLE_MILLIS = 300L
 
-private const val MORNING_ON = "morning_on"
-private const val MORNING_MINUTES = "morning_minutes"
-private const val MORNING_FIXED = "morning_fixed"
-private const val EVENING_ON = "evening_on"
-private const val EVENING_FIXED = "evening_fixed"
 private const val ALARM_RANG = "alarm_rang"
 private const val ALARM_DROPPED = "alarm_dropped"
 private const val ALARM_NEXT = "alarm_next"
 private const val ALARM_NEXT_LOCAL = "alarm_next_local"
 
-data class ReminderState(
-    val isMorningOn: Boolean = false,
-    /** After the alarm clock. */
-    val minutes: Int = 30,
-    /** Without an alarm. */
-    val morningTime: LocalTime = LocalTime.of(9, 30),
-    val isEveningOn: Boolean = false,
-    val eveningTime: LocalTime = LocalTime.of(21, 30),
-)
-
 /**
- * Reminds of the check-ins. The core says when, from the phone's alarm clock and the settings kept
- * here; Android keeps the alarms, so nothing of the app has to run meanwhile.
+ * Reminds of the check-ins. The core says when, from its settings and the phone's alarm clock;
+ * Android keeps the alarms, so nothing of the app has to run meanwhile.
  */
 class CheckInReminders(private val context: Context, private val core: Core) {
     private val scope = MainScope()
     private val alarms = context.getSystemService(AlarmManager::class.java)
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private val stored by lazy { context.getSharedPreferences("reminders", Context.MODE_PRIVATE) }
-
-    private val _state = MutableStateFlow<ReminderState?>(null)
-    /** Null until it is read. */
-    val state: StateFlow<ReminderState?> = _state
 
     /** Held while setting the alarms, so that an older state never replaces a newer one. */
     private val updating = Mutex()
@@ -84,7 +58,7 @@ class CheckInReminders(private val context: Context, private val core: Core) {
         val channel = NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_DEFAULT)
         channel.setShowBadge(false)
         notifications.createNotificationChannel(channel)
-        // Any write can finish, dismiss or delete a check-in.
+        // Any write can finish, dismiss or delete a check-in, or change the settings.
         scope.launch {
             core.changes.collectLatest {
                 delay(SETTLE_MILLIS)
@@ -98,19 +72,17 @@ class CheckInReminders(private val context: Context, private val core: Core) {
             notifications.getNotificationChannel(CHANNEL).importance !=
                 NotificationManager.IMPORTANCE_NONE
 
-    fun onShown() {
-        scope.launch { update() }
-    }
-
-    fun set(state: ReminderState) {
-        _state.value = state
-        stored.edit {
-            putBoolean(MORNING_ON, state.isMorningOn)
-            putInt(MORNING_MINUTES, state.minutes)
-            putString(MORNING_FIXED, state.morningTime.toString())
-            putBoolean(EVENING_ON, state.isEveningOn)
-            putString(EVENING_FIXED, state.eveningTime.toString())
+    /** Whether reminders are on that Android would not show. */
+    suspend fun lackPermission(): Boolean =
+        try {
+            val settings = core.read { it.reminderSettings() }
+            (settings.isMorningOn || settings.isEveningOn) && !canRemind()
+        } catch (e: BridgeException) {
+            core.fail(e)
+            false
         }
+
+    fun onShown() {
         scope.launch { update() }
     }
 
@@ -125,45 +97,18 @@ class CheckInReminders(private val context: Context, private val core: Core) {
         }
     }
 
-    private suspend fun load(): ReminderState =
-        _state.value
-            ?: withContext(Dispatchers.IO) {
-                    val default = ReminderState()
-                    ReminderState(
-                        stored.getBoolean(MORNING_ON, default.isMorningOn),
-                        stored.getInt(MORNING_MINUTES, default.minutes),
-                        stored.getString(MORNING_FIXED, null)?.let(LocalTime::parse)
-                            ?: default.morningTime,
-                        stored.getBoolean(EVENING_ON, default.isEveningOn),
-                        stored.getString(EVENING_FIXED, null)?.let(LocalTime::parse)
-                            ?: default.eveningTime,
-                    )
-                }
-                .let { read ->
-                    // One that was set meanwhile wins.
-                    _state.compareAndSet(null, read)
-                    _state.value ?: read
-                }
-
     /** Gives the reminders whose time has come and sets the next ones. */
     private suspend fun update(delivered: CheckInPart? = null) = updating.withLock {
-        val state = load()
         // Before the time: one that rings in between has not rung yet.
         val nextAlarm = alarms.nextAlarmClock?.let { phoneTime(it.triggerTime) }
         val now = phoneTime(System.currentTimeMillis())
-        val settings =
-            ReminderSettings(
-                MorningReminder(state.minutes.toUInt(), state.morningTime).takeIf {
-                    state.isMorningOn
-                },
-                state.eveningTime.takeIf { state.isEveningOn },
-            )
         try {
+            val settings = core.read { it.reminderSettings() }
             CheckInPart.entries.forEach { part ->
                 val isOn =
                     when (part) {
-                        CheckInPart.MORNING -> state.isMorningOn
-                        CheckInPart.EVENING -> state.isEveningOn
+                        CheckInPart.MORNING -> settings.isMorningOn
+                        CheckInPart.EVENING -> settings.isEveningOn
                     }
                 if (isOn) remind(part, now, isLate = part != delivered)
                 // One that is still shown goes once its check-in is done.
@@ -173,7 +118,7 @@ class CheckInReminders(private val context: Context, private val core: Core) {
                     }
                 }
             }
-            val reminders = core.read { it.nextReminders(keptAlarms(), now, nextAlarm, settings) }
+            val reminders = core.read { it.nextReminders(keptAlarms(), now, nextAlarm) }
             keep(reminders.alarms)
             CheckInPart.entries.forEach { part ->
                 setAlarm(part, reminders.next.find { it.part == part })

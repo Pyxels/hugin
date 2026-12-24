@@ -34,7 +34,7 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 
 ### Data
 
-- Export of the whole database to one file, with an optional password, and import of it, which replaces everything and can be undone for 30 days.
+- Export of the whole database with the settings to one file, with an optional password, and import of it, which replaces everything and can be undone for 30 days.
 - A reminder when the last export is over 30 days old.
 
 ## Later, not now

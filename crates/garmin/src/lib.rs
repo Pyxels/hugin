@@ -4,6 +4,7 @@ use hugin_store::Migrations;
 
 mod client;
 mod failure;
+mod interval;
 mod key;
 mod paging;
 mod plan;
@@ -15,6 +16,7 @@ mod view;
 
 pub use client::{Client, Token};
 pub use failure::{Failure, GarminError};
+pub use interval::{DEFAULT_INTERVAL, INTERVALS, interval, set_interval};
 pub use key::{KeyHint, Validity, key_hint};
 pub use plan::Trigger;
 pub use state::{Import, KeyState, Status, old_watch_data, status};

@@ -40,28 +40,41 @@ import java.time.LocalDate
 @Composable
 fun ClaudeScreen(core: Core, claude: Claude, today: LocalDate, onBack: () -> Unit) {
     val costs = core.query(today) { it.claudeCosts(today) }?.value
+    val model = core.query { it.claudeModel() }?.value
     val state by claude.state.collectAsStateWithLifecycle()
     GroupScreen(
         stringResource(R.string.claude),
         onBack,
-        isLoaded = costs != null && state != null,
+        isLoaded = costs != null && model != null && state != null,
     ) {
-        state?.let { state -> costs?.let { Cards(claude, state, it) } }
+        Cards(
+            core,
+            claude,
+            state ?: return@GroupScreen,
+            model ?: return@GroupScreen,
+            costs ?: return@GroupScreen,
+        )
     }
 }
 
 /** The model, or what is wrong with the key, for the list of the settings. */
 @Composable
-fun claudeLine(state: ClaudeState): GroupLine =
+fun claudeLine(state: ClaudeState, model: ClaudeModel): GroupLine =
     when {
         state.isKeyUnreadable ->
             GroupLine(stringResource(R.string.key_line_unreadable), isError = true)
-        state.hasKey -> GroupLine(stringResource(state.model.label), isError = false)
+        state.hasKey -> GroupLine(stringResource(model.label), isError = false)
         else -> GroupLine(stringResource(R.string.claude_no_key), isError = false)
     }
 
 @Composable
-private fun Cards(claude: Claude, state: ClaudeState, costs: ClaudeCosts) {
+private fun Cards(
+    core: Core,
+    claude: Claude,
+    state: ClaudeState,
+    model: ClaudeModel,
+    costs: ClaudeCosts,
+) {
     // Not saved: the typed key is not either.
     var entering by remember { mutableStateOf(false) }
     val onEnter = {
@@ -69,7 +82,7 @@ private fun Cards(claude: Claude, state: ClaudeState, costs: ClaudeCosts) {
         entering = true
     }
     KeyCard(state, onEnter, onRemove = claude::removeKey)
-    if (state.hasKey) ModelCard(state.model, claude::setModel)
+    if (state.hasKey) ModelCard(model) { core.send { hugin -> hugin.setClaudeModel(it) } }
     if (state.hasKey || costs.total > 0) CostCard(costs)
     if (entering && state.newKey == NewKey.Saved) entering = false
     if (entering) {

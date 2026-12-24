@@ -18,9 +18,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -66,6 +69,10 @@ class Backup(private val core: Core, private val resolver: ContentResolver) {
     private val scope = MainScope()
     private val _state = MutableStateFlow<BackupState>(BackupState.Idle)
     val state: StateFlow<BackupState> = _state
+
+    private val _replaced = Channel<Unit>(Channel.CONFLATED)
+    /** Once after an import and after undoing one, for the settings came with it. */
+    val replaced: Flow<Unit> = _replaced.receiveAsFlow()
 
     /** For the export whose place is being picked, empty for none. Never saved. */
     private var password: String? = null
@@ -123,12 +130,14 @@ class Backup(private val core: Core, private val resolver: ContentResolver) {
     fun import(today: LocalDate) =
         run(BackupStep.Import) {
             core.write { it.importChecked(today) }
+            _replaced.trySend(Unit)
             BackupState.Done(BackupStep.Import)
         }
 
     fun undo(today: LocalDate) =
         run(BackupStep.Undo) {
             core.write { it.undoImport(today) }
+            _replaced.trySend(Unit)
             BackupState.Done(BackupStep.Undo)
         }
 

@@ -280,6 +280,10 @@ private fun Screens(
             onCheckInOpened()
         }
     }
+    val askPermission = rememberPermissionRequest(onResult = {})
+    LaunchedEffect(backup, reminders, askPermission) {
+        backup.replaced.collect { if (reminders.lackPermission()) askPermission() }
+    }
     // Keeps the scroll position and choices of the screens under the current one, and of the tabs.
     val states = rememberSaveableStateHolder()
     val timesLeft = rememberSaveable { HashMap<String, Int>() }
@@ -552,7 +556,6 @@ private fun Screens(
                         core = core,
                         garmin = garmin,
                         claude = claude,
-                        reminders = reminders,
                         today = today,
                         onBack = back,
                         onOpenGarmin = { open(Screen.Garmin) },

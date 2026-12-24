@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use hugin_store::Store;
+use hugin_store::{Store, StoreError, setting};
 use jiff::civil::Date;
 use serde_json::{Value, json};
 use ureq::http::Response;
@@ -59,6 +59,17 @@ pub enum Model {
 }
 
 impl Model {
+    const ALL: [Self; 3] = [Self::Sonnet, Self::Opus, Self::Haiku];
+
+    /// How it is stored: the choice outlives the version behind it.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Sonnet => "sonnet",
+            Self::Opus => "opus",
+            Self::Haiku => "haiku",
+        }
+    }
+
     fn id(self) -> &'static str {
         match self {
             Self::Sonnet => "claude-sonnet-5-6",
@@ -76,6 +87,20 @@ impl Model {
             Self::Haiku => (0.1, 0.5),
         }
     }
+}
+
+const MODEL: &str = "claude_model";
+
+/// The one that is asked.
+pub fn model(store: &Store) -> Result<Model, StoreError> {
+    let model = setting::read(store.conn(), MODEL, |name| {
+        Model::ALL.into_iter().find(|model| model.name() == name)
+    })?;
+    Ok(model.unwrap_or_default())
+}
+
+pub fn set_model(store: &Store, model: Model) -> Result<(), StoreError> {
+    setting::write(store.conn(), MODEL, model.name())
 }
 
 /// One key's access to Claude. It has no `Debug`, for it holds the key.
@@ -311,6 +336,16 @@ mod tests {
 
     use super::*;
     use crate::fixture::Fixture;
+
+    #[test]
+    fn the_chosen_model_comes_back() {
+        let store = Store::open_in_memory(&[setting::MIGRATIONS]).unwrap();
+        assert_eq!(model(&store).unwrap(), Model::Sonnet);
+        for chosen in Model::ALL {
+            set_model(&store, chosen).unwrap();
+            assert_eq!(model(&store).unwrap(), chosen);
+        }
+    }
 
     #[test]
     fn only_a_whole_answer_counts() {

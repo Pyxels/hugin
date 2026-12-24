@@ -28,7 +28,6 @@ import de.hugin.app.Garmin
 import de.hugin.app.GarminState
 import de.hugin.app.NewKey
 import de.hugin.app.R
-import de.hugin.app.SyncInterval
 import de.hugin.app.query
 import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.DeleteButton
@@ -49,6 +48,7 @@ import de.hugin.bridge.GarminStatus
 import de.hugin.bridge.KeyValidity
 import de.hugin.bridge.SyncTrigger
 import de.hugin.bridge.WatchData
+import de.hugin.bridge.syncIntervals
 import java.time.LocalDate
 
 /** The key, the sync and how far the import of the history is. */
@@ -141,7 +141,7 @@ private fun Cards(
     if (state.expiresOn == null) {
         NoKeyCard(state.isKeyUnreadable, onEnter)
     } else {
-        SyncCard(garmin, state, status)
+        SyncCard(core, garmin, state, status)
         KeyCard(
             core,
             state.expiresOn,
@@ -180,7 +180,7 @@ private fun NoKeyCard(isUnreadable: Boolean, onEnter: () -> Unit) {
 }
 
 @Composable
-private fun SyncCard(garmin: Garmin, state: GarminState, status: GarminStatus) {
+private fun SyncCard(core: Core, garmin: Garmin, state: GarminState, status: GarminStatus) {
     HuginCard {
         val syncedAt = status.syncedAt
         Text(
@@ -209,7 +209,9 @@ private fun SyncCard(garmin: Garmin, state: GarminState, status: GarminStatus) {
             )
         }
         About(stringResource(R.string.garmin_interval))
-        PillPicker(SyncInterval.entries, state.interval, { it.label() }, garmin::setInterval)
+        PillPicker(syncIntervals(), status.syncInterval, { intervalText(it) }) { hours ->
+            core.send { it.setSyncInterval(hours) }
+        }
     }
 }
 
@@ -250,9 +252,9 @@ private fun GarminProblem.text(): String =
     }
 
 @Composable
-private fun SyncInterval.label(): String =
-    if (period == null) stringResource(R.string.garmin_interval_off)
-    else stringResource(R.string.garmin_interval_hours, period.inWholeHours.toInt())
+private fun intervalText(hours: UInt): String =
+    if (hours == 0u) stringResource(R.string.garmin_interval_off)
+    else stringResource(R.string.garmin_interval_hours, hours.toInt())
 
 @Composable
 private fun KeyCard(

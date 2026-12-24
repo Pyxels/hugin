@@ -6,7 +6,7 @@ use hugin_habits as habits;
 use hugin_nutrition::{days, log, weight};
 use hugin_store::Store;
 use jiff::ToSpan;
-use jiff::civil::{Date, DateTime, Time};
+use jiff::civil::{Date, DateTime};
 use uuid::Uuid;
 
 use crate::food::Meal;
@@ -203,21 +203,6 @@ pub struct PhoneAlarms {
     pub rang: Option<DateTime>,
     pub dropped: Option<DateTime>,
     pub next: Option<PhoneTime>,
-}
-
-/// None for a reminder that is off.
-#[derive(uniffi::Record)]
-pub struct ReminderSettings {
-    pub morning: Option<MorningReminder>,
-    pub evening: Option<Time>,
-}
-
-#[derive(uniffi::Record)]
-pub struct MorningReminder {
-    /// After the alarm clock.
-    pub minutes: u32,
-    /// Without an alarm.
-    pub fixed: Time,
 }
 
 #[derive(uniffi::Record)]
@@ -457,26 +442,25 @@ impl Hugin {
         alarms: PhoneAlarms,
         now: PhoneTime,
         next_alarm: Option<PhoneTime>,
-        settings: ReminderSettings,
     ) -> Result<Reminders, BridgeError> {
         let store = self.store();
+        let settings = checkins::reminder_settings(&store)?;
         let now = checkins::Moment::from(now);
         let alarms = checkins::Alarms::from(alarms).update(now, next_alarm.map(Into::into));
         // Before 4:00 the evening is that of the day before.
         let from = now.local.date().saturating_sub(1.day());
-        let morning = match settings.morning {
-            Some(MorningReminder { minutes, fixed }) => {
-                let settled = checkins::settled(&store, Part::Morning, from)?;
-                checkins::next_morning(now.local, alarms, minutes, fixed, &settled)
-            }
-            None => None,
+        let morning = if settings.morning {
+            let settled = checkins::settled(&store, Part::Morning, from)?;
+            let (minutes, fixed) = (settings.minutes, settings.morning_at);
+            checkins::next_morning(now.local, alarms, minutes, fixed, &settled)
+        } else {
+            None
         };
-        let evening = match settings.evening {
-            Some(fixed) => {
-                let settled = checkins::settled(&store, Part::Evening, from)?;
-                checkins::next_evening(now.local, fixed, &settled)
-            }
-            None => None,
+        let evening = if settings.evening {
+            let settled = checkins::settled(&store, Part::Evening, from)?;
+            checkins::next_evening(now.local, settings.evening_at, &settled)
+        } else {
+            None
         };
         let reminder = |part, at: Option<DateTime>| {
             at.map(|at| Reminder {

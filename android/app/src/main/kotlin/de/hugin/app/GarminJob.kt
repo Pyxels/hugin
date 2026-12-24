@@ -7,21 +7,11 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import de.hugin.bridge.SyncTrigger
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
 private const val JOB_ID = 1
-
-/** How often Garmin is synced in the background. */
-enum class SyncInterval(val period: Duration?) {
-    Off(null),
-    OneHour(1.hours),
-    ThreeHours(3.hours),
-    SixHours(6.hours),
-    TwelveHours(12.hours),
-}
 
 /** The sync in the background. Android runs it with any network, also after a restart. */
 class GarminJob : JobService() {
@@ -44,11 +34,14 @@ class GarminJob : JobService() {
     }
 
     companion object {
-        /** Leaves a job of the same [interval] alone, for a new one would wait from the start. */
-        fun schedule(context: Context, interval: SyncInterval) {
+        /**
+         * Syncs every few [hours], never with 0. Leaves a job with the same period alone, for a new
+         * one would wait from the start.
+         */
+        fun schedule(context: Context, hours: Int) {
             val scheduler = context.getSystemService(JobScheduler::class.java)
-            val period = interval.period?.inWholeMilliseconds
-            if (period == null) {
+            val period = hours.hours.inWholeMilliseconds
+            if (hours == 0) {
                 scheduler.cancel(JOB_ID)
             } else if (scheduler.getPendingJob(JOB_ID)?.intervalMillis != period) {
                 scheduler.schedule(

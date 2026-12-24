@@ -3,9 +3,7 @@ package de.hugin.app
 import android.content.Context
 import androidx.core.content.edit
 import de.hugin.bridge.BridgeException
-import de.hugin.bridge.ClaudeModel
 import de.hugin.bridge.Hugin
-import de.hugin.bridge.defaultClaudeModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -14,20 +12,16 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val KEY = "claude.key"
-private const val MODEL = "claude.model"
 private const val NOTE_SEEN = "claude.note_seen"
 
 data class ClaudeState(
     /** What asks Claude is only shown with one. */
     val hasKey: Boolean,
-    val model: ClaudeModel,
     /** Whether the user knows what is sent. */
     val isNoteSeen: Boolean,
     /** Whether the phone could not decrypt the stored key. */
@@ -64,19 +58,12 @@ class Claude(private val context: Context, private val core: Core) {
             }
         _state.value =
             withContext(Dispatchers.IO) {
-                val model = settings.getString(MODEL, null)
-                ClaudeState(
-                    hasKey,
-                    ClaudeModel.entries.find { it.name == model } ?: defaultClaudeModel(),
-                    settings.getBoolean(NOTE_SEEN, false),
-                    isUnreadable,
-                )
+                ClaudeState(hasKey, settings.getBoolean(NOTE_SEEN, false), isUnreadable)
             }
     }
 
-    /** Asks Claude with the key and the chosen model. Throws [SecretUnreadable] if the key is. */
-    suspend fun <T> ask(call: (hugin: Hugin, key: String, model: ClaudeModel) -> T): T {
-        val model = state.filterNotNull().first().model
+    /** Asks Claude with the key. Throws [SecretUnreadable] if it is. */
+    suspend fun <T> ask(call: (hugin: Hugin, key: String) -> T): T {
         val key =
             try {
                 secrets.read(KEY).orEmpty()
@@ -86,7 +73,7 @@ class Claude(private val context: Context, private val core: Core) {
                 throw e
             }
         return try {
-            core.writeOverNetwork { call(it, key, model) }
+            core.writeOverNetwork { call(it, key) }
         } catch (e: BridgeException) {
             currentCoroutineContext().ensureActive()
             throw e
@@ -100,7 +87,7 @@ class Claude(private val context: Context, private val core: Core) {
         change { it.copy(newKey = NewKey.Checking) }
         checking = scope.launch {
             try {
-                core.read { it.checkClaudeKey(key, state.model) }
+                core.read { it.checkClaudeKey(key) }
             } catch (e: BridgeException) {
                 ensureActive()
                 change { it.copy(newKey = NewKey.Refused(e)) }
@@ -133,11 +120,6 @@ class Claude(private val context: Context, private val core: Core) {
             val isRemoved = secrets.write(mapOf(KEY to null))
             if (isRemoved) change { it.copy(hasKey = false, isKeyUnreadable = false) }
         }
-    }
-
-    fun setModel(model: ClaudeModel) {
-        change { it.copy(model = model) }
-        settings.edit { putString(MODEL, model.name) }
     }
 
     fun noteSeen() {

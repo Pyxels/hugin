@@ -46,6 +46,8 @@ pub struct GarminStatus {
     /// Why the last sync or import failed.
     pub problem: Option<GarminProblem>,
     pub import: GarminImport,
+    /// The hours between two syncs in the background, 0 for never.
+    pub sync_interval: u32,
 }
 
 /// The wall clock when the watch last sent data.
@@ -137,6 +139,7 @@ impl Hugin {
                 Import::Reached(day) => GarminImport::Reached { day },
                 Import::Done => GarminImport::Done,
             },
+            sync_interval: self.sync_interval()?,
         })
     }
 

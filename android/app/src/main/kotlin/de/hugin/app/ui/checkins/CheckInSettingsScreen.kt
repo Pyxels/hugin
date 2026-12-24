@@ -26,11 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.CheckInReminders
 import de.hugin.app.Core
 import de.hugin.app.R
-import de.hugin.app.ReminderState
 import de.hugin.app.query
 import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.Appearing
@@ -43,6 +41,8 @@ import de.hugin.app.ui.settings.GroupScreen
 import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.ReminderSetting
+import de.hugin.bridge.ReminderSettings
 import java.time.LocalTime
 
 private val MinutesAfterAlarm = listOf(15, 30, 60)
@@ -55,19 +55,21 @@ fun CheckInSettingsScreen(
     onBack: () -> Unit,
     onOpenPast: () -> Unit,
 ) {
-    val state by reminders.state.collectAsStateWithLifecycle()
+    val settings = core.query { it.reminderSettings() }?.value
     val tags = core.query { it.checkInTags() }?.value
     GroupScreen(
         stringResource(R.string.check_ins),
         onBack,
-        isLoaded = state != null && tags != null,
+        isLoaded = settings != null && tags != null,
     ) {
         GroupRow(
             stringResource(R.string.check_in_past),
             stringResource(R.string.check_in_past_about),
             onOpenPast,
         )
-        state?.let { Reminders(reminders, it) }
+        settings?.let { settings ->
+            Reminders(reminders, settings) { core.send { hugin -> hugin.setReminder(it) } }
+        }
         HuginCard {
             About(stringResource(R.string.tags_about))
             tags?.forEach { tag ->
@@ -83,14 +85,18 @@ fun CheckInSettingsScreen(
 }
 
 @Composable
-private fun Reminders(reminders: CheckInReminders, state: ReminderState) {
+private fun Reminders(
+    reminders: CheckInReminders,
+    settings: ReminderSettings,
+    onChange: (ReminderSetting) -> Unit,
+) {
     var canRemind by remember { mutableStateOf(reminders.canRemind()) }
     LifecycleResumeEffect(reminders) {
         canRemind = reminders.canRemind()
         onPauseOrDispose {}
     }
     val askPermission = rememberPermissionRequest(onResult = { canRemind = reminders.canRemind() })
-    if (!canRemind && (state.isMorningOn || state.isEveningOn)) {
+    if (!canRemind && (settings.isMorningOn || settings.isEveningOn)) {
         HuginCard {
             Text(
                 stringResource(R.string.reminder_no_permission),
@@ -104,23 +110,23 @@ private fun Reminders(reminders: CheckInReminders, state: ReminderState) {
             SwitchRow(
                 stringResource(R.string.reminder_morning),
                 stringResource(R.string.reminder_morning_about),
-                state.isMorningOn,
+                settings.isMorningOn,
                 onChange = {
-                    reminders.set(state.copy(isMorningOn = it))
+                    onChange(ReminderSetting.MorningOn(it))
                     if (it) askPermission()
                 },
             )
-            Appearing(state.isMorningOn, above = Space.tight) {
+            Appearing(settings.isMorningOn, above = Space.tight) {
                 About(stringResource(R.string.reminder_after))
                 PillPicker(
                     MinutesAfterAlarm,
-                    state.minutes,
+                    settings.minutes.toInt(),
                     { stringResource(R.string.duration_minutes, it) },
                 ) {
-                    reminders.set(state.copy(minutes = it))
+                    onChange(ReminderSetting.Minutes(it.toUInt()))
                 }
-                TimeRow(stringResource(R.string.reminder_fixed), state.morningTime) {
-                    reminders.set(state.copy(morningTime = it))
+                TimeRow(stringResource(R.string.reminder_fixed), settings.morningTime) {
+                    onChange(ReminderSetting.MorningTime(it))
                 }
             }
         }
@@ -131,15 +137,15 @@ private fun Reminders(reminders: CheckInReminders, state: ReminderState) {
             SwitchRow(
                 stringResource(R.string.reminder_evening),
                 stringResource(R.string.reminder_evening_about),
-                state.isEveningOn,
+                settings.isEveningOn,
                 onChange = {
-                    reminders.set(state.copy(isEveningOn = it))
+                    onChange(ReminderSetting.EveningOn(it))
                     if (it) askPermission()
                 },
             )
-            Appearing(state.isEveningOn, above = Space.tight) {
-                TimeRow(stringResource(R.string.reminder_time), state.eveningTime) {
-                    reminders.set(state.copy(eveningTime = it))
+            Appearing(settings.isEveningOn, above = Space.tight) {
+                TimeRow(stringResource(R.string.reminder_time), settings.eveningTime) {
+                    onChange(ReminderSetting.EveningTime(it))
                 }
             }
         }

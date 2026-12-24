@@ -4,7 +4,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
 
-use hugin_store::{Migrations, Store, StoreError};
+use hugin_store::{Migrations, Store, StoreError, setting};
 use jiff::civil::Date;
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 use uuid::Uuid;
@@ -61,7 +61,8 @@ pub fn check(
     Ok(Checked { exported, store })
 }
 
-/// Puts the checked file in place of the data, which stays on the phone for an undo.
+/// Puts the checked file in place of the data, which stays on the phone for an undo. The settings
+/// stay if the file is from a version that did not export them.
 pub fn replace(
     store: &mut Store,
     files: &Files,
@@ -74,6 +75,7 @@ pub fn replace(
     state::exported(&incoming)?.ok_or(BackupError::Foreign)?;
     let undo_id = new_id.to_string();
     state::stamp_import(&incoming, today, &undo_id)?;
+    setting::hand_on(store.conn(), incoming.conn())?;
     files.create_replaced()?;
     let done = store
         .copy_to(&files.replaced(&undo_id))
@@ -85,7 +87,7 @@ pub fn replace(
     Ok(done?)
 }
 
-/// Brings back the data from before the last import.
+/// Brings back the data from before the last import, with its settings.
 pub fn undo(
     store: &mut Store,
     files: &Files,
@@ -98,6 +100,7 @@ pub fn undo(
         return Err(BackupError::NothingToUndo);
     }
     let replaced = open_checked(&path, modules)?;
+    setting::hand_on(store.conn(), replaced.conn())?;
     store.replace_with(&replaced)?;
     drop(replaced);
     let _ = files.tidy(store, today);

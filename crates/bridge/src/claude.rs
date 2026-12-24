@@ -21,17 +21,12 @@ pub struct ClaudeCosts {
     pub total: f64,
 }
 
-/// The model until another is chosen.
-#[uniffi::export]
-pub fn default_claude_model() -> ClaudeModel {
-    Model::default().into()
-}
-
 #[uniffi::export]
 impl Hugin {
-    /// Asks Claude whether the key works and can use the model. Free, and changes nothing.
-    pub fn check_claude_key(&self, key: String, model: ClaudeModel) -> Result<(), BridgeError> {
-        let checked = Client::new(&key, model.into()).check();
+    /// Asks Claude whether the key works and can use the chosen model. Free, and changes nothing.
+    pub fn check_claude_key(&self, key: String) -> Result<(), BridgeError> {
+        let model = claude::model(&self.store())?;
+        let checked = Client::new(&key, model).check();
         checked.map_err(|failure| failed(failure, 0.0))
     }
 
@@ -45,16 +40,16 @@ impl Hugin {
 }
 
 impl Hugin {
-    /// Asks Claude one thing and notes what it cost, also when it failed. Returns the answer and
+    /// Asks the chosen model one thing and notes what it cost, also when it failed. Returns the answer and
     /// its cost in dollars. The database is free meanwhile.
     pub(crate) fn ask_claude<T, E: Into<DescribeError>>(
         &self,
         key: &str,
-        model: ClaudeModel,
         today: Date,
         ask: impl FnOnce(&Client) -> Result<T, E>,
     ) -> Result<(T, f64), BridgeError> {
-        let client = Client::new(key, model.into());
+        let model = claude::model(&self.store())?;
+        let client = Client::new(key, model);
         let answer = ask(&client);
         let cost = client.spent();
         claude::add_cost(&self.store(), today, cost).map_err(FoodError::from)?;

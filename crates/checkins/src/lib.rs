@@ -9,6 +9,7 @@ mod card;
 mod fixture;
 mod history;
 mod reminder;
+mod settings;
 mod signal;
 mod step;
 mod tag;
@@ -20,6 +21,9 @@ pub use answer::{
 pub use card::{Card, CardState, Due, Part, card, day_of, due_as_of};
 pub use history::{Day, MonthDay, day, month};
 pub use reminder::{Alarms, Moment, needs_reminder, next_evening, next_morning, settled};
+pub use settings::{
+    ReminderSetting, ReminderSettings, reminder_settings, set_reminder, set_reminder_settings,
+};
 pub use signal::{Level, Measure, Normal, Reading, Signal, signal};
 pub use step::{Next, Step, Todo, after, open_at, steps};
 pub use tag::{Choice, Tag, add_tag, choices, hide_tag, tags};

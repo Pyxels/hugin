@@ -29,6 +29,7 @@ mod health;
 mod label;
 mod product;
 mod recipe;
+mod settings;
 mod target;
 mod weight;
 
@@ -36,9 +37,11 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use hugin_backup::Files;
-use hugin_store::{Migrations, Store, StoreError, metric};
+use hugin_store::{Migrations, Store, StoreError, metric, setting};
 use jiff::Timestamp;
 use jiff::civil::{Date, DateTime, Time, Weekday};
+
+use crate::settings::Settings;
 
 uniffi::setup_scaffolding!();
 
@@ -70,8 +73,9 @@ uniffi::custom_type!(Weekday, i8, {
     try_lift: |day| Ok(Weekday::from_monday_one_offset(day)?),
 });
 
-const MODULES: [Migrations; 6] = [
+const MODULES: [Migrations; 7] = [
     metric::MIGRATIONS,
+    setting::MIGRATIONS,
     hugin_backup::MIGRATIONS,
     hugin_garmin::MIGRATIONS,
     hugin_nutrition::MIGRATIONS,
@@ -191,11 +195,17 @@ pub struct Hugin {
 
 #[uniffi::export]
 impl Hugin {
-    /// Opens the database at `db_path`, creating and migrating it as needed.
+    /// Opens the database at `db_path`, creating and migrating it as needed. One that has no
+    /// settings yet gets these.
     #[uniffi::constructor]
-    pub fn open(db_path: String, today: Date) -> Result<Arc<Self>, BridgeError> {
+    pub fn open(
+        db_path: String,
+        today: Date,
+        settings: Settings,
+    ) -> Result<Arc<Self>, BridgeError> {
         let path = Path::new(&db_path);
         let store = Store::open(path, &MODULES)?;
+        settings::take_over(&store, settings)?;
         let files = Files::beside(path);
         // Files that cannot be deleted are no reason not to open. The next start tries again.
         let _ = files.tidy(&store, today);

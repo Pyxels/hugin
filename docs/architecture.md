@@ -22,6 +22,10 @@ Screen → `Core.read/write` (off the main thread) → generated bindings → `b
 
 Modules never call each other. `garmin` publishes its daily numbers (steps, sleep minutes, kcal) to a shared `daily_metric(day, key, value)` table in `store`; `habits`, `checkins` and `nutrition` read from it. It is the only one that publishes so far. `hugin_store::metric` holds its keys and units, and its `MIGRATIONS` need an entry in `MODULES` too. `metric_complete` says for which days a key has all its values: only there does a missing one mean that there is none. A day the watch stopped uploading on can still be partial.
 
+## Settings
+
+What an export carries, the reminders, the sync interval and the Claude model, is in the `setting` table of `store`; a module owns its keys. What belongs to this phone is in Android preferences. `Garmin` and `CheckInReminders` read the settings again after every write, so an import sets the job and the alarms anew.
+
 ## Garmin
 
 Kotlin keeps the key and the token, encrypted by the Android Keystore, and passes both to each call; the core stores neither, because an export holds the whole database. The store is not locked during a request.
@@ -34,7 +38,7 @@ The core stores instants, so nothing runs while a timer does. `HabitTimer` in th
 
 ## Check-in reminders
 
-`CheckInReminders` in the app keeps the settings and what the core knows of the phone's alarm clock, and sets one exact alarm for each reminder. The core names the next ones. It is asked again after every write, when the app opens, and by `ReminderReceiver` when the alarm clock, the time or the time zone changes, after a restart and after an update.
+`CheckInReminders` in the app keeps what the core knows of the phone's alarm clock, and sets one exact alarm for each reminder. The core names the next ones. It is asked again after every write, when the app opens, and by `ReminderReceiver` when the alarm clock, the time or the time zone changes, after a restart and after an update.
 
 ## Open Food Facts
 
@@ -48,7 +52,7 @@ The store is not locked meanwhile, and a found product is kept in `product`, the
 Kotlin keeps the key, encrypted, and passes it to each call. It also scales the photo and strips its metadata; the core takes the JPEG and stores neither.
 A request carries the photo or text and Hugin's question, nothing else. The answer is untrusted: Rust checks and calculates every value. The store is not locked meanwhile.
 
-`Claude` in the app keeps the key and the model, and every request goes through its `ask`. `LabelReader` sends the photo of the open form, `MealReader` the photo and text of the meal being described and logs the list. Both hold the photo in memory only.
+`Claude` in the app keeps the key, and every request goes through its `ask`. `LabelReader` sends the photo of the open form, `MealReader` the photo and text of the meal being described and logs the list. Both hold the photo in memory only.
 
 ## A new module
 
