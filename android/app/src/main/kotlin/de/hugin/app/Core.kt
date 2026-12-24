@@ -3,6 +3,9 @@ package de.hugin.app
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.Hugin
 import kotlinx.coroutines.Dispatchers
@@ -91,22 +94,26 @@ class Loaded<T>(val value: T)
 
 /**
  * What [call] returns, read again after every write and when [keys] change; null until the first
- * read is back. When [keys] change, the old result stays until the new read returns. [keys] are the
- * values [call] uses. A read that fails goes to [Core.failure].
+ * read is back. While the app is not visible nothing is read, and once when it is again. When
+ * [keys] change, the old result stays until the new read returns. [keys] are the values [call]
+ * uses. A read that fails goes to [Core.failure].
  */
 @Composable
 fun <T> Core.query(vararg keys: Any?, call: (Hugin) -> T): Loaded<T>? {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val result by
-        produceState<Loaded<T>?>(null, this, *keys) {
-            changes
-                .onSubscription { emit(Unit) }
-                .collect {
-                    try {
-                        value = Loaded(read(call))
-                    } catch (e: BridgeException) {
-                        fail(e)
+        produceState<Loaded<T>?>(null, this, lifecycle, *keys) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                changes
+                    .onSubscription { emit(Unit) }
+                    .collect {
+                        try {
+                            value = Loaded(read(call))
+                        } catch (e: BridgeException) {
+                            fail(e)
+                        }
                     }
-                }
+            }
         }
     return result
 }
