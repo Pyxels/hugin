@@ -10,7 +10,7 @@ Start and close the day by tapping through a few questions, in about 20 seconds 
 
 Cards on Today
 - Morning card until 12:00, evening card from 19:00. After midnight the evening card stays until 4:00 and counts for the day before; the morning card comes after that.
-- A card goes away once its check-in is finished or dismissed for the day, except while the morning signal is missing. A missed one is never chased or counted.
+- A card goes away once its check-in is finished or dismissed for the day, except while the morning signal is missing. Dismissing shows a short message with Undo. A missed one is never chased or counted.
 
 One question at a time
 - The card opens a sheet with one question per step, large answers in reach of the thumb, and dots for the progress.

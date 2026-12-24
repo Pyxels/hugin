@@ -241,6 +241,11 @@ impl Hugin {
         Ok(checkins::dismiss(&self.store(), day, part.into())?)
     }
 
+    /// Takes back `dismiss_check_in`.
+    pub fn bring_back_check_in(&self, day: Date, part: CheckInPart) -> Result<(), BridgeError> {
+        Ok(checkins::bring_back(&self.store(), day, part.into())?)
+    }
+
     /// `at` is the local time, here and below.
     pub fn check_in_sheet(
         &self,

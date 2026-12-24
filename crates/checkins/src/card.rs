@@ -104,7 +104,7 @@ pub fn card(store: &Store, at: DateTime, has_key: bool) -> Result<Option<Card>, 
 mod tests {
     use super::*;
     use crate::fixture::{TODAY, publish, rated, store};
-    use crate::{delete, dismiss, finish};
+    use crate::{bring_back, delete, dismiss, finish};
     use hugin_store::metric;
 
     fn state(store: &Store, hour: i8, has_key: bool) -> Option<CardState> {
@@ -162,6 +162,9 @@ mod tests {
         assert_eq!(state(&store, 20, true), Some(CardState::NotBegun));
         dismiss(&store, TODAY, Part::Evening).unwrap();
         assert_eq!(state(&store, 20, true), None);
+
+        bring_back(&store, TODAY, Part::Evening).unwrap();
+        assert_eq!(state(&store, 20, true), Some(CardState::NotBegun));
 
         // The evening before has its own.
         assert_eq!(state(&store, 2, true), Some(CardState::NotBegun));

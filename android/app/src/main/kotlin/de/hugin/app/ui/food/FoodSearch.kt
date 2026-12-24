@@ -211,7 +211,7 @@ fun LogMessages(logger: FoodLogger, snackbar: SnackbarHostState) {
             // Undo leaves the recipe as it is now.
             message is LogMessage.Logged && message.updatedRecipe ->
                 stringResource(R.string.adjust_undo)
-            else -> stringResource(R.string.food_undo)
+            else -> stringResource(R.string.undo)
         }
     LaunchedEffect(message) {
         val result = snackbar.showSnackbar(text, undo, duration = SnackbarDuration.Long)

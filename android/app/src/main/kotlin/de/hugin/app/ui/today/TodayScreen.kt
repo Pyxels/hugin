@@ -11,9 +11,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,6 +29,7 @@ import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.checkins.CheckInCard
 import de.hugin.app.ui.checkins.CheckInOnDay
+import de.hugin.app.ui.checkins.title
 import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.CardsBelow
 import de.hugin.app.ui.components.MainHeader
@@ -38,6 +45,7 @@ import de.hugin.app.ui.settings.GarminHintCard
 import de.hugin.app.ui.targets.ProposalCard
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.weight.WeightCard
+import de.hugin.bridge.CheckInCard
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -60,6 +68,8 @@ fun TodayScreen(
     onOpenData: () -> Unit,
     onOpenCheckIn: (CheckInOnDay) -> Unit,
     onOpenPastCheckIns: () -> Unit,
+    dismissed: CheckInOnDay?,
+    onDismissed: (CheckInOnDay?) -> Unit,
 ) {
     val today = now.toLocalDate()
     // With what they are about: for another day a card is just there, nothing moves to it.
@@ -77,7 +87,9 @@ fun TodayScreen(
         core.query(keyExpiresOn, today) { hugin ->
             (today to keyExpiresOn) to keyExpiresOn?.let { hugin.garminKeyHint(it, today) }
         }
-    Scaffold(bottomBar = bottomBar) { padding ->
+    val snackbar = remember { SnackbarHostState() }
+    dismissed?.let { DismissedMessage(core, it, snackbar, onEnded = { onDismissed(null) }) }
+    Scaffold(bottomBar = bottomBar, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
         if (food == null || weight == null || habits == null) return@Scaffold
         if (health == null || reminder == null || !timer.isRead) return@Scaffold
@@ -123,6 +135,10 @@ fun TodayScreen(
                                 today,
                                 onOpen = { onOpenCheckIn(CheckInOnDay(it.day, it.part)) },
                                 onOpenPast = onOpenPastCheckIns,
+                                onDismiss = {
+                                    core.send { hugin -> hugin.dismissCheckIn(it.day, it.part) }
+                                    onDismissed(CheckInOnDay(it.day, it.part))
+                                },
                             )
                         }
                     }
@@ -173,6 +189,25 @@ fun TodayScreen(
                 }
             }
         }
+    }
+}
+
+/** Says that the card of a check-in is gone, with Undo. */
+@Composable
+private fun DismissedMessage(
+    core: Core,
+    checkIn: CheckInOnDay,
+    snackbar: SnackbarHostState,
+    onEnded: () -> Unit,
+) {
+    val text = stringResource(R.string.check_in_dismissed, stringResource(checkIn.part.title))
+    val undo = stringResource(R.string.undo)
+    LaunchedEffect(checkIn) {
+        val result = snackbar.showSnackbar(text, undo, duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed) {
+            core.send { it.bringBackCheckIn(checkIn.day, checkIn.part) }
+        }
+        onEnded()
     }
 }
 

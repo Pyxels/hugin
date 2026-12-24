@@ -15,8 +15,8 @@ mod step;
 mod tag;
 
 pub use answer::{
-    CheckIn, Pain, check_in, delete, dismiss, finish, pass, places, set_note, set_pain, set_place,
-    set_rating, set_tag,
+    CheckIn, Pain, bring_back, check_in, delete, dismiss, finish, pass, places, set_note, set_pain,
+    set_place, set_rating, set_tag,
 };
 pub use card::{Card, CardState, Due, Part, card, day_of, due_as_of};
 pub use history::{Day, MonthDay, day, month};

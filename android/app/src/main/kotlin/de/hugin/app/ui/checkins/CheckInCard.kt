@@ -43,8 +43,8 @@ fun CheckInCard(
     today: LocalDate,
     onOpen: () -> Unit,
     onOpenPast: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    val onDismiss = { core.send { it.dismissCheckIn(card.day, card.part) } }
     when (val state = card.state) {
         is CheckInCardState.NotBegun -> DueCard(card, today, onOpen, onDismiss, onOpenPast)
         is CheckInCardState.Begun -> DueCard(card, today, onOpen, onDismiss, onOpenPast)

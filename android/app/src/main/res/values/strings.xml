@@ -172,7 +172,7 @@
     <string name="food_source_estimate">Estimated by Claude</string>
     <string name="food_log_one">Log %1$s</string>
     <string name="food_logged">Logged %1$s, %2$s</string>
-    <string name="food_undo">Undo</string>
+    <string name="undo">Undo</string>
     <string name="food_unit_g">g</string>
     <string name="food_unit_ml">ml</string>
     <string name="food_unit_portion">portion</string>
@@ -645,6 +645,7 @@
     <string name="check_in_unfinished">Not finished yet</string>
     <string name="check_in_go_on">Go on where you left off</string>
     <string name="check_in_dismiss">Not today</string>
+    <string name="check_in_dismissed">%1$s hidden</string>
     <string name="check_in_hide">Hide for today</string>
     <string name="check_in_past">Past check-ins</string>
     <string name="check_in_past_about">Look back, add or change a day</string>

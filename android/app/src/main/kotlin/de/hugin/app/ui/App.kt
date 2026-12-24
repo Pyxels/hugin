@@ -271,6 +271,8 @@ private fun Screens(
         }
     }
     var checkIn by rememberSaveable { mutableStateOf<OpenCheckIn?>(null) }
+    // Its card on Today was hidden, which can be undone for a moment.
+    var dismissedCheckIn by rememberSaveable { mutableStateOf<CheckInOnDay?>(null) }
     fun openCheckIn(opened: CheckInOnDay) {
         checkIn = OpenCheckIn(opened, over = stack.last())
     }
@@ -306,6 +308,7 @@ private fun Screens(
             foodLogger.clear()
             productFinder.clear()
             savedRecipe = null
+            dismissedCheckIn = null
         }
         if (checkIn?.over !in next) checkIn = null
         stack = next
@@ -405,6 +408,8 @@ private fun Screens(
                         onOpenData = openData,
                         onOpenCheckIn = ::openCheckIn,
                         onOpenPastCheckIns = { open(Screen.CheckIns) },
+                        dismissed = dismissedCheckIn,
+                        onDismissed = { dismissedCheckIn = it },
                     )
                 Screen.Food ->
                     FoodScreen(

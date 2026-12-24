@@ -245,6 +245,15 @@ pub fn dismiss(store: &Store, day: Date, part: Part) -> Result<(), CheckInError>
     Ok(())
 }
 
+/// Takes back [`dismiss`].
+pub fn bring_back(store: &Store, day: Date, part: Part) -> Result<(), CheckInError> {
+    store.conn().execute(
+        "DELETE FROM checkin_dismissed WHERE day = ?1 AND part = ?2",
+        (day, part.name()),
+    )?;
+    Ok(())
+}
+
 /// Deletes the given check-ins of a day with their tags.
 pub fn delete(store: &Store, now: i64, day: Date, parts: &[Part]) -> Result<(), CheckInError> {
     let tx = store.conn().unchecked_transaction()?;
