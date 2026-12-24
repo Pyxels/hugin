@@ -1,13 +1,14 @@
 # Android app
 
 - Kotlin shows what the core returns and decides nothing: no calculations, no SQL, no HTTP. A new capability starts in a Rust crate.
-- Screens read with `Core.query`, which reads again after every write; writes go through `Core.write`, `Core.send` when nobody waits for them, or `Core.writeOverNetwork` when they wait for the network. Pure bridge functions that read no data may be called directly. A core call cannot be cancelled: call `ensureActive()` before using what it returned or threw.
+- Screens read with `Core.query`, which reads again after every write; writes go through `Core.write`, `Core.send` when nobody waits for them, or `Core.writeOverNetwork` when they wait for the network. Pure bridge functions that read no data may be called directly. A call of the core or of `Secrets` cannot be cancelled: call `ensureActive()` before using what it returned or threw.
 - The bindings (`de.hugin.bridge`) are generated on every build. Never edit or commit them.
 - Every UI string is a string resource; one with a counted word is a plural, or lint fails. It takes any `%d` before a word for one: use `%.0f` for units and `%s` in "2 of 7 days". Colours, type and spacing come from `ui/theme`, never raw values in a screen.
 - Screens follow `docs/design/`. A screen without a design is derived from the designed ones.
-- A receiver with a system action in the manifest reads `intent.action`, or lint fails.
+- A receiver reads `intent.action`, or lint fails.
 - No DI framework, no Google Play Services.
 - SDK, NDK and ABI versions live in `nix/android.nix`, library versions in `gradle/libs.versions.toml`.
 - Secrets (Garmin key, Claude API key) are stored encrypted with the Android Keystore and handed to the core per call. They are typed in `PasswordField`, which hides them from accessibility services.
+- `onDispose` does not run when the app is removed from recents: save on stop too.
 - A document from the file picker may be an existing file of the user: delete it only if the app wrote to it or it is empty.
-- After a UI change in a local session, look at it: `nix develop -c just emulator` as a background task (it runs until `just emulator-stop`), `just run`, then read `target/screenshot.png`. `just tap <text>`, `just type <field> <text>` and `just hide-keyboard` operate the app, `just kill`, `just rotate 1` and `just font 1.5` test what must survive them, `just tap <text> 1 stay` is faster when the text is on screen. `just reset` deletes old test data, `just clock <time>` changes the day, `just seed <sql>` loads made-up data and restarts the app, so seed before navigating, `just sql <query>` reads it. `HUGIN_ABI=x86_64 just apk` builds a release version for the emulator. For the on-screen keyboard: `adb shell settings put secure show_ime_with_hard_keyboard 1`. `just tap` sees nothing in the shade while a notification counts: tap by coordinates. To be asked for a permission again: `adb shell pm revoke`, then `pm clear-permission-flags`. `just run` removes the app's notifications. `adb logcat -b events -d | grep notification_alert` shows whether one made a sound. An expanded sheet needs two back presses. `just network off` tests without a connection. `just emulator "-no-window -camera-back imagefile:<png>"` shows the camera a picture, such as a small barcode made with `zint-qt`; it is read again whenever the camera opens; `none` for both cameras gives no camera. Cloud sessions have no emulator.
+- After a UI change, look at it in the emulator: `docs/emulator.md`.

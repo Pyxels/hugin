@@ -28,6 +28,7 @@ fmt:
 # Release APK, signed with the release key when set, else the debug key: android/app/build/outputs/apk/release
 apk:
     cd android && gradle --console=plain assembleRelease
+    ls -lh android/app/build/outputs/apk/release/*.apk
 
 # Runs the emulator until `just emulator-stop`, headless unless other flags are given; the first run downloads it and creates its device
 emulator *flags="-no-window":
@@ -93,7 +94,7 @@ tap text n="" scroll="":
     done
     if [ -z "$bounds" ]; then
         echo "Not found: {{ text }}. On screen now:" >&2
-        grep -oP '(text|content-desc)="\K[^"]+' <<< "$screen" >&2 || true
+        grep -oP '(text|content-desc)="\K[^"]+' <<< "$screen" | head -30 | paste -sd "|" >&2 || true
         exit 1
     fi
     if [ "$(wc -l <<< "$bounds")" -gt 1 ]; then
@@ -115,7 +116,7 @@ type field text n="": (tap field n)
 hide-keyboard:
     @if adb shell dumpsys input_method | grep -q mInputShown=true; then adb shell input keyevent BACK; fi
 
-# Sets the emulator's clock, such as "2026-12-31 23:59:30"; without a time it follows the real one again
+# Sets the emulator's clock, such as "2026-12-31 23:59:30"; without a time, or after a restart, it follows the real one again
 clock time="":
     @adb -s emulator-5554 root > /dev/null
     @adb -s emulator-5554 wait-for-device
@@ -123,9 +124,12 @@ clock time="":
     @adb -s emulator-5554 shell "date '{{ if time == "" { datetime("%Y-%m-%d %H:%M:%S") } else { time } }}'" > /dev/null
     @adb -s emulator-5554 shell am broadcast -a android.intent.action.TIME_SET > /dev/null
 
-# Turns the emulator's network on or off: `just network off`
+# Turns the emulator's network `on`, `off` or `slow`, which adds 2.5 s to every answer
 network state:
-    @adb -s emulator-5554 shell "svc wifi {{ if state == "on" { "enable" } else { "disable" } }}; svc data {{ if state == "on" { "enable" } else { "disable" } }}"
+    @adb -s emulator-5554 root > /dev/null
+    @adb -s emulator-5554 wait-for-device
+    @adb -s emulator-5554 shell "tc qdisc del dev wlan0 root 2> /dev/null; svc wifi {{ if state == "off" { "disable" } else { "enable" } }}; svc data {{ if state == "off" { "disable" } else { "enable" } }}"
+    @{{ if state == "slow" { "adb -s emulator-5554 shell 'until tc qdisc add dev wlan0 root netem delay 2500ms 2> /dev/null; do sleep 1; done'" } else { "true" } }}
 
 # Shows what a query finds in the debug app's database on the emulator, while the app runs
 sql query:
@@ -142,9 +146,9 @@ seed sql:
     @adb -s emulator-5554 shell "sqlite3 /data/data/de.hugin.app.debug/files/hugin.db" <<< {{ quote("PRAGMA foreign_keys = ON; " + sql) }}
     @adb -s emulator-5554 shell {{ open }} > /dev/null
 
-# Deletes all data of the debug app on the emulator and stops it, for a clean start
+# Deletes all data of the debug app on the emulator with its exports and stops it, for a clean start
 reset:
-    @adb -s emulator-5554 shell pm clear de.hugin.app.debug > /dev/null
+    @adb -s emulator-5554 shell "pm clear de.hugin.app.debug > /dev/null; rm -f /sdcard/Documents/hugin-*.db /sdcard/Download/hugin-*.db"
 
 # Kills the debug app in the background, as the system does when memory is short, and opens it again
 kill:
