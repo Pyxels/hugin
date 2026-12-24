@@ -32,6 +32,7 @@ import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MonthCalendar
+import de.hugin.app.ui.components.NoneText
 import de.hugin.app.ui.long
 import de.hugin.app.ui.settings.GroupScreen
 import de.hugin.app.ui.theme.ChartMark
@@ -108,7 +109,7 @@ private fun PartCard(
     HuginCard {
         CardLabel(part.icon, stringResource(part.title))
         if (checkIn == null) {
-            Muted(stringResource(R.string.check_in_none))
+            NoneText(stringResource(R.string.check_in_none))
         } else {
             Answers(checkIn)
             signal?.let { SignalView(it) }
@@ -208,9 +209,4 @@ private fun LegendItem(text: String, mark: @Composable () -> Unit) {
 private fun DrawScope.ring() {
     val line = ChartMark.line.toPx()
     drawCircle(Palette.outline, (size.width - line) / 2, style = Stroke(line))
-}
-
-@Composable
-private fun Muted(text: String) {
-    Text(text, color = Palette.muted, style = MaterialTheme.typography.bodyLarge)
 }

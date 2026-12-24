@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import de.hugin.app.R
 import de.hugin.app.ui.components.HuginSheet
+import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.SwitchRow
 import de.hugin.app.ui.duration
@@ -194,11 +195,11 @@ fun SourceFields(
 ) {
     val filler = choice.filler
     if (filler == Filler.Workout) {
-        FieldLabel(stringResource(R.string.habit_workout_type))
+        Label(stringResource(R.string.habit_workout_type))
         WorkoutTypeField(choice.workoutType, workoutTypes) {
             onChange(choice.copy(workoutType = it))
         }
-        FieldLabel(stringResource(R.string.habit_workout_length))
+        Label(stringResource(R.string.habit_workout_length))
         PillPicker(
             listOf(false, true),
             choice.hasMinimum,
@@ -220,7 +221,7 @@ fun SourceFields(
     }
     filler.number?.let { number ->
         val target = choice.targets.getValue(filler)
-        FieldLabel(
+        Label(
             if (filler == Filler.Sleep)
                 stringResource(R.string.timer_target, duration(target.number()))
             else stringResource(R.string.habit_target)
@@ -338,9 +339,4 @@ private fun WorkoutTypeRow(type: WorkoutType?, modifier: Modifier, @DrawableRes 
             )
         }
     }
-}
-
-@Composable
-fun FieldLabel(text: String) {
-    Text(text, color = Palette.muted, style = MaterialTheme.typography.bodyMedium)
 }

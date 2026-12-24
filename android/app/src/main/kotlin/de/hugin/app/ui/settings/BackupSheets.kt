@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import de.hugin.app.BackupState
 import de.hugin.app.R
+import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.short
@@ -222,9 +223,4 @@ internal fun PasswordField(
 @Composable
 internal fun Title(text: String) {
     Text(text, style = MaterialTheme.typography.titleLarge)
-}
-
-@Composable
-internal fun About(text: String) {
-    Text(text, color = Palette.muted, style = MaterialTheme.typography.titleSmall)
 }

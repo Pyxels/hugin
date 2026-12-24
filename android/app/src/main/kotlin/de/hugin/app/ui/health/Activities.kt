@@ -33,7 +33,10 @@ import androidx.compose.ui.unit.dp
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.Label
+import de.hugin.app.ui.components.NoneText
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.cardRow
 import de.hugin.app.ui.duration
@@ -58,7 +61,7 @@ fun ActivitiesCard(
 ) {
     if (activities.isEmpty()) {
         HuginCard {
-            Label()
+            Label(stringResource(R.string.activities))
             NoneText(none)
         }
         return
@@ -80,7 +83,7 @@ fun ActivitiesCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Label()
+            Label(stringResource(R.string.activities))
             Text(
                 stringResource(R.string.activities_all),
                 color = Palette.accent,
@@ -139,15 +142,6 @@ fun ActivitiesScreen(core: Core, onBack: () -> Unit) {
             }
         }
     }
-}
-
-@Composable
-private fun Label() {
-    Text(
-        stringResource(R.string.activities),
-        color = Palette.muted,
-        style = MaterialTheme.typography.bodyMedium,
-    )
 }
 
 @Composable

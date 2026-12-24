@@ -51,6 +51,7 @@ import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.WeekdayPicker
@@ -215,7 +216,7 @@ private fun Form(
                 onBack,
             )
             HuginCard {
-                FieldLabel(stringResource(R.string.habit_source))
+                Label(stringResource(R.string.habit_source))
                 SourcePicker(
                     choice.filler,
                     onPick = {
@@ -228,7 +229,7 @@ private fun Form(
                     },
                 )
                 if (choice.filler == Filler.Hand) {
-                    FieldLabel(stringResource(R.string.habit_type))
+                    Label(stringResource(R.string.habit_type))
                     PillPicker(
                         Type.entries,
                         type,
@@ -241,7 +242,7 @@ private fun Form(
                     when (type) {
                         Type.YesNo -> {}
                         Type.Count -> {
-                            FieldLabel(stringResource(R.string.habit_target))
+                            Label(stringResource(R.string.habit_target))
                             NumberField(
                                 HabitNumber.COUNT_TARGET,
                                 target,
@@ -262,7 +263,7 @@ private fun Form(
                             )
                         }
                         Type.Timed -> {
-                            FieldLabel(stringResource(R.string.habit_target))
+                            Label(stringResource(R.string.habit_target))
                             NumberField(
                                 HabitNumber.MINUTES_TARGET,
                                 minutes,
@@ -296,7 +297,7 @@ private fun Form(
                     },
                     KeyboardCapitalization.Sentences,
                 )
-                FieldLabel(stringResource(R.string.habit_icon))
+                Label(stringResource(R.string.habit_icon))
                 IconPicker(
                     icon,
                     onPick = {
@@ -306,7 +307,7 @@ private fun Form(
                 )
             }
             HuginCard {
-                FieldLabel(stringResource(R.string.habit_schedule))
+                Label(stringResource(R.string.habit_schedule))
                 PillPicker(
                     Rhythm.entries,
                     rhythm,

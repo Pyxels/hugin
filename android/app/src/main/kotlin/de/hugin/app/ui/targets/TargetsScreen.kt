@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.ChartDays
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.LineChart
@@ -178,8 +179,8 @@ private fun Targets(screen: TargetsScreen.Targets, today: LocalDate, onOpen: (Sh
     val outlook = screen.outlook
     EditCard(stringResource(R.string.target_goal), onClick = { onOpen(Sheet.Goal) }) {
         Text(choice.goalText(), style = MaterialTheme.typography.headlineSmall)
-        Note(outlook.rateText())
-        outlook.limit?.let { Note(stringResource(it.text)) }
+        About(outlook.rateText())
+        outlook.limit?.let { About(stringResource(it.text)) }
     }
     EditCard(stringResource(choice.dailyLabel), onClick = { onOpen(Sheet.Macros) }) {
         Text(
@@ -191,21 +192,21 @@ private fun Targets(screen: TargetsScreen.Targets, today: LocalDate, onOpen: (Sh
     EditCard(stringResource(R.string.target_higher), onClick = { onOpen(Sheet.HigherDays) }) {
         Text(choice.higherText(outlook), style = MaterialTheme.typography.bodyLarge)
         WeekBars(outlook)
-        outlook.higherLimitText()?.let { Note(it) }
+        outlook.higherLimitText()?.let { About(it) }
     }
     EditCard(stringResource(R.string.expenditure), onClick = { onOpen(Sheet.Expenditure) }) {
         Text(
             stringResource(R.string.food_kcal, screen.expenditure.kcal),
             style = MaterialTheme.typography.headlineSmall,
         )
-        Note(stringResource(screen.expenditure.origin.text))
+        About(stringResource(screen.expenditure.origin.text))
         Learning(screen.learning)
         val course = screen.course
         if (course.start != today) {
             LineChart(course.line, emptyList(), label = Double::short)
             ChartDays(course.start, today)
         }
-        if (screen.isGoalNew) Note(stringResource(R.string.expenditure_water))
+        if (screen.isGoalNew) About(stringResource(R.string.expenditure_water))
     }
 }
 
@@ -223,7 +224,7 @@ private fun TargetChoice.higherText(outlook: TargetOutlook): String =
 fun Macros(outlook: TargetOutlook) {
     MacroBar(outlook.shares, height = ChartMark.barLarge)
     MacroGrams(outlook.protein.toDouble(), outlook.carbs.toDouble(), outlook.fat.toDouble())
-    if (!outlook.macrosFit) Note(stringResource(R.string.target_macros_adjusted))
+    if (!outlook.macrosFit) About(stringResource(R.string.target_macros_adjusted))
 }
 
 @Composable
@@ -260,9 +261,4 @@ private fun EditCard(
         }
         content()
     }
-}
-
-@Composable
-fun Note(text: String) {
-    Text(text, color = Palette.muted, style = MaterialTheme.typography.titleSmall)
 }

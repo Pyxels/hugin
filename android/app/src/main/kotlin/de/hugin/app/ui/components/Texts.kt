@@ -18,3 +18,27 @@ fun ErrorText(text: String, modifier: Modifier = Modifier, textAlign: TextAlign?
         style = MaterialTheme.typography.bodyMedium,
     )
 }
+
+/** What a card, a field or a list is about, above it. */
+@Composable
+fun Label(text: String) {
+    Text(text, color = Palette.muted, style = MaterialTheme.typography.bodyMedium)
+}
+
+/** An explanation. */
+@Composable
+fun About(text: String) {
+    Text(text, color = Palette.muted, style = MaterialTheme.typography.titleSmall)
+}
+
+/** A small remark on what is above it. */
+@Composable
+fun Caption(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, color = Palette.muted, style = MaterialTheme.typography.bodySmall)
+}
+
+/** Stands for a list or a value that is empty. */
+@Composable
+fun NoneText(text: String) {
+    Text(text, color = Palette.muted, style = MaterialTheme.typography.bodyLarge)
+}

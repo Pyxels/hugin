@@ -25,6 +25,7 @@ import de.hugin.app.Core
 import de.hugin.app.NewKey
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginCard

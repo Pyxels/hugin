@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import de.hugin.app.R
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.ProgressBar
@@ -189,14 +190,4 @@ fun Dash(style: TextStyle) {
         color = Palette.muted,
         style = style,
     )
-}
-
-@Composable
-fun Caption(text: String) {
-    Text(text, color = Palette.muted, style = MaterialTheme.typography.bodySmall)
-}
-
-@Composable
-fun NoneText(text: String) {
-    Text(text, color = Palette.muted, style = MaterialTheme.typography.bodyLarge)
 }

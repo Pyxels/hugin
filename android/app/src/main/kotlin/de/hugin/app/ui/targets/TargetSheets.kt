@@ -24,15 +24,16 @@ import androidx.compose.ui.text.style.TextAlign
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.BigNumberField
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginSheet
+import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.StepButton
 import de.hugin.app.ui.components.WeekdayPicker
 import de.hugin.app.ui.components.rememberSheetWriter
 import de.hugin.app.ui.components.selected
-import de.hugin.app.ui.habits.FieldLabel
 import de.hugin.app.ui.short
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.Space
@@ -108,13 +109,13 @@ fun GoalSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () ->
             )
         },
         result = { draft, outlook ->
-            FieldLabel(stringResource(draft.dailyLabel))
+            Label(stringResource(draft.dailyLabel))
             Text(
                 stringResource(R.string.food_kcal, outlook.kcal.toDouble()),
                 style = MaterialTheme.typography.headlineSmall,
             )
-            Note(outlook.rateText())
-            outlook.limit?.let { Note(stringResource(it.text)) }
+            About(outlook.rateText())
+            outlook.limit?.let { About(stringResource(it.text)) }
         },
     )
 }
@@ -143,7 +144,7 @@ fun MacrosSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () 
                 TargetNumber.FAT_PERCENT,
                 onChange,
             )
-            Note(stringResource(R.string.target_carbs_rest))
+            About(stringResource(R.string.target_carbs_rest))
         },
         result = { _, outlook -> Macros(outlook) },
     )
@@ -159,7 +160,7 @@ fun HigherDaysSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose:
         today,
         onClose,
         fields = { draft, onChange ->
-            Note(stringResource(R.string.target_higher_about))
+            About(stringResource(R.string.target_higher_about))
             WeekdayPicker(
                 draft.higherDays,
                 onToggle = { day -> toggleHigherDay(draft, day)?.let(onChange) },
@@ -176,7 +177,7 @@ fun HigherDaysSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose:
             }
         },
         result = { _, outlook ->
-            outlook.higherLimitText()?.let { Note(it) }
+            outlook.higherLimitText()?.let { About(it) }
             WeekBars(outlook)
         },
     )
@@ -270,7 +271,7 @@ fun ExpenditureSheet(
             Modifier.fillMaxWidth(),
         )
         writer.error?.let { ErrorText(it.text(), Modifier.fillMaxWidth(), TextAlign.Center) }
-        Note(
+        About(
             stringResource(
                 if (isFirst) R.string.expenditure_about_start else R.string.expenditure_about
             )
@@ -311,7 +312,7 @@ private fun Stepper(
     val label = stringResource(name)
     val less = stepTarget(draft, number, false)
     val more = stepTarget(draft, number, true)
-    FieldLabel(label)
+    Label(label)
     Row(verticalAlignment = Alignment.CenterVertically) {
         StepButton(
             R.drawable.ic_minus,

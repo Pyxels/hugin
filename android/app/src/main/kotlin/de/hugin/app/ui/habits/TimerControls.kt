@@ -37,6 +37,7 @@ import de.hugin.app.Core
 import de.hugin.app.HabitTimer
 import de.hugin.app.R
 import de.hugin.app.timerText
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.ProgressBar
@@ -216,8 +217,8 @@ fun TimerPanel(timer: RunningTimer, controls: TimerControls, day: LocalDate) {
             MaterialTheme.typography.bodyLarge,
         )
         ProgressBar(timer.share)
-        if (timer.day != day) Note(stringResource(R.string.timer_counts_for, timer.day.long()))
-        if (!controls.canSignal && !timer.done) Note(stringResource(R.string.timer_no_signal))
+        if (timer.day != day) Caption(stringResource(R.string.timer_counts_for, timer.day.long()))
+        if (!controls.canSignal && !timer.done) Caption(stringResource(R.string.timer_no_signal))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
         DeleteButton(stringResource(R.string.timer_discard)) { controls.discard(timer) }
@@ -271,9 +272,4 @@ fun IconAndText(@DrawableRes icon: Int, text: String) {
     Icon(painterResource(icon), contentDescription = null, Modifier.size(IconSize.small))
     Spacer(Modifier.width(Space.tight))
     Text(text, maxLines = 1)
-}
-
-@Composable
-private fun Note(text: String) {
-    Text(text, color = Palette.muted, style = MaterialTheme.typography.bodySmall)
 }

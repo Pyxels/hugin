@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import de.hugin.app.Asked
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.cardRow
@@ -45,7 +46,7 @@ fun LazyListScope.productSearch(finder: ProductFinder, text: String, onSearch: (
     if (hits.isEmpty()) {
         item {
             HuginCard(Modifier.padding(top = Space.gap)) {
-                Note(stringResource(R.string.products_none_found))
+                Caption(stringResource(R.string.products_none_found))
             }
         }
         return
@@ -132,9 +133,9 @@ private fun HitRow(
             if (error != null) {
                 ErrorText(error.text())
             } else if (asked != null) {
-                Note(stringResource(R.string.products_loading))
+                Caption(stringResource(R.string.products_loading))
             } else {
-                hit.about()?.let { Note(it) }
+                hit.about()?.let { Caption(it) }
             }
         }
         Icon(
@@ -152,9 +153,4 @@ private fun ProductHit.about(): String? {
     val brand = brand ?: return quantity
     val quantity = quantity ?: return brand
     return stringResource(R.string.products_about, brand, quantity)
-}
-
-@Composable
-private fun Note(text: String) {
-    Text(text, color = Palette.muted, style = MaterialTheme.typography.bodySmall)
 }

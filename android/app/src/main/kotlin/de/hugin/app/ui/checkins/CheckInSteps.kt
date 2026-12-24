@@ -56,6 +56,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Core
 import de.hugin.app.Garmin
 import de.hugin.app.R
+import de.hugin.app.ui.components.About
+import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.SwitchRow
 import de.hugin.app.ui.food.icon
 import de.hugin.app.ui.food.label
@@ -395,9 +397,9 @@ internal fun ResultStep(
         } else if (garminState?.expiresOn != null) {
             if (day == today) {
                 NightMissing(core, garmin, garminState, today)
-                Muted(stringResource(R.string.night_missing_about))
+                About(stringResource(R.string.night_missing_about))
             } else {
-                Muted(stringResource(R.string.night_missing_past))
+                About(stringResource(R.string.night_missing_past))
             }
         }
         val isToday = day == today
@@ -408,7 +410,7 @@ internal fun ResultStep(
             )
         }
         if (sheet.habits.isEmpty()) {
-            Muted(
+            About(
                 stringResource(
                     if (isToday) R.string.habits_none_due else R.string.habits_none_due_on
                 )
@@ -445,16 +447,6 @@ private fun Habits(label: String, habits: List<HabitRow>, timer: TimerControls, 
             }
         }
     }
-}
-
-@Composable
-private fun Label(text: String) {
-    Text(text, color = Palette.muted, style = MaterialTheme.typography.bodyMedium)
-}
-
-@Composable
-private fun Muted(text: String) {
-    Text(text, color = Palette.muted, style = MaterialTheme.typography.titleSmall)
 }
 
 @Composable

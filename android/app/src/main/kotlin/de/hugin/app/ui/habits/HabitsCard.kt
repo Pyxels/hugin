@@ -19,6 +19,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import de.hugin.app.R
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.Label
+import de.hugin.app.ui.components.NoneText
 import de.hugin.app.ui.components.ProgressBar
 import de.hugin.app.ui.components.SegmentBar
 import de.hugin.app.ui.theme.ChartMark
@@ -41,8 +43,8 @@ fun HabitsCard(
     if (card.habits.isEmpty()) {
         if (card.any) {
             HuginCard(onClick = onOpenAll) {
-                Label()
-                Muted(stringResource(R.string.habits_none_due))
+                Label(stringResource(R.string.habits))
+                NoneText(stringResource(R.string.habits_none_due))
             }
         } else {
             NoHabitsCard(onNew)
@@ -64,7 +66,7 @@ fun HabitsCard(
             horizontalArrangement = Arrangement.spacedBy(Space.gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Label()
+            Label(stringResource(R.string.habits))
             SegmentBar(card.done.toInt(), card.total.toInt(), Modifier.weight(1f))
             if (card.total > 0u) {
                 Text(
@@ -122,26 +124,12 @@ fun HabitsCard(
 @Composable
 fun NoHabitsCard(onNew: () -> Unit) {
     HuginCard(onClick = onNew) {
-        Label()
-        Muted(stringResource(R.string.habits_none))
+        Label(stringResource(R.string.habits))
+        NoneText(stringResource(R.string.habits_none))
         Text(
             stringResource(R.string.habit_new),
             color = Palette.accent,
             style = MaterialTheme.typography.bodyLarge,
         )
     }
-}
-
-@Composable
-private fun Label() {
-    Text(
-        stringResource(R.string.habits),
-        color = Palette.muted,
-        style = MaterialTheme.typography.bodyMedium,
-    )
-}
-
-@Composable
-private fun Muted(text: String) {
-    Text(text, color = Palette.muted, style = MaterialTheme.typography.bodyLarge)
 }

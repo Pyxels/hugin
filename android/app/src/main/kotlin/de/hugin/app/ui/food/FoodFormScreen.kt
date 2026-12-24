@@ -39,15 +39,16 @@ import de.hugin.app.Core
 import de.hugin.app.LabelReader
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.DecimalField
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.text
-import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.Food
@@ -241,7 +242,11 @@ private fun Form(
                 ),
                 onBack,
             )
-            if (start != null) Caption(stringResource(R.string.barcode_form, start.code))
+            if (start != null)
+                Caption(
+                    stringResource(R.string.barcode_form, start.code),
+                    Modifier.padding(horizontal = Space.tight),
+                )
             LabelCard(
                 labels,
                 LabelStatus(
@@ -288,7 +293,10 @@ private fun Form(
                     onPick = ::pick,
                 )
                 if (hasPortions && input.base != food?.base) {
-                    Caption(stringResource(R.string.food_base_changed))
+                    Caption(
+                        stringResource(R.string.food_base_changed),
+                        Modifier.padding(horizontal = Space.tight),
+                    )
                 }
             }
             HuginCard {
@@ -327,8 +335,16 @@ private fun Form(
                     edit(input.copy(salt = it))
                 }
             }
-            if (food?.isProduct == true) Caption(stringResource(R.string.product_correct_about))
-            if (food != null) Caption(stringResource(R.string.food_past_days_stay))
+            if (food?.isProduct == true)
+                Caption(
+                    stringResource(R.string.product_correct_about),
+                    Modifier.padding(horizontal = Space.tight),
+                )
+            if (food != null)
+                Caption(
+                    stringResource(R.string.food_past_days_stay),
+                    Modifier.padding(horizontal = Space.tight),
+                )
             val problem =
                 if (missesValues) stringResource(R.string.food_values_missing) else error?.text()
             problem?.let {
@@ -372,20 +388,5 @@ private fun ValueField(
         Modifier.fillMaxWidth(),
         isError = isRequired && text.toDoubleOrNull() == null,
         imeAction = imeAction,
-    )
-}
-
-@Composable
-private fun Label(text: String) {
-    Text(text, color = Palette.muted, style = MaterialTheme.typography.bodyMedium)
-}
-
-@Composable
-private fun Caption(text: String) {
-    Text(
-        text,
-        Modifier.padding(horizontal = Space.tight),
-        color = Palette.muted,
-        style = MaterialTheme.typography.bodySmall,
     )
 }

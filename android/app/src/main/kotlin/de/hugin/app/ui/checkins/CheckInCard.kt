@@ -20,6 +20,7 @@ import de.hugin.app.Core
 import de.hugin.app.Garmin
 import de.hugin.app.GarminState
 import de.hugin.app.R
+import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.habits.circleInset
@@ -133,9 +134,4 @@ private fun HideButton(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
             tint = Palette.muted,
         )
     }
-}
-
-@Composable
-private fun About(text: String) {
-    Text(text, color = Palette.muted, style = MaterialTheme.typography.titleSmall)
 }

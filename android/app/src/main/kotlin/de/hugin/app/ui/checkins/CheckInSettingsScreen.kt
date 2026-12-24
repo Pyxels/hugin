@@ -31,12 +31,12 @@ import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.ReminderState
 import de.hugin.app.query
+import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.SwitchRow
 import de.hugin.app.ui.duration
 import de.hugin.app.ui.rememberPermissionRequest
-import de.hugin.app.ui.settings.About
 import de.hugin.app.ui.settings.GroupRow
 import de.hugin.app.ui.settings.GroupScreen
 import de.hugin.app.ui.short
