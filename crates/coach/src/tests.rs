@@ -676,10 +676,39 @@ fn the_chat_opens_where_it_was_left() {
     assert_eq!(to_open(1, Some(next_week)), None);
     let asked = prepared(&store, id.as_deref().unwrap(), &bare(NOW));
     answered(&store, &asked, says("Fine."));
+    assert_eq!(to_open(HOUR * 24, None), id);
+    see(&store, id.as_deref().unwrap()).unwrap();
     // It was answered at 3.
     assert_eq!(to_open(HOUR + 2, None), id);
     assert_eq!(to_open(HOUR + 3, None), None);
     assert_eq!(to_open(4, Some(NOW)), None);
+}
+
+#[test]
+fn an_answer_or_failure_is_new_until_it_is_seen() {
+    let store = store();
+    let new = || {
+        let rows = conversations(&store).unwrap().into_iter();
+        let new: Vec<_> = rows.filter(|row| row.is_new).map(|row| row.id).collect();
+        assert_eq!(has_new(&store).unwrap(), !new.is_empty());
+        new
+    };
+    let answers = ask_about(&store, None, "How was it?");
+    let fails = ask_about(&store, None, "And next week?");
+    let cancelled = ask_about(&store, None, "What else?");
+    let [one, other, last] =
+        [&answers, &fails, &cancelled].map(|id| prepared(&store, id, &bare(NOW)));
+    assert!(new().is_empty());
+    cancel(&store, &cancelled).unwrap();
+    give_up(&store, &last.attempt).unwrap();
+    assert!(new().is_empty());
+    give_up(&store, &other.attempt).unwrap();
+    answered(&store, &one, says("Fine."));
+    assert_eq!(new().len(), 2);
+    see(&store, &answers).unwrap();
+    assert_eq!(new(), std::slice::from_ref(&fails));
+    delete(&store, 5, &fails).unwrap();
+    assert!(new().is_empty());
 }
 
 #[test]

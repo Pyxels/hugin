@@ -31,6 +31,7 @@ import de.hugin.app.query
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.NewMark
 import de.hugin.app.ui.components.NoneText
 import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.app.ui.components.SubHeader
@@ -122,6 +123,7 @@ private fun ConversationCard(
                 val cost = if (row.cost > 0) costText(row.cost) else null
                 Caption(listOfNotNull(timeOrDay(row.at, today), cost).joinToString(" \u00B7 "))
             }
+            if (row.isNew) NewMark()
             IconButton(onDelete, Modifier.size(Space.touchTarget)) {
                 Icon(
                     painterResource(R.drawable.ic_delete),

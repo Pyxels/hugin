@@ -22,12 +22,15 @@ pub struct Row {
     /// When something was last asked or answered, in UTC milliseconds.
     pub at: i64,
     pub dollars: f64,
+    pub is_new: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Conversation {
     pub id: String,
     pub dollars: f64,
+    /// Whether an answer came, or failed to, since the user last [saw](see) it.
+    pub is_new: bool,
     /// Whether the next question costs clearly more than in a new one.
     pub is_long: bool,
     pub exchanges: Vec<Exchange>,
@@ -59,7 +62,7 @@ pub enum State {
 /// The latest first.
 pub fn conversations(store: &Store) -> Result<Vec<Row>, CoachError> {
     let mut stmt = store.conn().prepare(
-        "SELECT c.id, c.updated_at, c.dollars,
+        "SELECT c.id, c.updated_at, c.dollars, c.is_new,
              (SELECT question FROM coach_question WHERE conversation = c.id
               ORDER BY position LIMIT 1)
          FROM coach_conversation c WHERE c.deleted_at IS NULL
@@ -70,7 +73,8 @@ pub fn conversations(store: &Store) -> Result<Vec<Row>, CoachError> {
             id: row.get(0)?,
             at: row.get(1)?,
             dollars: row.get(2)?,
-            title: row.get::<_, Option<String>>(3)?.unwrap_or_default(),
+            is_new: row.get(3)?,
+            title: row.get::<_, Option<String>>(4)?.unwrap_or_default(),
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -78,15 +82,15 @@ pub fn conversations(store: &Store) -> Result<Vec<Row>, CoachError> {
 
 /// None once it is deleted.
 pub fn conversation(store: &Store, id: &str) -> Result<Option<Conversation>, CoachError> {
-    let dollars = store
+    let found = store
         .conn()
         .query_row(
-            "SELECT dollars FROM coach_conversation WHERE id = ?1 AND deleted_at IS NULL",
+            "SELECT dollars, is_new FROM coach_conversation WHERE id = ?1 AND deleted_at IS NULL",
             [id],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    let Some(dollars) = dollars else {
+    let Some((dollars, is_new)) = found else {
         return Ok(None);
     };
     let mut stmt = store.conn().prepare(
@@ -129,6 +133,7 @@ pub fn conversation(store: &Store, id: &str) -> Result<Option<Conversation>, Coa
     Ok(Some(Conversation {
         id: id.to_owned(),
         dollars,
+        is_new,
         is_long: is_long(store, id)?,
         exchanges,
     }))
@@ -154,13 +159,25 @@ fn is_long(store: &Store, id: &str) -> Result<bool, CoachError> {
 /// milliseconds.
 const GOES_ON: i64 = 60 * 60 * 1000;
 
-/// The conversation the chat opens with, the last one, if it has an open question or is fresh. With
-/// `review` only one whose open question already looks back at that week. None is a new one.
+/// The conversation the chat opens with: the last one with something new, else the last one, if it
+/// has an open question or is fresh. With `review` only one whose open question already looks back
+/// at that week. None is a new one.
 pub fn to_open(
     store: &Store,
     now: i64,
     review: Option<DateTime>,
 ) -> Result<Option<String>, CoachError> {
+    if review.is_none() {
+        let new = store.conn().query_row(
+            "SELECT id FROM coach_conversation WHERE is_new AND deleted_at IS NULL
+             ORDER BY updated_at DESC, id DESC LIMIT 1",
+            (),
+            |row| row.get(0),
+        );
+        if let Some(id) = new.optional()? {
+            return Ok(Some(id));
+        }
+    }
     let last = store.conn().query_row(
         "SELECT c.id, c.updated_at, q.answer IS NULL, q.review_week
          FROM coach_conversation c JOIN coach_question q ON q.conversation = c.id
@@ -397,7 +414,7 @@ pub fn finish(
         moment::settle(store, week)?;
     }
     conn.execute(
-        "UPDATE coach_conversation SET updated_at = ?1 WHERE id = ?2",
+        "UPDATE coach_conversation SET updated_at = ?1, is_new = 1 WHERE id = ?2",
         (now, &asked.attempt.conversation),
     )?;
     Ok(tx.commit()?)
@@ -405,9 +422,32 @@ pub fn finish(
 
 /// Notes that no answer will come of `attempt`. The question stays.
 pub fn give_up(store: &Store, attempt: &Attempt) -> Result<(), CoachError> {
-    store.conn().execute(
+    let conn = store.conn();
+    let tx = conn.unchecked_transaction()?;
+    let found = conn.execute(
         "UPDATE coach_question SET attempt = NULL WHERE id = ?1 AND attempt = ?2",
         (&attempt.question, &attempt.id),
+    )?;
+    if found > 0 {
+        conn.execute(
+            "UPDATE coach_conversation SET is_new = 1 WHERE id = ?1",
+            [&attempt.conversation],
+        )?;
+    }
+    Ok(tx.commit()?)
+}
+
+/// Whether any conversation has something new.
+pub fn has_new(store: &Store) -> Result<bool, CoachError> {
+    let sql = "SELECT 1 FROM coach_conversation WHERE is_new AND deleted_at IS NULL";
+    Ok(store.conn().prepare(sql)?.exists(())?)
+}
+
+/// The user sees all there is in the conversation.
+pub fn see(store: &Store, id: &str) -> Result<(), CoachError> {
+    store.conn().execute(
+        "UPDATE coach_conversation SET is_new = 0 WHERE id = ?1",
+        [id],
     )?;
     Ok(())
 }

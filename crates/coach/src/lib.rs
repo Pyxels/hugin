@@ -24,7 +24,7 @@ pub use card::{
 };
 pub use conversation::{
     Attempt, Conversation, Exchange, New, Row, State, add_cost, begin, cancel, conversation,
-    conversations, delete, finish, give_up, start, to_open,
+    conversations, delete, finish, give_up, has_new, see, start, to_open,
 };
 pub use facts::{
     Activity, Adapting, Aim, Amount, AvoidGoal, AvoidWeek, CheckIn, Day, Done, EasyShare, Facts,
@@ -45,6 +45,7 @@ pub use tool::Period;
 /// `review_week` is the Monday of the week the question looks back at.
 /// Of a card `changes` is what Claude proposed as JSON; `shown`, `basis` and `undo` belong to the
 /// caller.
+/// `is_new` is whether an answer came, or failed to, that the user has not seen yet.
 /// Deleting a conversation deletes its questions for good, for they hold health data.
 pub const MIGRATIONS: Migrations = Migrations {
     module: "coach",
@@ -95,6 +96,7 @@ pub const MIGRATIONS: Migrations = Migrations {
             updated_at INTEGER NOT NULL
         ) STRICT;
         CREATE INDEX coach_card_question ON coach_card (question)",
+        "ALTER TABLE coach_conversation ADD COLUMN is_new INTEGER NOT NULL DEFAULT 0",
     ],
 };
 

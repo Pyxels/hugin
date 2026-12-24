@@ -694,6 +694,8 @@
     <string name="coach_ask_sonnet">Ask Sonnet from now on</string>
     <string name="coach_looked_up">Looked up: %1$s</string>
     <string name="coach_cost">This conversation: %1$s</string>
+    <!-- Read aloud for a dot at the way to the coach and in the list of conversations -->
+    <string name="coach_new_answer">New answer</string>
     <string name="coach_new">New conversation</string>
     <string name="coach_long">This conversation has grown long, so the next question costs clearly more than in a new one. A new one knows your data and what you wrote about yourself, but not what was said here.</string>
     <string name="coach_more">More</string>

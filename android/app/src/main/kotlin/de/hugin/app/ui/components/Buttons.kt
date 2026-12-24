@@ -98,13 +98,14 @@ private fun ButtonText(text: String, about: String?) {
 @Composable
 fun PillButton(
     text: String,
+    modifier: Modifier = Modifier,
     @DrawableRes icon: Int? = null,
     color: Color = Palette.surface,
     onClick: () -> Unit,
 ) {
     Button(
         onClick,
-        Modifier.heightIn(min = Space.touchTarget),
+        modifier.heightIn(min = Space.touchTarget),
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(color, Palette.text),
         contentPadding = PaddingValues(horizontal = Space.card, vertical = Space.tight),

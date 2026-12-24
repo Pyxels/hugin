@@ -49,6 +49,8 @@ pub struct CoachRow {
     pub at: i64,
     /// About what it cost, in dollars.
     pub cost: f64,
+    /// Whether an answer came, or failed to, since it was last seen.
+    pub is_new: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -60,6 +62,8 @@ pub struct CoachConversation {
     pub is_long: bool,
     /// Only the last one can be open.
     pub exchanges: Vec<CoachExchange>,
+    /// As in [`CoachRow`].
+    pub is_new: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -160,6 +164,7 @@ impl Hugin {
                 title: row.title,
                 at: row.at,
                 cost: row.dollars,
+                is_new: row.is_new,
             })
             .collect())
     }
@@ -187,6 +192,16 @@ impl Hugin {
         conversation
             .map(|conversation| of_conversation(&store, today, conversation))
             .transpose()
+    }
+
+    /// Whether a conversation has something new, for a mark at the way to the coach.
+    pub fn has_new_coach_answer(&self) -> Result<bool, BridgeError> {
+        Ok(coach::has_new(&self.store())?)
+    }
+
+    /// Notes that all of the conversation is on screen.
+    pub fn see_coach_conversation(&self, id: String) -> Result<(), BridgeError> {
+        Ok(coach::see(&self.store(), &id)?)
     }
 
     pub fn delete_coach_conversation(&self, id: String) -> Result<(), BridgeError> {
@@ -379,6 +394,7 @@ fn of_conversation(
     Ok(CoachConversation {
         id: conversation.id,
         cost: conversation.dollars,
+        is_new: conversation.is_new,
         is_long: conversation.is_long,
         exchanges: exchanges.collect::<Result<_, BridgeError>>()?,
     })

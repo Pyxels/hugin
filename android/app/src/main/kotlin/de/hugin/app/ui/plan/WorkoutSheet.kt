@@ -120,8 +120,8 @@ fun WorkoutSheet(
             end = {
                 PillButton(
                     stringResource(R.string.plan_edit),
-                    R.drawable.ic_pencil,
-                    Palette.ground,
+                    icon = R.drawable.ic_pencil,
+                    color = Palette.ground,
                 ) {
                     closer.close {
                         actions.onOpen(

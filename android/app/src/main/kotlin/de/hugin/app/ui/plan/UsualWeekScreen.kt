@@ -358,9 +358,9 @@ private fun EntryCard(
             }
             PillButton(
                 stringResource(R.string.plan_edit),
-                R.drawable.ic_pencil,
-                Palette.ground,
-                onEdit,
+                icon = R.drawable.ic_pencil,
+                color = Palette.ground,
+                onClick = onEdit,
             )
         }
         val number = PlanNumber.WORKOUT_MINUTES

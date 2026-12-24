@@ -163,7 +163,7 @@ fun Chat(
                     if (week != null) {
                         PillButton(
                             otherWeek ?: stringResource(R.string.plan_this_week),
-                            R.drawable.ic_close,
+                            icon = R.drawable.ic_close,
                             onClick = onForgetWeek,
                         )
                     } else if (id != null) {
@@ -226,6 +226,10 @@ fun Chat(
                 }
             }
             shown.conversation?.let { ShowLatest(it, isAsking, list) }
+            val isNew = shown.conversation?.isNew == true
+            LaunchedEffect(id, isNew) {
+                if (id != null && isNew) core.send { it.seeCoachConversation(id) }
+            }
             access?.let {
                 Composer(
                     it,

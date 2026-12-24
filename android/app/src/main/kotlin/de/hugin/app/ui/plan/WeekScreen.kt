@@ -39,6 +39,7 @@ import de.hugin.app.ui.components.PillButton
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.mondayOf
+import de.hugin.app.ui.components.newMark
 import de.hugin.app.ui.components.weekPage
 import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Space
@@ -69,6 +70,7 @@ fun WeekScreen(
     val monday = mondayOf(pager.currentPage)
     val day = monday.with(weekday)
     val shown = core.query(day, now) { it.planDay(day, now) }
+    val hasNewAnswer = core.query { it.hasNewCoachAnswer() }?.value == true
     val scope = rememberCoroutineScope()
     fun turnTo(page: Int) {
         scope.launch { pager.animateScrollToPage(page, animationSpec = Motion.change()) }
@@ -96,14 +98,18 @@ fun WeekScreen(
             val sides = Modifier.padding(horizontal = Space.screen)
             Box(sides) {
                 SubHeader(stringResource(R.string.training), actions.onBack) {
+                    val mark = Modifier.newMark(hasNewAnswer)
                     if (isLargeFont()) {
                         RoundButton(
                             R.drawable.ic_coach,
                             stringResource(R.string.coach),
                             { actions.onOpenCoach(monday) },
+                            mark,
                         )
                     } else {
-                        PillButton(stringResource(R.string.coach)) { actions.onOpenCoach(monday) }
+                        PillButton(stringResource(R.string.coach), modifier = mark) {
+                            actions.onOpenCoach(monday)
+                        }
                     }
                     RoundButton(
                         R.drawable.ic_plus,
