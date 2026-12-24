@@ -430,7 +430,7 @@ private fun Screens(
             isLogSettling = false
         }
     }
-    fun openPlate() = show(stack + Screen.AddFood(meal = null) + Screen.Plate(meal = null))
+    fun openPlate(meal: MealOnDay? = null) = show(stack + Screen.AddFood(meal) + Screen.Plate(meal))
     fun openForm(start: ProductStart?) =
         show(stack.filterNot { it == Screen.Barcode } + Screen.FoodForm(null, start))
     fun openFound(found: FoodLookup) =
@@ -506,7 +506,7 @@ private fun Screens(
                             now = now,
                             bottomBar = { bottomBar(Tab.Today) },
                             onOpenFood = ::openFoodToday,
-                            onOpenPlate = ::openPlate,
+                            onOpenPlate = { openPlate() },
                             onOpenTraining = { open(Screen.Training(setsUp = it)) },
                             onOpenHealth = { openTab(Tab.Health) },
                             onOpenTargets = { open(Screen.Targets) },
@@ -535,10 +535,15 @@ private fun Screens(
                             today = today,
                             bottomBar = { bottomBar(Tab.Food) },
                             onAdd = { day, meal -> open(Screen.AddFood(MealOnDay(day, meal))) },
+                            onRepeat = { day, meal ->
+                                foodLogger.repeat(day, meal) {
+                                    if (isOpen()) openPlate(MealOnDay(day, meal))
+                                }
+                            },
                             onOpen = { id, day -> entrySheet = EntryOnDay(id, day) },
                             onOpenTargets = { open(Screen.Targets) },
                             onOpenTraining = { open(Screen.Training(it)) },
-                            onOpenPlate = ::openPlate,
+                            onOpenPlate = { openPlate() },
                             onSaveAsRecipe = { day, meal ->
                                 open(Screen.RecipeForm(null, MealOnDay(day, meal)))
                             },

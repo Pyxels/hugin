@@ -78,14 +78,23 @@ class FoodLogger(private val core: Core) {
 
     fun add(food: String, name: String, base: FoodBase, amount: FoodAmount) {
         if (isSettling) return
-        isSettling = true
+        settle()
         write {
             val id = core.write { it.addToPlate(food, amount) }
             offerUndo(LogMessage.Added(food, name, base, amount, id))
         }
-        scope.launch {
-            delay(SettleTime)
-            isSettling = false
+    }
+
+    /** Adds what the meal was the day before, then calls [onAdded] before it says so. */
+    fun repeat(day: LocalDate, meal: Meal, onAdded: () -> Unit) {
+        if (isSettling) return
+        settle()
+        write {
+            val ids = core.write { it.repeatMeal(day, meal) }
+            if (ids.isNotEmpty()) {
+                onAdded()
+                offerUndo(LogMessage.AddedMeal(ids))
+            }
         }
     }
 
@@ -123,6 +132,14 @@ class FoodLogger(private val core: Core) {
     /** Clears [ended], not a message that came after it. */
     fun clear(ended: LogMessage? = message) {
         if (message === ended) message = null
+    }
+
+    private fun settle() {
+        isSettling = true
+        scope.launch {
+            delay(SettleTime)
+            isSettling = false
+        }
     }
 
     private fun write(call: suspend () -> Unit) {

@@ -167,6 +167,9 @@
     <string name="step_more">%1$s: more</string>
     <string name="food_previous_day">Previous day</string>
     <string name="food_next_day">Next day</string>
+    <string name="meal_repeat_yesterday">Same as yesterday</string>
+    <string name="meal_repeat_day_before">Same as the day before</string>
+    <string name="meal_more">More for %1$s</string>
     <string name="meal_breakfast">Breakfast</string>
     <string name="meal_lunch">Lunch</string>
     <string name="meal_dinner">Dinner</string>

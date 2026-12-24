@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import de.hugin.app.R
+import de.hugin.app.ui.components.MenuItem
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.health.named
 import de.hugin.app.ui.theme.IconSize
@@ -119,26 +119,14 @@ fun MealHeader(choice: MealChoice, @StringRes title: Int, button: @Composable ()
             }
             DropdownMenu(choosing, { choosing = false }) {
                 Meal.entries.forEach {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                stringResource(it.label),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        },
-                        onClick = {
-                            choice.onMeal(it)
-                            choosing = false
-                        },
-                        leadingIcon = {
-                            Icon(
-                                painterResource(it.icon),
-                                contentDescription = null,
-                                Modifier.size(IconSize.large),
-                                tint = if (it == meal.meal) Palette.accent else Palette.muted,
-                            )
-                        },
-                    )
+                    MenuItem(
+                        it.icon,
+                        stringResource(it.label),
+                        tint = if (it == meal.meal) Palette.accent else Palette.muted,
+                    ) {
+                        choice.onMeal(it)
+                        choosing = false
+                    }
                 }
             }
         }

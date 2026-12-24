@@ -10,6 +10,7 @@ Collect the foods of a meal first, see what they add up to, and log them togethe
 
 Collecting
 - Every way of adding food puts it on the plate instead of logging it: plus in the lists, the amount sheet, barcode, own food, label photo, recipe and the list of an AI meal. Their buttons say "Add to plate".
+- "Same as yesterday" of an empty meal (008) adds the foods as they were logged: with their amounts, adjusted ingredients and values, also if a food was changed or deleted since.
 - There is one plate. It has no meal of its own: "Log" writes to the day and meal in the title of Add food, also after these were changed. The title of the opened plate, "Plate for Lunch", offers the same choice of day and meal. A choice in one holds in the other, and the button follows it: "Log to Lunch".
 - A row with a food on the plate shows it. Plus on the same food again adds another entry.
 - Adding a food clears the search and leaves the field ready for the next one.
@@ -32,7 +33,7 @@ Leaving
 - [x] A meal of a scanned, a searched and an own food is collected, changed and logged with one tap; undoing it brings the plate back.
 - [x] The plate survives leaving, a kill and a restart, and is in the export.
 - [x] Day totals, targets, recent foods and last amounts ignore the plate until it is logged.
-- [x] Rust tests cover the totals with unknown values, logging and undoing as one, and foods changed or deleted meanwhile.
+- [x] Rust tests cover the totals with unknown values, logging and undoing as one, foods changed or deleted meanwhile, and repeating a meal.
 
 ## Out of scope
 

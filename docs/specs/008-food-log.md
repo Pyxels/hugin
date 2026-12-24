@@ -29,6 +29,7 @@ Logging
 Food screen
 - The bottom bar gets the Food tab: the day's totals, then the four meals with their entries. Arrows go to other days, not into the future.
 - Tapping an entry changes its amount or meal, or deletes it. A tap on the totals shows fibre, sugar and salt: "at least 3.1 g" when a food lacks the value, "not known" when all do. An empty meal is only its name and a plus.
+- An empty meal that had foods the day before the shown one offers "Same as yesterday", on a past day "Same as the day before". It adds them to the plate and opens it for that meal, with Undo.
 - Targets are in their own spec.
 
 Today
@@ -42,7 +43,7 @@ Today
 
 ## Out of scope
 
-- Barcode, Open Food Facts, recipes, AI, targets (own specs), copying meals.
+- Barcode, Open Food Facts, recipes, AI, targets (own specs), copying other meals than that of the day before.
 
 ## Design
 

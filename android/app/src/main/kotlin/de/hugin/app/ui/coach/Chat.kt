@@ -1,6 +1,5 @@
 package de.hugin.app.ui.coach
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,15 +11,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -39,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,6 +48,7 @@ import de.hugin.app.ui.ClaudeNote
 import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.MenuItem
 import de.hugin.app.ui.components.PillButton
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SubHeader
@@ -60,7 +56,6 @@ import de.hugin.app.ui.components.mondayOf
 import de.hugin.app.ui.components.weekPage
 import de.hugin.app.ui.plan.weekRange
 import de.hugin.app.ui.text
-import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
@@ -327,22 +322,6 @@ private fun Menu(actions: ChatActions, onOpenNote: () -> Unit) {
             }
         }
     }
-}
-
-@Composable
-private fun MenuItem(@DrawableRes icon: Int, text: String, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(text, style = MaterialTheme.typography.bodyLarge) },
-        onClick = onClick,
-        leadingIcon = {
-            Icon(
-                painterResource(icon),
-                contentDescription = null,
-                Modifier.size(IconSize.large),
-                tint = Palette.muted,
-            )
-        },
-    )
 }
 
 /** The field and Send, or without a key the way to one. */

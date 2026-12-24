@@ -1,6 +1,7 @@
 //! The food log: what was eaten on a day, by meal, and the day's totals.
 
 use hugin_store::{Holding, Store, day};
+use jiff::ToSpan;
 use jiff::civil::{Date, DateTime, Time, time};
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 use rusqlite::{Connection, Params, Row};
@@ -181,6 +182,8 @@ pub struct MealLog {
     pub totals: Totals,
     /// In the order they were logged.
     pub entries: Vec<Entry>,
+    /// Whether it is empty and was not on the day before, for [`crate::plate::repeat`].
+    pub can_repeat: bool,
 }
 
 impl MealLog {
@@ -203,11 +206,13 @@ pub fn day(store: &Store, day: Date) -> Result<Day, FoodError> {
             }
         }
     }
+    let before = of_day_before(store.conn(), day)?;
     Ok(Day {
         totals: Totals::of(&all),
         meals: meals.map(|(meal, entries, foods)| MealLog {
             meal,
             totals: Totals::of(&foods),
+            can_repeat: entries.is_empty() && before.iter().any(|entry| entry.meal == meal),
             entries,
         }),
     })
@@ -343,6 +348,10 @@ pub fn holding(store: &Store) -> Result<Holding, FoodError> {
 
 pub(crate) fn of_day(conn: &Connection, day: Date) -> Result<Vec<Entry>, FoodError> {
     query(conn, "day = ?1 ORDER BY id", [day])
+}
+
+pub(crate) fn of_day_before(conn: &Connection, day: Date) -> Result<Vec<Entry>, FoodError> {
+    of_day(conn, day.saturating_sub(1.day()))
 }
 
 fn one(conn: &Connection, id: &str) -> Result<Option<Entry>, FoodError> {

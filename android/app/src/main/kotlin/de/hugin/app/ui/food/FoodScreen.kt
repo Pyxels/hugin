@@ -2,6 +2,7 @@ package de.hugin.app.ui.food
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +45,7 @@ import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.CardsBelow
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MainHeader
+import de.hugin.app.ui.components.MenuItem
 import de.hugin.app.ui.components.MovingRows
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.StartAndEnd
@@ -67,6 +70,7 @@ fun FoodScreen(
     today: LocalDate,
     bottomBar: @Composable () -> Unit,
     onAdd: (LocalDate, Meal) -> Unit,
+    onRepeat: (LocalDate, Meal) -> Unit,
     onOpen: (entryId: String, LocalDate) -> Unit,
     onOpenTargets: () -> Unit,
     onOpenPlate: () -> Unit,
@@ -125,7 +129,9 @@ fun FoodScreen(
                     log.meals.forEach { meal ->
                         MealCard(
                             meal,
+                            isToday = shownDay == today,
                             onAdd = { onAdd(shownDay, meal.meal) },
+                            onRepeat = { onRepeat(shownDay, meal.meal) },
                             onOpen = { onOpen(it.id, shownDay) },
                             onSaveAsRecipe = { onSaveAsRecipe(shownDay, meal.meal) },
                         )
@@ -163,13 +169,15 @@ private fun DayPicker(day: LocalDate, today: LocalDate, onPick: (LocalDate) -> U
 @Composable
 private fun MealCard(
     log: MealLog,
+    isToday: Boolean,
     onAdd: () -> Unit,
+    onRepeat: () -> Unit,
     onOpen: (FoodEntry) -> Unit,
     onSaveAsRecipe: () -> Unit,
 ) {
     val name = stringResource(log.meal.label)
     val isEmpty = log.entries.isEmpty()
-    // An empty meal is only its name and the plus, so that all four fit below the totals.
+    // An empty meal is only a row, so that all four fit below the totals.
     HuginCard(contentPadding = PaddingValues(horizontal = Space.card)) {
         Column {
             Row(
@@ -185,6 +193,19 @@ private fun MealCard(
                 StartAndEnd(
                     Modifier.weight(1f),
                     end = {
+                        if (log.canRepeat) {
+                            TextButton(
+                                onRepeat,
+                                contentPadding = PaddingValues(horizontal = Space.gap),
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (isToday) R.string.meal_repeat_yesterday
+                                        else R.string.meal_repeat_day_before
+                                    )
+                                )
+                            }
+                        }
                         if (!isEmpty) {
                             Text(
                                 stringResource(R.string.food_kcal, log.kcal),
@@ -193,6 +214,7 @@ private fun MealCard(
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
+                        if (log.makesRecipe) MealMenu(name, onSaveAsRecipe)
                         IconButton(
                             onAdd,
                             // The plus lines up with the numbers, not its touch target.
@@ -222,13 +244,29 @@ private fun MealCard(
                 MovingRows(log.entries, { it.id }) { entry ->
                     EntryRow(entry, onClick = { onOpen(entry) })
                 }
-                Appearing(!isEmpty && log.makesRecipe, above = Space.tight) {
-                    TextButton(onSaveAsRecipe, contentPadding = PaddingValues()) {
-                        Text(stringResource(R.string.recipe_save_meal))
-                    }
-                }
                 // The room below the last entry.
                 Appearing(!isEmpty, above = Space.gap) {}
+            }
+        }
+    }
+}
+
+@Composable
+private fun MealMenu(meal: String, onSaveAsRecipe: () -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton({ isOpen = true }, Modifier.size(Space.touchTarget)) {
+            Icon(
+                painterResource(R.drawable.ic_more),
+                stringResource(R.string.meal_more, meal),
+                Modifier.size(IconSize.large),
+                tint = Palette.muted,
+            )
+        }
+        DropdownMenu(isOpen, { isOpen = false }) {
+            MenuItem(R.drawable.ic_recipe, stringResource(R.string.recipe_save_meal)) {
+                isOpen = false
+                onSaveAsRecipe()
             }
         }
     }

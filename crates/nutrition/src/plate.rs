@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::food::{self, Amount, Food, FoodError, FoodId, Portion, Values};
 use crate::kept::{LOG, PLATE, VALUES};
-use crate::log::{Adjusted, Adjustment, Meal, Totals};
+use crate::log::{self, Adjusted, Adjustment, Meal, Totals};
 use crate::recipe::{self, Ingredient, RecipeError};
 
 /// A food on the plate, as it was when it was put there.
@@ -306,20 +306,48 @@ pub fn undo_log(
 ) -> Result<(), FoodError> {
     let tx = store.conn().unchecked_transaction()?;
     for id in logged {
-        let new = new_id().to_string();
-        let found = tx.execute(
-            &format!(
-                "INSERT INTO plate_entry (id, updated_at, {VALUES})
-                 SELECT ?1, ?2, {VALUES} FROM food_entry WHERE id = ?3 AND deleted_at IS NULL"
-            ),
-            (&new, now, id),
-        )?;
-        if found > 0 {
-            LOG.copy_ingredients(&tx, id, &PLATE, &new)?;
-            LOG.delete(&tx, now, id)?;
+        copy_logged(&tx, new_id(), now, id)?;
+        LOG.delete(&tx, now, id)?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Puts what `meal` was on the day before `day` on the plate too, as it was logged, all or nothing.
+/// Returns the entries on the plate.
+pub fn repeat(
+    store: &Store,
+    mut new_id: impl FnMut() -> Uuid,
+    now: i64,
+    day: Date,
+    meal: Meal,
+) -> Result<Vec<String>, FoodError> {
+    let tx = store.conn().unchecked_transaction()?;
+    let mut entries = Vec::new();
+    for entry in log::of_day_before(&tx, day)? {
+        if entry.meal == meal {
+            let id = new_id();
+            copy_logged(&tx, id, now, &entry.id)?;
+            entries.push(id.to_string());
         }
     }
     tx.commit()?;
+    Ok(entries)
+}
+
+/// Puts an entry of the log on the plate as it is there, unless it was deleted.
+fn copy_logged(conn: &Connection, new: Uuid, now: i64, logged: &str) -> Result<(), FoodError> {
+    let new = new.to_string();
+    let found = conn.execute(
+        &format!(
+            "INSERT INTO plate_entry (id, updated_at, {VALUES})
+             SELECT ?1, ?2, {VALUES} FROM food_entry WHERE id = ?3 AND deleted_at IS NULL"
+        ),
+        (&new, now, logged),
+    )?;
+    if found > 0 {
+        LOG.copy_ingredients(conn, logged, &PLATE, &new)?;
+    }
     Ok(())
 }
 
@@ -328,7 +356,7 @@ mod tests {
     use super::*;
     use crate::fixture::{Fixture, day as nth};
     use crate::food::{Base, Draft};
-    use crate::log::{self, Sum};
+    use crate::log::Sum;
     use crate::target::{Choice, Goal};
     use crate::{days, plan, search};
     use jiff::civil::date;
@@ -507,6 +535,68 @@ mod tests {
         assert_eq!(eaten(&store), Some(320.0));
         undo(&store, &logged);
         assert_eq!(on_plate(&store), before);
+    }
+
+    #[test]
+    fn a_meal_comes_again_as_it_was_logged_the_day_before() {
+        let store = store();
+        let skyr = own(&store, "Skyr", Base::Gram, 60.0, None);
+        let bun = own(&store, "Bun", Base::Portion, 200.0, None);
+        let part = |id: &FoodId, quantity| Ingredient {
+            food: food::sheet(&store, id).unwrap().unwrap().food,
+            amount: plain(quantity),
+        };
+        let recipe = recipe::Draft {
+            name: "Bowl".to_owned(),
+            ingredients: vec![part(&skyr, 100.0)],
+            portions: 1.0,
+            weight: None,
+        };
+        let bowl = recipe::create(&store, Uuid::now_v7(), 1, &recipe).unwrap();
+        let more = Adjustment {
+            ingredients: vec![part(&skyr, 200.0), part(&bun, 1.0)],
+            updates_recipe: false,
+        };
+        put(&store, &skyr, plain(150.0));
+        add_adjusted(&store, Uuid::now_v7(), 1, &bowl, &plain(1.0), &more).unwrap();
+        let yesterday = date(2026, 2, 28);
+        super::log(&store, Uuid::now_v7, 2, TODAY, yesterday, Meal::Lunch).unwrap();
+        put(&store, &bun, plain(1.0));
+        super::log(&store, Uuid::now_v7, 2, TODAY, yesterday, Meal::Dinner).unwrap();
+        food::update(&store, 3, &skyr, &draft("New", Base::Gram, 500.0, None)).unwrap();
+        recipe::delete(&store, 3, &bowl).unwrap();
+
+        let offered = |day| {
+            let meals = log::day(&store, day).unwrap().meals;
+            meals.map(|meal| meal.can_repeat)
+        };
+        assert_eq!(offered(TODAY), [false, true, true, false]);
+        // That day has the meal itself, and none before it.
+        assert_eq!(offered(yesterday), [false; 4]);
+        let again = |meal| repeat(&store, Uuid::now_v7, 4, TODAY, meal).unwrap();
+        assert!(again(Meal::Breakfast).is_empty());
+
+        // Added to what is there, in the order and with the values of the day before.
+        put(&store, &bun, plain(2.0));
+        let added = again(Meal::Lunch);
+        let bowl = ("Bowl".to_owned(), 1.0, 320.0);
+        let on = [
+            ("Bun".to_owned(), 2.0, 400.0),
+            ("Skyr".to_owned(), 150.0, 90.0),
+            bowl.clone(),
+        ];
+        assert_eq!(on_plate(&store), on);
+        assert_eq!(read(&store).unwrap().totals.kcal, 810.0);
+        remove(&store, 5, &added[..1]).unwrap();
+        let logged = log_to(&store, Meal::Lunch);
+        let there = log::sheet(&store, &logged[1]).unwrap().unwrap();
+        assert_eq!(
+            (there.entry.food.name, there.ingredients.len()),
+            (bowl.0, 2)
+        );
+        // Nothing left the day before, and the meal is no longer empty.
+        let before = log::day(&store, yesterday).unwrap().totals.kcal;
+        assert_eq!((before, offered(TODAY)[1]), (610.0, false));
     }
 
     #[test]

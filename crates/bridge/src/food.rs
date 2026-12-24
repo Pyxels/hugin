@@ -194,6 +194,8 @@ pub struct MealLog {
     pub meal: Meal,
     pub kcal: f64,
     pub shares: MacroShares,
+    /// Whether to offer the foods it had the day before, by `repeat_meal`.
+    pub can_repeat: bool,
     /// Whether to offer saving it as a recipe.
     pub makes_recipe: bool,
     pub entries: Vec<FoodEntry>,
@@ -562,6 +564,7 @@ impl From<log::MealLog> for MealLog {
             meal: log.meal.into(),
             kcal: log.totals.kcal,
             shares: log.totals.shares().into(),
+            can_repeat: log.can_repeat,
             makes_recipe: log.makes_recipe(),
             entries: log.entries.into_iter().map(Into::into).collect(),
         }

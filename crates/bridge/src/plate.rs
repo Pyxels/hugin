@@ -100,6 +100,18 @@ impl Hugin {
         Ok(plate::add_all(&store, Uuid::now_v7, now(), &foods)?)
     }
 
+    /// Puts what the meal was the day before `day` on the plate too, and returns the entries.
+    pub fn repeat_meal(&self, day: Date, meal: Meal) -> Result<Vec<String>, BridgeError> {
+        let store = self.store();
+        Ok(plate::repeat(
+            &store,
+            Uuid::now_v7,
+            now(),
+            day,
+            meal.into(),
+        )?)
+    }
+
     /// Like `add_to_plate`, with other ingredients than the recipe has.
     pub fn add_adjusted_to_plate(
         &self,
