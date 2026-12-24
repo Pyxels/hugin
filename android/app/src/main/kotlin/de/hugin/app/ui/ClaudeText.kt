@@ -77,3 +77,44 @@ fun ClaudeNote(
             },
     )
 }
+
+/**
+ * Says what Claude does for food, or that the key cannot be read, and leads to its settings, where
+ * a key is entered.
+ */
+@Composable
+fun ClaudeSetUp(isKeyUnreadable: Boolean, onSetUp: () -> Unit, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = {
+            Text(
+                stringResource(
+                    if (isKeyUnreadable) R.string.key_line_unreadable
+                    else R.string.claude_set_up_title
+                ),
+                style = MaterialTheme.typography.titleLarge,
+            )
+        },
+        text = {
+            Text(
+                stringResource(
+                    if (isKeyUnreadable) R.string.claude_key_unreadable
+                    else R.string.claude_set_up_about
+                ),
+                Modifier.verticalScroll(rememberScrollState()),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        },
+        confirmButton = {
+            TextButton(onSetUp) {
+                Text(
+                    stringResource(
+                        if (isKeyUnreadable) R.string.coach_open_settings
+                        else R.string.claude_set_up
+                    )
+                )
+            }
+        },
+        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+    )
+}

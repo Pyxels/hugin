@@ -1,6 +1,9 @@
 package de.hugin.app
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.Hugin
@@ -29,7 +32,7 @@ enum class ClaudeKey {
 }
 
 data class ClaudeState(
-    /** What asks Claude is only shown with one. */
+    /** What asks Claude offers to set it up without one. */
     val key: ClaudeKey,
     /** Whether the user knows what is sent. */
     val isNoteSeen: Boolean,
@@ -51,6 +54,9 @@ class Claude(private val context: Context, private val core: Core) {
     val state: StateFlow<ClaudeState?> = _state
 
     private var checking: Job? = null
+
+    /** Whether something was tapped that needs a key while there is none that can be read. */
+    var isSetUpOffered by mutableStateOf(false)
 
     init {
         scope.launch { load() }

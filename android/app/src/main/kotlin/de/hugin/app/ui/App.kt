@@ -400,6 +400,11 @@ private fun Screens(
         )
     }
     fun describe() {
+        val key = access?.key ?: return
+        if (key != ClaudeKey.STORED) {
+            claude.isSetUpOffered = true
+            return
+        }
         mealReader.start()
         open(Screen.Describe)
     }
@@ -497,7 +502,7 @@ private fun Screens(
                             },
                             onFound = ::openFound,
                             onBarcode = { open(Screen.Barcode) },
-                            onDescribe = if (access?.key == ClaudeKey.STORED) ::describe else null,
+                            onDescribe = ::describe,
                             onNewFood = { name -> open(Screen.FoodForm(null, name = name)) },
                             onRecipes = { open(Screen.Recipes) },
                             onPlate = { open(Screen.Plate(it)) },
@@ -781,6 +786,16 @@ private fun Screens(
                 )
             }
         }
+    if (claude.isSetUpOffered) {
+        ClaudeSetUp(
+            isKeyUnreadable = access?.key == ClaudeKey.UNREADABLE,
+            onSetUp = {
+                claude.isSetUpOffered = false
+                open(Screen.Claude)
+            },
+            onClose = { claude.isSetUpOffered = false },
+        )
+    }
     DiscardTimerDialog(timer)
 }
 

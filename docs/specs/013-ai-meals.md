@@ -8,7 +8,7 @@ Describe or photograph a meal, check the list Claude makes of it, and add it to 
 
 ## Behaviour
 
-- "Describe" on the Add food screen takes a text, a photo or both. It needs the key from spec 012, and the same privacy rules and error texts apply.
+- "Photo or text" on the Add food screen takes a text, a photo or both. It needs the key from spec 012, and the same privacy rules and error texts apply.
 - Claude returns the foods with estimated grams, German names and its own values per 100 g.
 - Hugin matches each food with own foods, scanned products and the BLS and uses their values. The name has to say the same, with the same preparation and nothing added, and kcal, protein, carbs and fat each have to be near Claude's: a wrong match is worse than none. A food without such a match uses Claude's values and says "Estimated by Claude", with the warning of spec 009 if kcal and macros contradict each other.
 - A list shows every food with its match, grams and kcal, and what the request cost as in spec 012. Matches can be swapped through the food search, grams changed, foods removed or added. Nothing is on the plate before "Add to plate".

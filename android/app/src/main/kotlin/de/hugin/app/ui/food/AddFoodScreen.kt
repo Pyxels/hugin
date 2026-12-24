@@ -50,7 +50,7 @@ import java.time.LocalDateTime
  * amount of a food; the row, or Plus on a food without one, opens the amount sheet with [onOpen].
  * [onPlate] gets what is picked. Without an [initialMeal], day and meal follow the clock until one
  * is picked. After midnight there is a choice of two days, unless the [initialMeal] is on another
- * day than today. Without [onDescribe] there is no key for it.
+ * day than today.
  */
 @Composable
 fun AddFoodScreen(
@@ -63,7 +63,7 @@ fun AddFoodScreen(
     onOpen: (id: String) -> Unit,
     onFound: (FoodLookup) -> Unit,
     onBarcode: () -> Unit,
-    onDescribe: (() -> Unit)?,
+    onDescribe: () -> Unit,
     onNewFood: (name: String) -> Unit,
     onRecipes: () -> Unit,
     onPlate: (MealOnDay?) -> Unit,
@@ -96,11 +96,9 @@ fun AddFoodScreen(
             }
         },
         ways =
-            listOfNotNull(
+            listOf(
                 Way(R.drawable.ic_barcode, R.string.barcode) { onBarcode() },
-                onDescribe?.let { describe ->
-                    Way(R.drawable.ic_camera, R.string.describe) { describe() }
-                },
+                Way(R.drawable.ic_camera, R.string.describe) { onDescribe() },
                 Way(R.drawable.ic_own_food, R.string.food_own) { onNewFood(it) },
                 Way(R.drawable.ic_recipe, R.string.recipe) { onRecipes() },
             ),

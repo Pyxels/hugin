@@ -54,8 +54,9 @@ class LabelStatus(
 )
 
 /**
- * Offers to photograph the label, and says what became of it. Nothing without a key. The first use
- * tells what is sent. [base] is that of the form, which [onReplace] gives up for the label.
+ * Offers to photograph the label, and says what became of it. Without a key it offers to set up
+ * Claude. The first use tells what is sent. [base] is that of the form, which [onReplace] gives up
+ * for the label.
  */
 @Composable
 fun LabelCard(
@@ -68,8 +69,14 @@ fun LabelCard(
 ) {
     val access by labels.claude.state.collectAsStateWithLifecycle()
     var isAsking by rememberSaveable { mutableStateOf(false) }
-    val state = access?.takeIf { it.key != ClaudeKey.NONE } ?: return
-    val photograph = { if (state.isNoteSeen) onPhotograph() else isAsking = true }
+    val state = access ?: return
+    val photograph = {
+        when {
+            state.key != ClaudeKey.STORED -> labels.claude.isSetUpOffered = true
+            state.isNoteSeen -> onPhotograph()
+            else -> isAsking = true
+        }
+    }
     val request = labels.request
     val label = status.label
     if (status.isInterrupted) {

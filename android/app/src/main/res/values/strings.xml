@@ -640,6 +640,9 @@
     <string name="claude_connected">Connected</string>
     <string name="claude_line">Connected, %1$s this month</string>
     <string name="claude_no_key">Not connected</string>
+    <string name="claude_set_up">Set up Claude</string>
+    <string name="claude_set_up_title">Food from a photo</string>
+    <string name="claude_set_up_about">Claude can read the label of a package, and list the foods of a meal from a photo or a few words. It needs a key from the Claude website, and each photo costs about one cent.</string>
     <string name="claude_no_key_about">With a key, Claude reads nutrition labels and meals from a photo or a description, and answers your questions as a coach. Each reading costs about one cent, a question to the coach up to about ten.</string>
     <string name="claude_site_open">Open the Claude website</string>
     <string name="claude_site_sign_in">Sign in or create an account. It needs credit, which you buy there under \u201cBilling\u201d. Set a monthly spending limit on the website too.</string>
@@ -774,7 +777,7 @@
     <string name="label_replace">Use the label instead</string>
     <string name="label_interrupted">Hugin was closed, and the photo is gone. Photograph the label again.</string>
     <string name="label_serving">Serving</string>
-    <string name="describe">Describe</string>
+    <string name="describe">Photo or text</string>
     <string name="describe_title">Describe a meal</string>
     <string name="describe_text">What did you eat?</string>
     <string name="describe_text_about">Such as two slices of bread with cheese. German or English, with or without amounts.</string>
