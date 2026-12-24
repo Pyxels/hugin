@@ -50,6 +50,7 @@ import de.hugin.app.ui.shortWithWeekday
 import de.hugin.app.ui.targets.DoubtCard
 import de.hugin.app.ui.targets.MarkCard
 import de.hugin.app.ui.targets.ProposalCard
+import de.hugin.app.ui.targets.TrainingCard
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -103,12 +104,16 @@ fun FoodScreen(
                 DayPicker(day, today, onPick = { picked = it.takeIf { day -> day < today } })
             }
             val proposal = log.proposal?.takeIf { shownDay == today }
-            CardsBelow(listOf(proposal, log.doubt)) {
+            val training = log.trainingSuggestion?.takeIf { shownDay == today }
+            CardsBelow(listOf(proposal, training, log.doubt)) {
                 // Another day is just there: nothing moves from one to the other.
                 key(shownDay) {
                     Column {
                         Appearing(proposal, below = Space.gap, id = { it.day }) {
                             ProposalCard(core, it)
+                        }
+                        Appearing(training, below = Space.gap, id = { it.week }) {
+                            TrainingCard(core, it, today)
                         }
                         Appearing(log.doubt, below = Space.gap, id = { it.day }) {
                             DoubtCard(core, it, today, onOpen = { picked = it.day })

@@ -186,6 +186,7 @@ fun HigherDaysSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose:
         result = { _, outlook ->
             outlook.higherLimitText()?.let { About(it) }
             WeekBars(outlook)
+            HigherAndOthers(outlook)
         },
     )
 }

@@ -31,6 +31,7 @@ Other screens, such as Settings, Weight and Targets, are derived from these.
 - Sleep stages are one blue from dark (deep) to light (REM), awake is grey, always with a legend. A mark across a night's bar is the sleep needed.
 - Effort is one purple from light (easy) to dark (hard), always with a legend. A mark across a bar is the target.
 - In the plan `accent` is done and `accentSoft` still planned, each with its number and its word.
+- In the bars of the targets `accentSoft` is what training adds, `track` what it takes away.
 - Text is `text` or `muted`, never a chart colour.
 - A line breaks where a day has no value. A value from before today says its day.
 - A habit dot is filled for done, a ring for missed or still open today, `track` for not due or skipped. The calendar tells more apart: half a ring for partly done, a dashed ring for open, a stroke through skipped, always with a legend.

@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,6 +37,7 @@ import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.CardsBelow
 import de.hugin.app.ui.components.ChartDays
+import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.LineChart
 import de.hugin.app.ui.components.SegmentBar
@@ -59,6 +61,7 @@ private enum class Sheet {
     Macros,
     HigherDays,
     Expenditure,
+    TakeBack,
 }
 
 /** The goal and what follows from it, or what the first goal needs. A card opens its sheet. */
@@ -79,7 +82,7 @@ fun TargetsScreen(core: Core, today: LocalDate, onBack: () -> Unit, onLogWeight:
             when (screen) {
                 is TargetsScreen.Setup -> Setup(screen, onLogWeight, onOpen = { sheet = it })
                 is TargetsScreen.Targets ->
-                    CardsBelow(listOf(screen.proposal)) {
+                    CardsBelow(listOf(screen.proposal, screen.trainingSuggestion)) {
                         Targets(core, screen, today, onOpen = { sheet = it })
                     }
             }
@@ -99,6 +102,18 @@ fun TargetsScreen(core: Core, today: LocalDate, onBack: () -> Unit, onLogWeight:
         Sheet.HigherDays -> HigherDaysSheet(core, choice, today, close)
         Sheet.Expenditure ->
             ExpenditureSheet(core, kcal, screen is TargetsScreen.Setup, today, close)
+        Sheet.TakeBack -> {
+            val week = (screen as? TargetsScreen.Targets)?.trainingWeek
+            // Else the dialog would come back with the next one.
+            if (week?.canBeTakenBack != true) LaunchedEffect(Unit) { close() }
+            else
+                DeleteDialog(
+                    stringResource(R.string.training_take_back_question),
+                    onDelete = { core.send { it.declineTrainingCalories(week.week, today) } },
+                    close,
+                    action = stringResource(R.string.training_take_back),
+                )
+        }
     }
 }
 
@@ -190,6 +205,9 @@ private fun Targets(
     val proposal = screen.proposal
     Column {
         Appearing(proposal, below = Space.gap, id = { it.day }) { ProposalCard(core, it) }
+        Appearing(screen.trainingSuggestion, below = Space.gap, id = { it.week }) {
+            TrainingCard(core, it, today)
+        }
         EditCard(stringResource(R.string.target_goal), onClick = { onOpen(Sheet.Goal) }) {
             Text(choice.goalText(), style = MaterialTheme.typography.headlineSmall)
             Column {
@@ -201,16 +219,31 @@ private fun Targets(
             outlook.limit?.let { About(stringResource(it.text)) }
         }
     }
-    EditCard(stringResource(choice.dailyLabel), onClick = { onOpen(Sheet.Macros) }) {
-        Text(
-            stringResource(R.string.food_kcal, outlook.kcal.toDouble()),
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        Macros(outlook)
+    val week = screen.trainingWeek
+    Column {
+        EditCard(stringResource(choice.dailyLabel), onClick = { onOpen(Sheet.Macros) }) {
+            Column {
+                Text(
+                    stringResource(R.string.food_kcal, outlook.kcal.toDouble()),
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                Appearing(week != null, above = Space.tight) {
+                    About(stringResource(R.string.training_not_in))
+                }
+            }
+            Macros(outlook)
+        }
+        Appearing(week, above = Space.gap, id = { it.week }) {
+            TrainingWeekCard(it, onTakeBack = { onOpen(Sheet.TakeBack) })
+        }
     }
     EditCard(stringResource(R.string.target_higher), onClick = { onOpen(Sheet.HigherDays) }) {
-        Text(choice.higherText(outlook), style = MaterialTheme.typography.bodyLarge)
-        WeekBars(outlook)
+        Column {
+            Text(choice.higherText(outlook), style = MaterialTheme.typography.bodyLarge)
+            // The card above has the bars of a week with training.
+            Appearing(week == null, above = Space.tight) { WeekBars(outlook) }
+        }
+        HigherAndOthers(outlook)
         outlook.higherLimitText()?.let { About(it) }
     }
     EditCard(stringResource(R.string.targets_burned), onClick = { onOpen(Sheet.Expenditure) }) {

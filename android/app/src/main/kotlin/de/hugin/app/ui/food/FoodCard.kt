@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import de.hugin.app.R
 import de.hugin.app.ui.components.Appearing
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.ProgressBar
@@ -128,7 +129,14 @@ fun DayTotalsCard(
             }
         }
         if (target == null) MacroBar(totals.shares, height = ChartMark.barLarge)
-        else ProgressBar(target.share, height = ChartMark.barLarge)
+        else {
+            Column {
+                ProgressBar(target.share, height = ChartMark.barLarge)
+                Appearing(target.training.takeIf { it != 0 }, above = Space.tight) {
+                    Caption(stringResource(R.string.training_kcal, it.toDouble()))
+                }
+            }
+        }
         GramsAndMore(totals, showsAll)
         if (!log.hasGoal) SetGoalButton(onOpenTargets)
     }

@@ -43,6 +43,7 @@ import de.hugin.app.ui.long
 import de.hugin.app.ui.settings.ExportReminderCard
 import de.hugin.app.ui.settings.GarminHintCard
 import de.hugin.app.ui.targets.ProposalCard
+import de.hugin.app.ui.targets.TrainingCard
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.weight.WeightCard
 import de.hugin.bridge.CheckInCard
@@ -114,7 +115,7 @@ fun TodayScreen(
                     onOpenSettings,
                 )
             }
-            CardsBelow(listOf(checkInCard, foodCard.proposal)) {
+            CardsBelow(listOf(checkInCard, foodCard.proposal, foodCard.trainingSuggestion)) {
                 Column {
                     key(hintFor) {
                         Appearing(hint, below = Space.gap) {
@@ -145,6 +146,13 @@ fun TodayScreen(
                     key(foodDay) {
                         Appearing(foodCard.proposal, below = Space.gap, id = { it.day }) {
                             ProposalCard(core, it)
+                        }
+                        Appearing(
+                            foodCard.trainingSuggestion,
+                            below = Space.gap,
+                            id = { it.week },
+                        ) {
+                            TrainingCard(core, it, foodDay)
                         }
                         FoodCard(foodCard, onOpenFood, onSetGoal = onOpenTargets)
                     }

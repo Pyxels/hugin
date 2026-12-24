@@ -26,15 +26,15 @@ Suggestion
 - It counts from the day it is accepted; days before keep their target. Without an answer nothing changes, and it ends with the week. A plan changed during the week can bring it up later, but once declined it stays away until Monday.
 - Once accepted it follows the plan by itself: when workouts are moved, changed, skipped or refitted (018, 020), today and the days to come are worked out anew. Past days never change. It never turns from more to less or back. If nothing is left to suggest, the normal targets return.
 - A new goal, target or expenditure keeps it, on top of the new numbers.
-- On Food such a day says "+600 for training". The targets screen shows it in the bars of the week and can take it back.
+- On Today and Food such a day says "+600 for training". The targets screen shows it in the bars of the week and can take it back.
 - Without a goal or a plan for the week none of this shows.
 
 ## Acceptance
 
 - [ ] A hard and a light week of the real plan each give a sensible suggestion that can be accepted, declined and taken back.
-- [ ] Moving, shortening and skipping a workout changes the days to come, never past ones.
-- [ ] It works together with higher days, an open proposal and a new goal.
-- [ ] Rust tests cover the burn with and without own activities, the usual week, both thresholds, sharing, every limit, rounding and following the plan.
+- [x] Moving, shortening and skipping a workout changes the days to come, never past ones.
+- [x] It works together with higher days, an open proposal and a new goal.
+- [x] Rust tests cover the burn with and without own activities, the usual week, both thresholds, sharing, every limit, rounding and following the plan.
 
 ## Out of scope
 

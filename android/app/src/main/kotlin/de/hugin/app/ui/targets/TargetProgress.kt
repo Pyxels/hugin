@@ -27,6 +27,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import de.hugin.app.R
+import de.hugin.app.ui.components.Appearing
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.ProgressBar
 import de.hugin.app.ui.components.movingShare
 import de.hugin.app.ui.theme.ChartMark
@@ -57,7 +59,7 @@ fun TargetProgress(totals: FoodTotals?, target: DayTarget) {
                 horizontalArrangement = Arrangement.spacedBy(Space.card),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Ring(target, ring)
+                RingAndTraining(target, ring)
                 macros(Modifier.weight(1f))
             }
         } else {
@@ -65,9 +67,20 @@ fun TargetProgress(totals: FoodTotals?, target: DayTarget) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Space.gap),
             ) {
-                Ring(target, ring)
+                RingAndTraining(target, ring)
                 macros(Modifier)
             }
+        }
+    }
+}
+
+/** What training changes belongs to the calories, so it is right below them. */
+@Composable
+private fun RingAndTraining(target: DayTarget, size: Dp) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Ring(target, size)
+        Appearing(target.training.takeIf { it != 0 }, above = Space.tight) {
+            Caption(stringResource(R.string.training_kcal, it.toDouble()))
         }
     }
 }

@@ -107,7 +107,7 @@ fun DoubtCard(core: Core, doubt: DayDoubt, today: LocalDate, onOpen: () -> Unit)
 
 /** Two answers of the same size. */
 @Composable
-private fun Answers(no: String, onNo: () -> Unit, yes: String, onYes: () -> Unit) {
+fun Answers(no: String, onNo: () -> Unit, yes: String, onYes: () -> Unit) {
     Row(
         Modifier.height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(Space.gap),

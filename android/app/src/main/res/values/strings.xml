@@ -142,6 +142,24 @@
     <string name="proposal_accept">Accept</string>
     <string name="proposal_keep">Keep %1$,.0f</string>
     <string name="proposal_keep_mean">Keep %1$,.0f on average</string>
+    <string name="training_hard_week">Hard training week</string>
+    <string name="training_light_week">Light training week</string>
+    <string name="training_kcal_more">%1$,.0f kcal more</string>
+    <string name="training_kcal_less">%1$,.0f kcal less</string>
+    <!-- Sat +600, or Wed, Thu +150 -->
+    <string name="training_days">%1$s %2$+,.0f</string>
+    <!-- Durations of all training, such as 10 h 30 -->
+    <string name="training_hours">All sports: %1$s planned, usually %2$s</string>
+    <string name="training_decline">Not this week</string>
+    <string name="training_eat_more">Eat more</string>
+    <string name="training_eat_less">Eat less</string>
+    <string name="training_kcal">%1$+,.0f for training</string>
+    <string name="training_week">Calories for training, this week</string>
+    <string name="training_more">More for training</string>
+    <string name="training_less">Less for training</string>
+    <string name="training_not_in">Without the calories for training below.</string>
+    <string name="training_take_back">Take it back</string>
+    <string name="training_take_back_question">Take the calories for training back? From today on your normal target counts again. The next suggestion can come on Monday.</string>
     <string name="doubt">Did you log everything on %1$s?</string>
     <string name="doubt_about">%1$,.0f kcal is much less than on your other days. An incomplete day would make Hugin think you burn less.</string>
     <string name="doubt_incomplete">No, leave it out</string>
