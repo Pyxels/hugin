@@ -3,8 +3,7 @@
 
 use hugin_checkins::{self as checkins, CheckInError, Due, Next, Part, Step, Todo};
 use hugin_habits as habits;
-use hugin_nutrition::days::{self, Mark};
-use hugin_nutrition::{log, plan, weight};
+use hugin_nutrition::{days, weight};
 use hugin_store::Store;
 use jiff::ToSpan;
 use jiff::civil::{Date, DateTime, Time};
@@ -136,7 +135,8 @@ pub struct CheckInSheet {
     pub habits: Vec<HabitRow>,
     /// The main meals without an entry.
     pub open_meals: Vec<Meal>,
-    /// Whether the day is marked as not all logged. None without a goal.
+    /// Whether the day is marked as not all logged. None without a goal and on a
+    /// fasted day.
     pub is_food_incomplete: Option<bool>,
     /// None before the morning is finished and without its night.
     pub signal: Option<MorningSignal>,
@@ -269,11 +269,6 @@ impl Hugin {
         let check_in = checkins::check_in(&store, day, part)?;
         let steps = checkins::steps(part, check_in.as_ref(), todo(&store, day, part, at)?);
         let form = weight::form(&store, day)?;
-        let is_food_incomplete = if plan::has_goal(&store, today)? {
-            Some(days::marked(&store, day)? == Some(Mark::Incomplete))
-        } else {
-            None
-        };
         Ok(CheckInSheet {
             steps: steps.into_iter().map(Into::into).collect(),
             check_in: check_in.map(Into::into),
@@ -291,11 +286,11 @@ impl Hugin {
                 })
                 .collect(),
             habits: rows(due_habits(&store, day, part, at)?, day == today),
-            open_meals: log::open_meals(&store, day)?
+            open_meals: days::open_meals(&store, day)?
                 .into_iter()
                 .map(Into::into)
                 .collect(),
-            is_food_incomplete,
+            is_food_incomplete: days::incomplete(&store, today, day)?,
             signal: checkins::day(&store, day)?.signal.map(Into::into),
         })
     }
@@ -534,7 +529,7 @@ fn todo(store: &Store, day: Date, part: Part, at: DateTime) -> Result<Todo, Brid
     Ok(Todo {
         weight_missing: !weight::form(store, day)?.logged,
         anything_open: habits.iter().any(|habit| !habit.done)
-            || !log::open_meals(store, day)?.is_empty(),
+            || !days::open_meals(store, day)?.is_empty(),
     })
 }
 

@@ -8,7 +8,7 @@ use jiff::civil::Date;
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 use uuid::Uuid;
 
-use crate::log;
+use crate::log::{self, Meal};
 use crate::plan::{self, TargetError};
 
 /// How many days before today are asked about.
@@ -75,6 +75,26 @@ pub fn mark(
 /// None for a day never marked.
 pub fn marked(store: &Store, day: Date) -> Result<Option<Mark>, TargetError> {
     Ok(marks(store)?.remove(&day))
+}
+
+/// Whether `day` is marked incomplete, for the switch in a check-in. None without a goal, and on a
+/// fasted day: the switch would replace its mark.
+pub fn incomplete(store: &Store, today: Date, day: Date) -> Result<Option<bool>, TargetError> {
+    let mark = marked(store, day)?;
+    if mark == Some(Mark::Fasted) || !plan::has_goal(store, today)? {
+        return Ok(None);
+    }
+    Ok(Some(mark == Some(Mark::Incomplete)))
+}
+
+/// The main meals without an entry, none on a fasted day. Nobody has to have a snack.
+pub fn open_meals(store: &Store, day: Date) -> Result<Vec<Meal>, TargetError> {
+    if marked(store, day)? == Some(Mark::Fasted) {
+        return Ok(Vec::new());
+    }
+    let entries = log::of_day(store.conn(), day)?;
+    let is_open = |meal: &Meal| *meal != Meal::Snacks && entries.iter().all(|e| e.meal != *meal);
+    Ok(Meal::ALL.into_iter().filter(is_open).collect())
 }
 
 /// A day that may lack entries.
@@ -168,6 +188,27 @@ mod tests {
     use super::*;
     use crate::fixture::{Fixture, day};
     use crate::target::{Choice, Goal};
+
+    #[test]
+    fn a_fasted_day_has_no_open_meals_and_no_switch() {
+        let f = Fixture::new(2400.0);
+        f.weigh(0, 80.0);
+        let open = |n| open_meals(&f.store, day(n)).unwrap();
+        let incomplete = |n| incomplete(&f.store, day(9), day(n)).unwrap();
+        assert_eq!(incomplete(1), None, "without a goal");
+        f.choose(0, Choice::new(Goal::Hold));
+        assert_eq!(open(1), [Meal::Breakfast, Meal::Lunch, Meal::Dinner]);
+        assert_eq!(incomplete(1), Some(false));
+        f.eat(1, 500.0);
+        f.mark(1, Mark::Incomplete);
+        assert_eq!(open(1), [Meal::Breakfast, Meal::Dinner]);
+        assert_eq!(incomplete(1), Some(true));
+
+        f.mark(2, Mark::Fasted);
+        assert_eq!((open(2), incomplete(2)), (vec![], None));
+        f.mark(2, Mark::Complete);
+        assert_eq!((open(2).len(), incomplete(2)), (3, Some(false)));
+    }
 
     #[test]
     fn a_day_below_half_the_median_of_the_others_is_asked_about_once() {

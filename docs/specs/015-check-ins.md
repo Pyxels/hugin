@@ -30,7 +30,7 @@ Morning
 
 Evening
 - Steps: how the day was, 1 to 5; tags; an optional note; then what is still open. Steps with nothing to do are left out.
-- What is open can be done there: due habits, and breakfast, lunch and dinner without an entry, which open Add food. With a calorie goal, "Not everything is logged" from spec 011 is offered too.
+- What is open can be done there: due habits, and breakfast, lunch and dinner without an entry, which open Add food. With a calorie goal, "Not everything is logged" from spec 011 is offered too. A day marked as fasted has neither open meals nor that switch.
 - Due means as of the check-in's own day, also after midnight until 4:00: a habit due n times a week stays open. In one added later it means as of today, as on the Habits screen: there such a habit is listed only if it was done that day.
 - Tags start as alcohol, late meal, stress, sick, travel, social. Own ones can be added, any can be hidden. Past days keep a hidden tag.
 
