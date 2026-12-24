@@ -50,13 +50,13 @@ def find(text, n=0):
 
 
 def tap(target, n=0, times=1, wait=0.8):
-    """Taps a text or a place (x, y), `times=2` is a double tap. Scrolls down to find a text, but not
-    with a dialog or sheet open: that is a second window, which a swipe would close or miss."""
+    """Taps a text or a place (x, y), `times=2` is a double tap. Scrolls down, then up to find a text, but
+    not with a dialog or sheet open: that is a second window, which a swipe would close or miss."""
     place = target if isinstance(target, tuple) else find(target, n)
-    for _ in range(5):
+    for up in [False] * 5 + [True] * 10:
         if place or len(re.findall(r"Window #.* de\.hugin\.app.*MainActivity}", shell("dumpsys window windows"))) > 1:
             break
-        swipe(1500, 900)
+        swipe(*((700, 1700) if up else (1500, 900)))
         place = find(target, n)
     if not place:
         show()
@@ -65,12 +65,19 @@ def tap(target, n=0, times=1, wait=0.8):
     time.sleep(wait)
 
 
+def is_typing():
+    return "mInputShown=true" in shell("dumpsys input_method")
+
+
 def write(field, text, n=0):
-    """Taps a field, types ASCII into it and hides the keyboard."""
+    """Taps a field, types ASCII into it and hides the keyboard. A label can have the name of its field:
+    then the field is another `n`."""
     tap(field, n, wait=1.5)
+    if not is_typing():
+        sys.exit(f"Not a field: {field}")
     shell("input text '{}'".format(text.replace(" ", "%s")))
     time.sleep(0.6)
-    if "mInputShown=true" in shell("dumpsys input_method"):
+    if is_typing():
         back()
 
 
@@ -93,7 +100,7 @@ def shot(name):
 
 
 def start():
-    """Opens the app, or brings it back."""
+    """Opens the app, or brings it back on the screen it was on. `just kill` before it starts anew."""
     shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {ACTIVITY}")
     time.sleep(1.5)
 
