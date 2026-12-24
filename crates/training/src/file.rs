@@ -110,6 +110,7 @@ fn week(entry: &Entry<'_>) -> Result<(Date, WeekDraft), FileError> {
         note: entry.text("note")?,
         is_key: entry.flag("key")?,
         is_lighter: entry.flag("lighter")?,
+        typical_week: None,
     };
     Ok((monday, week))
 }
@@ -315,6 +316,7 @@ mod tests {
             note: None,
             is_key: true,
             is_lighter: false,
+            typical_week: None,
         };
         let second = WeekDraft {
             is_lighter: true,

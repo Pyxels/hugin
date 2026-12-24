@@ -13,7 +13,7 @@ pub enum Number {
 }
 
 impl Number {
-    fn max(self) -> u32 {
+    pub(crate) fn max(self) -> u32 {
         match self {
             Self::WeekMinutes => 100 * 60,
             Self::WorkoutMinutes => 48 * 60,

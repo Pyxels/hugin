@@ -35,6 +35,7 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 ### Training plan
 
 - One plan: weeks with targets for hours, climbing and the longest day, the workouts of each day, and key dates such as races.
+- Typical weeks fill the days to come and are fitted to the targets, by fixed calculation.
 - A JSON file (`docs/plan-format.md`) replaces it.
 
 ### Data

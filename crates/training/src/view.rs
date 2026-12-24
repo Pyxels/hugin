@@ -5,6 +5,8 @@ use jiff::ToSpan;
 use jiff::civil::Date;
 
 use crate::TrainingError;
+use crate::fill::{CLIMB_STEP, MINUTES_STEP};
+use crate::hint::{Hint, hints};
 use crate::plan::{
     DateKind, KeyDate, Kind, Plan, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
 };
@@ -29,6 +31,8 @@ pub struct Race {
 pub struct WeekPage {
     pub monday: Date,
     pub state: WeekState,
+    /// Empty outside the plan.
+    pub hints: Vec<Hint>,
     /// From Monday to Sunday.
     pub days: Vec<Day>,
 }
@@ -37,7 +41,7 @@ pub struct WeekPage {
 pub enum WeekState {
     InPlan {
         week: WeekDraft,
-        targets: Targets,
+        targets: Box<Targets>,
     },
     /// The plan has no weeks.
     NoPlan,
@@ -68,6 +72,9 @@ pub struct Goal {
     pub planned: u32,
     /// Of the target, at most 1. None without one.
     pub share: Option<f64>,
+    /// In a week with a typical week: how much more than the target filling could not avoid, less
+    /// below 0. None if it fits.
+    pub off: Option<i32>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -150,11 +157,6 @@ pub fn key_date(store: &Store, id: &str) -> Result<Option<KeyDate>, TrainingErro
 pub fn week(store: &Store, day: Date) -> Result<WeekPage, TrainingError> {
     let plan = Plan::load(store.conn())?;
     let monday = monday_of(day);
-    let sunday = sunday_of(monday);
-    let planned = plan.workouts.iter().map(|w| &w.draft);
-    let planned: Vec<_> = planned
-        .filter(|w| (monday..=sunday).contains(&w.day))
-        .collect();
     let state = match (plan.weeks.first(), plan.weeks.last()) {
         (Some((first_monday, _)), _) if monday < *first_monday => WeekState::BeforePlan {
             first_monday: *first_monday,
@@ -165,7 +167,7 @@ pub fn week(store: &Store, day: Date) -> Result<WeekPage, TrainingError> {
         (None, _) | (_, None) => WeekState::NoPlan,
         _ => match plan.weeks.iter().find(|(m, _)| *m == monday) {
             Some((_, week)) => WeekState::InPlan {
-                targets: targets(week, &planned),
+                targets: Box::new(targets(&plan, monday, week)),
                 week: week.clone(),
             },
             None => WeekState::Gap,
@@ -174,13 +176,12 @@ pub fn week(store: &Store, day: Date) -> Result<WeekPage, TrainingError> {
     let day = |day: Date| Day {
         day,
         workouts: cloned(&plan.workouts, |w| w.draft.day == day),
-        dates: cloned(&plan.dates, |d| {
-            (d.draft.first_day..=d.draft.last_day).contains(&day)
-        }),
+        dates: cloned(&plan.dates, |d| d.draft.covers(day)),
     };
     Ok(WeekPage {
         monday,
         state,
+        hints: hints(&plan, monday),
         days: (0..7)
             .map(|days| day(monday.saturating_add(days.days())))
             .collect(),
@@ -229,11 +230,24 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
     Ok(Overview { items, open_at })
 }
 
-fn targets(week: &WeekDraft, planned: &[&WorkoutDraft]) -> Targets {
+pub(crate) fn targets(plan: &Plan, monday: Date, week: &WeekDraft) -> Targets {
+    let sunday = sunday_of(monday);
+    let planned = plan.workouts.iter().map(|w| &w.draft);
+    let planned: Vec<_> = planned
+        .filter(|w| (monday..=sunday).contains(&w.day))
+        .collect();
     let goal = |target: Option<u32>, planned| Goal {
         target,
         planned,
         share: target.and_then(|target| share(planned, target)),
+        off: None,
+    };
+    // Less than a step is only rounding.
+    let fitted = |target: Option<u32>, planned: u32, step: u32| Goal {
+        off: target
+            .filter(|target| week.typical_week.is_some() && planned.abs_diff(*target) >= step)
+            .map(|target| planned.cast_signed() - target.cast_signed()),
+        ..goal(target, planned)
     };
     let on_foot = || planned.iter().filter(|w| w.kind.is_on_foot());
     let distance_of = |day: Date| {
@@ -242,8 +256,16 @@ fn targets(week: &WeekDraft, planned: &[&WorkoutDraft]) -> Targets {
     };
     let climbing = planned.iter().filter(|w| w.kind.climbs());
     Targets {
-        minutes: goal(week.minutes, minutes_on_foot(planned.iter().copied())),
-        climb: goal(week.climb, climbing.filter_map(|w| w.climb).sum()),
+        minutes: fitted(
+            week.minutes,
+            minutes_on_foot(planned.iter().copied()),
+            MINUTES_STEP,
+        ),
+        climb: fitted(
+            week.climb,
+            climbing.filter_map(|w| w.climb).sum(),
+            CLIMB_STEP,
+        ),
         longest: goal(
             week.longest,
             on_foot().map(|w| distance_of(w.day)).max().unwrap_or(0),
@@ -268,10 +290,9 @@ fn cloned<T: Clone>(all: &[T], is_shown: impl Fn(&T) -> bool) -> Vec<T> {
 #[cfg(test)]
 mod tests {
     use jiff::civil::date;
-    use uuid::Uuid;
 
     use super::*;
-    use crate::fixture::{add_date, add_weeks, add_workout, store, workout};
+    use crate::fixture::{add_date, add_weeks, add_workout, edit, store, workout};
     use crate::save_week;
 
     /// The week from here holds New Year.
@@ -289,7 +310,7 @@ mod tests {
             climb: Some(1000),
             ..WeekDraft::default()
         };
-        save_week(&store, Uuid::now_v7(), 1, MONDAY, week).unwrap();
+        save_week(&store, &edit(MONDAY), MONDAY, week).unwrap();
         add_weeks(&store, &[day(7)]);
         let add = |offset, kind, minutes, km: u32, climb| {
             let draft = WorkoutDraft {
@@ -318,6 +339,7 @@ mod tests {
             target,
             planned,
             share,
+            off: None,
         };
         assert_eq!(targets.minutes, goal(Some(400), 240, Some(0.6)));
         assert_eq!(targets.climb, goal(Some(1000), 1250, Some(1.0)));
@@ -389,7 +411,7 @@ mod tests {
             minutes: Some(200),
             ..WeekDraft::default()
         };
-        save_week(&store, Uuid::now_v7(), 1, day(7), half).unwrap();
+        save_week(&store, &edit(MONDAY), day(7), half).unwrap();
         let long = WorkoutDraft {
             minutes: Some(400),
             ..workout(day(16), Kind::Hike)

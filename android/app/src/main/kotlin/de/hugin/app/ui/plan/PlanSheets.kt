@@ -103,6 +103,7 @@ private fun WeekFields(core: Core, day: LocalDate, start: PlanWeekDraft, onClose
             note = note.ifEmpty { null },
             isKey = isKey,
             isLighter = isLighter,
+            typicalWeek = start.typicalWeek,
         )
     val numbers = listOf(minutes, climb, longest)
     AskingSheet(
@@ -116,7 +117,10 @@ private fun WeekFields(core: Core, day: LocalDate, start: PlanWeekDraft, onClose
                 onDelete = { removing = true },
                 onSave = {
                     writer.error = numbers.problem()
-                    if (writer.error == null) writer.writeAndClose { it.savePlanWeek(day, draft) }
+                    if (writer.error == null)
+                        writer.writeAndClose {
+                            it.savePlanWeek(day, draft, LocalDate.now(), answer = null)
+                        }
                 },
             )
         },
@@ -295,7 +299,11 @@ private fun DateFields(core: Core, id: String?, start: PlanDateDraft, onClose: (
             Buttons(
                 writer,
                 onDelete = if (id == null) null else ({ deleting = true }),
-                onSave = { writer.writeAndClose { it.savePlanDate(id, draft) } },
+                onSave = {
+                    writer.writeAndClose {
+                        it.savePlanDate(id, draft, LocalDate.now(), answer = null)
+                    }
+                },
             )
         },
     ) {
@@ -345,7 +353,11 @@ private fun DateFields(core: Core, id: String?, start: PlanDateDraft, onClose: (
     if (deleting && id != null) {
         DeleteDialog(
             stringResource(R.string.plan_date_delete_question, start.name),
-            onDelete = { writer.writeAndClose { it.deletePlanDate(id) } },
+            onDelete = {
+                writer.writeAndClose {
+                    it.deletePlanDate(id, LocalDate.now(), answer = null)
+                }
+            },
             onClose = { deleting = false },
         )
     }

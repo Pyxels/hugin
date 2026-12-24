@@ -84,7 +84,16 @@ private val LongestWeek = LocalDate.of(2026, 12, 28)
 private const val WEEK = "week"
 
 private val EmptyWeek =
-    PlanWeekDraft(null, null, null, null, null, isKey = false, isLighter = false)
+    PlanWeekDraft(
+        null,
+        null,
+        null,
+        null,
+        null,
+        isKey = false,
+        isLighter = false,
+        typicalWeek = null,
+    )
 
 /** The weeks of the plan to turn, opened at this one, and over them the list of all. */
 @Composable
@@ -115,7 +124,9 @@ fun PlanScreen(core: Core, today: LocalDate, onBack: () -> Unit, onImport: () ->
             onOpen = { sheet = it },
             onShowWeek = ::showWeek,
             onAddWeek = addWeek,
-            onPutBack = { day -> core.send { it.savePlanWeek(day, EmptyWeek) } },
+            onPutBack = { day ->
+                core.send { it.savePlanWeek(day, EmptyWeek, today, answer = null) }
+            },
             onImport = onImport,
         )
 

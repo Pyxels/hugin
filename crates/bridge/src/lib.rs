@@ -183,10 +183,16 @@ pub enum BridgeError {
     ClaudeNothingFound { cost: f64 },
     #[error("no week of the plan has the day")]
     PlanDayOutside,
-    #[error("the workout or key date was deleted")]
+    #[error("the workout, key date or typical week was deleted")]
     PlanEntryDeleted,
     #[error("the key date has no name")]
     PlanDateNameMissing,
+    #[error("the typical week has no name")]
+    PlanTypicalWeekNameMissing,
+    #[error("the typical week has several long workouts")]
+    PlanSeveralLongWorkouts,
+    #[error("a typical week holds no race")]
+    PlanTypicalRace,
     #[error("the key date ends before it begins")]
     PlanDateReversed,
     #[error("what was typed is not a number")]

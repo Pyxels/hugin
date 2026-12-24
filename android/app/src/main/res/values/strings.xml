@@ -829,6 +829,9 @@
     <string name="plan_day_outside">No week of the plan has this day.</string>
     <string name="plan_entry_deleted">This was deleted meanwhile.</string>
     <string name="plan_date_name_missing">Enter a name.</string>
+    <string name="plan_typical_week_name_missing">Enter a name.</string>
+    <string name="plan_several_long_workouts">Only one workout can be the long one.</string>
+    <string name="plan_typical_race">A typical week holds no race.</string>
     <string name="plan_date_reversed">The last day is before the first.</string>
     <string name="plan_number_invalid">Enter a number.</string>
     <string name="plan_hours_out_of_range">At most %1$,d h.</string>

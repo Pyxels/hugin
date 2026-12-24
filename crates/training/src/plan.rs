@@ -2,35 +2,9 @@
 
 use jiff::ToSpan;
 use jiff::civil::Date;
-use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{Connection, Row};
 
 use crate::{Number, TrainingError};
-
-/// An enum whose variants have the same names in the store and in the file.
-macro_rules! named {
-    ($(#[$doc:meta])* $name:ident: $($variant:ident $text:literal)*) => {
-        $(#[$doc])*
-        #[derive(Debug, Clone, Copy, PartialEq)]
-        pub enum $name { $($variant,)* }
-
-        impl $name {
-            pub(crate) fn name(self) -> &'static str {
-                match self { $(Self::$variant => $text,)* }
-            }
-
-            pub(crate) fn named(name: &str) -> Option<Self> {
-                match name { $($text => Some(Self::$variant),)* _ => None }
-            }
-        }
-
-        impl FromSql for $name {
-            fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-                Self::named(value.as_str()?).ok_or(FromSqlError::InvalidType)
-            }
-        }
-    };
-}
 
 named!(
     /// A race is one on foot. Another is a workout of its sport on a key date.
@@ -62,6 +36,8 @@ pub struct WeekDraft {
     pub note: Option<String>,
     pub is_key: bool,
     pub is_lighter: bool,
+    /// The one it is filled from. Without one it stays as it is.
+    pub typical_week: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -147,7 +123,8 @@ pub struct KeyDate {
     pub draft: DateDraft,
 }
 
-/// The whole plan: weeks by their Monday, the rest by day and then in the order it was entered.
+/// The whole plan: weeks by their Monday, the rest by day and then in the order it was entered. A
+/// filled workout has the place of its typical one.
 pub(crate) struct Plan {
     pub weeks: Vec<(Date, WeekDraft)>,
     pub workouts: Vec<Workout>,
@@ -165,22 +142,9 @@ impl Plan {
                 note: row.get(5)?,
                 is_key: row.get(6)?,
                 is_lighter: row.get(7)?,
+                typical_week: row.get(8)?,
             };
             Ok((row.get(0)?, draft))
-        };
-        let workout = |row: &Row<'_>| {
-            Ok(Workout {
-                id: row.get(0)?,
-                draft: WorkoutDraft {
-                    day: row.get(1)?,
-                    kind: row.get(2)?,
-                    is_hard: row.get(3)?,
-                    minutes: row.get(4)?,
-                    distance: row.get(5)?,
-                    climb: row.get(6)?,
-                    note: row.get(7)?,
-                },
-            })
         };
         let date = |row: &Row<'_>| {
             Ok(KeyDate {
@@ -197,7 +161,8 @@ impl Plan {
         Ok(Self {
             weeks: conn
                 .prepare(
-                    "SELECT monday, minutes, climb, longest, phase, note, is_key, is_lighter
+                    "SELECT monday, minutes, climb, longest, phase, note, is_key, is_lighter,
+                         typical_week
                      FROM plan_week WHERE deleted_at IS NULL ORDER BY monday",
                 )?
                 .query_map((), week)?
@@ -205,9 +170,10 @@ impl Plan {
             workouts: conn
                 .prepare(
                     "SELECT id, day, kind, is_hard, minutes, distance, climb, note
-                     FROM plan_workout WHERE deleted_at IS NULL ORDER BY day, id",
+                     FROM plan_workout WHERE deleted_at IS NULL
+                     ORDER BY day, coalesce(typical_workout, id), id",
                 )?
-                .query_map((), workout)?
+                .query_map((), workout_of)?
                 .collect::<Result<_, _>>()?,
             dates: conn
                 .prepare(
@@ -218,6 +184,22 @@ impl Plan {
                 .collect::<Result<_, _>>()?,
         })
     }
+}
+
+/// From the first columns: id, day, kind, is_hard, minutes, distance, climb and note.
+pub(crate) fn workout_of(row: &Row<'_>) -> rusqlite::Result<Workout> {
+    Ok(Workout {
+        id: row.get(0)?,
+        draft: WorkoutDraft {
+            day: row.get(1)?,
+            kind: row.get(2)?,
+            is_hard: row.get(3)?,
+            minutes: row.get(4)?,
+            distance: row.get(5)?,
+            climb: row.get(6)?,
+            note: row.get(7)?,
+        },
+    })
 }
 
 pub(crate) fn monday_of(day: Date) -> Date {

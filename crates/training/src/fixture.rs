@@ -1,18 +1,30 @@
 //! What the tests of this crate share.
 
 use hugin_store::Store;
-use jiff::civil::Date;
+use jiff::civil::{Date, Weekday};
 use uuid::Uuid;
 
-use crate::{DateDraft, DateKind, Kind, WeekDraft, WorkoutDraft, save_date, save_week};
+use crate::{
+    DateDraft, DateKind, Edit, Kind, TypicalWeekDraft, TypicalWorkout, WeekDraft, Workout,
+    WorkoutDraft, save_date, save_week,
+};
 
 pub fn store() -> Store {
     Store::open_in_memory(&[crate::MIGRATIONS]).unwrap()
 }
 
+pub fn edit(today: Date) -> Edit {
+    Edit {
+        new_id: Uuid::now_v7,
+        now: 1,
+        today,
+        own_changes: None,
+    }
+}
+
 pub fn add_weeks(store: &Store, mondays: &[Date]) {
     for monday in mondays {
-        save_week(store, Uuid::now_v7(), 1, *monday, WeekDraft::default()).unwrap();
+        save_week(store, &edit(*monday), *monday, WeekDraft::default()).unwrap();
     }
 }
 
@@ -42,5 +54,78 @@ pub fn add_date(store: &Store, name: &str, kind: DateKind, first_day: Date, last
         kind,
         note: None,
     };
-    save_date(store, &Uuid::now_v7().to_string(), 1, draft).unwrap();
+    save_date(store, &edit(Date::ZERO), &Uuid::now_v7().to_string(), draft).unwrap();
+}
+
+/// An easy workout of a typical week.
+pub fn typical(
+    weekday: Weekday,
+    kind: Kind,
+    minutes: u32,
+    distance: u32,
+    climb: u32,
+) -> TypicalWorkout {
+    TypicalWorkout {
+        id: None,
+        weekday,
+        is_long: false,
+        kind,
+        is_hard: false,
+        minutes: Some(minutes),
+        distance: Some(distance),
+        climb: Some(climb),
+        note: None,
+    }
+}
+
+pub fn add_typical_week(store: &Store, id: &str, workouts: Vec<TypicalWorkout>) {
+    let name = id.to_owned();
+    let draft = TypicalWeekDraft { name, workouts };
+    crate::save_typical_week(store, &edit(Date::ZERO), id, draft).unwrap();
+}
+
+/// Tuesday 40 easy minutes, Wednesday a hard hour, Thursday strength, Friday an easy hour,
+/// Saturday the bike, Sunday the long run.
+pub fn add_build_week(store: &Store) {
+    let hard = TypicalWorkout {
+        is_hard: true,
+        ..typical(Weekday::Wednesday, Kind::Run, 60, 10_000, 100)
+    };
+    let long = TypicalWorkout {
+        is_long: true,
+        ..typical(Weekday::Sunday, Kind::Run, 100, 15_000, 150)
+    };
+    let workouts = vec![
+        typical(Weekday::Tuesday, Kind::Run, 40, 6000, 50),
+        hard,
+        typical(Weekday::Thursday, Kind::Strength, 30, 0, 0),
+        typical(Weekday::Friday, Kind::Run, 60, 9000, 100),
+        typical(Weekday::Saturday, Kind::Bike, 90, 40_000, 300),
+        long,
+    ];
+    add_typical_week(store, "Build", workouts);
+}
+
+pub fn build(minutes: u32) -> WeekDraft {
+    WeekDraft {
+        minutes: Some(minutes),
+        typical_week: Some("Build".to_owned()),
+        ..WeekDraft::default()
+    }
+}
+
+pub fn workouts(store: &Store, day: Date) -> Vec<Workout> {
+    let days = crate::week(store, day).unwrap().days.into_iter();
+    days.flat_map(|day| day.workouts).collect()
+}
+
+/// The weekday, counted from 1, and the minutes of each workout.
+pub fn minutes(store: &Store, day: Date) -> Vec<(i8, u32)> {
+    let workouts = workouts(store, day).into_iter().map(|w| w.draft);
+    workouts
+        .map(|w| {
+            let weekday = w.day.weekday().to_monday_one_offset();
+            (weekday, w.minutes.unwrap_or(0))
+        })
+        .collect()
 }
