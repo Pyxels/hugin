@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import de.hugin.app.Core
+import de.hugin.app.LabelReader
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
 import de.hugin.app.query
@@ -59,6 +60,7 @@ import kotlinx.coroutines.launch
 fun RecipeFormScreen(
     core: Core,
     finder: ProductFinder,
+    labels: LabelReader,
     id: String?,
     meal: MealOnDay?,
     onBack: () -> Unit,
@@ -71,7 +73,7 @@ fun RecipeFormScreen(
                 (core.query(meal) { it.recipeFromMeal(meal.day, meal.meal) } ?: return).value
             else -> RecipeDraft("", emptyList(), 1.0, null)
         }
-    Form(core, finder, id, draft, onBack, onSaved)
+    Form(core, finder, labels, id, draft, onBack, onSaved)
 }
 
 /** Starts from [draft], whatever it is later. */
@@ -79,6 +81,7 @@ fun RecipeFormScreen(
 private fun Form(
     core: Core,
     finder: ProductFinder,
+    labels: LabelReader,
     id: String?,
     draft: RecipeDraft,
     onBack: () -> Unit,
@@ -124,7 +127,7 @@ private fun Form(
         }
     }
 
-    IngredientsEditor(core, finder, ingredients) {
+    IngredientsEditor(core, finder, labels, ingredients) {
         LaunchedEffect(ingredients.list) { edited() }
         val focus = remember { FocusRequester() }
         LaunchedEffect(focus) {

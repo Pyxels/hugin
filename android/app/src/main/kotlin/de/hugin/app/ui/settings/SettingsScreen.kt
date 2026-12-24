@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.hugin.app.Claude
 import de.hugin.app.Core
 import de.hugin.app.Garmin
 import de.hugin.app.R
@@ -36,22 +37,29 @@ import java.time.LocalDate
 fun SettingsScreen(
     core: Core,
     garmin: Garmin,
+    claude: Claude,
     today: LocalDate,
     onBack: () -> Unit,
     onOpenGarmin: () -> Unit,
+    onOpenClaude: () -> Unit,
     onOpenData: () -> Unit,
     onOpenFoodData: () -> Unit,
 ) {
     val backup = core.query(today) { it.backupStatus(today) }?.value
     val access by garmin.state.collectAsStateWithLifecycle()
     val garminLine = access?.let { garminLine(core, it, today) }
+    val claudeState by claude.state.collectAsStateWithLifecycle()
+    val claudeLine = claudeState?.let { claudeLine(it) }
     GroupScreen(
         stringResource(R.string.settings),
         onBack,
-        isLoaded = backup != null && garminLine != null,
+        isLoaded = backup != null && garminLine != null && claudeLine != null,
     ) {
         garminLine?.let {
             GroupRow(stringResource(R.string.garmin), it.text, onOpenGarmin, it.isError)
+        }
+        claudeLine?.let {
+            GroupRow(stringResource(R.string.claude), it.text, onOpenClaude, it.isError)
         }
         GroupRow(stringResource(R.string.your_data), lastExportText(backup?.exported), onOpenData)
         GroupRow(

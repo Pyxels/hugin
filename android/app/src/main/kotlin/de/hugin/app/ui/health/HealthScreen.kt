@@ -111,7 +111,7 @@ private fun ConnectCard(onOpenGarmin: () -> Unit) {
             onOpenGarmin,
             Modifier.padding(top = Space.gap).fillMaxWidth().heightIn(min = Space.touchTarget),
         ) {
-            Text(stringResource(R.string.garmin_enter_key))
+            Text(stringResource(R.string.key_enter))
         }
     }
 }

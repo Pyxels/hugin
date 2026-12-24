@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -85,14 +86,22 @@ fun DecimalField(
     isError: Boolean = false,
     imeAction: ImeAction = ImeAction.Next,
 ) {
-    var field by remember { mutableStateOf(TextFieldValue(text)) }
+    var typed by remember { mutableStateOf(TextFieldValue(text)) }
     var focused by remember { mutableStateOf(false) }
+    // Something else than typing can change the text too.
+    val field =
+        when {
+            typed.text == text -> typed
+            focused -> selected(text)
+            else -> TextFieldValue(text)
+        }
+    val current by rememberUpdatedState(text)
     // After the tap that brought the focus has placed the cursor.
-    LaunchedEffect(focused) { if (focused) field = selected(text) }
+    LaunchedEffect(focused) { if (focused) typed = selected(text) }
     val interactions = remember { MutableInteractionSource() }
     LaunchedEffect(interactions) {
         interactions.interactions.collect {
-            if (it is PressInteraction.Release) field = selected(field.text)
+            if (it is PressInteraction.Release) typed = selected(current)
         }
     }
     OutlinedTextField(
@@ -100,8 +109,10 @@ fun DecimalField(
         {
             val next = it.withPoint()
             if (DecimalInput.matches(next.text)) {
-                field = next
-                if (next.text != text) onChange(next.text)
+                // [text] can be a key press behind, and one that is undone counts too.
+                val isChanged = next.text != text || next.text != typed.text
+                typed = next
+                if (isChanged) onChange(next.text)
             }
         },
         modifier.onFocusChanged { focused = it.isFocused },

@@ -445,10 +445,10 @@
     <string name="content_garmin_days">Days of Garmin data</string>
     <string name="garmin_no_key">Not connected</string>
     <string name="garmin_no_key_about">With an API key from the settings of Garmin Connect, Hugin fetches your sleep, daily, HRV and activity data.</string>
-    <string name="garmin_enter_key">Enter a key</string>
-    <string name="garmin_new_key">New key</string>
+    <string name="key_enter">Enter a key</string>
+    <string name="key_new">New key</string>
     <string name="garmin_key">API key</string>
-    <string name="garmin_key_about">The key is stored encrypted on this phone and never shown again.</string>
+    <string name="key_about">The key is stored encrypted on this phone and never shown again.</string>
     <string name="garmin_key_valid_for">Valid for</string>
     <plurals name="garmin_key_valid_days">
         <item quantity="one">%1$d day</item>
@@ -456,9 +456,9 @@
     </plurals>
     <string name="garmin_key_valid_year">1 year</string>
     <string name="garmin_key_checking">Asking Garmin\u2026</string>
-    <string name="garmin_key_not_stored">This phone could not store the key</string>
+    <string name="key_not_stored">This phone could not store the key</string>
     <string name="garmin_key_valid_until">Key valid until %1$s</string>
-    <string name="garmin_key_remove">Remove</string>
+    <string name="key_remove">Remove</string>
     <string name="garmin_key_remove_question">Remove the Garmin key? The imported data stays, but nothing new is fetched.</string>
     <string name="garmin_synced">Last sync: %1$s</string>
     <string name="garmin_watch_data">Watch data until %1$s</string>
@@ -472,7 +472,7 @@
     <string name="garmin_interval_off">Off</string>
     <string name="garmin_interval_hours">%1$d h</string>
     <string name="garmin_key_unreadable">This phone could not read the stored key. Reopen Hugin, or enter the key again.</string>
-    <string name="garmin_line_key_unreadable">The key cannot be read</string>
+    <string name="key_line_unreadable">The key cannot be read</string>
     <string name="garmin_line_failed">The last sync failed</string>
     <string name="garmin_line_offline">No connection to Garmin</string>
     <string name="garmin_line_not_answering">Garmin is not answering</string>
@@ -492,6 +492,58 @@
         <item quantity="other">Your Garmin key expires in %1$d days</item>
     </plurals>
     <string name="garmin_hint_about">Enter a new one to keep your health data up to date.</string>
+
+    <string name="claude">Claude</string>
+    <string name="claude_connected">Connected</string>
+    <string name="claude_no_key">Not connected</string>
+    <string name="claude_no_key_about">With a key of the Claude API, Hugin reads a nutrition label from a photo. Create one in the Claude Console, where a photo costs about one cent.</string>
+    <string name="claude_key">API key</string>
+    <string name="claude_key_workspace">Create the key in the Claude Console for one workspace only, best one of its own with a spending limit.</string>
+    <string name="claude_key_checking">Asking Claude\u2026</string>
+    <string name="claude_key_remove_question">Remove the Claude key? Labels can no longer be photographed. What was saved stays.</string>
+    <string name="claude_key_unreadable">This phone could not read the stored key. Reopen Hugin, or enter the key again in the settings.</string>
+    <string name="claude_model">Model</string>
+    <string name="claude_sonnet">Sonnet 5.6</string>
+    <string name="claude_opus">Opus 5.6</string>
+    <string name="claude_haiku">Haiku 5.5</string>
+    <string name="claude_sonnet_about">Reads labels well at a low price.</string>
+    <string name="claude_opus_about">Costs twice as much as Sonnet. Works only for accounts that let Anthropic keep data for 30 days.</string>
+    <string name="claude_haiku_about">The cheapest by far, but reads poor photos worse.</string>
+    <string name="claude_costs">Costs</string>
+    <string name="claude_costs_month">This month: %1$s</string>
+    <string name="claude_costs_total">In total: %1$s</string>
+    <string name="claude_costs_about">Calculated by Hugin from the list prices. The bill in the Claude Console counts.</string>
+    <string name="claude_cost">about $%1$,.2f</string>
+    <string name="claude_cost_small">about $%1$.3f</string>
+    <string name="claude_cost_least">less than $0.001</string>
+    <string name="claude_cost_none">nothing</string>
+    <string name="claude_note_title">Your photo goes to Claude</string>
+    <string name="claude_note">Hugin sends the photo to the Claude API of Anthropic, with your key and nothing about you. Hugin deletes it when you close the form.</string>
+    <string name="claude_note_continue">Continue</string>
+    <string name="claude_offline">No connection to Claude. Check that the phone is online, then try again.</string>
+    <string name="claude_key_rejected">Claude rejects the key. Check it in the Claude Console, or enter another one in the settings.</string>
+    <string name="claude_no_credit">The credit or the spending limit of your key is used up. Change that in the Claude Console, then try again.</string>
+    <string name="claude_too_many_requests">Too many requests to Claude. Wait a minute, then try again.</string>
+    <string name="claude_model_unavailable">Your key cannot use this model. Choose another one in the settings.</string>
+    <string name="claude_not_answering">Claude does not answer as expected. Try again in a few minutes, or choose another model in the settings.</string>
+    <string name="claude_unusable">Claude gave no usable answer. Try again.</string>
+
+    <string name="photo_take">Take the photo</string>
+    <string name="photo_failed">The photo did not work. Try again.</string>
+    <string name="photo_no_permission">Hugin may not use the camera. Allow it to take a photo, or go back and type.</string>
+    <string name="photo_camera_broken">The camera does not start. Go back and type instead.</string>
+    <string name="label_photograph">Photograph label</string>
+    <string name="label_retake">Photograph again</string>
+    <string name="label_hint">Fill the picture with the whole nutrition table</string>
+    <string name="label_reading">Claude is reading the label\u2026</string>
+    <string name="label_read">Claude filled in what it could read. Compare it with the label before you save.</string>
+    <string name="label_cost">Cost of the photo: %1$s</string>
+    <string name="label_send_again">Send again</string>
+    <string name="label_not_found">There is no readable nutrition table on the photo. Photograph it closer and in good light, or type the values.</string>
+    <string name="label_other_base">The label has values for %1$s, and yours are for %2$s, so Hugin left yours alone.</string>
+    <string name="label_replace">Use the label instead</string>
+    <string name="label_interrupted">Hugin was closed, and the photo is gone. Photograph the label again.</string>
+    <string name="label_serving">Serving</string>
 
     <string name="health">Health</string>
     <string name="health_connect">Connect Garmin to see your health</string>

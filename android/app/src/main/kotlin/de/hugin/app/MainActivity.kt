@@ -44,6 +44,8 @@ class MainActivity : ComponentActivity() {
                     app.productFinder,
                     app.backup,
                     app.garmin,
+                    app.claude,
+                    app.labelReader,
                     app.habitTimer,
                     habitToOpen,
                     onHabitOpened = { habitToOpen = null },

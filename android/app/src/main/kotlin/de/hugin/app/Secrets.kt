@@ -5,6 +5,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import de.hugin.bridge.BridgeException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.KeyStoreException
@@ -24,6 +25,16 @@ private const val IV_BYTES = 12
 
 /** What is stored cannot be read, now or, when the Keystore has lost its key, ever again. */
 class SecretUnreadable(cause: Exception) : Exception(cause)
+
+/** What became of a key that was entered. */
+sealed interface NewKey {
+    data object Checking : NewKey
+
+    data object Saved : NewKey
+
+    /** [error] is null when the phone could not store it. */
+    data class Refused(val error: BridgeException?) : NewKey
+}
 
 /** Small texts that only this phone can read: their key never leaves the Android Keystore. */
 class Secrets(context: Context) {

@@ -1,16 +1,7 @@
 package de.hugin.app.ui.food
 
-import android.Manifest
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.Settings
-import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,14 +23,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import de.hugin.app.Asked
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
@@ -86,7 +75,7 @@ fun BarcodeScreen(
             if (permission.isGranted) {
                 BarcodeCamera(onRead = { if (isOpen() && finder.scan(it)) typed = it })
             } else {
-                NoPermission(permission.ask)
+                NoCameraPermission(R.string.barcode_no_permission, permission)
             }
             CodeCard(
                 typed,
@@ -109,20 +98,6 @@ fun ProductFinder.OnFound(onFound: (FoodLookup) -> Unit) {
         if (lookup?.answer !== found) return@LaunchedEffect
         clear()
         onFound(found)
-    }
-}
-
-@Composable
-private fun NoPermission(onAsk: () -> Unit) {
-    HuginCard {
-        Text(
-            stringResource(R.string.barcode_no_permission),
-            color = Palette.muted,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        TextButton(onAsk, contentPadding = PaddingValues()) {
-            Text(stringResource(R.string.barcode_allow_camera))
-        }
     }
 }
 
@@ -178,45 +153,5 @@ private fun CodeCard(
                 Text(stringResource(R.string.barcode_by_hand))
             }
         }
-    }
-}
-
-private class CameraPermission(val isGranted: Boolean, val ask: () -> Unit)
-
-/**
- * Asks when the screen opens, unless it was refused before. From then on [CameraPermission.ask]
- * does, or opens the settings of the app where Android no longer asks.
- */
-@Composable
-private fun rememberCameraPermission(): CameraPermission {
-    val activity = LocalActivity.current ?: return CameraPermission(false) {}
-    val permission = Manifest.permission.CAMERA
-    fun isGranted() = activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
-    fun wasRefused() = activity.shouldShowRequestPermissionRationale(permission)
-
-    var isGranted by remember { mutableStateOf(isGranted()) }
-    var isAsked by rememberSaveable { mutableStateOf(false) }
-    // Whether Android showed nothing if it refuses now.
-    var isByButton by rememberSaveable { mutableStateOf(false) }
-    LifecycleResumeEffect(activity) {
-        isGranted = isGranted()
-        onPauseOrDispose {}
-    }
-    val launcher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            isGranted = it
-            if (!it && isByButton && !wasRefused()) {
-                val app = Uri.fromParts("package", activity.packageName, null)
-                activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
-            }
-        }
-    LaunchedEffect(launcher) {
-        if (!isGranted && !isAsked && !wasRefused()) launcher.launch(permission)
-        isAsked = true
-    }
-    return CameraPermission(isGranted) {
-        // A second refusal is for good, but no reason to open the settings at once.
-        isByButton = !wasRefused()
-        launcher.launch(permission)
     }
 }

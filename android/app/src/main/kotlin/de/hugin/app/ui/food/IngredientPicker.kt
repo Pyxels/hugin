@@ -10,6 +10,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.Core
+import de.hugin.app.LabelReader
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
 import de.hugin.app.ui.components.SubHeader
@@ -31,6 +32,7 @@ private sealed interface Step : Serializable {
 fun IngredientPicker(
     core: Core,
     finder: ProductFinder,
+    labels: LabelReader,
     onPicked: (Ingredient) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -93,6 +95,7 @@ fun IngredientPicker(
             is Step.NewFood ->
                 FoodFormScreen(
                     core = core,
+                    labels = labels,
                     id = null,
                     start = shown.start,
                     onBack = ::back,

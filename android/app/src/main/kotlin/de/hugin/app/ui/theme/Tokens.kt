@@ -54,6 +54,9 @@ object CameraView {
     val height = 240.dp
     val frameLine = 2.dp
     const val FRAME_SHARE = 0.8f
+
+    /** All that the sensor sees, held upright. */
+    const val PHOTO_ASPECT = 3f / 4f
 }
 
 object ChartMark {

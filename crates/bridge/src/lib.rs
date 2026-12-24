@@ -5,11 +5,13 @@
 #![allow(unsafe_code)]
 
 mod backup;
+mod claude;
 mod food;
 mod garmin;
 mod habit_timer;
 mod habits;
 mod health;
+mod label;
 mod product;
 mod recipe;
 mod target;
@@ -129,6 +131,23 @@ pub enum BridgeError {
     /// Nothing is asked before `until`, in UTC milliseconds.
     #[error("too many requests to Garmin")]
     GarminTooManyRequests { until: i64 },
+    #[error("no connection to Claude")]
+    ClaudeOffline,
+    #[error("Claude rejects the key")]
+    ClaudeKeyRejected,
+    #[error("no credit at Claude")]
+    ClaudeNoCredit,
+    #[error("too many requests to Claude")]
+    ClaudeTooManyRequests,
+    #[error("the key cannot use this model")]
+    ClaudeModelUnavailable,
+    #[error("Claude does not answer as expected")]
+    ClaudeNotAnswering,
+    /// `cost` is in dollars, here and below.
+    #[error("the answer of Claude is unusable")]
+    ClaudeUnusable { cost: f64 },
+    #[error("Claude finds nothing")]
+    ClaudeNothingFound { cost: f64 },
 }
 
 impl From<StoreError> for BridgeError {

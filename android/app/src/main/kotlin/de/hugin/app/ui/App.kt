@@ -24,10 +24,12 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Backup
+import de.hugin.app.Claude
 import de.hugin.app.Core
 import de.hugin.app.FoodLogger
 import de.hugin.app.Garmin
 import de.hugin.app.HabitTimer
+import de.hugin.app.LabelReader
 import de.hugin.app.LogMessage
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
@@ -55,6 +57,7 @@ import de.hugin.app.ui.habits.HabitsScreen
 import de.hugin.app.ui.habits.rememberTimerControls
 import de.hugin.app.ui.health.ActivitiesScreen
 import de.hugin.app.ui.health.HealthScreen
+import de.hugin.app.ui.settings.ClaudeScreen
 import de.hugin.app.ui.settings.FoodDataScreen
 import de.hugin.app.ui.settings.GarminScreen
 import de.hugin.app.ui.settings.SettingsScreen
@@ -117,6 +120,8 @@ private sealed interface Screen : Serializable {
 
     data object Garmin : Screen
 
+    data object Claude : Screen
+
     data object YourData : Screen
 
     data object FoodData : Screen
@@ -148,6 +153,8 @@ fun App(
     productFinder: ProductFinder,
     backup: Backup,
     garmin: Garmin,
+    claude: Claude,
+    labelReader: LabelReader,
     habitTimer: HabitTimer,
     habitToOpen: HabitOnDay?,
     onHabitOpened: () -> Unit,
@@ -181,6 +188,8 @@ fun App(
             productFinder,
             backup,
             garmin,
+            claude,
+            labelReader,
             habitTimer,
             habitToOpen,
             onHabitOpened,
@@ -196,6 +205,8 @@ private fun Screens(
     productFinder: ProductFinder,
     backup: Backup,
     garmin: Garmin,
+    claude: Claude,
+    labelReader: LabelReader,
     habitTimer: HabitTimer,
     habitToOpen: HabitOnDay?,
     onHabitOpened: () -> Unit,
@@ -348,6 +359,7 @@ private fun Screens(
             is Screen.FoodForm ->
                 FoodFormScreen(
                     core = core,
+                    labels = labelReader,
                     id = screen.id,
                     start = screen.start,
                     onBack = back,
@@ -370,6 +382,7 @@ private fun Screens(
                 RecipeFormScreen(
                     core = core,
                     finder = productFinder,
+                    labels = labelReader,
                     id = screen.id,
                     meal = screen.meal.takeIf { screen.isMeal },
                     onBack = back,
@@ -382,6 +395,7 @@ private fun Screens(
                 AdjustScreen(
                     core = core,
                     finder = productFinder,
+                    labels = labelReader,
                     target = screen.target,
                     today = today,
                     onBack = back,
@@ -425,13 +439,16 @@ private fun Screens(
                 SettingsScreen(
                     core = core,
                     garmin = garmin,
+                    claude = claude,
                     today = today,
                     onBack = back,
                     onOpenGarmin = { open(Screen.Garmin) },
+                    onOpenClaude = { open(Screen.Claude) },
                     onOpenData = openData,
                     onOpenFoodData = { open(Screen.FoodData) },
                 )
             Screen.Garmin -> GarminScreen(core, garmin, today, onBack = back)
+            Screen.Claude -> ClaudeScreen(core, claude, today, onBack = back)
             Screen.YourData -> YourDataScreen(core, backup, today, onBack = back)
             Screen.FoodData -> FoodDataScreen(onBack = back)
             is Screen.HabitForm ->

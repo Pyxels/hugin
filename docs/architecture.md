@@ -44,6 +44,8 @@ The store is not locked meanwhile, and a found product is kept in `product`, the
 Kotlin keeps the key, encrypted, and passes it to each call. It also scales the photo and strips its metadata; the core takes the JPEG and stores neither.
 A request carries the photo or text and Hugin's question, nothing else. The answer is untrusted: Rust checks and calculates every value. The store is not locked meanwhile.
 
+`Claude` in the app keeps the key and the model, and every request goes through its `ask`. `LabelReader` sends the photo of the open form and holds it in memory only.
+
 ## A new module
 
 A new crate with its `MIGRATIONS`, added to `MODULES` in `bridge`, and its line in `holdings` there, which an import shows in `BackupSheets.kt`. Nothing else changes.

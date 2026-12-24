@@ -41,16 +41,6 @@ data class GarminState(
     val newKey: NewKey? = null,
 )
 
-/** What became of a key that was entered. */
-sealed interface NewKey {
-    data object Checking : NewKey
-
-    data object Saved : NewKey
-
-    /** [error] is null when the phone could not store it. */
-    data class Refused(val error: BridgeException?) : NewKey
-}
-
 /**
  * Keeps the Garmin key and token on this phone and hands them to the core for each request. Lives
  * as long as the app, so that a sync goes on when its screen is left.

@@ -49,5 +49,15 @@ fun BridgeException.text(): String =
         is BridgeException.GarminNotAnswering -> stringResource(R.string.garmin_not_answering)
         is BridgeException.GarminTooManyRequests ->
             stringResource(R.string.garmin_too_many_requests, dayAndTime(until))
+        is BridgeException.ClaudeOffline -> stringResource(R.string.claude_offline)
+        is BridgeException.ClaudeKeyRejected -> stringResource(R.string.claude_key_rejected)
+        is BridgeException.ClaudeNoCredit -> stringResource(R.string.claude_no_credit)
+        is BridgeException.ClaudeTooManyRequests ->
+            stringResource(R.string.claude_too_many_requests)
+        is BridgeException.ClaudeModelUnavailable ->
+            stringResource(R.string.claude_model_unavailable)
+        is BridgeException.ClaudeNotAnswering -> stringResource(R.string.claude_not_answering)
+        is BridgeException.ClaudeUnusable -> stringResource(R.string.claude_unusable)
+        is BridgeException.ClaudeNothingFound -> stringResource(R.string.label_not_found)
         is BridgeException.Store -> stringResource(R.string.write_failed, v1)
     }

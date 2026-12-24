@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.Core
+import de.hugin.app.LabelReader
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
 import de.hugin.app.query
@@ -95,6 +96,7 @@ class AdjustedEntry(
 fun AdjustScreen(
     core: Core,
     finder: ProductFinder,
+    labels: LabelReader,
     target: ToAdjust,
     today: LocalDate,
     onBack: () -> Unit,
@@ -127,7 +129,7 @@ fun AdjustScreen(
         }
     }
 
-    IngredientsEditor(core, finder, ingredients) {
+    IngredientsEditor(core, finder, labels, ingredients) {
         LaunchedEffect(ingredients.list) { error = null }
         Scaffold { padding ->
             Column(

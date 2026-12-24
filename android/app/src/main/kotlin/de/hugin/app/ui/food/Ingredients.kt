@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.Core
+import de.hugin.app.LabelReader
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
 import de.hugin.app.ui.components.HuginCard
@@ -134,6 +135,7 @@ fun rememberIngredientsInput(list: List<Ingredient>): IngredientsInput =
 fun IngredientsEditor(
     core: Core,
     finder: ProductFinder,
+    labels: LabelReader,
     input: IngredientsInput,
     content: @Composable () -> Unit,
 ) {
@@ -141,6 +143,7 @@ fun IngredientsEditor(
         IngredientPicker(
             core,
             finder,
+            labels,
             onPicked = {
                 input.list += it
                 input.isPicking = false

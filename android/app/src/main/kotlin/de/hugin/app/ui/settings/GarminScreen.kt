@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -24,7 +22,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Core
 import de.hugin.app.Garmin
@@ -36,7 +33,6 @@ import de.hugin.app.query
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginCard
-import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.dayAndTime
 import de.hugin.app.ui.short
@@ -92,7 +88,7 @@ fun syncLine(
     val problem = status.problem
     val error =
         when {
-            state.isKeyUnreadable -> stringResource(R.string.garmin_line_key_unreadable)
+            state.isKeyUnreadable -> stringResource(R.string.key_line_unreadable)
             state.expiresOn == null || state.isSyncing -> null
             state.syncError != null -> stringResource(R.string.garmin_line_failed)
             problem == GarminProblem.KeyRejected && isRejectionShown ->
@@ -156,7 +152,7 @@ private fun Cards(
     }
     if (entering && state.newKey == NewKey.Saved) entering = false
     if (entering) {
-        KeySheet(
+        GarminKeySheet(
             state.newKey,
             onSave = { key, validity -> garmin.save(key, validity, today) },
             onClose = {
@@ -177,7 +173,7 @@ private fun NoKeyCard(isUnreadable: Boolean, onEnter: () -> Unit) {
             onEnter,
             Modifier.padding(top = Space.gap).fillMaxWidth().heightIn(min = Space.touchTarget),
         ) {
-            Text(stringResource(R.string.garmin_enter_key))
+            Text(stringResource(R.string.key_enter))
         }
     }
 }
@@ -217,7 +213,7 @@ private fun SyncCard(garmin: Garmin, state: GarminState, status: GarminStatus) {
 }
 
 @Composable
-private fun ProblemText(text: String) {
+internal fun ProblemText(text: String) {
     Text(
         text,
         Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -277,14 +273,14 @@ private fun KeyCard(
         shown?.let {
             Text(it.text(), color = Palette.error, style = MaterialTheme.typography.bodyLarge)
         }
-        About(stringResource(R.string.garmin_key_about))
+        About(stringResource(R.string.key_about))
         Row(
             Modifier.padding(top = Space.gap),
             horizontalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
-            DeleteButton(stringResource(R.string.garmin_key_remove)) { removing = true }
+            DeleteButton(stringResource(R.string.key_remove)) { removing = true }
             OutlinedButton(onEnter, Modifier.weight(1f).heightIn(min = Space.touchTarget)) {
-                Text(stringResource(R.string.garmin_new_key))
+                Text(stringResource(R.string.key_new))
             }
         }
     }
@@ -293,55 +289,29 @@ private fun KeyCard(
             stringResource(R.string.garmin_key_remove_question),
             onDelete = onRemove,
             onClose = { removing = false },
-            action = stringResource(R.string.garmin_key_remove),
+            action = stringResource(R.string.key_remove),
         )
     }
 }
 
-/** Asks for a key and how long it is valid. Never puts it into the saved state. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Asks for a key and how long it is valid. */
 @Composable
-private fun KeySheet(
+private fun GarminKeySheet(
     state: NewKey?,
     onSave: (key: String, validity: KeyValidity) -> Unit,
     onClose: () -> Unit,
 ) {
-    val key = remember { TextFieldState() }
     var validity by remember { mutableStateOf(KeyValidity.DAYS90) }
-    var tried by remember { mutableStateOf("") }
-    val typed = key.text.toString()
-    val checking = state == NewKey.Checking
-    val canSave = typed.isNotBlank() && !checking
-    val refused = (state as? NewKey.Refused)?.takeIf { typed == tried }
-
-    fun save() {
-        if (!canSave) return
-        tried = typed
-        onSave(typed, validity)
-    }
-    HuginSheet(onClose) {
-        Title(stringResource(R.string.garmin_key))
-        About(stringResource(R.string.garmin_no_key_about))
-        PasswordField(
-            key,
-            stringResource(R.string.garmin_key),
-            isError = refused != null,
-            ImeAction.Done,
-            onKey = { save() },
-        )
-        refused?.let {
-            ErrorText(it.error?.text() ?: stringResource(R.string.garmin_key_not_stored))
-        }
+    KeySheet(
+        stringResource(R.string.garmin_key),
+        stringResource(R.string.garmin_no_key_about),
+        stringResource(R.string.garmin_key_checking),
+        state,
+        onSave = { onSave(it, validity) },
+        onClose,
+    ) {
         About(stringResource(R.string.garmin_key_valid_for))
         PillPicker(KeyValidity.entries, validity, { it.label() }) { validity = it }
-        About(stringResource(R.string.garmin_key_about))
-        Button(
-            ::save,
-            Modifier.padding(top = Space.gap).fillMaxWidth().heightIn(min = Space.touchTarget),
-            enabled = canSave,
-        ) {
-            Text(stringResource(if (checking) R.string.garmin_key_checking else R.string.save))
-        }
     }
 }
 
