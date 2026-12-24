@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -96,8 +97,9 @@ fun PortionDialog(
                 }
                 DecimalField(
                     size,
-                    stringResource(R.string.food_portion_size),
-                    stringResource(food.base.unit),
+                    // A unit inside the field only shows once it has the focus or a number.
+                    stringResource(R.string.food_portion_size, food.base.unitText(null)),
+                    suffix = "",
                     onChange = {
                         size = it
                         error = null
@@ -114,6 +116,14 @@ fun PortionDialog(
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
                 if (portion != null) DeleteButton { deleting = true }
+                else {
+                    OutlinedButton(
+                        onClose,
+                        Modifier.weight(1f).heightIn(min = Space.touchTarget),
+                    ) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                }
                 // The field shows a rounded size
                 val next =
                     if (portion != null && size == portion.size.asInput()) portion

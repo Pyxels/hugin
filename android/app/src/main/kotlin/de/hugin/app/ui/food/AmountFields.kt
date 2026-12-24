@@ -121,7 +121,7 @@ fun AmountFields(
         sheet,
         input.typed,
         DecimalInput,
-        input.portion?.name ?: unit,
+        input.portion?.name ?: food.base.unitText(input.typed.text.toDoubleOrNull()),
         isError = error != null,
         onChange = {
             if (it.text != input.typed.text) onChange()

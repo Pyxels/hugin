@@ -175,6 +175,10 @@
     <string name="food_unit_g">g</string>
     <string name="food_unit_ml">ml</string>
     <string name="food_unit_portion">portion</string>
+    <plurals name="food_unit_portions">
+        <item quantity="one">portion</item>
+        <item quantity="other">portions</item>
+    </plurals>
     <string name="food_amount_g">%1$s g</string>
     <string name="food_amount_ml">%1$s ml</string>
     <plurals name="food_amount_portions">
@@ -186,7 +190,7 @@
     <string name="food_portion_new">New portion</string>
     <string name="food_portion_edit">Edit portion</string>
     <string name="food_portion_name">Name, such as slice</string>
-    <string name="food_portion_size">Amount in one</string>
+    <string name="food_portion_size">Amount in one (%1$s)</string>
     <string name="food_portion_delete_question">Delete the portion \u201c%1$s\u201d? Past days and recipes keep it.</string>
     <string name="food_log">Log</string>
     <string name="food_entry_delete_question">Delete \u201c%1$s\u201d from this day?</string>

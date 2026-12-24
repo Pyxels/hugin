@@ -6,6 +6,7 @@ import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.R
 import de.hugin.app.ui.short
@@ -49,6 +50,13 @@ val FoodBase.unit: Int
             FoodBase.MILLILITRE -> R.string.food_unit_ml
             FoodBase.PORTION -> R.string.food_unit_portion
         }
+
+/** The unit behind a [quantity] that is still typed; null is any. */
+@Composable
+fun FoodBase.unitText(quantity: Double?): String =
+    if (this == FoodBase.PORTION)
+        pluralStringResource(R.plurals.food_unit_portions, if (quantity == 1.0) 1 else 2)
+    else stringResource(unit)
 
 /** What the values of a food are for. */
 @get:StringRes
