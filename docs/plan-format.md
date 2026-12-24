@@ -20,6 +20,7 @@ A JSON file with the whole training plan. Importing it replaces the plan, past w
 - Days are `YYYY-MM-DD`. A `monday` is a Monday and appears once. A workout lies in one of the weeks, a key date may lie anywhere. `last_day` is `first_day` if left out.
 - `hours` (up to 100) are on foot, `longest_km` (500) is the distance on foot of the longest day. `minutes` go up to 2880, `km` to 500, `climb_m` to 50000.
 - `type`: `run`, `hike`, `touring`, `bike`, `strength`, `race`, `rest`, `other`. A `race` is one on foot; give another its sport, and mark the day in `dates`.
+- A `rest` has only a `note`: with an effort, time, distance or climbing it is a fault.
 - `effort`: `easy` (if left out) or `hard`.
 - `kind`: `race`, `no_running`, `note`.
 - A field or list with another name, or one given twice, is a fault.

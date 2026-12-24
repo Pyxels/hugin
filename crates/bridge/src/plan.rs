@@ -135,7 +135,7 @@ pub struct PlanWorkoutDraft {
     pub note: Option<String>,
 }
 
-#[derive(uniffi::Record)]
+#[derive(Clone, uniffi::Record)]
 pub struct PlanDateDraft {
     pub name: String,
     pub first_day: Date,
@@ -157,7 +157,7 @@ pub enum PlanWorkoutKind {
     Other,
 }
 
-#[derive(uniffi::Enum)]
+#[derive(Clone, uniffi::Enum)]
 pub enum PlanDateKind {
     Race,
     NoRunning,
@@ -197,6 +197,8 @@ pub enum PlanFileProblem {
     Unknown,
     /// A list or field, or the week with this Monday.
     Repeated,
+    /// A rest has only a note.
+    OnRest,
     /// No week of the file has the day.
     OutsideWeeks,
     EndsBeforeStart,
@@ -206,6 +208,30 @@ pub enum PlanFileProblem {
 #[uniffi::export]
 pub fn step_plan_number(number: PlanNumber, value: u32, up: bool) -> Option<u32> {
     training::Number::from(number).step(value, up)
+}
+
+/// A value as it is shown and typed: hours for a week, minutes for a workout, km, and metres of
+/// climbing. Reads no data, like the next ones.
+#[uniffi::export]
+pub fn show_plan_number(number: PlanNumber, value: u32) -> f64 {
+    training::Number::from(number).shown(value)
+}
+
+/// The value of what is typed as [`show_plan_number`] shows it. None if nothing is.
+#[uniffi::export]
+pub fn read_plan_number(number: PlanNumber, typed: String) -> Result<Option<u32>, BridgeError> {
+    Ok(training::Number::from(number).typed(&typed)?)
+}
+
+/// The key date with another first day, as long as before.
+#[uniffi::export]
+pub fn move_plan_date(draft: PlanDateDraft, first_day: Date) -> PlanDateDraft {
+    let last_day = training::DateDraft::from(draft.clone()).last_day_from(first_day);
+    PlanDateDraft {
+        first_day,
+        last_day,
+        ..draft
+    }
 }
 
 /// Checks a plan file without changing anything; `import_plan` with the same bytes then replaces
@@ -251,6 +277,17 @@ impl Hugin {
             items: overview.items.into_iter().map(Into::into).collect(),
             open_at: overview.open_at.map(|index| index as u32),
         })
+    }
+
+    /// None once it is deleted, as below.
+    pub fn plan_workout(&self, id: String) -> Result<Option<PlanWorkoutDraft>, BridgeError> {
+        let workout = training::workout(&self.store(), &id)?;
+        Ok(workout.map(|workout| workout.draft.into()))
+    }
+
+    pub fn plan_date(&self, id: String) -> Result<Option<PlanDateDraft>, BridgeError> {
+        let date = training::key_date(&self.store(), &id)?;
+        Ok(date.map(|date| date.draft.into()))
     }
 
     /// Adds a week after the last one, or this week to an empty or finished plan. Returns its
@@ -339,6 +376,9 @@ impl From<TrainingError> for BridgeError {
             TrainingError::Deleted => Self::PlanEntryDeleted,
             TrainingError::DateNameMissing => Self::PlanDateNameMissing,
             TrainingError::DaysReversed => Self::PlanDateReversed,
+            TrainingError::NotNumber { number } => Self::PlanNumberInvalid {
+                number: number.into(),
+            },
             TrainingError::OutOfRange { number, high } => Self::PlanNumberOutOfRange {
                 number: number.into(),
                 high,
@@ -359,6 +399,7 @@ impl From<FileError> for BridgeError {
                 Problem::OutOfRange { high } => PlanFileProblem::OutOfRange { high },
                 Problem::Unknown => PlanFileProblem::Unknown,
                 Problem::Repeated => PlanFileProblem::Repeated,
+                Problem::OnRest => PlanFileProblem::OnRest,
                 Problem::OutsideWeeks => PlanFileProblem::OutsideWeeks,
                 Problem::EndsBeforeStart => PlanFileProblem::EndsBeforeStart,
             },

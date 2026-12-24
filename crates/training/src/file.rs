@@ -41,6 +41,8 @@ pub enum Problem {
     Unknown,
     /// A list or field, or the week with this Monday.
     Repeated,
+    /// A rest has only a note.
+    OnRest,
     /// No week of the file has the day.
     OutsideWeeks,
     EndsBeforeStart,
@@ -117,9 +119,16 @@ fn workout(entry: &Entry<'_>, mondays: &HashSet<Date>) -> Result<WorkoutDraft, F
     if !mondays.contains(&monday_of(day)) {
         return Err(entry.fault("day", Problem::OutsideWeeks));
     }
+    let kind = entry.required("type", entry.word("type", Kind::named)?)?;
+    if kind == Kind::Rest {
+        let mut others = ["effort", "minutes", "km", "climb_m"].into_iter();
+        if let Some(field) = others.find(|field| entry.get(field).is_some()) {
+            return Err(entry.fault(field, Problem::OnRest));
+        }
+    }
     Ok(WorkoutDraft {
         day,
-        kind: entry.required("type", entry.word("type", Kind::named)?)?,
+        kind,
         is_hard: entry
             .word("effort", |effort| match effort {
                 "easy" => Some(false),
@@ -268,7 +277,7 @@ impl<'a> Entry<'a> {
         if !(0.0..=f64::from(high)).contains(&value) {
             return Err(self.fault(field, Problem::OutOfRange { high }));
         }
-        Ok(Some((value * f64::from(number.unit())).round() as u32))
+        Ok(Some(number.of(value)))
     }
 }
 
@@ -395,6 +404,13 @@ mod tests {
             with(r#""workouts": [{"day": "2027-01-03", "type": "swim"}]"#),
             at("workouts 1, type", Problem::NotUnderstood)
         );
+        for (field, value) in [("effort", r#""hard""#), ("minutes", "30"), ("climb_m", "5")] {
+            let rest = format!(r#"{{"day": "2027-01-03", "type": "rest", "{field}": {value}}}"#);
+            assert_eq!(
+                with(&format!(r#""workouts": [{rest}]"#)),
+                at(&format!("workouts 1, {field}"), Problem::OnRest)
+            );
+        }
         assert_eq!(
             with(r#""dates": [{"name": " ", "first_day": "2027-01-04", "kind": "note"}]"#),
             at("dates 1, name", Problem::Missing)

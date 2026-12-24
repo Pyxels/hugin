@@ -189,6 +189,8 @@ pub enum BridgeError {
     PlanDateNameMissing,
     #[error("the key date ends before it begins")]
     PlanDateReversed,
+    #[error("what was typed is not a number")]
+    PlanNumberInvalid { number: PlanNumber },
     /// `high` is in what the number is entered in: hours for a week, minutes for a workout, km, and
     /// metres of climbing.
     #[error("the number is over {high}")]

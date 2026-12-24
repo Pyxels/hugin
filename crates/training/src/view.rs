@@ -135,6 +135,17 @@ pub fn card(store: &Store, today: Date) -> Result<Option<Card>, TrainingError> {
     }))
 }
 
+/// The workout `id`. None once it is deleted, as below.
+pub fn workout(store: &Store, id: &str) -> Result<Option<Workout>, TrainingError> {
+    let mut workouts = Plan::load(store.conn())?.workouts.into_iter();
+    Ok(workouts.find(|workout| workout.id == id))
+}
+
+pub fn key_date(store: &Store, id: &str) -> Result<Option<KeyDate>, TrainingError> {
+    let mut dates = Plan::load(store.conn())?.dates.into_iter();
+    Ok(dates.find(|date| date.id == id))
+}
+
 /// The week of `day`, whether the plan has it or not.
 pub fn week(store: &Store, day: Date) -> Result<WeekPage, TrainingError> {
     let plan = Plan::load(store.conn())?;

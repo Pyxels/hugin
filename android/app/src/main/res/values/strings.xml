@@ -747,6 +747,7 @@
     <string name="plan_entry_deleted">This was deleted meanwhile.</string>
     <string name="plan_date_name_missing">Enter a name.</string>
     <string name="plan_date_reversed">The last day is before the first.</string>
+    <string name="plan_number_invalid">Enter a number.</string>
     <string name="plan_hours_out_of_range">At most %1$,d h.</string>
     <string name="plan_minutes_out_of_range">At most %1$,d min.</string>
     <string name="plan_distance_out_of_range">At most %1$,d km.</string>
@@ -760,6 +761,7 @@
     <string name="plan_file_out_of_range">This is not between 0 and %1$,d.</string>
     <string name="plan_file_unknown">Hugin does not know this name.</string>
     <string name="plan_file_repeated">The file has this twice.</string>
+    <string name="plan_file_on_rest">A rest has only a note.</string>
     <string name="plan_file_outside_weeks">No week of the file has this day.</string>
     <string name="plan_file_ends_before_start">This is before the first day.</string>
 </resources>

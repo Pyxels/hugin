@@ -96,7 +96,14 @@ impl WeekDraft {
 }
 
 impl WorkoutDraft {
+    /// A rest day has only a note.
     pub(crate) fn checked(mut self) -> Result<Self, TrainingError> {
+        if self.kind == Kind::Rest {
+            self.is_hard = false;
+            self.minutes = None;
+            self.distance = None;
+            self.climb = None;
+        }
         Number::WorkoutMinutes.check(self.minutes)?;
         Number::WorkoutDistance.check(self.distance)?;
         Number::WorkoutClimb.check(self.climb)?;
@@ -106,6 +113,12 @@ impl WorkoutDraft {
 }
 
 impl DateDraft {
+    /// The last day when the first one moves to `first_day`: it lasts as long as before.
+    pub fn last_day_from(&self, first_day: Date) -> Date {
+        let days = (self.last_day - self.first_day).get_days();
+        first_day.saturating_add(days.days())
+    }
+
     pub(crate) fn checked(mut self) -> Result<Self, TrainingError> {
         self.name = filled(Some(self.name)).ok_or(TrainingError::DateNameMissing)?;
         if self.last_day < self.first_day {

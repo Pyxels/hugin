@@ -68,6 +68,7 @@ fun BridgeException.text(): String =
         is BridgeException.PlanEntryDeleted -> stringResource(R.string.plan_entry_deleted)
         is BridgeException.PlanDateNameMissing -> stringResource(R.string.plan_date_name_missing)
         is BridgeException.PlanDateReversed -> stringResource(R.string.plan_date_reversed)
+        is BridgeException.PlanNumberInvalid -> stringResource(R.string.plan_number_invalid)
         is BridgeException.PlanNumberOutOfRange ->
             stringResource(
                 when (number) {
@@ -96,6 +97,7 @@ private fun PlanFileProblem.text(): String =
             stringResource(R.string.plan_file_out_of_range, high.toInt())
         is PlanFileProblem.Unknown -> stringResource(R.string.plan_file_unknown)
         is PlanFileProblem.Repeated -> stringResource(R.string.plan_file_repeated)
+        is PlanFileProblem.OnRest -> stringResource(R.string.plan_file_on_rest)
         is PlanFileProblem.OutsideWeeks -> stringResource(R.string.plan_file_outside_weeks)
         is PlanFileProblem.EndsBeforeStart -> stringResource(R.string.plan_file_ends_before_start)
     }
