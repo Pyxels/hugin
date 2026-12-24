@@ -15,7 +15,7 @@ pkgs.mkShell {
       jdk21
       gradle_9
       just
-      jq # the crate boundary check (just boundaries)
+      jq # the crate boundary check in `just check`
       gh
     ]);
   ANDROID_HOME = android.sdk;

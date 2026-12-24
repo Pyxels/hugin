@@ -40,7 +40,3 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 ## Later, not now
 
 Finances, training plan and coach, insights across modules, a server with sync and a web client.
-
-## Open
-
-Navigation, the home dashboard and every screen come from the design brainstorm (`docs/design/brief.md`).

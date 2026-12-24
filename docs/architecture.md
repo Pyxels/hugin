@@ -20,7 +20,7 @@ Screen → `Core.read/write` (off the main thread) → generated bindings → `b
 
 ## Across modules
 
-Modules never call each other. A module publishes its daily numbers (steps, sleep minutes, kcal, weight) to a shared `daily_metric(day, key, value)` table in `store`; habits and later insights read from it. `hugin_store::metric` holds its keys and units, and its `MIGRATIONS` need an entry in `MODULES` too. `metric_complete` says for which days a key has all its values: only there does a missing one mean that there is none.
+Modules never call each other. `garmin` publishes its daily numbers (steps, sleep minutes, kcal) to a shared `daily_metric(day, key, value)` table in `store`; `habits`, `checkins` and `nutrition` read from it. It is the only one that publishes so far. `hugin_store::metric` holds its keys and units, and its `MIGRATIONS` need an entry in `MODULES` too. `metric_complete` says for which days a key has all its values: only there does a missing one mean that there is none.
 
 ## Garmin
 

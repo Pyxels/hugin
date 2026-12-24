@@ -1,6 +1,6 @@
 # Hugin
 
-Personal dashboard for one Android phone: Garmin health data, calorie tracking, habits. Rust core, Compose UI.
+Personal dashboard for one Android phone: Garmin health data, calorie tracking, habits, check-ins. Rust core, Compose UI.
 
 ## Develop
 

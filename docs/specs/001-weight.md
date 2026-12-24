@@ -14,7 +14,7 @@ Entry
 - Minus and plus beside the number change it by 0.1 kg, holding repeats, up to the limits.
 - The keyboard is open and the number selected, also after a tap on minus or plus, so typing replaces it.
 - Changing the date keeps a number that was typed or changed with the buttons.
-- The sheet opens from "+" and from the button on the weight screen. "+" will offer food or weight; until food logging exists it opens the weight sheet directly.
+- The sheet opens from "+" and from the button on the weight screen. "+" offers food or weight.
 
 Trend
 - The trend starts at the first weight. Each following day: `trend = previous + 0.1 * (weight - previous)`.
@@ -25,7 +25,6 @@ Trend
 Today
 - The card shows the trend weight, its last 30 days as a sparkline, and the weekly change with an arrow. Without entries it says so.
 - Tapping the card opens the weight screen.
-- Today holds only this card for now, and the bottom bar only Today and "+". Other cards and tabs come with their features.
 
 Weight screen
 - Trend weight and weekly change on top, then a chart with the trend as a line and the entries as dots, over 1 month, 3 months, 1 year or all.

@@ -33,7 +33,7 @@ unsafe_code = "deny"
 [workspace.lints.clippy]
 unwrap_used = "deny"
 
-# The library the app loads ships inside the APK: small.
+# The library the app loads: fast, at the default opt-level 3, and without what it does not use.
 [profile.release]
 lto = true
 codegen-units = 1
