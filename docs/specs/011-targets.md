@@ -18,7 +18,7 @@ Expenditure `E`, checked every Monday
 - `new E = E + c / 28 * (raw - E)`, moved by at most 150 kcal.
 - `E` is held when `n < 14`, `c < 10`, fewer than 4 of the last 7 days count, or the last weigh-in is over 7 days old.
 - Each Monday uses only what is known of the days before it. Missed Mondays are checked in order when the app opens, as if it had been opened on each, also after an import. A Monday that changed `E` is never checked again: later corrections count from the next one. A held Monday is checked again until a later change of `E`.
-- It starts at the average of Garmin's total calories over the last 28 days, if at least 14 exist, or at a typed number. It can be overwritten at any time, and the target follows at once. It stays between 1,000 and 6,000 kcal.
+- It starts at the average of Garmin's total calories over the last 28 days, if the watch has uploaded at least 14 to their end, or at a typed number. It can be overwritten at any time, and the target follows at once. It stays between 1,000 and 6,000 kcal.
 
 Goal and target
 - Lose 0.25 to 1 % of the trend weight per week (default 0.5, at most 1 kg), hold, or gain 0.1 to 0.5 % (default 0.25).

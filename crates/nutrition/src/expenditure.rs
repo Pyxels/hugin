@@ -201,15 +201,14 @@ pub(crate) fn monday(day: Date) -> Date {
 }
 
 /// The average of Garmin's total calories over the 28 days before `today`, None if there are too
-/// few of them or it is not believed.
+/// few of them or it is not believed. A day the watch has not finished uploading does not count.
 pub(crate) fn from_garmin(conn: &Connection, today: Date) -> Result<Option<f64>, TargetError> {
+    let Some(complete) = metric::complete(conn, metric::TOTAL_KCAL)? else {
+        return Ok(None);
+    };
     let from = today.saturating_sub(WINDOW_DAYS.days());
-    let days = metric::values(
-        conn,
-        metric::TOTAL_KCAL,
-        from,
-        today.saturating_sub(1.days()),
-    )?;
+    let to = today.min(complete.end).saturating_sub(1.days());
+    let days = metric::values(conn, metric::TOTAL_KCAL, from, to)?;
     if days.len() < LEAST_GARMIN_DAYS {
         return Ok(None);
     }
@@ -549,6 +548,10 @@ mod tests {
             let key = metric::TOTAL_KCAL;
             metric::publish(f.store.conn(), day(n), key, Some(kcal)).unwrap();
         };
+        let complete_until = |n| {
+            let days = day(-1)..day(n);
+            metric::set_complete(f.store.conn(), metric::TOTAL_KCAL, days).unwrap();
+        };
         let setup = || plan::setup(&f.store, day(28)).unwrap();
         let nothing = Setup {
             trend_kg: None,
@@ -561,8 +564,18 @@ mod tests {
         for n in 0..13 {
             publish(n, 2400.0);
         }
+        complete_until(28);
         assert_eq!(setup().expenditure, None);
+        // The watch has not uploaded yesterday to its end.
+        publish(27, 700.0);
+        complete_until(27);
+        assert_eq!(setup().expenditure, None);
+        publish(13, 2400.0);
+        assert_eq!(setup().expenditure, Some((2400.0, Origin::Garmin)));
+        metric::publish(f.store.conn(), day(13), metric::TOTAL_KCAL, None).unwrap();
+
         publish(27, 2540.0);
+        complete_until(28);
         // (13 * 2400 + 2540) / 14
         assert_eq!(setup().expenditure, Some((2410.0, Origin::Garmin)));
 
