@@ -277,6 +277,7 @@
     <string name="habits_none">No habits yet</string>
     <string name="habits_none_due">Nothing due today</string>
     <string name="habits_none_due_on">Nothing due on this day</string>
+    <string name="habits_future">This day is still to come, so nothing can be ticked yet.</string>
     <string name="habits_not_due">Not due</string>
     <string name="habits_archived">Archived</string>
     <string name="habits_back_to_today">Back to today</string>
@@ -322,6 +323,7 @@
     <string name="habit_state_skipped">Skipped</string>
     <string name="habit_state_not_due">Not due</string>
     <string name="habit_state_future">Still to come</string>
+    <string name="habits_week_months">%1$s to %2$s</string>
     <string name="month_previous">Previous month</string>
     <string name="month_next">Next month</string>
     <string name="timer_channel">Running timer</string>

@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.ProgressBar
@@ -49,6 +50,7 @@ import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
+import de.hugin.app.ui.withWeekday
 import de.hugin.bridge.ArchivedHabit
 import de.hugin.bridge.HabitRow
 import de.hugin.bridge.HabitsDay
@@ -112,12 +114,24 @@ fun HabitsScreen(
                     onPick = { picked = it.takeIf { day -> day != today } },
                 )
             }
-            if (habits.day != today) {
+            // The strip can show another week than that of the list.
+            if (habits.day != today || pager.currentPage != weekPage(today)) {
                 item("day") {
-                    DayTitle(habits.day) {
-                        picked = null
-                        scope.launch {
-                            pager.animateScrollToPage(currentWeek, animationSpec = Motion.change())
+                    Column(Modifier.movingRow(this)) {
+                        DayTitle(habits.day, today) {
+                            picked = null
+                            scope.launch {
+                                pager.animateScrollToPage(
+                                    currentWeek,
+                                    animationSpec = Motion.change(),
+                                )
+                            }
+                        }
+                        if (!habits.canTick) {
+                            Caption(
+                                stringResource(R.string.habits_future),
+                                Modifier.padding(horizontal = Space.tight),
+                            )
                         }
                     }
                 }
@@ -197,14 +211,17 @@ private fun NoneDue() {
 }
 
 @Composable
-private fun DayTitle(day: LocalDate, onToday: () -> Unit) {
-    Row(
+private fun DayTitle(day: LocalDate, today: LocalDate, onToday: () -> Unit) {
+    StartAndEnd(
         Modifier.fillMaxWidth().padding(start = Space.tight),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        end = {
+            TextButton(onToday) { Text(stringResource(R.string.habits_back_to_today)) }
+        },
     ) {
-        Text(day.long(), style = MaterialTheme.typography.titleMedium)
-        TextButton(onToday) { Text(stringResource(R.string.habits_back_to_today)) }
+        Text(
+            if (day.year == today.year) day.long() else day.withWeekday(),
+            style = MaterialTheme.typography.titleMedium,
+        )
     }
 }
 

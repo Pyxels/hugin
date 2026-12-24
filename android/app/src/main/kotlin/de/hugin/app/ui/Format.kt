@@ -6,6 +6,7 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.Month
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -20,6 +21,7 @@ private val DayMonthYear = DateTimeFormatter.ofPattern("d MMM yyyy", AppLocale)
 private val DayAndTime = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", AppLocale)
 private val HourMinute = DateTimeFormatter.ofPattern("HH:mm", AppLocale)
 private val MonthYear = DateTimeFormatter.ofPattern("MMMM yyyy", AppLocale)
+private val ShortMonthYear = DateTimeFormatter.ofPattern("MMM yyyy", AppLocale)
 private val WeekdayDayMonth = DateTimeFormatter.ofPattern("EEE, d MMM", AppLocale)
 private val WeekdayDayMonthYear = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", AppLocale)
 
@@ -47,6 +49,12 @@ fun LocalTime.short(): String = format(HourMinute)
 
 /** December 2026 */
 fun YearMonth.long(): String = format(MonthYear)
+
+/** Dec 2026 */
+fun YearMonth.short(): String = format(ShortMonthYear)
+
+/** Dec */
+fun Month.short(): String = getDisplayName(TextStyle.SHORT, AppLocale)
 
 /** Wed, 23 Dec 2026 */
 fun LocalDate.withWeekday(): String = format(WeekdayDayMonthYear)

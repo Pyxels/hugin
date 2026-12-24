@@ -35,14 +35,17 @@ import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.movingShare
 import de.hugin.app.ui.letter
 import de.hugin.app.ui.long
+import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.HabitWeekDay
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
 /** A Monday. The pages of the strip count weeks from here, so a new week moves none of them. */
@@ -63,14 +66,31 @@ fun WeekStrip(
         HorizontalPager(pager, key = { it }) { page ->
             val monday = FirstWeek.plusWeeks(page.toLong())
             val week = core.query(monday, today) { it.habitsWeek(monday, today) }?.value
-            Row(Modifier.fillMaxWidth().padding(horizontal = Space.gap).selectableGroup()) {
-                for (n in 0..6) {
-                    val day = monday.plusDays(n.toLong())
-                    WeekDay(day, week?.get(n), day == selected, onPick = { onPick(day) })
+            Column(
+                Modifier.padding(horizontal = Space.gap),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Space.tight),
+            ) {
+                Label(monthsFrom(monday))
+                Row(Modifier.fillMaxWidth().selectableGroup()) {
+                    for (n in 0..6) {
+                        val day = monday.plusDays(n.toLong())
+                        WeekDay(day, week?.get(n), day == selected, onPick = { onPick(day) })
+                    }
                 }
             }
         }
     }
+}
+
+/** December 2026, Nov to Dec 2026 or Dec 2026 to Jan 2027 */
+@Composable
+private fun monthsFrom(monday: LocalDate): String {
+    val first = YearMonth.from(monday)
+    val last = YearMonth.from(monday.plusDays(6))
+    if (first == last) return first.long()
+    val from = if (first.year == last.year) first.month.short() else first.short()
+    return stringResource(R.string.habits_week_months, from, last.short())
 }
 
 /** [progress] is null until it is read. */

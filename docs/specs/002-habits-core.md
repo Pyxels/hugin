@@ -27,7 +27,7 @@ Ticking
 - Any past day can be changed, never a future one.
 
 Habits screen
-- The strip shows a week, Monday to Sunday. Each day's ring is the share of its due or done habits that are done. Swiping shows earlier weeks, tapping a day shows its habits.
+- The strip shows a week, Monday to Sunday. Each day's ring is the share of its due or done habits that are done. Swiping shows earlier weeks, tapping a day shows its habits. The strip names the month, and the list its day unless that is today in the week shown.
 - Due and done habits come first, in order of creation, then the others under "Not due". These can be ticked too.
 - A row shows the amount or schedule, and a progress bar for counted, timed and weekly habits.
 - "New habit" and edit open the same form. It is a full page and returns to the list. Archived habits are listed at the end of the screen; tapping one opens its form.
