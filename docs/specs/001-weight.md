@@ -15,7 +15,7 @@ Entry
 - The keyboard is open and the number selected, also after a tap on minus or plus, so typing replaces it.
 - Changing the date of an entry that was tapped in the list moves it. If the other day has a weight, the sheet asks before replacing it.
 - Changing the date keeps a number that was typed or changed with the buttons.
-- The sheet opens from "+" and from the button on the weight screen. "+" offers food or weight.
+- The sheet opens from "+" and from the button on the weight screen. "+" offers weight on the left and food on the right, nearer to the thumb.
 
 Trend
 - The trend starts at the first weight. Each following day: `trend = previous + 0.1 * (weight - previous)`.

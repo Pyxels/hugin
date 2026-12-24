@@ -19,7 +19,7 @@ Search
 - Without a search text the list shows recently logged foods. A log never moves a food that is already shown.
 
 Logging
-- "+" offers food or weight. Food opens "Add to <meal>", chosen by the time: breakfast until 11:00, lunch until 15:00, snacks until 17:30, then dinner. Tapping the title changes the meal. The plus on a meal card uses that meal and the day shown.
+- "+" offers weight or food. Food opens "Add to <meal>", chosen by the time: breakfast until 11:00, lunch until 15:00, snacks until 17:30, then dinner. Tapping the title changes the meal. The plus on a meal card uses that meal and the day shown.
 - An open Add food follows the clock with its day and meal until a meal is picked. From a meal card it keeps the day and meal of the card. A day that is not today is named.
 - The centre "+" logs to today, whatever day the Food screen shows. From midnight until 4:00 it offers Yesterday and Today instead, starting with dinner of yesterday; today starts with breakfast. Adding to a meal of today on the Food screen offers both too, with Today and that meal selected; on another day there is no choice. What is picked holds for every way of adding.
 - Plus on a food logs its last amount and shows Undo. The row shows that amount and its calories ("last 40 g"); a food without one, and any in the ingredient search, shows them for 100 g or one portion ("per 100 g"). The first time, and when tapping the row, a sheet asks for the amount in grams or a portion, with the resulting calories and macros.

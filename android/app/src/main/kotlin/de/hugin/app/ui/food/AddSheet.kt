@@ -30,8 +30,8 @@ import de.hugin.app.ui.theme.Space
 fun AddSheet(onFood: () -> Unit, onWeight: () -> Unit, onClose: () -> Unit) {
     HuginSheet(onClose) {
         Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
-            Tile(R.drawable.ic_food, stringResource(R.string.food), onFood)
             Tile(R.drawable.ic_weight, stringResource(R.string.weight), onWeight)
+            Tile(R.drawable.ic_food, stringResource(R.string.food), onFood)
         }
     }
 }
