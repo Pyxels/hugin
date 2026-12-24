@@ -36,10 +36,12 @@ import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
+import de.hugin.bridge.PlanDateKind
 import de.hugin.bridge.PlanNumber
 import de.hugin.bridge.PlanPicture
 import de.hugin.bridge.PlanPreview
 import de.hugin.bridge.PlanWeekChange
+import de.hugin.bridge.PlanWeekSums
 import de.hugin.bridge.planTypicalMinutes
 import de.hugin.bridge.planTypicalPicture
 import java.time.LocalDate
@@ -105,6 +107,28 @@ fun WeekPicture(
         HoursChange(before, after, about ?: range)
     } else Label(range)
     Days(picture, today, look)
+    if (week?.isLeast == true) week.after?.let { FactRow(R.drawable.ic_check, it.leastText()) }
+}
+
+/** Whether a race of the week has no time, which its hours then lack. */
+fun PlanPreview.hasRaceOnTop(monday: LocalDate): Boolean = dates.any {
+    val date = it.after
+    date?.kind == PlanDateKind.RACE &&
+        date.minutes == null &&
+        date.firstDay in monday..monday.plusDays(6)
+}
+
+/** 3 h 17 is the least, and why. */
+@Composable
+private fun PlanWeekSums.leastText(): String {
+    val least = PlanNumber.WEEK_MINUTES.valueText(minutes)
+    return if (done == 0u) stringResource(R.string.plan_least, least)
+    else
+        stringResource(
+            R.string.plan_least_done,
+            least,
+            PlanNumber.WEEK_MINUTES.valueText(done),
+        )
 }
 
 /** The same for a usual week, with the day that has nothing any more. */

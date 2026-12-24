@@ -1,17 +1,19 @@
 //! Filling the weeks a change concerns, around what the user entered or changed.
 
+use std::collections::HashSet;
+
 use hugin_store::{Store, Transaction};
 use jiff::civil::Date;
 use rusqlite::Connection;
 use uuid::Uuid;
 
 use crate::TrainingError;
-use crate::actual::Actual;
+use crate::actual::{Actual, Outcome};
 use crate::edit::write_workout;
-use crate::fill::{LongDay, Own, Week, fill};
+use crate::fill::{LongDay, Own, Real, Week, fill};
 use crate::plan::{
-    DateDraft, Kind, Plan, WORKOUTS, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
-    workout_of,
+    DateDraft, DateKind, Kind, Plan, WORKOUTS, WeekDraft, Workout, WorkoutDraft, monday_of,
+    sunday_of, workout_of,
 };
 use crate::typical::TypicalWorkout;
 
@@ -54,6 +56,66 @@ struct Stock {
     entries: Vec<Entry>,
     dates: Vec<DateDraft>,
     own_changes: OwnChanges,
+    /// The runs and hikes of today that are not done and on time off.
+    called_off: HashSet<String>,
+    /// The Mondays of the weeks that catch nothing up.
+    put_back: HashSet<Date>,
+    /// Of the week of today.
+    real: Real,
+}
+
+impl Stock {
+    fn load(
+        conn: &Connection,
+        plan: &Plan,
+        today: Date,
+        own_changes: OwnChanges,
+    ) -> Result<Self, TrainingError> {
+        let entries = entries(conn)?;
+        let shown = Plan::adapted(conn)?.workouts;
+        let actual = Actual::load(conn)?;
+        let completing = actual.completing(&shown);
+        let outcome = |workout: &Workout| actual.outcome(workout, &completing, today);
+        let is_done = |workout: &Workout| matches!(outcome(workout), Some(Outcome::Done { .. }));
+        let is_missed = |workout: &Workout| {
+            matches!(outcome(workout), Some(Outcome::NotDone | Outcome::Skipped))
+        };
+        let is_open =
+            |w: &&Workout| w.draft.day == today && w.draft.kind.is_on_foot() && !is_done(w);
+        let called_off = shown.iter().filter(is_open).filter(|_| plan.is_off(today));
+
+        let monday = monday_of(today);
+        let minutes =
+            |workout: &WorkoutDraft| workout.minutes.filter(|_| workout.kind.is_on_foot());
+        let counted = |counts: &dyn Fn(&Workout) -> bool| -> u32 {
+            let in_week = entries.iter().filter(|e| monday_of(e.day()) == monday);
+            let counted = in_week.filter(|entry| {
+                let mut shown = shown.iter();
+                shown.any(|shown| shown.id == entry.workout.id && counts(shown))
+            });
+            counted.filter_map(|entry| minutes(entry.size())).sum()
+        };
+        let done = actual.minutes_done(monday, &shown, &completing, today);
+        let ahead = shown
+            .iter()
+            .filter(is_open)
+            .filter_map(|w| minutes(&w.draft));
+        let all = done.unwrap_or(0) + ahead.sum::<u32>();
+        Ok(Self {
+            called_off: called_off.map(|w| w.id.clone()).collect(),
+            real: Real {
+                extra: all.saturating_sub(counted(&|w| is_done(w) || is_open(&w))),
+                missed: counted(&|w| w.draft.day < today && is_missed(w)),
+            },
+            put_back: conn
+                .prepare("SELECT monday FROM plan_week WHERE is_put_back")?
+                .query_map((), |row| row.get(0))?
+                .collect::<Result<_, _>>()?,
+            dates: plan.dates.iter().map(|date| date.draft.clone()).collect(),
+            own_changes,
+            entries,
+        })
+    }
 }
 
 /// The days of a week that are still to come.
@@ -72,6 +134,10 @@ impl Ahead {
 impl Entry {
     fn day(&self) -> Date {
         self.workout.draft.day
+    }
+
+    fn size(&self) -> &WorkoutDraft {
+        self.done.as_ref().unwrap_or(&self.workout.draft)
     }
 
     /// The typical workout this one stands for in the week.
@@ -97,15 +163,29 @@ pub(crate) fn can_bring_back(
     let Some((targets, usual)) = plan.week(monday).zip(usual) else {
         return Ok(false);
     };
-    let stock = Stock {
-        entries: entries(conn)?,
-        dates: plan.dates.iter().map(|date| date.draft.clone()).collect(),
-        own_changes: OwnChanges::BringBack,
-    };
+    let stock = Stock::load(conn, plan, today, OwnChanges::BringBack)?;
     let ahead = Ahead { monday, today };
     let filling = Filling::of(&stock, ahead, targets, &usual.draft.workouts);
     let mut filled = filling.filled.iter();
     Ok(filled.any(|(_, workout)| workout.kind != Kind::Rest))
+}
+
+/// The minutes on foot that the typical week of this one has for days that were gone by before it was
+/// filled, or that are lost to time off.
+pub(crate) fn minutes_gone(
+    conn: &Connection,
+    plan: &Plan,
+    today: Date,
+) -> Result<u32, TrainingError> {
+    let monday = monday_of(today);
+    let targets = plan.week(monday);
+    let typical = targets.and_then(|week| Some((week, plan.typical_of(week)?)));
+    let Some((targets, typical)) = typical else {
+        return Ok(0);
+    };
+    let stock = Stock::load(conn, plan, today, OwnChanges::Keep)?;
+    let ahead = Ahead { monday, today };
+    Ok(Filling::of(&stock, ahead, targets, &typical.draft.workouts).minutes_gone)
 }
 
 /// Fills the week of `day` anew from its typical week, in place of what the user changed in the days
@@ -126,13 +206,9 @@ pub(crate) fn refill(
     is_concerned: impl Fn(&Plan, Date) -> bool,
 ) -> Result<(), TrainingError> {
     let plan = Plan::load(&tx)?;
-    let stock = Stock {
-        entries: entries(&tx)?,
-        dates: plan.dates.iter().map(|date| date.draft.clone()).collect(),
-        own_changes,
-    };
+    let stock = Stock::load(&tx, &plan, edit.today, own_changes)?;
     for (monday, targets) in &plan.weeks {
-        let is_filled = sunday_of(*monday) > edit.today && is_concerned(&plan, *monday);
+        let is_filled = sunday_of(*monday) >= edit.today && is_concerned(&plan, *monday);
         if let Some(typical) = plan.typical_of(targets).filter(|_| is_filled) {
             let typical = &typical.draft.workouts;
             write(&tx, edit, &stock, *monday, targets, typical)?;
@@ -148,6 +224,8 @@ struct Filling<'a> {
     /// Those whose typical workout is filled again beside or instead of them.
     undone: Vec<&'a Entry>,
     filled: Vec<(&'a TypicalWorkout, WorkoutDraft)>,
+    /// On foot, of [`Week::gone`].
+    minutes_gone: u32,
 }
 
 impl<'a> Filling<'a> {
@@ -159,15 +237,21 @@ impl<'a> Filling<'a> {
     ) -> Self {
         let Ahead { monday, today } = ahead;
         let keeps = stock.own_changes != OwnChanges::Replace;
+        let is_called_off = |entry: &Entry| {
+            entry.state == State::Filled && stock.called_off.contains(&entry.workout.id)
+        };
         let in_week = stock
             .entries
             .iter()
             .filter(|entry| entry.state != State::Removed && monday_of(entry.day()) == monday);
-        let (fixed, replaced): (Vec<_>, Vec<_>) = in_week.partition(|entry| {
+        let (called_off, in_week): (Vec<_>, Vec<_>) =
+            in_week.partition(|entry| is_called_off(entry));
+        let (fixed, mut replaced): (Vec<_>, Vec<_>) = in_week.into_iter().partition(|entry| {
             !ahead.has(entry.day())
                 || entry.done.is_some()
                 || (entry.state == State::Own && (keeps || !entry.is_replaceable()))
         });
+        replaced.extend(called_off);
         let is_undone = |entry: &Entry| {
             let day = entry.stands_for(monday).map(|(_, day)| day);
             let is_let_go = match stock.own_changes {
@@ -183,18 +267,38 @@ impl<'a> Filling<'a> {
                     let stays = day <= today
                         || entry.done.is_some()
                         || (entry.state != State::Filled && !is_undone(entry));
-                    workout.id.as_deref() == Some(id) && stays
+                    workout.id.as_deref() == Some(id) && stays && !is_called_off(entry)
                 })
             })
         };
-        let size = |entry: &'a Entry| entry.done.as_ref().unwrap_or(&entry.workout.draft);
+        let unplaced: Vec<_> = typical.iter().filter(|w| !is_placed(w)).collect();
+        // Time off that has begun is no reason to do more later this week.
+        let is_lost = |day: Date| {
+            let mut dates = stock.dates.iter();
+            let is_off = |date: &DateDraft| date.kind == DateKind::TimeOff && date.covers(day);
+            let has_begun = dates.any(|date| is_off(date) && date.first_day <= today);
+            day <= today || (has_begun && monday == monday_of(today))
+        };
+        let is_gone = |workout: &TypicalWorkout| {
+            let day = workout.day_in(monday);
+            // It is what was filled there from another typical week, or entered instead.
+            let is_there = stock.entries.iter().any(|entry| {
+                let from = entry.stands_for(monday).map(|(_, day)| day);
+                let is_that_day = entry.state != State::Removed && entry.day() == day;
+                let is_alike = entry.workout.draft.kind == workout.kind
+                    || (entry.workout.draft.kind.is_on_foot() && workout.kind.is_on_foot());
+                (is_that_day || from == Some(day)) && is_alike && !is_called_off(entry)
+            });
+            is_lost(day) && !is_there
+        };
         let (own, others): (Vec<&Entry>, Vec<_>) = fixed
             .into_iter()
             .partition(|entry| entry.state == State::Own);
         let week = Week {
             monday,
             targets,
-            typical: typical.iter().filter(|w| !is_placed(w)).collect(),
+            gone: unplaced.iter().copied().filter(|w| is_gone(w)).collect(),
+            typical: unplaced,
             long: LongDay::new(monday, targets, typical),
             own: own
                 .into_iter()
@@ -205,10 +309,19 @@ impl<'a> Filling<'a> {
                     done: entry.done.as_ref(),
                 })
                 .collect(),
-            fixed: others.into_iter().map(size).collect(),
+            fixed: others.into_iter().map(Entry::size).collect(),
             dates: stock.dates.iter().collect(),
+            real: stock.put_back.contains(&monday).then(|| {
+                let is_this_week = monday == monday_of(today);
+                if is_this_week {
+                    stock.real
+                } else {
+                    Real::default()
+                }
+            }),
         };
         Self {
+            minutes_gone: week.minutes_gone(),
             filled: fill(&week, today),
             undone: stock.entries.iter().filter(|e| is_undone(e)).collect(),
             replaced,
@@ -229,6 +342,7 @@ fn write(
         replaced,
         undone,
         filled,
+        ..
     } = Filling::of(stock, Ahead { monday, today }, targets, typical);
 
     // What was changed or moved away by hand is no longer the workout that is filled again.
@@ -382,6 +496,24 @@ mod tests {
         let anew = [(2, 60), (3, 60), (4, 30), (5, 90), (6, 90), (7, 100)];
         assert_eq!(sorted(), anew);
         assert_eq!(minutes(&store, NEXT), USUAL);
+    }
+
+    #[test]
+    fn days_gone_by_before_a_plan_make_the_others_no_longer() {
+        let store = store();
+        add_build_week(&store);
+        let id = typical_weeks(&store).unwrap()[0].id.clone();
+        let thursday = edit(date(2026, 12, 31));
+        set_usual_week(&store, &thursday, &id).unwrap();
+        crate::edit::add_week(&store, &thursday).unwrap();
+        // Of 260 minutes 40 and 60 are gone by.
+        let rest = [(5, 60), (6, 90), (7, 100)];
+        assert_eq!(minutes(&store, MONDAY), rest);
+        // More than the usual 260 are for all of them, and fewer for what is left.
+        for (goal, friday) in [(280, 80), (190, 60), (130, 30)] {
+            save_week(&store, &thursday, MONDAY, usual(goal)).unwrap();
+            assert_eq!(minutes(&store, MONDAY)[0], (5, friday), "{goal}");
+        }
     }
 
     #[test]

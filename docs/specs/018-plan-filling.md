@@ -12,8 +12,8 @@ Typical weeks
 - A typical week has a name, such as "Build", and workouts on weekdays. One easy workout can be the long one. One of them is the usual week: it fills every week that has a goal, unless the week names another one or none (027).
 
 Filling
-- A week is filled when its targets, its typical week or a key date in it change. Only days after today are filled.
-- On a race day the race is the only workout. On time off, runs and hikes are left out.
+- A week is filled when its targets, its typical week or a key date in it change. Only days after today are filled. Days gone by before the week was filled, and time off of this week that has begun, never make the others longer than usual.
+- On a race day the race is the only workout. On time off, runs and hikes are left out, also today's unless it is done.
 - The long workout takes the longest day of the week as its distance; its time grows with it, and it gets at most 100 m of climbing per km. A kept run, hike or race on foot of the user takes its place if it has at least 90 % of the longest day, a hard one all of it, or any half of it on the same day; without a time or climbing it counts with the usual one.
 - Hard workouts, strength, bike and races keep their size. The hours still missing are spread over the other easy runs and hikes in proportion to their usual time, and the climbing over the easy workouts that usually have some, the long one included.
 - The distance of an easy run or hike changes with its time. Times are rounded to 5 minutes, climbing to 50 m, distances to 100 m. No workout but the long one gets less than half or more than one and a half times its usual size. What then does not fit is said in the week: "1 h 20 less than the target".
@@ -30,7 +30,7 @@ Hints
 ## Acceptance
 
 - [x] Every week of the real plan with a typical week is filled, and its sums are near the targets or say what is missing.
-- [x] Changing a target, a typical week or a key date refits the week; own changes are kept, and past days and today never change.
+- [x] Changing a target, a typical week or a key date refits the week; own changes are kept, and past days never change, and today only for time off.
 - [x] Rust tests cover spreading, rounding, limits, races, days without running, own changes and both hints.
 
 ## Out of scope

@@ -33,7 +33,7 @@ pub fn add_week(store: &Store, edit: &Edit) -> Result<(), TrainingError> {
 }
 
 /// Changes the week of `day`, or puts one that is not in the plan into it. It is filled if its
-/// goals or what it is filled from change.
+/// goals or what it is filled from change. One made smaller catches nothing up from then on.
 pub fn save_week(
     store: &Store,
     edit: &Edit,
@@ -50,6 +50,19 @@ pub fn save_week(
         return Err(TrainingError::Deleted);
     }
     write_week(&tx, (edit.new_id)(), edit.now, monday, &draft)?;
+    let is_smaller = plan.week(monday).is_some_and(|before| {
+        let has_less = draft
+            .minutes
+            .zip(before.minutes)
+            .is_some_and(|(new, old)| new < old);
+        has_less || (draft.is_lighter && !before.is_lighter)
+    });
+    if is_smaller {
+        tx.execute(
+            "UPDATE plan_week SET is_put_back = 1 WHERE monday = ?1",
+            [monday],
+        )?;
+    }
     let is_same = plan.week(monday).is_some_and(|before| {
         let goals = |week: &WeekDraft| (week.minutes, week.climb, week.longest);
         goals(before) == goals(&draft) && before.source == draft.source
@@ -243,7 +256,8 @@ fn write_week(
              longest = excluded.longest, phase = excluded.phase, note = excluded.note,
              is_key = excluded.is_key, is_lighter = excluded.is_lighter,
              updated_at = excluded.updated_at, typical_week = excluded.typical_week,
-             is_unfilled = excluded.is_unfilled, deleted_at = NULL",
+             is_unfilled = excluded.is_unfilled, deleted_at = NULL,
+             is_put_back = is_put_back AND deleted_at IS NULL",
         (
             id.to_string(),
             monday,

@@ -490,8 +490,8 @@ fun DateCard(date: PlanDate, today: LocalDate, onClick: () -> Unit) {
             if (!isLargeFont()) CircleIcon(draft.kind.icon)
             Column(Modifier.weight(1f)) {
                 Caption(
-                    listOf(
-                            stringResource(draft.kind.label),
+                    listOfNotNull(
+                            stringResource(draft.kind.label).takeIf { it != draft.name },
                             range(draft.firstDay, draft.lastDay, today),
                         )
                         .joinToString(DOT)

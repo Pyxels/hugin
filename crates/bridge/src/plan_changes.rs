@@ -153,6 +153,8 @@ pub struct PlanWeekChange {
     pub monday: Date,
     pub before: Option<PlanWeekSums>,
     pub after: Option<PlanWeekSums>,
+    /// Whether it gets fewer hours, but not as few as chosen: what is done and what stays need more.
+    pub is_least: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -161,6 +163,8 @@ pub struct PlanWeekSums {
     pub draft: PlanWeekDraft,
     /// What its workouts add up to on foot.
     pub minutes: u32,
+    /// How much of `minutes` is done.
+    pub done: u32,
     pub climb: u32,
     /// Its longest day in metres.
     pub longest: u32,
@@ -301,6 +305,7 @@ impl From<training::Preview> for PlanPreview {
         let pictured: Vec<_> = pictured.collect();
         let pictures = preview.pictures.into_iter().map(Into::into);
         let weeks = preview.weeks.into_iter().map(|week| PlanWeekChange {
+            is_least: week.is_least(),
             monday: week.monday,
             before: week.before.map(Into::into),
             after: week.after.map(Into::into),
@@ -345,6 +350,7 @@ impl From<training::WeekSums> for PlanWeekSums {
         Self {
             draft: week.draft.into(),
             minutes: week.minutes,
+            done: week.done,
             climb: week.climb,
             longest: week.longest,
             hints: week.hints.into_iter().map(Into::into).collect(),

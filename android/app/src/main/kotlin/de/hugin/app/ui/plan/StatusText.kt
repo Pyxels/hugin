@@ -46,6 +46,12 @@ fun PlanTraining.statusLook(today: LocalDate): StatusLook? {
             else -> stringResource(R.string.plan_with_planned_least, all)
         }
     return when (val kind = status.kind) {
+        is PlanStatusKind.TimeOff ->
+            quiet(
+                R.drawable.ic_suitcase,
+                stringResource(R.string.plan_time_off),
+                stringResource(R.string.plan_status_off),
+            )
         is PlanStatusKind.Pain ->
             StatusLook(
                 R.drawable.ic_heart,

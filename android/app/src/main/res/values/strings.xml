@@ -1107,6 +1107,7 @@
     </plurals>
     <string name="plan_no_weeks_now">No training planned</string>
     <string name="plan_time_off_until">Time off, up to %1$s</string>
+    <string name="plan_until">Up to %1$s</string>
     <string name="plan_time_off_named">time off, %1$s</string>
     <string name="plan_of">of %1$s</string>
     <string name="plan_planned_of">of %1$s planned</string>
@@ -1163,6 +1164,7 @@
     <string name="plan_change_spoken">%1$s, was %2$s, then %3$s</string>
     <string name="plan_then">then</string>
     <string name="plan_free">Free</string>
+    <string name="plan_status_off">Nothing is caught up</string>
     <string name="plan_status_on_track">On track</string>
     <string name="plan_status_as_goal">%1$s planned, as much as the goal</string>
     <string name="plan_status_goal">The goal is %1$s too</string>
@@ -1232,6 +1234,8 @@
     <string name="plan_on_foot_this_week">on foot this week</string>
     <string name="plan_on_foot_that_week">on foot that week</string>
     <string name="plan_on_foot_word">on foot</string>
+    <string name="plan_least">%1$s is the least. No easy run gets less than half its usual time.</string>
+    <string name="plan_least_done">%1$s is the least. %2$s are done, and no easy run gets less than half its usual time.</string>
     <string name="plan_nothing_changes">Nothing changes</string>
     <string name="plan_planned_on">%1$s planned on %2$s</string>
     <string name="plan_workout_missed">%1$s, missed</string>

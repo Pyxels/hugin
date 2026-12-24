@@ -97,11 +97,25 @@ pub struct WeekSums {
     pub draft: WeekDraft,
     /// What is done and still planned on foot, as the week shows it.
     pub minutes: u32,
+    /// How much of `minutes` is done.
+    #[serde(default)]
+    pub done: u32,
     /// On foot and touring.
     pub climb: u32,
     /// The longest day on foot in metres.
     pub longest: u32,
     pub hints: Vec<Hint>,
+}
+
+impl WeekPreview {
+    /// Whether it gets fewer hours, but not as few as chosen.
+    pub fn is_least(&self) -> bool {
+        let Some((before, after)) = self.before.as_ref().zip(self.after.as_ref()) else {
+            return false;
+        };
+        let goals = after.draft.minutes.zip(before.draft.minutes);
+        goals.is_some_and(|(new, old)| new < old && after.minutes > new)
+    }
 }
 
 impl Preview {
@@ -343,6 +357,7 @@ impl Known {
         Some(WeekSums {
             draft,
             minutes: sum(totals.minutes),
+            done: totals.minutes.done.unwrap_or(0),
             climb: sum(totals.climb),
             longest: longest.done.unwrap_or(0).max(longest.planned),
             hints: hints(&self.planned, monday),

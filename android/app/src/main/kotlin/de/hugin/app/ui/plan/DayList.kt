@@ -105,9 +105,14 @@ fun DayList(
                         else column.day.dayOfWeek.long(),
                         style = MaterialTheme.typography.titleMedium,
                     )
-                    column.minutes?.let {
-                        Text(duration(it), style = MaterialTheme.typography.labelLarge)
-                    }
+                    val isLeft =
+                        column.parts.all {
+                            it.state == PlanPartState.MISSED || it.state == PlanPartState.SKIPPED
+                        }
+                    val size =
+                        if (column.timeOff != null && isLeft) stringResource(R.string.plan_off)
+                        else column.minutes?.let { duration(it) }
+                    size?.let { Text(it, style = MaterialTheme.typography.labelLarge) }
                 }
                 DayRows(column)
             }

@@ -26,6 +26,28 @@ pub(crate) struct Week<'a> {
     /// What stays of what the user entered, imported or changed.
     pub own: Vec<Own<'a>>,
     pub dates: Vec<&'a DateDraft>,
+    /// Those of its typical week that never had their day in it: gone by, or on time off that has
+    /// begun. The others do not get longer for them.
+    pub gone: Vec<&'a TypicalWorkout>,
+    /// For a week that catches nothing up, which holds its hours.
+    pub real: Option<Real>,
+}
+
+/// What the minutes on foot until today are, against what `own` and `fixed` of a week say.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Real {
+    /// How much more of what is done, and planned today.
+    pub extra: u32,
+    /// Of what was missed. The others do not get longer for it.
+    pub missed: u32,
+}
+
+impl Week<'_> {
+    /// The minutes on foot of those that are gone.
+    pub fn minutes_gone(&self) -> u32 {
+        let gone = self.gone.iter().filter(|w| w.kind.is_on_foot());
+        gone.filter_map(|workout| workout.minutes).sum()
+    }
 }
 
 pub(crate) struct Own<'a> {
@@ -96,7 +118,7 @@ fn steepest(distance: u32) -> u32 {
 }
 
 impl TypicalWorkout {
-    fn day_in(&self, monday: Date) -> Date {
+    pub(crate) fn day_in(&self, monday: Date) -> Date {
         let days = self.weekday.to_monday_zero_offset();
         monday.saturating_add(i32::from(days).days())
     }
@@ -149,7 +171,12 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
         }
     }
 
+    let gone = |counted: &dyn Fn(&WorkoutDraft) -> Option<u32>| -> u32 {
+        let gone = week.gone.iter().map(|workout| workout.on(week.monday));
+        gone.filter_map(|workout| counted(&workout)).sum()
+    };
     if let Some(target) = week.targets.minutes {
+        let Real { extra, missed } = week.real.unwrap_or_default();
         let takes = |typical: &TypicalWorkout, w: &WorkoutDraft| {
             let is_running = matches!(w.kind, Kind::Run | Kind::Hike);
             is_running && !w.is_hard && !typical.is_long
@@ -159,8 +186,11 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
         fit(
             week,
             &mut filled,
-            target,
-            MINUTES_STEP,
+            Goal {
+                target: (target + missed).saturating_sub(extra),
+                step: MINUTES_STEP,
+                gone: missed + gone(&counted),
+            },
             takes,
             counted,
             most,
@@ -173,7 +203,12 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
         let counted = |w: &WorkoutDraft| w.climb.filter(|_| w.kind.climbs());
         // Touring may be most of the target.
         let most = |w: &WorkoutDraft| w.distance.map(steepest);
-        fit(week, &mut filled, target, CLIMB_STEP, takes, counted, most)
+        let goal = Goal {
+            target,
+            step: CLIMB_STEP,
+            gone: gone(&counted),
+        };
+        fit(week, &mut filled, goal, takes, counted, most)
             .into_iter()
             .for_each(|(workout, climb)| workout.climb = Some(climb));
     }
@@ -186,13 +221,19 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
     filled
 }
 
-/// Spreads what the week lacks of `target` over the new workouts that take some, and returns them
+struct Goal {
+    target: u32,
+    step: u32,
+    /// Of what is gone. The others do not grow beyond their usual size for it.
+    gone: u32,
+}
+
+/// Spreads what the week lacks of its goal over the new workouts that take some, and returns them
 /// with their new size. `most` is what the long one may get.
 fn fit<'f>(
     week: &Week<'_>,
     filled: &'f mut [(&TypicalWorkout, WorkoutDraft)],
-    target: u32,
-    step: u32,
+    Goal { target, step, gone }: Goal,
     takes: impl Fn(&TypicalWorkout, &WorkoutDraft) -> bool,
     counted: impl Fn(&WorkoutDraft) -> Option<u32>,
     most: impl Fn(&WorkoutDraft) -> Option<u32>,
@@ -213,7 +254,15 @@ fn fit<'f>(
             most: most(w).filter(|_| typical.is_long),
         })
         .collect();
-    let sizes = spread(target.saturating_sub(fixed + others), &parts, step);
+    let mut missing = target.saturating_sub(fixed + others);
+    let usual: u32 = parts.iter().map(|part| part.usual).sum();
+    if missing > usual {
+        missing = missing.saturating_sub(gone).max(usual);
+    }
+    if week.real.is_some() {
+        missing = missing / step * step;
+    }
+    let sizes = spread(missing, &parts, step);
     let workouts = taking.into_iter().map(|(_, workout)| workout);
     workouts.zip(sizes).collect()
 }

@@ -285,7 +285,7 @@ struct Entry {
     from: Vec<Date>,
     outcome: Option<Outcome>,
     origin: Origin,
-    /// Whether it is an easy run or hike, and not the long one.
+    /// Whether it is an easy run or hike, not the long one, and not on time off.
     is_flexible: bool,
 }
 
@@ -346,7 +346,8 @@ impl Week {
         let entries = entries.filter_map(|(planned, shown)| {
             let origin = origins.remove(&planned.id)?;
             Some(Entry {
-                is_flexible: is_flexible(&long, &planned.draft, &origin),
+                is_flexible: is_flexible(&long, &planned.draft, &origin)
+                    && !plan.is_off(planned.draft.day),
                 outcome: actual.outcome(shown, &completing, today),
                 shown: shown.draft.clone(),
                 from: overlay.from(planned),
@@ -391,8 +392,17 @@ fn is_flexible(long: &LongDay<'_>, workout: &WorkoutDraft, origin: &Origin) -> b
 
 impl Plan {
     pub(crate) fn has_race_on(&self, day: Date) -> bool {
+        self.has(DateKind::Race, day)
+    }
+
+    /// Whether there is time off.
+    pub(crate) fn is_off(&self, day: Date) -> bool {
+        self.has(DateKind::TimeOff, day)
+    }
+
+    fn has(&self, kind: DateKind, day: Date) -> bool {
         let mut dates = self.dates.iter().map(|date| &date.draft);
-        dates.any(|date| date.kind == DateKind::Race && date.covers(day))
+        dates.any(|date| date.kind == kind && date.covers(day))
     }
 }
 
@@ -632,12 +642,13 @@ mod tests {
     use super::*;
     use crate::easier::{Relief, make_easier};
     use crate::fixture::{
-        add_date, add_typical_week, add_workout, done, edit, publish, store, typical, workout,
-        workouts,
+        add_date, add_typical_week, add_workout, date_of, done, edit, minutes, publish, store,
+        typical, workout, workouts,
     };
     use crate::{
-        Correction, Kind, Source, TypicalWorkout, WeekDraft, correct, delete_workout, read,
-        replace, save_week, save_workout, week_actual,
+        Change, Correction, DateDraft, Kind, Source, TypicalWorkout, WeekDraft, WeekSize, correct,
+        delete_workout, make_change, read, replace, save_date, save_week, save_workout,
+        week_actual,
     };
 
     /// The week from here holds New Year.
@@ -1012,8 +1023,7 @@ mod tests {
         let mut thursday = workouts(&store, MONDAY)[2].clone();
         // Saved as shown it is no own change, and with a note it keeps what it got.
         save_workout(&store, &thursday.id, 1, None, thursday.draft.clone()).unwrap();
-        save_week(&store, &before(), MONDAY, base(345)).unwrap();
-        save_week(&store, &before(), MONDAY, base(340)).unwrap();
+        save_week(&store, &before(), MONDAY, base(341)).unwrap();
         adapted(&store, WED);
         thursday.draft.note = Some("Along the lake".to_owned());
         save_workout(&store, &thursday.id, 1, None, thursday.draft.clone()).unwrap();
@@ -1143,9 +1153,64 @@ mod tests {
         // Of 40 more, 15 and 25 fit below 90 and 120.
         assert_eq!(easy_minutes_on(&store, WED), [40, 90, 120]);
         // On Thursday its workout stays, and the target still counts it as planned.
-        save_week(&store, &edit(THU), MONDAY, base(340)).unwrap();
-        assert_eq!(planned_minutes(&store), [40, 75, 65]);
-        assert_eq!(easy_minutes_on(&store, THU), [40, 90, 90]);
+        save_week(&store, &edit(THU), MONDAY, base(375)).unwrap();
+        assert_eq!(planned_minutes(&store), [40, 75, 100]);
+        assert_eq!(easy_minutes_on(&store, THU), [40, 90, 120]);
+    }
+
+    #[test]
+    fn a_week_made_smaller_catches_nothing_up_and_holds_its_hours() {
+        let hours = |store: &Store, today| {
+            let week = week_actual(store, MONDAY, today).unwrap();
+            week.totals.unwrap().minutes.total
+        };
+        for (size, minutes) in [(WeekSize::Less, Some(300)), (WeekSize::Easy, None)] {
+            let store = planned(WED);
+            assert_eq!(easy_minutes_on(&store, WED), [40, 75, 105]);
+            let (day, now) = (MONDAY, edit(WED));
+            let change = Change::ResizeWeek { day, size, minutes };
+            make_change(&store, &now, FINE, change, "it").unwrap();
+            assert!(adapted(&store, WED).is_put_back);
+            let chosen = Plan::load(store.conn())
+                .unwrap()
+                .week(MONDAY)
+                .unwrap()
+                .minutes;
+            // Of the hard hour and 100 long minutes none go, and the others not below their half.
+            let least = 60 + 100 + 30 + 40;
+            assert!(hours(&store, WED) <= chosen.unwrap().max(least));
+            // It was 60 and 80 before, and Friday changes nothing.
+            let [_, thursday, saturday] = easy_minutes_on(&store, WED);
+            assert!(thursday <= 60 && saturday <= 80);
+            upload(&store, FRI);
+            assert_eq!(easy_minutes_on(&store, FRI), [40, thursday, saturday]);
+        }
+        // What was done counts as it was: 90 instead of 40 minutes leave 250 of 340 for the rest.
+        let store = planned(TUE);
+        publish(&store, &done(1, TUE, "running", 90, 13_000));
+        save_week(&store, &edit(WED), MONDAY, base(338)).unwrap();
+        assert_eq!(easy_minutes_on(&store, WED), [40, 35, 50]);
+        assert_eq!(hours(&store, WED), 335);
+        // So does a week to come.
+        let store = planned(MONDAY);
+        save_week(&store, &before(), MONDAY, base(330)).unwrap();
+        assert_eq!(easy_minutes_on(&store, WED), [40, 55, 75]);
+        assert!(adapted(&store, WED).is_put_back);
+    }
+
+    #[test]
+    fn a_run_missed_on_time_off_is_not_made_up_for() {
+        let store = planned(WED);
+        assert_eq!(easy_minutes_on(&store, WED), [40, 75, 105]);
+        let flu = DateDraft {
+            last_day: WED,
+            ..date_of(DateKind::TimeOff, TUE)
+        };
+        save_date(&store, &edit(WED), "flu", flu).unwrap();
+        // The hard run of today goes too, and nothing gets longer for either.
+        assert_eq!(adapted(&store, WED).missed, []);
+        let left = [(2, 40), (4, 60), (5, 30), (6, 80), (7, 100)];
+        assert_eq!(minutes(&store, MONDAY), left);
     }
 
     fn planned_minutes(store: &Store) -> [u32; 3] {

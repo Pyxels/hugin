@@ -110,6 +110,8 @@ pub struct PlanStatus {
 
 #[derive(uniffi::Enum)]
 pub enum PlanStatusKind {
+    /// Today, or in a week to come every day.
+    TimeOff,
     /// The three of the morning. The check-in has the reasons.
     Pain,
     Red,
@@ -348,6 +350,7 @@ impl From<training::Status> for PlanStatus {
         Self {
             kind: match status.kind {
                 StatusKind::Pain => PlanStatusKind::Pain,
+                StatusKind::TimeOff => PlanStatusKind::TimeOff,
                 StatusKind::Red => PlanStatusKind::Red,
                 StatusKind::Amber => PlanStatusKind::Amber,
                 StatusKind::TooFast(ratio) => PlanStatusKind::TooFast { ratio },

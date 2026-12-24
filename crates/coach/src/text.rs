@@ -382,7 +382,7 @@ fn adapting_text(adapting: Option<&Adapting>) -> Vec<String> {
         ));
     }
     if adapting.is_put_back {
-        lines.push("The person took the changes back: the week stays as planned.".to_owned());
+        lines.push("Nothing missed is caught up in this week any more: the person made it smaller or took that back.".to_owned());
     }
     lines.extend(adapting.signal.map(|(level, day)| {
         format!(

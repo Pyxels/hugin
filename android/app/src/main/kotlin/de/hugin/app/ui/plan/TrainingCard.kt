@@ -53,6 +53,7 @@ import de.hugin.bridge.PlanDayWorkout
 import de.hugin.bridge.PlanNumber
 import de.hugin.bridge.PlanOutcome
 import de.hugin.bridge.PlanPartState
+import de.hugin.bridge.PlanStatusKind
 import de.hugin.bridge.PlanTraining
 import de.hugin.bridge.PlanTrainingDay
 import de.hugin.bridge.PlanWeekState
@@ -157,6 +158,8 @@ private fun Morning(training: PlanTraining) {
             training.hurts -> Palette.signalRed to R.string.plan_status_pain
             else -> {
                 val level = training.signal?.level ?: return
+                val isOff = training.week.status?.kind is PlanStatusKind.TimeOff
+                if (isOff && level == SignalLevel.GREEN) return
                 level.color to
                     when (level) {
                         SignalLevel.GREEN -> R.string.plan_good_to_go
@@ -266,12 +269,7 @@ private fun Free(training: PlanTraining, today: LocalDate) {
         }
         timeOff != null -> {
             Title(timeOff.name)
-            About(
-                stringResource(
-                    R.string.plan_time_off_until,
-                    timeOff.lastDay.insideAhead(today),
-                )
-            )
+            About(timeOffUntil(timeOff.name, timeOff.lastDay, today))
         }
         training.week.state is PlanWeekState.InPlan -> {
             Title(stringResource(R.string.plan_rest_today))

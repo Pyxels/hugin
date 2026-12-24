@@ -404,7 +404,7 @@ private fun Weekday(day: LocalDate, isToday: Boolean, isChosen: Boolean, modifie
     )
 }
 
-/** How hard and how long the day is, or that it has nothing. */
+/** Hard or off, and how long the day is, or that it has nothing. */
 @Composable
 private fun Above(column: PlanColumn, hasPlus: Boolean) {
     val drawn = column.drawn
@@ -417,10 +417,13 @@ private fun Above(column: PlanColumn, hasPlus: Boolean) {
             EffortIcon(isHard = true, size = IconSize.inline)
             Small(stringResource(R.string.plan_hard), FontWeight.ExtraBold)
         }
+    } else if (column.timeOff != null && drawn.isNotEmpty() && !isGone) {
+        Small(stringResource(R.string.plan_off), FontWeight.SemiBold, Palette.muted)
     }
     val text =
         when {
-            drawn.isEmpty() && column.timeOff != null -> stringResource(R.string.plan_off)
+            (drawn.isEmpty() || isGone) && column.timeOff != null ->
+                stringResource(R.string.plan_off)
             drawn.isEmpty() && column.race != null -> stringResource(R.string.plan_race)
             drawn.isEmpty() && hasPlus -> {
                 Icon(
@@ -735,7 +738,7 @@ fun PlanColumn.spoken(isToday: Boolean): String =
 fun PlanColumn.about(): String =
     listOfNotNull(
             race.takeIf { parts.none { it.isRace } },
-            timeOff?.let { stringResource(R.string.plan_time_off_named, it) },
+            timeOff?.let { timeOffSpoken(it) },
             // The race goes on.
             what().takeUnless { drawn.isEmpty() && race != null },
             note,

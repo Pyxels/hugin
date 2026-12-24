@@ -10,7 +10,7 @@ One race is one thing, one usual week fills the season, and every change is a ta
 
 Dates
 - A race has a name, first and last day, sport, note and an optional distance, climbing and time. It is entered once and counts as the workout of its first day. Without a time the hours of the week are "up to".
-- Time off has a name, days and a note, and clears runs and hikes. A note is only shown.
+- Time off has a name, days and a note, and clears runs and hikes that are not done, today's too. A note is only shown.
 - What exists is joined once, also on import: a race date and the race workout of its first day become one race. A race workout without a date becomes a race named "Race".
 
 Usual week
@@ -23,7 +23,7 @@ Own entries
 
 Changing a week
 - "Less time" scales hours, climbing and longest day alike to the chosen hours, in steps of 30 min, and proposes three quarters. "Easy week" proposes 60 % and "Big week" 115 % of the last week that was neither, or of the own goal, and marks the week. A week without a goal for the hours has none of these. With the load too high, "Make this week easier" proposes 80 % and marks it as easy, and is then not offered again.
-- What is done already counts. The exact goals, the phase and the note can be edited too.
+- What is done already counts, and from then on a smaller week catches nothing up and holds its hours. If what is done or stays needs more, the preview says what is the least and why. The exact goals, the phase and the note can be edited too.
 
 Changing a workout, today or later
 - Easier: a hard one becomes easy with the same size; an easy one gets a third shorter, rounded to 5 min. Not for races.
@@ -35,12 +35,12 @@ Before and after
 - Every change is one step with one Undo, however many days it touched, until something it touched is changed again, done or over. The last 20 are kept, and the last one is offered by its name, such as "Undo: Spring Run added". The Undo of moved time stops catching up until Sunday.
 
 Status
-- One per week, the first that applies, or that the workouts have no time yet: pain or a red or amber signal, until "Keep"; load above 1.5; waiting for the watch, for today from 18:00 on; no workouts, or no goal; more than a tenth short of the goal, because of what was missed or without that; on track. A past week says whether it was within that tenth. Each has one sentence, one reason and at most one action.
+- At most one per week, the first that applies, or that the workouts have no time yet: time off; pain or a red or amber signal, until "Keep"; load above 1.5; waiting for the watch, for today from 18:00 on; no workouts, or no goal; more than a tenth short of the goal, because of what was missed or without that; on track. What fell on time off or before the week was filled is not short. A past week says whether it was within that tenth. Each has one sentence, one reason and at most one action.
 
 ## Acceptance
 
 - [x] An imported plan with races twice shows each once, with its size, and exports it.
-- [x] A usual week, a goal and a date change exactly the days shown before, never own entries, past days or today.
+- [x] A usual week, a goal and a date change exactly the days shown before, never own entries or past days, and today only for time off.
 - [x] Easier, move, skip, "I did it", less time, easy and big week each work and are undone in one step, also after a restart.
 - [x] Rust tests cover joining races, own entries, scaling, moving with its warnings, undo, and the order of the statuses.
 

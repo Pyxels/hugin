@@ -363,7 +363,7 @@ private fun WeekRow(
                         PlanNumber.WEEK_MINUTES.valueText(it),
                     )
                 },
-                timeOff?.let { stringResource(R.string.plan_time_off_named, it.name) },
+                timeOff?.let { timeOffSpoken(it.name) },
             )
             .plus(words)
             .joinToString()
@@ -402,10 +402,7 @@ private fun WeekRow(
                 Column {
                     Text(timeOff.name, style = MaterialTheme.typography.labelLarge)
                     Text(
-                        stringResource(
-                            R.string.plan_time_off_until,
-                            timeOff.lastDay.insideAhead(today),
-                        ),
+                        timeOffUntil(timeOff.name, timeOff.lastDay, today),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }

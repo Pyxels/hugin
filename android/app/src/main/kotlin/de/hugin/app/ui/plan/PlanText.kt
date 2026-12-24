@@ -112,6 +112,22 @@ val PlanDateKind.label: Int
             PlanDateKind.NOTE -> R.string.plan_note
         }
 
+/** Time off, up to tomorrow. One without a name of its own says so only once. */
+@Composable
+fun timeOffUntil(name: String, lastDay: LocalDate, today: LocalDate): String =
+    stringResource(
+        if (name == stringResource(R.string.plan_time_off)) R.string.plan_until
+        else R.string.plan_time_off_until,
+        lastDay.insideAhead(today),
+    )
+
+/** time off, hut tour */
+@Composable
+fun timeOffSpoken(name: String): String =
+    stringResource(R.string.plan_time_off).let {
+        if (name == it) it.inside() else stringResource(R.string.plan_time_off_named, name)
+    }
+
 @get:DrawableRes
 val PlanDateKind.icon: Int
     get() =

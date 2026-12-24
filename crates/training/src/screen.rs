@@ -14,7 +14,7 @@ use crate::easier::eased;
 use crate::hint::Hint;
 use crate::load::{EasyShare, Growth, Load, easy_share, load};
 use crate::plan::{DateKind, KeyDate, Plan, Source, Workout, monday_of, sunday_of};
-use crate::refill::can_bring_back;
+use crate::refill::{can_bring_back, minutes_gone};
 use crate::resize::{WeekSize, resize};
 use crate::view::{Race, WeekState, share, week};
 
@@ -73,7 +73,8 @@ pub struct TrainingWeek {
     pub hints: Vec<Hint>,
     /// Whether it is in the plan and has days after today, the only ones that are filled.
     pub can_be_filled: bool,
-    /// None outside the plan, and for a week that is over while nothing is known of it.
+    /// None outside the plan, and for a week that is over while nothing is known of its hours or its
+    /// goal.
     pub status: Option<Status>,
 }
 
@@ -120,6 +121,8 @@ pub struct Status {
 /// The first that applies, in this order.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum StatusKind {
+    /// Today, or in a week to come every day.
+    TimeOff,
     /// Those of the body are of this morning, and gone once the training is kept.
     Pain,
     Red,
@@ -424,6 +427,12 @@ impl Known {
     ) -> Result<Option<Status>, TrainingError> {
         let status = |kind, action| Ok(Some(Status { kind, action }));
         let is_this_week = monday == monday_of(self.today);
+        let is_off = |day| self.plan.is_off(day);
+        if is_this_week && is_off(self.today)
+            || monday > self.today && monday.series(1.day()).take(7).all(is_off)
+        {
+            return status(StatusKind::TimeOff, None);
+        }
         if let Some(signal) = self.bad_morning().filter(|_| is_this_week) {
             let hard = self
                 .of_day(self.today)
@@ -453,7 +462,19 @@ impl Known {
         }
         let goal = minutes.target.filter(|goal| *goal > 0);
         let all = minutes.total;
-        let is_near = |goal: u32| f64::from(all) >= f64::from(goal) * (1.0 - TOLERANCE);
+        let missed = in_week
+            .clone()
+            .filter(|(_, o)| *o == Some(Outcome::NotDone));
+        let missed = || missed.clone().map(|(workout, _)| workout);
+        // Nobody could do what was on time off, or before the week was filled.
+        let excused = if is_this_week {
+            let missed = missed().filter(|w| w.draft.kind.is_on_foot() && is_off(w.draft.day));
+            let missed: u32 = missed.filter_map(|w| w.draft.minutes).sum();
+            missed + minutes_gone(store.conn(), &self.plan, self.today)?
+        } else {
+            0
+        };
+        let is_near = |goal: u32| f64::from(all + excused) >= f64::from(goal) * (1.0 - TOLERANCE);
         if monday < monday_of(self.today) {
             let Some((goal, done)) = goal.zip(minutes.done) else {
                 return Ok(None);
@@ -468,13 +489,6 @@ impl Known {
                 },
                 None,
             );
-        }
-        let is_off = |day| {
-            let mut dates = self.plan.dates.iter().map(|date| &date.draft);
-            dates.any(|date| date.kind == DateKind::TimeOff && date.covers(day))
-        };
-        if all == 0 && monday.series(1.day()).take(7).all(is_off) {
-            return Ok(None);
         }
         let is_empty = !in_week.clone().any(|(_, outcome)| outcome.is_some());
         let Some(goal) = goal else {
@@ -509,8 +523,8 @@ impl Known {
                 undoes.then_some(StatusAction::StopMakingUp),
             );
         }
-        match of(Outcome::NotDone) {
-            Some((missed, _)) => status(StatusKind::Missed, mark(missed)),
+        match missed().find(|workout| !is_off(workout.draft.day)) {
+            Some(missed) => status(StatusKind::Missed, mark(missed)),
             None => status(StatusKind::Short, None),
         }
     }
@@ -787,10 +801,10 @@ mod tests {
 
     use super::*;
     use crate::fixture::{
-        add_build_week, add_date, add_weeks, add_workout, build, done, edit, publish, store,
-        workout,
+        add_build_week, add_date, add_weeks, add_workout, build, date_of, done, edit, publish,
+        store, workout,
     };
-    use crate::{Kind, WeekDraft, WorkoutDraft, save_week};
+    use crate::{DateDraft, Kind, WeekDraft, WorkoutDraft, save_date, save_week};
 
     const MONDAY: Date = date(2026, 12, 28);
 
@@ -902,13 +916,44 @@ mod tests {
     }
 
     #[test]
+    fn time_off_misses_nothing() {
+        let store = filled();
+        let today = day(2);
+        read_until(&store, today);
+        assert_eq!(at(&store, today, moment(today)).week.missed.len(), 1);
+        let flu = DateDraft {
+            last_day: day(3),
+            ..date_of(DateKind::TimeOff, day(1))
+        };
+        save_date(&store, &edit(today), "flu", flu).unwrap();
+        let red = Moment {
+            morning: Condition {
+                signal: Some(Signal::Red),
+                hurts: true,
+            },
+            ..moment(today)
+        };
+        for now in [moment(today), red] {
+            assert_eq!(status(&store, now), (StatusKind::TimeOff, false));
+        }
+        let ill = at(&store, day(1), moment(today));
+        assert!(ill.week.missed.is_empty() && ill.week.moves.is_empty());
+        // Afterwards nobody asks for what could not be done.
+        read_until(&store, day(4));
+        assert_eq!(status(&store, moment(day(4))), (StatusKind::OnTrack, false));
+        read_until(&store, day(6));
+        assert_eq!(status(&store, moment(day(6))), (StatusKind::Missed, true));
+    }
+
+    #[test]
     fn a_week_without_a_goal_or_workouts_says_what_is_next() {
         let store = store();
         add_weeks(&store, &[MONDAY, day(7)]);
         assert_eq!(status(&store, moment(MONDAY)), (StatusKind::NoGoal, true));
         // Nor does a week off miss anything.
         add_date(&store, "Holiday", DateKind::TimeOff, day(7), day(13));
-        assert_eq!(at(&store, day(7), moment(MONDAY)).week.status, None);
+        let off = at(&store, day(7), moment(MONDAY)).week.status.unwrap();
+        assert_eq!((off.kind, off.action), (StatusKind::TimeOff, None));
         let week_of = |minutes| WeekDraft {
             minutes: Some(minutes),
             ..WeekDraft::default()
