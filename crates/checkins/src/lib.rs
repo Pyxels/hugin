@@ -17,7 +17,7 @@ pub use answer::{
     CheckIn, Pain, check_in, delete, dismiss, finish, pass, places, set_note, set_pain, set_place,
     set_rating, set_tag,
 };
-pub use card::{Card, CardState, Due, Part, card, day_of};
+pub use card::{Card, CardState, Due, Part, card, day_of, due_as_of};
 pub use history::{Day, MonthDay, day, month};
 pub use reminder::{Alarms, Moment, needs_reminder, next_evening, next_morning, settled};
 pub use signal::{Level, Measure, Normal, Reading, Signal, signal};

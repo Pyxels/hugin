@@ -51,7 +51,7 @@ import de.hugin.bridge.CheckInAnswer
 import de.hugin.bridge.CheckInStep
 import de.hugin.bridge.Hugin
 import de.hugin.bridge.Meal
-import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
@@ -69,13 +69,14 @@ fun CheckInSheet(
     garmin: Garmin,
     timer: TimerControls,
     checkIn: CheckInOnDay,
-    today: LocalDate,
+    now: LocalDateTime,
     onStep: (CheckInStep) -> Unit,
     onAddFood: (Meal) -> Unit,
     onClose: () -> Unit,
 ) {
     val (day, part, step) = checkIn
-    val sheet = core.query(day, part, today) { it.checkInSheet(day, part, today) }?.value
+    val today = now.toLocalDate()
+    val sheet = core.query(day, part, now) { it.checkInSheet(day, part, now) }?.value
     val state = rememberHuginSheetState()
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -117,7 +118,7 @@ fun CheckInSheet(
         }
     }
     LaunchedEffect(step) {
-        if (step == null) goOn { it.continueCheckIn(day, part, today) }
+        if (step == null) goOn { it.continueCheckIn(day, part, now) }
         scroll.scrollTo(0)
     }
 
@@ -185,9 +186,9 @@ fun CheckInSheet(
                 verticalArrangement = Arrangement.spacedBy(Space.gap, Alignment.Bottom),
             ) {
                 if (sheet == null || step == null) return@Column
-                val onSkip = { goOn { it.passCheckInStep(day, part, step, today) } }
+                val onSkip = { goOn { it.passCheckInStep(day, part, step, now) } }
                 fun onAnswer(answer: CheckInAnswer) = goOn {
-                    it.answerCheckIn(day, part, answer, today)
+                    it.answerCheckIn(day, part, answer, now)
                 }
                 when (step) {
                     CheckInStep.RATING ->
@@ -210,7 +211,7 @@ fun CheckInSheet(
                         TagsStep(core, day, sheet.tags) { typed ->
                             goOn {
                                 if (typed != null) it.addCheckInTag(day, typed)
-                                it.passCheckInStep(day, part, step, today)
+                                it.passCheckInStep(day, part, step, now)
                             }
                         }
                     CheckInStep.NOTE ->

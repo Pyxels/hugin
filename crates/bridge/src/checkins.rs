@@ -256,16 +256,18 @@ impl Hugin {
         Ok(checkins::dismiss(&self.store(), day, part.into())?)
     }
 
+    /// `at` is the local time, here and below.
     pub fn check_in_sheet(
         &self,
         day: Date,
         part: CheckInPart,
-        today: Date,
+        at: DateTime,
     ) -> Result<CheckInSheet, BridgeError> {
         let store = self.store();
         let part = part.into();
+        let today = at.date();
         let check_in = checkins::check_in(&store, day, part)?;
-        let steps = checkins::steps(part, check_in.as_ref(), todo(&store, day, today)?);
+        let steps = checkins::steps(part, check_in.as_ref(), todo(&store, day, part, at)?);
         let form = weight::form(&store, day)?;
         let is_food_incomplete = if plan::has_goal(&store, today)? {
             Some(days::marked(&store, day)? == Some(Mark::Incomplete))
@@ -288,7 +290,7 @@ impl Hugin {
                     chosen: choice.chosen,
                 })
                 .collect(),
-            habits: rows(habits::day(&store, day, today)?.due, day == today),
+            habits: rows(due_habits(&store, day, part, at)?, day == today),
             open_meals: log::open_meals(&store, day)?
                 .into_iter()
                 .map(Into::into)
@@ -304,11 +306,15 @@ impl Hugin {
         &self,
         day: Date,
         part: CheckInPart,
-        today: Date,
+        at: DateTime,
     ) -> Result<Option<CheckInStep>, BridgeError> {
         let store = self.store();
         let check_in = checkins::check_in(&store, day, part.into())?;
-        let steps = checkins::steps(part.into(), check_in.as_ref(), todo(&store, day, today)?);
+        let steps = checkins::steps(
+            part.into(),
+            check_in.as_ref(),
+            todo(&store, day, part.into(), at)?,
+        );
         let next = checkins::open_at(part.into(), &steps, check_in.as_ref());
         go_on(&store, day, part, next)
     }
@@ -320,9 +326,10 @@ impl Hugin {
         day: Date,
         part: CheckInPart,
         answer: CheckInAnswer,
-        today: Date,
+        at: DateTime,
     ) -> Result<Option<CheckInStep>, BridgeError> {
         let store = self.store();
+        let today = at.date();
         let step = match answer {
             CheckInAnswer::Rating { rating } => {
                 let id = Uuid::now_v7();
@@ -348,7 +355,7 @@ impl Hugin {
                 Step::Note
             }
         };
-        after(&store, day, part, step, today)
+        after(&store, day, part, step, at)
     }
 
     /// Leaves a step with Next or Skip and returns the next one, like `answer_check_in`.
@@ -357,14 +364,14 @@ impl Hugin {
         day: Date,
         part: CheckInPart,
         step: CheckInStep,
-        today: Date,
+        at: DateTime,
     ) -> Result<Option<CheckInStep>, BridgeError> {
         let Some(step) = step.question() else {
             return Ok(None);
         };
         let store = self.store();
         checkins::pass(&store, now(), day, part.into(), step)?;
-        after(&store, day, part, step, today)
+        after(&store, day, part, step, at)
     }
 
     pub fn set_check_in_tag(
@@ -512,11 +519,21 @@ impl Hugin {
     }
 }
 
-fn todo(store: &Store, day: Date, today: Date) -> Result<Todo, BridgeError> {
-    let habits = habits::day(store, day, today)?;
+fn due_habits(
+    store: &Store,
+    day: Date,
+    part: Part,
+    at: DateTime,
+) -> Result<Vec<habits::Row>, BridgeError> {
+    let as_of = checkins::due_as_of(Due { day, part }, at);
+    Ok(habits::day(store, day, as_of)?.due)
+}
+
+fn todo(store: &Store, day: Date, part: Part, at: DateTime) -> Result<Todo, BridgeError> {
+    let habits = due_habits(store, day, part, at)?;
     Ok(Todo {
         weight_missing: !weight::form(store, day)?.logged,
-        anything_open: habits.due.iter().any(|habit| !habit.done)
+        anything_open: habits.iter().any(|habit| !habit.done)
             || !log::open_meals(store, day)?.is_empty(),
     })
 }
@@ -527,10 +544,14 @@ fn after(
     day: Date,
     part: CheckInPart,
     step: Step,
-    today: Date,
+    at: DateTime,
 ) -> Result<Option<CheckInStep>, BridgeError> {
     let check_in = checkins::check_in(store, day, part.into())?;
-    let steps = checkins::steps(part.into(), check_in.as_ref(), todo(store, day, today)?);
+    let steps = checkins::steps(
+        part.into(),
+        check_in.as_ref(),
+        todo(store, day, part.into(), at)?,
+    );
     go_on(store, day, part, checkins::after(&steps, step))
 }
 

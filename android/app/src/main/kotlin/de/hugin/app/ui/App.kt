@@ -615,7 +615,7 @@ private fun Screens(
                     garmin = garmin,
                     timer = timer,
                     checkIn = shown,
-                    today = today,
+                    now = now,
                     onStep = { checkIn = opened.copy(checkIn = shown.copy(step = it)) },
                     onAddFood = { meal ->
                         val food = Screen.AddFood(MealOnDay(shown.day, meal))

@@ -364,6 +364,14 @@ mod tests {
         habit.tick(&[7]);
         assert_eq!(habit.days(6..11, 8), "xxooo");
         assert_eq!(habit.row(8, 8).share, Some(0.5));
+        // The day before is not due any more, but still was as of that day.
+        habit.clear(6);
+        habit.clear(3);
+        assert_eq!(
+            (habit.days(6..7, 7), habit.days(6..7, 6)),
+            (".".into(), "o".into())
+        );
+        habit.tick(&[6]);
         // More than asked is still done.
         assert_eq!(habit.row(6, 6).share, Some(1.0));
     }
