@@ -54,7 +54,7 @@ pub use month::{MonthDay, PickedDays, month, set_shows_calendar, shows_calendar}
 pub use number::Number;
 pub use plan::{DateDraft, DateKind, KeyDate, Kind, Source, WeekDraft, Workout, WorkoutDraft};
 pub use preview::{
-    Changed, Picture, Preview, TypicalWeekPreview, WeekPreview, WeekSums, typical_picture,
+    Changed, Floor, Picture, Preview, TypicalWeekPreview, WeekPreview, WeekSums, typical_picture,
 };
 pub use propose::{Proposal, Refusal, accept, can_take_back, take_back};
 pub use refill::{Edit, set_by_hand};

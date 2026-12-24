@@ -164,8 +164,23 @@ pub struct PlanWeekChange {
     pub monday: Date,
     pub before: Option<PlanWeekSums>,
     pub after: Option<PlanWeekSums>,
-    /// Whether it gets fewer hours, but not as few as chosen: what is done and what stays need more.
-    pub is_least: bool,
+    /// Why it does not get as few hours as chosen. Empty if it does, or does not get fewer.
+    pub floors: Vec<PlanFloor>,
+}
+
+/// What keeps some of the hours of a week that is made smaller.
+#[derive(uniffi::Enum)]
+pub enum PlanFloor {
+    Done,
+    Race,
+    /// What was entered or changed by hand.
+    Own,
+    Hard,
+    Long,
+    /// What is planned today.
+    Today,
+    /// An easy one gets no less than half its usual time.
+    Half,
 }
 
 #[derive(uniffi::Record)]
@@ -176,6 +191,8 @@ pub struct PlanWeekSums {
     pub minutes: u32,
     /// How much of `minutes` is done.
     pub done: u32,
+    /// Whether a race still to come has no time, which `minutes` then lacks.
+    pub lacks_race: bool,
     pub climb: u32,
     /// Its longest day in metres.
     pub longest: u32,
@@ -316,7 +333,7 @@ impl From<training::Preview> for PlanPreview {
         let pictured: Vec<_> = pictured.collect();
         let pictures = preview.pictures.into_iter().map(Into::into);
         let weeks = preview.weeks.into_iter().map(|week| PlanWeekChange {
-            is_least: week.is_least(),
+            floors: week.floors().iter().copied().map(Into::into).collect(),
             monday: week.monday,
             before: week.before.map(Into::into),
             after: week.after.map(Into::into),
@@ -356,12 +373,27 @@ impl From<training::Preview> for PlanPreview {
     }
 }
 
+impl From<training::Floor> for PlanFloor {
+    fn from(floor: training::Floor) -> Self {
+        match floor {
+            training::Floor::Done => Self::Done,
+            training::Floor::Race => Self::Race,
+            training::Floor::Own => Self::Own,
+            training::Floor::Hard => Self::Hard,
+            training::Floor::Long => Self::Long,
+            training::Floor::Today => Self::Today,
+            training::Floor::Half => Self::Half,
+        }
+    }
+}
+
 impl From<training::WeekSums> for PlanWeekSums {
     fn from(week: training::WeekSums) -> Self {
         Self {
             draft: week.draft.into(),
             minutes: week.minutes,
             done: week.done,
+            lacks_race: week.lacks_race,
             climb: week.climb,
             longest: week.longest,
             hints: week.hints.into_iter().map(Into::into).collect(),

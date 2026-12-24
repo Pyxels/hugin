@@ -15,6 +15,7 @@ use crate::hint::{Hint, hints};
 use crate::plan::{
     DateDraft, Kind, Plan, Source, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
 };
+use crate::refill::set_by_hand;
 use crate::typical::{TypicalWeek, TypicalWeekDraft, TypicalWorkout};
 use crate::undo::{Rows, Undo};
 
@@ -133,17 +134,44 @@ pub struct WeekSums {
     pub climb: u32,
     /// The longest day on foot in metres.
     pub longest: u32,
+    /// Whether a race still to come has no time, which `minutes` then lacks.
+    #[serde(default)]
+    pub lacks_race: bool,
+    /// Why the hours do not get less.
+    #[serde(default)]
+    pub floors: Vec<Floor>,
     pub hints: Vec<Hint>,
 }
 
+/// What keeps some of the hours of a week that is made smaller.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Floor {
+    /// This is done already.
+    Done,
+    Race,
+    /// What the user entered or changed.
+    Own,
+    Hard,
+    /// It keeps the distance of the longest day.
+    Long,
+    /// What is planned today.
+    Today,
+    /// An easy one gets no less than half its usual time.
+    Half,
+}
+
 impl WeekPreview {
-    /// Whether it gets fewer hours, but not as few as chosen.
-    pub fn is_least(&self) -> bool {
+    /// Why it does not get as few hours as chosen. None if it does, or does not get fewer.
+    pub fn floors(&self) -> &[Floor] {
         let Some((before, after)) = self.before.as_ref().zip(self.after.as_ref()) else {
-            return false;
+            return &[];
         };
-        let goals = after.draft.minutes.zip(before.draft.minutes);
-        goals.is_some_and(|(new, old)| new < old && after.minutes > new)
+        let mut goals = after.draft.minutes.zip(before.draft.minutes).into_iter();
+        if goals.any(|(new, old)| new < old && after.minutes > new) {
+            &after.floors
+        } else {
+            &[]
+        }
     }
 }
 
@@ -188,6 +216,8 @@ pub(crate) struct Known {
     pub shown: Plan,
     actual: Actual,
     without_climb: HashSet<String>,
+    /// The ids of those the user entered or changed.
+    own: HashSet<String>,
     /// The ids of the workouts that can still change.
     pub open: Vec<String>,
     pub today: Date,
@@ -225,6 +255,7 @@ impl Known {
             planned,
             shown,
             open,
+            own: set_by_hand(store)?.into_iter().collect(),
             without_climb: own_without_climb(conn)?,
             actual,
             today,
@@ -381,6 +412,14 @@ impl Known {
             self.today,
             &self.without_climb,
         );
+        let open = self.shown.workouts.iter();
+        let open = open.filter(|w| monday_of(w.draft.day) == monday && self.open.contains(&w.id));
+        let mut floors: Vec<_> = open.clone().filter_map(|w| self.floor(w)).collect();
+        if totals.minutes.done > Some(0) {
+            floors.push(Floor::Done);
+        }
+        floors.sort_by_key(|floor| *floor as u8);
+        floors.dedup();
         let longest = totals.longest;
         let sum = |progress: Progress| progress.done.unwrap_or(0) + progress.planned;
         Some(WeekSums {
@@ -389,7 +428,26 @@ impl Known {
             done: totals.minutes.done.unwrap_or(0),
             climb: sum(totals.climb),
             longest: longest.done.unwrap_or(0).max(longest.planned),
+            lacks_race: open
+                .clone()
+                .any(|w| w.race.is_some() && w.draft.minutes.is_none()),
+            floors,
             hints: hints(&self.planned, monday),
+        })
+    }
+
+    /// Why one still to come takes the time it does.
+    fn floor(&self, workout: &Workout) -> Option<Floor> {
+        if !workout.draft.kind.is_on_foot() || workout.draft.minutes.unwrap_or(0) == 0 {
+            return None;
+        }
+        Some(match workout {
+            _ if workout.race.is_some() => Floor::Race,
+            _ if self.own.contains(&workout.id) => Floor::Own,
+            _ if workout.draft.is_hard => Floor::Hard,
+            _ if workout.is_long_one => Floor::Long,
+            _ if workout.draft.day == self.today => Floor::Today,
+            _ => Floor::Half,
         })
     }
 }

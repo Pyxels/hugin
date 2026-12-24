@@ -94,6 +94,12 @@ fun PlanWorkoutDraft.title(): String = stringResource(workoutTitle(kind, isHard,
 /** hard run */
 fun String.inside(): String = replaceFirstChar { it.lowercase(AppLocale) }
 
+/** strength, hike and hard run */
+@Composable
+fun listed(all: List<String>): String =
+    if (all.size < 2) all.joinToString()
+    else stringResource(R.string.plan_and, all.dropLast(1).joinToString(), all.last())
+
 /** easy run, 55 min */
 @Composable fun PlanWorkout.inside(): String = if (race == null) withSize().inside() else withSize()
 

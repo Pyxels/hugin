@@ -421,8 +421,20 @@ mod tests {
         assert_eq!(kept, [&[(Kind::Run, true)][..], &rest].concat());
         assert!(picture.kept()[3].is_long);
         assert_eq!(picture.freed_day(), None);
-        assert!(!preview.weeks[0].is_least());
-        assert!(try_it(less(200)).weeks[0].is_least());
+        assert_eq!(preview.weeks[0].floors(), []);
+        let floors = [crate::Floor::Hard, crate::Floor::Long, crate::Floor::Half];
+        assert_eq!(try_it(less(200)).weeks[0].floors(), floors);
+        // An own run and a race without a time are said in any change of their week.
+        let own = WorkoutDraft {
+            minutes: Some(60),
+            ..crate::fixture::workout(day(4), Kind::Run)
+        };
+        add_workout(&store, own);
+        let race = date_of(DateKind::Race, day(6));
+        save_date(&store, &edit(today), "race", race).unwrap();
+        let week = try_it(less(100)).weeks.remove(0);
+        assert_eq!(week.floors(), [crate::Floor::Own, crate::Floor::Hard]);
+        assert!(week.after.unwrap().lacks_race);
 
         let usual = crate::typical_weeks(&store).unwrap().remove(0).draft;
         let mut other = usual.clone();

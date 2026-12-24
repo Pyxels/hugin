@@ -574,18 +574,17 @@ private fun DaysField(
 private fun RaceInSeason(core: Core, day: LocalDate, preview: PlanPreview?, today: LocalDate) {
     val items = core.query(today) { it.planOverview(today).items }?.value ?: return
     val monday = mondayOf(weekPage(day))
-    val hours = preview?.weeks?.find { it.monday == monday }?.after?.minutes
+    val sums = preview?.weeks?.find { it.monday == monday }?.after
     val days = planDaysAhead(day, today)
     HuginCard {
         StartAndEnd(
             Modifier.fillMaxWidth(),
             end = {
-                hours?.let {
+                sums?.let {
                     Caption(
                         stringResource(
-                            if (preview.hasRaceOnTop(monday)) R.string.plan_and_race
-                            else R.string.plan_with_race,
-                            PlanNumber.WEEK_MINUTES.valueText(it),
+                            if (it.lacksRace) R.string.plan_and_race else R.string.plan_with_race,
+                            PlanNumber.WEEK_MINUTES.valueText(it.minutes),
                         ),
                         Modifier.padding(start = Space.gap),
                     )

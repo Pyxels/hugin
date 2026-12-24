@@ -1235,8 +1235,15 @@
     <string name="plan_on_foot_this_week">on foot this week</string>
     <string name="plan_on_foot_that_week">on foot that week</string>
     <string name="plan_on_foot_word">on foot</string>
-    <string name="plan_least">%1$s is the least. No easy run gets less than half its usual time.</string>
-    <string name="plan_least_done">%1$s is the least. %2$s are done, and no easy run gets less than half its usual time.</string>
+    <!-- 3 h 17 is the least: 57 min are done and the hard run stays. -->
+    <string name="plan_least">%1$s is the least: %2$s.</string>
+    <string name="plan_floor_done">%1$s are done</string>
+    <string name="plan_floor_race">the race stays</string>
+    <string name="plan_floor_own">your own runs stay</string>
+    <string name="plan_floor_hard">the hard run stays</string>
+    <string name="plan_floor_long">the long run keeps its distance</string>
+    <string name="plan_floor_today">today\'s run stays</string>
+    <string name="plan_floor_half">no easy run gets less than half its usual time</string>
     <string name="plan_nothing_changes">Nothing changes</string>
     <string name="plan_planned_on">%1$s planned on %2$s</string>
     <string name="plan_workout_missed">%1$s, missed</string>

@@ -92,7 +92,9 @@ fun ResizeScreen(
             if (preview.pictures.isEmpty()) NoneText(stringResource(R.string.plan_nothing_changes))
             else {
                 WeekPicture(preview, today)
-                if (size != PlanWeekSize.BIG)
+                // Why it does not get smaller says it already.
+                val isLeast = preview.weeks.any { it.monday == monday && it.floors.isNotEmpty() }
+                if (size != PlanWeekSize.BIG && !isLeast)
                     preview.pictures.first().keptText()?.let { FactRow(R.drawable.ic_check, it) }
             }
         }
@@ -111,12 +113,7 @@ fun ResizeScreen(
 private fun PlanPicture.keptText(): String? {
     val names = kept.map { stringResource(workoutTitle(it.kind, it.isHard, it.isLong)) }.distinct()
     if (names.isEmpty()) return null
-    val text =
-        if (names.size == 1) names.first()
-        else {
-            val others = listOf(names.first()) + names.drop(1).map { it.inside() }
-            stringResource(R.string.plan_and, others.dropLast(1).joinToString(), others.last())
-        }
+    val text = listed(listOf(names.first()) + names.drop(1).map { it.inside() })
     return pluralStringResource(R.plurals.plan_stay_as_they_are, names.size, text)
 }
 
