@@ -144,8 +144,13 @@ pub(crate) struct Activity {
     pub kind: Option<String>,
     pub name: Option<String>,
     pub seconds: Option<f64>,
+    pub moving_seconds: Option<f64>,
     pub metres: Option<f64>,
+    pub climb: Option<f64>,
     pub kcal: Option<f64>,
+    pub load: Option<f64>,
+    /// The seconds in each heart rate zone, from 1 to 5.
+    pub zones: [Option<f64>; 5],
 }
 
 impl Activity {
@@ -157,8 +162,12 @@ impl Activity {
             kind: text(v, "/activityType/typeKey"),
             name: text(v, "/activityName"),
             seconds: number(v, "/duration"),
+            moving_seconds: number(v, "/movingDuration"),
             metres: number(v, "/distance"),
+            climb: number(v, "/elevationGain"),
             kcal: number(v, "/calories"),
+            load: number(v, "/activityTrainingLoad"),
+            zones: [1, 2, 3, 4, 5].map(|zone| number(v, &format!("/hrTimeInZone_{zone}"))),
         })
     }
 }

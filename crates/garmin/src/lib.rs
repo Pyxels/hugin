@@ -143,6 +143,35 @@ pub const MIGRATIONS: Migrations = Migrations {
             ) ON of_key = key",
         // Null until the next sync.
         "ALTER TABLE garmin_sync ADD COLUMN daily_synced_at INTEGER",
+        // Publishes the activities that were imported before.
+        "INSERT OR REPLACE INTO activity (id, day, started_local, type, seconds, metres, kcal,
+                moving_seconds, climb, load, zone_1, zone_2, zone_3, zone_4, zone_5)
+            SELECT id, day, started_local, type, seconds, metres, kcal,
+                iif(trim(moving_seconds) GLOB '[0-9]*', CAST(moving_seconds AS REAL), NULL),
+                iif(trim(climb) GLOB '[0-9]*', CAST(climb AS REAL), NULL),
+                iif(trim(load) GLOB '[0-9]*', CAST(load AS REAL), NULL),
+                iif(trim(zone_1) GLOB '[0-9]*', CAST(zone_1 AS REAL), NULL),
+                iif(trim(zone_2) GLOB '[0-9]*', CAST(zone_2 AS REAL), NULL),
+                iif(trim(zone_3) GLOB '[0-9]*', CAST(zone_3 AS REAL), NULL),
+                iif(trim(zone_4) GLOB '[0-9]*', CAST(zone_4 AS REAL), NULL),
+                iif(trim(zone_5) GLOB '[0-9]*', CAST(zone_5 AS REAL), NULL)
+            FROM (
+                SELECT id, day, started_local, type, seconds, metres, kcal,
+                    json_extract(raw, '$.movingDuration') AS moving_seconds,
+                    json_extract(raw, '$.elevationGain') AS climb,
+                    json_extract(raw, '$.activityTrainingLoad') AS load,
+                    json_extract(raw, '$.hrTimeInZone_1') AS zone_1,
+                    json_extract(raw, '$.hrTimeInZone_2') AS zone_2,
+                    json_extract(raw, '$.hrTimeInZone_3') AS zone_3,
+                    json_extract(raw, '$.hrTimeInZone_4') AS zone_4,
+                    json_extract(raw, '$.hrTimeInZone_5') AS zone_5
+                FROM garmin_activity WHERE day IS NOT NULL
+            );
+        INSERT OR REPLACE INTO metric_complete (key, from_day, until_day)
+            SELECT 'activity', reached, min(synced_day, uploaded) FROM garmin_kind, (
+                SELECT date(json_extract(raw, '$.wellnessChronology.endTimestampLocal')) AS uploaded
+                FROM garmin_day WHERE uploaded IS NOT NULL ORDER BY day DESC LIMIT 1)
+            WHERE kind = 'activities'",
     ],
 };
 

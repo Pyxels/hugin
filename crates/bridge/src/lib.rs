@@ -38,7 +38,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use hugin_backup::Files;
-use hugin_store::{Migrations, Store, StoreError, metric, setting};
+use hugin_store::{Migrations, Store, StoreError, activity, metric, setting};
 use jiff::Timestamp;
 use jiff::civil::{Date, DateTime, Time, Weekday};
 
@@ -75,8 +75,9 @@ uniffi::custom_type!(Weekday, i8, {
     try_lift: |day| Ok(Weekday::from_monday_one_offset(day)?),
 });
 
-const MODULES: [Migrations; 8] = [
+const MODULES: [Migrations; 9] = [
     metric::MIGRATIONS,
+    activity::MIGRATIONS,
     setting::MIGRATIONS,
     hugin_backup::MIGRATIONS,
     hugin_garmin::MIGRATIONS,

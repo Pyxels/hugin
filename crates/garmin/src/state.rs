@@ -1,6 +1,6 @@
 //! How far the sync and the import are.
 
-use hugin_store::{Store, metric};
+use hugin_store::{Store, activity, metric};
 use jiff::civil::{Date, DateTime};
 use jiff::tz::Offset;
 use jiff::{Timestamp, ToSpan};
@@ -201,7 +201,29 @@ pub(crate) fn synced(
         let from = metric::complete(conn, key)?.map_or(range.from, |days| days.start);
         metric::set_complete(conn, key, from..until)?;
     }
-    Ok(())
+    note_complete_activities(conn, kind)
+}
+
+/// Notes for which days the watch had uploaded all activities before they were fetched. Unlike the
+/// days of the other keys, one is never taken for uploaded only because it is over.
+fn note_complete_activities(conn: &Connection, kind: Kind) -> rusqlite::Result<()> {
+    if kind != Kind::Activities {
+        return Ok(());
+    }
+    let days = conn
+        .query_row(
+            "SELECT reached, min(synced_day, uploaded) FROM garmin_kind, (
+                 SELECT date(json_extract(raw, '$.wellnessChronology.endTimestampLocal')) AS uploaded
+                 FROM garmin_day WHERE uploaded IS NOT NULL ORDER BY day DESC LIMIT 1)
+             WHERE kind = 'activities'",
+            (),
+            |row| Ok(row.get(0)?..row.get(1)?),
+        )
+        .optional()?;
+    match days {
+        Some(days) => metric::set_complete(conn, activity::COMPLETE, days),
+        None => Ok(()),
+    }
 }
 
 /// Whether the watch had uploaded the day before `day` to its end.
@@ -246,7 +268,8 @@ pub(crate) fn imported(conn: &Connection, kind: Kind, range: Range) -> rusqlite:
     if noted == 0 {
         return Ok(());
     }
-    for key in kind.metrics() {
+    let activities = (kind == Kind::Activities).then_some(&activity::COMPLETE);
+    for key in kind.metrics().iter().chain(activities) {
         if let Some(days) = metric::complete(conn, key)? {
             metric::set_complete(conn, key, range.from..days.end)?;
         }

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 
-use hugin_store::{Holding, Store, metric};
+use hugin_store::{Holding, Store, activity, metric};
 use jiff::civil::Date;
 use rusqlite::Connection;
 use serde_json::Value;
@@ -121,7 +121,29 @@ fn save_activity(conn: &Connection, a: &Activity, raw: &str) -> rusqlite::Result
             raw,
         ),
     )?;
+    publish_activity(conn, a)?;
     publish_workouts(conn, before.into_iter().chain(a.day).collect())
+}
+
+/// One without a day is of no use to other modules.
+fn publish_activity(conn: &Connection, a: &Activity) -> rusqlite::Result<()> {
+    let Some(day) = a.day else {
+        return activity::withdraw(conn, a.id);
+    };
+    let published = activity::Activity {
+        id: a.id,
+        day,
+        started: a.started_local,
+        kind: a.kind.clone(),
+        seconds: a.seconds,
+        moving_seconds: a.moving_seconds,
+        metres: a.metres,
+        climb: a.climb,
+        kcal: a.kcal,
+        load: a.load,
+        zones: a.zones,
+    };
+    activity::publish(conn, &published)
 }
 
 fn activity_day(conn: &Connection, id: i64) -> rusqlite::Result<Option<Date>> {
@@ -167,6 +189,7 @@ pub(crate) fn delete(conn: &Connection, activities: &[i64]) -> rusqlite::Result<
     for id in activities {
         days.extend(activity_day(conn, *id)?);
         conn.execute("DELETE FROM garmin_activity WHERE id = ?1", [id])?;
+        activity::withdraw(conn, *id)?;
     }
     publish_workouts(conn, days)
 }

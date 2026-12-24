@@ -1,6 +1,6 @@
 //! Made-up records only.
 
-use hugin_store::{Migrations, Store, metric};
+use hugin_store::{Migrations, Store, activity as published_activity, metric};
 use jiff::ToSpan;
 use jiff::civil::{Date, date};
 use jiff::tz::offset;
@@ -24,7 +24,12 @@ const HOUR: i64 = 3_600_000;
 const TODAY: Date = date(2026, 12, 20);
 
 fn store() -> Store {
-    Store::open_in_memory(&[metric::MIGRATIONS, MIGRATIONS]).unwrap()
+    let store = [
+        metric::MIGRATIONS,
+        published_activity::MIGRATIONS,
+        MIGRATIONS,
+    ];
+    Store::open_in_memory(&store).unwrap()
 }
 
 /// The first sync, of all kinds.
@@ -567,7 +572,8 @@ fn before(steps: usize) -> Store {
         module: "garmin",
         steps: &MIGRATIONS.steps[..steps],
     };
-    Store::open_in_memory(&[metric::MIGRATIONS, garmin]).unwrap()
+    let store = [metric::MIGRATIONS, published_activity::MIGRATIONS, garmin];
+    Store::open_in_memory(&store).unwrap()
 }
 
 #[test]
@@ -626,6 +632,133 @@ fn an_older_database_publishes_the_values_of_the_signal() {
     let day = |n| date(2026, 12, n);
     let low = [(day(3), 88.0), (day(4), 62.0), (day(6), 74.0)];
     assert_eq!(published(&old, metric::HRV_LOW), low);
+}
+
+#[test]
+fn activities_are_published_with_what_others_need() {
+    let store = store();
+    let conn = store.conn();
+    let run = json!({
+        "activityId": 1, "startTimeLocal": "2026-12-01 18:00:00",
+        "activityType": { "typeKey": "trail_running" },
+        "duration": 3700.5, "movingDuration": 3600.0, "distance": 9000.0, "elevationGain": 250.0,
+        "calories": 700, "activityTrainingLoad": 120.4, "averageHR": 150,
+        "hrTimeInZone_1": 600.5, "hrTimeInZone_2": 1800, "hrTimeInZone_3": 0,
+    });
+    // Without a day it counts nowhere.
+    save(conn, Kind::Activities, &[run, json!({ "activityId": 2 })]).unwrap();
+    let all = || published_activity::all(conn).unwrap();
+    let published = published_activity::Activity {
+        id: 1,
+        day: date(2026, 12, 1),
+        started: Some(date(2026, 12, 1).at(18, 0, 0, 0)),
+        kind: Some("trail_running".to_owned()),
+        seconds: Some(3700.5),
+        moving_seconds: Some(3600.0),
+        metres: Some(9000.0),
+        climb: Some(250.0),
+        kcal: Some(700.0),
+        load: Some(120.4),
+        zones: [Some(600.5), Some(1800.0), Some(0.0), None, None],
+    };
+    assert_eq!(all(), [published]);
+
+    // Garmin corrects it, and then it is deleted there.
+    let corrected = activity(1, "2026-12-02", "running", 1800.0);
+    save(conn, Kind::Activities, &[corrected]).unwrap();
+    let corrected = all().remove(0);
+    assert_eq!(corrected.day, date(2026, 12, 2));
+    assert_eq!((corrected.climb, corrected.load), (None, None));
+    delete(conn, &[1]).unwrap();
+    assert_eq!(all(), []);
+}
+
+#[test]
+fn activities_are_complete_only_where_the_watch_uploaded() {
+    let store = store();
+    let conn = store.conn();
+    let complete = || metric::complete(conn, published_activity::COMPLETE).unwrap();
+    let first = first_sync(&store);
+    assert_eq!(complete(), None);
+    let sync = |kind| synced(conn, kind, first, Some(TODAY)).unwrap();
+    let old = uploaded(date(2026, 12, 16), "2026-12-16T21:00:00.0");
+    save(conn, Kind::Daily, &[old]).unwrap();
+    sync(Kind::Activities);
+    // Three days later the 16th may still get some.
+    assert_eq!(complete(), Some(first.from..date(2026, 12, 16)));
+    save(
+        conn,
+        Kind::Daily,
+        &[uploaded(TODAY, "2026-12-20T08:39:00.0")],
+    )
+    .unwrap();
+    // They have to be fetched after the upload.
+    sync(Kind::Daily);
+    assert_eq!(complete(), Some(first.from..date(2026, 12, 16)));
+    sync(Kind::Activities);
+    assert_eq!(complete(), Some(first.from..TODAY));
+    // The next sync stops before the activities, and then the import goes on.
+    let next = TODAY.saturating_add(3.days());
+    let save_day = |day, end| save(conn, Kind::Daily, &[uploaded(day, end)]).unwrap();
+    let sync_on =
+        |kind, day| synced(conn, kind, sync_range(day, Some(TODAY)), Some(TODAY)).unwrap();
+    save_day(TODAY, "2026-12-19T23:00:00.0");
+    sync(Kind::Activities);
+    assert_eq!(complete(), Some(first.from..date(2026, 12, 19)));
+    save_day(next, "2026-12-23T08:39:00.0");
+    sync_on(Kind::Daily, next);
+    let older = range(date(2026, 6, 1), date(2026, 12, 6));
+    imported(conn, Kind::Activities, older).unwrap();
+    assert_eq!(complete(), Some(older.from..date(2026, 12, 19)));
+    sync_on(Kind::Activities, next);
+    assert_eq!(complete(), Some(older.from..next));
+}
+
+#[test]
+fn an_older_database_publishes_its_activities() {
+    let store = store();
+    let conn = store.conn();
+    first_sync(&store);
+    let odd = [
+        json!(null),
+        json!(-1),
+        json!("88.5"),
+        json!(61.6),
+        json!([]),
+        json!(0),
+    ];
+    let activities = (1..).zip(odd).map(|(id, value)| {
+        json!({
+            "activityId": id, "startTimeLocal": "2026-12-19 08:00:00", "duration": 60,
+            "movingDuration": value, "elevationGain": value, "activityTrainingLoad": value,
+            "hrTimeInZone_1": value, "hrTimeInZone_5": value,
+        })
+    });
+    let activities: Vec<_> = activities.chain([json!({ "activityId": 9 })]).collect();
+    save(conn, Kind::Activities, &activities).unwrap();
+    save(
+        conn,
+        Kind::Daily,
+        &[uploaded(TODAY, "2026-12-20T08:39:00.0")],
+    )
+    .unwrap();
+    synced(conn, Kind::Activities, sync_range(TODAY, None), Some(TODAY)).unwrap();
+    let published = || {
+        (
+            published_activity::all(conn).unwrap(),
+            metric::complete(conn, published_activity::COMPLETE).unwrap(),
+        )
+    };
+    let new = published();
+    assert_eq!(new.0.len(), 6);
+    assert!(new.1.is_some());
+
+    conn.execute_batch("DELETE FROM activity; DELETE FROM metric_complete")
+        .unwrap();
+    let mut steps = MIGRATIONS.steps.iter();
+    let step = steps.find(|step| step.contains("INTO activity"));
+    conn.execute_batch(step.unwrap()).unwrap();
+    assert_eq!(published(), new);
 }
 
 /// Compares the same records in a database of before and in a new one.
