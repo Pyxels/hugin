@@ -23,7 +23,7 @@ Expenditure `E`, checked every Monday
 Goal and target
 - Lose 0.25 to 1 % of the trend weight per week (default 0.5, at most 1 kg), hold, or gain 0.1 to 0.5 % (default 0.25).
 - `target = E + weekly change in kg * 1100`, rounded to 10. It is at most 25 % below `E` and not below 1,500 kcal, which can be lowered to 1,200. When a limit applies, the resulting rate is shown.
-- Protein 1.8 g per kg trend weight (1.2 to 2.2), fat 30 % of the target but at least 0.6 g per kg, carbs the rest. Protein and fat (20 to 50 %) can be edited. If they do not fit, protein gives way first, down to 1.2, then fat.
+- Protein 1.8 g per kg trend weight (1.2 to 2.2), fat 30 % of the target but at least 0.6 g per kg, carbs the rest. Protein and fat (20 to 50 %) can be edited. If they do not fit, protein gives way first, down to 1.2, then fat, and the targets screen says which and to what.
 - Workouts do not raise the target, except by an accepted suggestion (021).
 
 Higher days
@@ -31,7 +31,7 @@ Higher days
 - The other days give up the same amount, so the week's total stays: with `k` marked days and `p` more, `high = target * (1 + p)` and `low = target * (7 - k * (1 + p)) / (7 - k)`, each rounded to 10.
 - The floor holds for the low days. If they would go below it, `p` is reduced and the possible value is shown.
 - Protein is the same every day, carbs and fat move in proportion.
-- The targets screen shows the seven days as bars. A change applies from today, past days keep theirs.
+- The targets screen shows the seven days as bars once there are higher ones. A change applies from today, past days keep theirs.
 
 Weekly proposal
 - On Monday a card on Today, Food and the targets screen proposes the new target with the reason ("2,080 kcal, 60 less: you burn less than estimated", or that the weight has changed). Accept or keep; without an answer the old target stays and the proposal ends with the week. While it is open, the goal on the targets screen says that its rate is that of the current target. A held `E` proposes nothing, nor does a target less than 50 kcal from the current one; `E` still moves, so small changes add up.
@@ -42,7 +42,7 @@ Screens
 - Food and Today show the target, what is left and the macro targets as designed. Over the target the bar is full and says "120 over".
 - Without a goal both look as before, with a "Set a goal" button. Days before the first goal show no target.
 - "Change target" on the totals of Food opens the targets screen, as does Settings: goal, target, macros, higher days, and `E` with its course over time and where it comes from: "Start estimate" or "Learned". Each card opens a sheet that shows what a change leads to before it is saved.
-- The state of `E` is the first that applies: "Paused: no weight logged yet", "Paused: no weight for 7 days", "Learning, your food and weight go back 9 of 14 days", "Learning, 6 of 10 days logged", "Paused: 2 of the last 7 days logged, 4 are needed", "Learning, checked every Monday".
+- The state of `E` is the first that applies: "Paused: no weight logged yet", "Paused: no weight for 7 days", "Learning, your food and weight go back 9 of 14 days", "Learning, 6 of 10 days logged", "Paused: 2 of the last 7 days logged, 4 are needed", "Up to date, checked every Monday".
 - Before the first goal the targets screen asks for a weight and `E`, then for the goal.
 - For four weeks after a goal change it says that water weight can shift the estimate.
 

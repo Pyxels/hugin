@@ -27,9 +27,11 @@ import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.SubHeader
+import de.hugin.app.ui.targets.rateText
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.TargetsScreen
 import java.time.LocalDate
 
 /** One row per group, each opening a [GroupScreen]. */
@@ -42,6 +44,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenGarmin: () -> Unit,
     onOpenClaude: () -> Unit,
+    onOpenTargets: () -> Unit,
     onOpenData: () -> Unit,
     onOpenFoodData: () -> Unit,
     onOpenCheckIns: () -> Unit,
@@ -52,17 +55,21 @@ fun SettingsScreen(
     val claudeState by claude.state.collectAsStateWithLifecycle()
     val model = core.query { it.claudeModel() }?.value
     val claudeLine = claudeState?.let { state -> model?.let { claudeLine(state, it) } }
+    val targets = core.query(today) { it.targetsScreen(today) }?.value
     val reminders = core.query { it.reminderSettings() }?.value
     GroupScreen(
         stringResource(R.string.settings),
         onBack,
-        isLoaded = listOf(backup, garminLine, claudeLine, reminders).all { it != null },
+        isLoaded = listOf(backup, garminLine, claudeLine, targets, reminders).all { it != null },
     ) {
         garminLine?.let {
             GroupRow(stringResource(R.string.garmin), it.text, onOpenGarmin, it.isError)
         }
         claudeLine?.let {
             GroupRow(stringResource(R.string.claude), it.text, onOpenClaude, it.isError)
+        }
+        targets?.let {
+            GroupRow(stringResource(R.string.targets), targetLine(it), onOpenTargets)
         }
         val isReminding = reminders?.run { isMorningOn || isEveningOn } == true
         GroupRow(
@@ -78,6 +85,19 @@ fun SettingsScreen(
         )
     }
 }
+
+/** 2,150 kcal \u00b7 About 0.4 kg less a week */
+@Composable
+private fun targetLine(targets: TargetsScreen): String =
+    when (targets) {
+        is TargetsScreen.Setup -> stringResource(R.string.settings_no_target)
+        is TargetsScreen.Targets ->
+            stringResource(
+                R.string.settings_target,
+                targets.outlook.kcal.toDouble(),
+                rateText(targets.outlook.weeklyKg),
+            )
+    }
 
 /** What a [GroupRow] says about its group, or a header about the sync. */
 class GroupLine(val text: String, val isError: Boolean)

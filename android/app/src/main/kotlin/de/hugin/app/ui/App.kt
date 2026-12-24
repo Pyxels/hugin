@@ -640,6 +640,7 @@ private fun Screens(
                             onBack = back,
                             onOpenGarmin = { open(Screen.Garmin) },
                             onOpenClaude = { open(Screen.Claude) },
+                            onOpenTargets = { open(Screen.Targets) },
                             onOpenData = openData,
                             onOpenFoodData = { open(Screen.FoodData) },
                             onOpenCheckIns = { open(Screen.CheckInSettings) },

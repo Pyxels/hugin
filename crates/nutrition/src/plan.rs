@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::expenditure::{self, Expenditure, Hold, KCAL, Origin};
 use crate::food::FoodError;
 use crate::log::{self, Totals};
-use crate::target::{Basis, Choice, Goal, Limit, Target, weekly_kg};
+use crate::target::{Basis, Choice, GivenUp, Goal, Limit, Target, weekly_kg};
 use crate::training;
 use crate::weight::{self, Trend, WeightError};
 
@@ -216,8 +216,7 @@ pub struct Outlook {
     /// The change the target leads to with the expenditure of today, to 0.01 kg and below 0 for a
     /// loss.
     pub weekly_kg: f64,
-    /// Whether protein and fat are those chosen.
-    pub macros_fit: bool,
+    pub given_up: GivenUp,
     /// How much more the higher days get in percent, if the floor allows less than chosen.
     pub higher_limit: Option<u32>,
     /// From Monday on.
@@ -234,7 +233,7 @@ impl Outlook {
             limit,
             // Adding 0 makes 0 of -0.
             weekly_kg: (weekly_kg * 100.0).round() / 100.0 + 0.0,
-            macros_fit: basis.macros_fit(),
+            given_up: basis.given_up(),
             higher_limit: Some(basis.higher_percent())
                 .filter(|percent| *percent < basis.choice.higher_percent),
             week: std::array::from_fn(|_| {
@@ -643,7 +642,10 @@ mod tests {
         assert_eq!(at(21).expenditure.kcal.round(), 2338.0);
         // (1960 - 2337.857) / 1100
         assert_eq!(outlook.weekly_kg, -0.34);
-        assert_eq!((outlook.macros_fit, outlook.higher_limit), (true, None));
+        assert_eq!(
+            (outlook.given_up, outlook.higher_limit),
+            (GivenUp::default(), None)
+        );
         let today = day(&f.store, date(21)).unwrap().unwrap().target;
         assert_eq!(outlook.week[0].1, today);
         assert_eq!(at(21).hold, None);

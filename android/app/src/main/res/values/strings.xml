@@ -77,7 +77,7 @@
     <string name="target_without_weight">Log your weight first, the target follows from it</string>
     <string name="target_without_expenditure">Enter what you burn a day first, the target follows from it</string>
     <string name="expenditure_out_of_range">Enter between %1$,.0f and %2$,.0f kcal</string>
-    <string name="targets">Targets</string>
+    <string name="targets">Calorie target</string>
     <string name="targets_about">Hugin turns your goal into calories and macros for each day. It learns what you burn from what you log and weigh, and proposes a new target when that changes.</string>
     <string name="targets_weight">Your weight</string>
     <string name="targets_weight_missing">Log it once to start</string>
@@ -109,7 +109,10 @@
     <string name="target_protein">Protein for each kg you weigh</string>
     <string name="target_protein_value">%1$s g</string>
     <string name="target_fat">Calories from fat</string>
-    <string name="target_macros_adjusted">Your choice does not fit this target, so Hugin adjusts protein or fat.</string>
+    <string name="target_protein_given_up">Protein is %1$,d g instead of %2$,d g, because the calories do not allow more.</string>
+    <string name="target_fat_given_up">Fat is %1$,d g instead of %2$,d g, because the calories do not allow more.</string>
+    <string name="target_fat_least">Fat is %1$,d g instead of %2$,d g, because your weight needs at least that much.</string>
+    <string name="target_fat_below_least">Fat is %1$,d g instead of %2$,d g. Your weight needs even more, but the calories do not allow it.</string>
     <string name="target_carbs_rest">Carbs are what is left.</string>
     <string name="target_higher">Higher days</string>
     <string name="target_higher_off">Every day is the same</string>
@@ -123,7 +126,7 @@
     <string name="expenditure_garmin">Start estimate from Garmin</string>
     <string name="expenditure_typed">Start estimate, entered by you</string>
     <string name="expenditure_learned">Learned from your food and weight</string>
-    <string name="expenditure_ready">Learning, checked every Monday</string>
+    <string name="expenditure_ready">Up to date, checked every Monday</string>
     <string name="expenditure_few_days">Learning, %1$s of %2$s days logged</string>
     <string name="expenditure_short_window">Learning, your food and weight go back %1$s of %2$s days</string>
     <string name="expenditure_few_recent_days">Paused: %1$s of the last 7 days logged, %2$s are needed</string>
@@ -158,8 +161,8 @@
     <string name="training_more">More for training</string>
     <string name="training_less">Less for training</string>
     <string name="training_not_in">Without the calories for training below.</string>
-    <string name="training_take_back">Take it back</string>
-    <string name="training_take_back_question">Take the calories for training back? From today on your normal target counts again. The next suggestion can come on Monday.</string>
+    <string name="training_take_back">Undo</string>
+    <string name="training_take_back_question">Undo the calories for training? From today on your normal target counts again. The next suggestion can come on Monday.</string>
     <string name="doubt">Did you log everything on %1$s?</string>
     <string name="doubt_about">%1$,.0f kcal is much less than on your other days. An incomplete day would make Hugin think you burn less.</string>
     <string name="doubt_incomplete">No, leave it out</string>
@@ -514,6 +517,8 @@
     <string name="habit_out_of_range">Enter a number from %1$,d to %2$,d</string>
 
     <string name="settings">Settings</string>
+    <string name="settings_target">%1$,.0f kcal \u00b7 %2$s</string>
+    <string name="settings_no_target">No goal yet</string>
     <string name="your_data">Your data</string>
     <string name="your_data_about">An export saves everything in Hugin to one file. An import brings it back, on this phone or a new one.</string>
     <string name="content_weight_days">Days of weight</string>

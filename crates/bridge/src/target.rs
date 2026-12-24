@@ -85,12 +85,31 @@ pub struct TargetOutlook {
     pub limit: Option<TargetLimit>,
     /// Below 0 for a loss.
     pub weekly_kg: f64,
-    /// Whether protein and fat are those chosen.
-    pub macros_fit: bool,
+    /// The protein that was chosen, if it does not fit.
+    pub protein_chosen: Option<u32>,
+    /// The same for the fat.
+    pub fat_given_up: Option<FatGivenUp>,
     /// How much more the higher days get in percent, if the floor allows less than chosen.
     pub higher_limit: Option<u32>,
     /// From Monday on.
     pub week: Vec<TargetWeekday>,
+}
+
+#[derive(uniffi::Record)]
+pub struct FatGivenUp {
+    pub chosen: u32,
+    pub reason: FatReason,
+}
+
+/// Why the fat is not what was chosen.
+#[derive(uniffi::Enum)]
+pub enum FatReason {
+    /// It is more: the least for the weight.
+    Least,
+    /// It is more, but the calories do not allow the least for the weight.
+    BelowLeast,
+    /// The calories do not allow more.
+    Calories,
 }
 
 #[derive(uniffi::Record)]
@@ -380,6 +399,7 @@ impl From<TargetChoice> for Choice {
 
 same_variants!(TargetNumber => target::Number:
     WeeklyPercent Floor ProteinPerKg FatPercent HigherPercent);
+same_variants!(target::FatReason => FatReason: Least BelowLeast Calories);
 same_variants!(target::Limit => TargetLimit: WeeklyLoss Share Floor);
 
 impl From<plan::Outlook> for TargetOutlook {
@@ -389,6 +409,10 @@ impl From<plan::Outlook> for TargetOutlook {
             kcal: target.kcal,
             is_higher: target.is_higher,
         };
+        let fat_given_up = |(chosen, reason): (u32, target::FatReason)| FatGivenUp {
+            chosen,
+            reason: reason.into(),
+        };
         Self {
             kcal: outlook.mean.kcal,
             protein: outlook.mean.protein,
@@ -397,7 +421,8 @@ impl From<plan::Outlook> for TargetOutlook {
             shares: outlook.mean.shares().into(),
             limit: outlook.limit.map(Into::into),
             weekly_kg: outlook.weekly_kg,
-            macros_fit: outlook.macros_fit,
+            protein_chosen: outlook.given_up.protein,
+            fat_given_up: outlook.given_up.fat.map(fat_given_up),
             higher_limit: outlook.higher_limit,
             week: outlook.week.into_iter().map(weekday).collect(),
         }

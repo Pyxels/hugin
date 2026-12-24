@@ -203,6 +203,24 @@ pub struct Basis {
     pub kg: f64,
 }
 
+/// The protein and the fat in g that were chosen, each only if it does not fit.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GivenUp {
+    pub protein: Option<u32>,
+    pub fat: Option<(u32, FatReason)>,
+}
+
+/// Why the fat is not what was chosen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FatReason {
+    /// It is more: the least for the weight.
+    Least,
+    /// It is more, but the calories do not allow the least for the weight.
+    BelowLeast,
+    /// The calories do not allow more.
+    Calories,
+}
+
 impl Basis {
     /// The mean of the week, and the limit that decided it.
     pub fn kcal(&self) -> (u32, Option<Limit>) {
@@ -311,13 +329,26 @@ impl Basis {
         }
     }
 
-    /// Whether the mean of the week has the protein and fat that were chosen.
-    pub fn macros_fit(&self) -> bool {
-        let kcal = f64::from(self.kcal().0);
-        let protein = self.kg * self.choice.protein_per_kg;
-        let fat = kcal * f64::from(self.choice.fat_percent) / 100.0;
-        let fits = 4.0 * protein + fat <= kcal;
-        fits && fat >= self.kg * LEAST_FAT * 9.0
+    /// What of the chosen macros the mean of the week does not have.
+    pub fn given_up(&self) -> GivenUp {
+        let mean = self.mean();
+        let kcal = f64::from(mean.kcal);
+        let protein = (self.kg * self.choice.protein_per_kg).round() as u32;
+        let fat = kcal * f64::from(self.choice.fat_percent) / 900.0;
+        let fat = fat.round() as u32;
+        let left = (kcal - self.protein_and_fat_share(kcal).0 * 4.0) / 9.0;
+        let reason = if mean.fat < fat {
+            FatReason::Calories
+        } else if left + 1e-6 < self.kg * LEAST_FAT {
+            FatReason::BelowLeast
+        } else {
+            FatReason::Least
+        };
+        GivenUp {
+            protein: (protein != mean.protein).then_some(protein),
+            // Rounding alone can make a gram.
+            fat: (fat.abs_diff(mean.fat) > 1).then_some((fat, reason)),
+        }
     }
 
     /// The protein of every day in g, and which part of the other kcal is fat.
@@ -405,21 +436,47 @@ mod tests {
             basis.choice.protein_per_kg = protein_per_kg;
             basis.choice.fat_percent = fat_percent;
             assert_eq!(basis.on(Weekday::Monday), basis.mean());
-            let fits = basis.kg * protein_per_kg * 4.0 + 1.0 < basis.expenditure
-                && [(2000.0, 80.0)].contains(&(expenditure, kg));
-            assert_eq!(basis.macros_fit(), fits);
-            grams(basis.mean())
+            (grams(basis.mean()), basis.given_up())
         };
+        let given_up = |protein, fat| GivenUp { protein, fat };
         // 1.8 * 80; 30 % are 600 kcal; 2000 - 576 - 67 * 9 = 821 kcal are left.
-        assert_eq!(on(2000.0, 80.0, 1.8, 30), [2000, 144, 205, 67]);
+        assert_eq!(
+            on(2000.0, 80.0, 1.8, 30),
+            ([2000, 144, 205, 67], given_up(None, None))
+        );
         // 30 % would be 50 g, less than 0.6 * 100.
-        assert_eq!(on(1500.0, 100.0, 1.8, 30), [1500, 180, 60, 60]);
+        assert_eq!(
+            on(1500.0, 100.0, 1.8, 30),
+            (
+                [1500, 180, 60, 60],
+                given_up(None, Some((50, FatReason::Least)))
+            )
+        );
         // 0.6 * 130 = 78 g of fat leave 798 kcal, less than 1.8 * 130 = 234 g of protein need.
-        assert_eq!(on(1500.0, 130.0, 1.8, 30), [1500, 200, 0, 78]);
+        assert_eq!(
+            on(1500.0, 130.0, 1.8, 30),
+            (
+                [1500, 200, 0, 78],
+                given_up(Some(234), Some((50, FatReason::Least)))
+            )
+        );
         // At 1.2 * 150 = 180 g the protein stays: 780 kcal are left, too few for 0.6 * 150 = 90 g.
-        assert_eq!(on(1500.0, 150.0, 2.2, 50), [1500, 180, 0, 87]);
+        assert_eq!(
+            on(1500.0, 150.0, 2.2, 50),
+            (
+                [1500, 180, 0, 87],
+                given_up(Some(330), Some((83, FatReason::BelowLeast)))
+            )
+        );
         // Nothing fits any more.
-        assert_eq!(on(1500.0, 300.0, 2.2, 50)[1..], [360, 0, 7]);
+        let ([_, grams @ ..], given) = on(1500.0, 300.0, 2.2, 50);
+        assert_eq!(
+            (grams, given),
+            (
+                [360, 0, 7],
+                given_up(Some(660), Some((83, FatReason::Calories)))
+            )
+        );
     }
 
     fn higher(expenditure: f64, days: &[Weekday], percent: u32) -> Basis {

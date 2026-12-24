@@ -50,6 +50,7 @@ import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.ExpenditureOrigin
+import de.hugin.bridge.FatReason
 import de.hugin.bridge.LearningState
 import de.hugin.bridge.TargetChoice
 import de.hugin.bridge.TargetOutlook
@@ -243,8 +244,10 @@ private fun Targets(
     EditCard(stringResource(R.string.target_higher), onClick = { onOpen(Sheet.HigherDays) }) {
         Column {
             Text(choice.higherText(outlook), style = MaterialTheme.typography.bodyLarge)
-            // The card above has the bars of a week with training.
-            Appearing(week == null, above = Space.tight) { WeekBars(outlook) }
+            // Equal bars say nothing, and the card above has those of a week with training.
+            Appearing(week == null && choice.higherDays.isNotEmpty(), above = Space.tight) {
+                WeekBars(outlook)
+            }
         }
         HigherAndOthers(outlook)
         outlook.higherLimitText()?.let { About(it) }
@@ -274,12 +277,29 @@ private fun TargetChoice.higherText(outlook: TargetOutlook): String =
         stringResource(R.string.target_higher_on, higherDays.names(), percent.toInt())
     }
 
-/** The protein, carbs and fat of a target, and whether they had to give way. */
+/** The protein, carbs and fat of a target, and which of them are not as chosen. */
 @Composable
 fun Macros(outlook: TargetOutlook) {
     MacroBar(outlook.shares, height = ChartMark.barLarge)
     MacroGrams(outlook.protein.toDouble(), outlook.carbs.toDouble(), outlook.fat.toDouble())
-    if (!outlook.macrosFit) About(stringResource(R.string.target_macros_adjusted))
+    outlook.proteinChosen?.let {
+        About(
+            stringResource(
+                R.string.target_protein_given_up,
+                outlook.protein.toInt(),
+                it.toInt(),
+            )
+        )
+    }
+    outlook.fatGivenUp?.let {
+        val text =
+            when (it.reason) {
+                FatReason.LEAST -> R.string.target_fat_least
+                FatReason.BELOW_LEAST -> R.string.target_fat_below_least
+                FatReason.CALORIES -> R.string.target_fat_given_up
+            }
+        About(stringResource(text, outlook.fat.toInt(), it.chosen.toInt()))
+    }
 }
 
 @Composable
