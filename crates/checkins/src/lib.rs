@@ -28,7 +28,7 @@ pub use settings::{
 };
 pub use signal::{Level, Measure, Normal, Reading, Signal, signal};
 pub use step::{Next, Step, Todo, after, open_at, steps};
-pub use tag::{Choice, Tag, add_tag, choices, hide_tag, tags};
+pub use tag::{Choice, Tag, add_tag, choices, delete_tag, hide_tag, rename_tag, tags};
 
 /// `checkin` has a row once the first question is answered. `passed` names the steps left with
 /// Next or Skip, and `awaits_night` says that last night was missing when it was finished.
@@ -106,4 +106,6 @@ pub enum CheckInError {
     FutureDay,
     #[error("a tag needs a name")]
     TagNameMissing,
+    #[error("another tag has this name")]
+    TagNameTaken,
 }

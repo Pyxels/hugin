@@ -176,6 +176,8 @@ pub struct CheckInTagSetting {
     pub id: String,
     pub name: String,
     pub hidden: bool,
+    /// Whether it can be renamed and deleted.
+    pub is_own: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -438,6 +440,7 @@ impl Hugin {
         Ok(tags
             .into_iter()
             .map(|tag| CheckInTagSetting {
+                is_own: tag.is_own(),
                 id: tag.id,
                 name: tag.name,
                 hidden: tag.hidden,
@@ -448,6 +451,16 @@ impl Hugin {
     /// Stops offering a tag, or offers it again. Days that have it keep it.
     pub fn hide_check_in_tag(&self, id: String, hidden: bool) -> Result<(), BridgeError> {
         Ok(checkins::hide_tag(&self.store(), now(), &id, hidden)?)
+    }
+
+    /// Renames one of the user's own, also on the days that have it.
+    pub fn rename_check_in_tag(&self, id: String, name: String) -> Result<(), BridgeError> {
+        Ok(checkins::rename_tag(&self.store(), now(), &id, &name)?)
+    }
+
+    /// Deletes one of the user's own. Days that have it keep it.
+    pub fn delete_check_in_tag(&self, id: String) -> Result<(), BridgeError> {
+        Ok(checkins::delete_tag(&self.store(), now(), &id)?)
     }
 
     /// When to remind next. To be called whenever the phone's alarm or clock, a check-in or the
@@ -604,6 +617,7 @@ impl From<CheckInError> for BridgeError {
     fn from(e: CheckInError) -> Self {
         match e {
             CheckInError::FutureDay => Self::FutureDay,
+            CheckInError::TagNameTaken => Self::TagNameTaken,
             // The screens offer nothing that leads to the others.
             CheckInError::Sqlite(_)
             | CheckInError::RatingOutOfRange

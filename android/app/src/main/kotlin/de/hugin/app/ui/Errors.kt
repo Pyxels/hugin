@@ -31,6 +31,7 @@ fun BridgeException.text(): String =
         is BridgeException.FoodValueOutOfRange ->
             stringResource(R.string.food_value_out_of_range, kcal, grams)
         is BridgeException.PortionNameTaken -> stringResource(R.string.food_portion_name_taken)
+        is BridgeException.TagNameTaken -> stringResource(R.string.tag_name_taken)
         is BridgeException.RecipeNoIngredients -> stringResource(R.string.recipe_no_ingredients)
         is BridgeException.RecipeInside -> stringResource(R.string.recipe_inside)
         is BridgeException.AmountOutOfRange -> stringResource(R.string.food_amount_out_of_range)

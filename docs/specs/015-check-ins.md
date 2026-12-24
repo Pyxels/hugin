@@ -32,7 +32,7 @@ Evening
 - Steps: how the day was, 1 to 5; tags; what happened of the habits to avoid (025); an optional note; then what is still open: habits, a waiting plate (026) and meals without an entry. Steps with nothing to do are left out.
 - What is open can be done there: due habits, and breakfast, lunch and dinner without an entry, which open Add food. With a calorie goal, "Not everything is logged" from spec 011 is offered too. A day marked as fasted has neither open meals nor that switch.
 - Due means as of the check-in's own day, also after midnight until 4:00: a habit due n times a week stays open. In one added later it means as of today, as on the Habits screen: there such a habit is listed only if it was done that day.
-- Tags start as alcohol, late meal, stress, sick, travel, social. Own ones can be added, any can be hidden. Past days keep a hidden tag.
+- Tags start as alcohol, late meal, stress, sick, travel, social. Own ones can be added, and any can be hidden. A tap on the name of an own one in Settings renames or deletes it, not of the others. Past days follow a new name, and keep a hidden or deleted tag. Adding a deleted one again brings it back.
 
 History
 - A page with a month, each day with the face of how it was, opened from the cards and from Settings.
@@ -54,7 +54,7 @@ Data
 - [x] A morning without pain and with the weight logged takes two taps to the result.
 - [x] Before the watch has synced, the morning check-in can be finished; the signal follows by itself after a sync.
 - [x] No Garmin key, no goal, no habits and a night without the watch each show something sensible.
-- [x] Rust tests cover each flag at its limit, missing values, the median, which day a check-in belongs to, and hidden tags.
+- [x] Rust tests cover each flag at its limit, missing values, the median, which day a check-in belongs to, and hidden, renamed and deleted tags.
 
 ## Out of scope
 

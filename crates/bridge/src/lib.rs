@@ -132,6 +132,8 @@ pub enum BridgeError {
     FoodNameMissing,
     #[error("the portion has the name of the grams of a recipe")]
     PortionNameTaken,
+    #[error("another tag has this name")]
+    TagNameTaken,
     #[error("the recipe has no ingredients")]
     RecipeNoIngredients,
     #[error("a recipe cannot hold a recipe")]
