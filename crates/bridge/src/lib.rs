@@ -20,6 +20,7 @@ macro_rules! same_variants {
 mod backup;
 mod checkins;
 mod claude;
+mod describe;
 mod food;
 mod garmin;
 mod habit_timer;

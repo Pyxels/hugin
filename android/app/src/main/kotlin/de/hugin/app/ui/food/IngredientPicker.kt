@@ -27,12 +27,17 @@ private sealed interface Step : Serializable {
     data class NewFood(val start: ProductStart?) : Step
 }
 
-/** Finds a food for a recipe as the Add food screen does, and asks for its amount. */
+/**
+ * Finds a food for a recipe or a meal ([isMeal]) as the Add food screen does, and asks for its
+ * amount. One that takes the place of the [swapped] food starts with the amount of that.
+ */
 @Composable
 fun IngredientPicker(
     core: Core,
     finder: ProductFinder,
     labels: LabelReader,
+    isMeal: Boolean,
+    swapped: Ingredient?,
     onPicked: (Ingredient) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -63,6 +68,12 @@ fun IngredientPicker(
             }
         }
     BackHandler(onBack = ::back)
+    val title =
+        when {
+            swapped != null -> R.string.describe_swap
+            isMeal -> R.string.describe_add
+            else -> R.string.ingredient_add
+        }
     val shown = step
     states.SaveableStateProvider(shown.toString()) {
         when (shown) {
@@ -71,18 +82,19 @@ fun IngredientPicker(
                 FoodSearch(
                     core,
                     finder,
-                    search = Hugin::searchIngredients,
+                    // A recipe can be part of a meal, but not of another recipe.
+                    search = if (isMeal) Hugin::searchFoods else Hugin::searchIngredients,
                     onAdd = null,
                     onOpen = { ask(it.id) },
-                    header = { SubHeader(stringResource(R.string.ingredient_add), ::back) },
-                ) {
-                    Way(R.drawable.ic_barcode, stringResource(R.string.barcode)) {
-                        go(Step.Barcode)
-                    }
-                    Way(R.drawable.ic_own_food, stringResource(R.string.food_own)) {
-                        go(Step.NewFood(null))
-                    }
-                }
+                    ways =
+                        listOf(
+                            Way(R.drawable.ic_barcode, R.string.barcode) { go(Step.Barcode) },
+                            Way(R.drawable.ic_own_food, R.string.food_own) {
+                                go(Step.NewFood(null))
+                            },
+                        ),
+                    header = { SubHeader(stringResource(title), ::back) },
+                )
             }
             Step.Barcode ->
                 BarcodeScreen(
@@ -104,6 +116,6 @@ fun IngredientPicker(
         }
     }
     asked?.let {
-        key(it) { NewIngredientSheet(core, it, onPicked, onClose = { asked = null }) }
+        key(it) { NewIngredientSheet(core, it, swapped, onPicked, onClose = { asked = null }) }
     }
 }

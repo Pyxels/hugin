@@ -8,6 +8,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,21 +29,28 @@ import de.hugin.app.ui.components.rememberSheetCloser
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.Ingredient
+import de.hugin.bridge.estimateAgain
 import de.hugin.bridge.startAmount
 
 /**
- * Asks how much of the food [id] a recipe or an entry of one gets. Its portions are not changed
- * here: recipes follow them at once, but the list that is being filled does not.
+ * Asks how much of the food [id] a recipe, an entry of one or a meal gets. Its portions are not
+ * changed here: recipes follow them at once, but the list that is being filled does not. Starts
+ * with the amount of the [swapped] food if there is one.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewIngredientSheet(
     core: Core,
     id: String,
+    swapped: Ingredient?,
     onPicked: (Ingredient) -> Unit,
     onClose: () -> Unit,
 ) {
-    val sheet = (core.query(id) { it.foodSheet(id) } ?: return).value ?: return
+    val loaded =
+        core.query(id, swapped) {
+            if (swapped == null) it.foodSheet(id) else it.swapSheet(swapped, id)
+        }
+    val sheet = (loaded ?: return).value ?: return
     val input = rememberAmountInput(sheet.amount)
     var error by remember { mutableStateOf<BridgeException?>(null) }
     val closer = rememberSheetCloser(onClose)
@@ -73,23 +81,33 @@ fun NewIngredientSheet(
             Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
             enabled = amount != null,
         ) {
-            Text(stringResource(R.string.ingredient_add_done))
+            Text(
+                stringResource(
+                    if (swapped == null) R.string.ingredient_add_done
+                    else R.string.describe_swap_done
+                )
+            )
         }
     }
 }
 
-/** Changes how much of an [ingredient] there is, or removes it. */
+/**
+ * Changes how much of the food [listed] there is, or removes it. With [onSwap] it leads to another
+ * food for its place, and one that Claude described can have the values of Claude.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IngredientSheet(
     core: Core,
-    ingredient: Ingredient,
+    listed: ListedFood,
     onChange: (Ingredient) -> Unit,
+    onSwap: ((Ingredient) -> Unit)?,
     onRemove: () -> Unit,
     onClose: () -> Unit,
 ) {
     // The sheet closes as it was opened.
-    val start = remember { ingredient }
+    val opened = remember { listed }
+    val start = opened.ingredient
     val food = start.food
     val portions = core.query(start) { it.ingredientPortions(start) }?.value ?: return
     val input = rememberAmountInput(start.amount)
@@ -102,8 +120,11 @@ fun IngredientSheet(
         error = amount.problem()
         if (error == null) closer.close { onChange(Ingredient(food, amount)) }
     }
+    // What is swapped keeps the amount that is typed, unless there cannot be that much.
+    fun current() = Ingredient(food, amount?.takeIf { it.problem() == null } ?: start.amount)
     HuginSheet(onClose, closer.state) {
         Title(food.name)
+        if (opened.isDoubtful) Doubt(stringResource(R.string.describe_doubtful))
         AmountFields(
             closer.state,
             food,
@@ -117,6 +138,24 @@ fun IngredientSheet(
             },
             onDone = ::change,
         )
+        if (onSwap != null) {
+            TextButton(
+                { onSwap(current()) },
+                Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
+            ) {
+                Text(stringResource(R.string.describe_swap))
+            }
+        }
+        opened.estimate
+            ?.takeIf { opened.isMatched }
+            ?.let {
+                TextButton(
+                    { closer.close { onChange(estimateAgain(current(), it)) } },
+                    Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
+                ) {
+                    Text(stringResource(R.string.describe_use_estimate))
+                }
+            }
         Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
             DeleteButton(stringResource(R.string.ingredient_remove)) { removing = true }
             Button(

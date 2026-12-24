@@ -77,19 +77,11 @@ pub fn read(
 }
 
 /// The same amount of another food, for swapping a match. If that has no weight, its last amount
-/// or one portion. Going back to an estimate needs none of this: it is in its [`Item`].
+/// or one portion.
 pub fn swap(store: &Store, old: &Ingredient, food: &FoodId) -> Result<Ingredient, FoodError> {
     let sheet = food::sheet(store, food)?.ok_or(FoodError::UnknownFood)?;
-    let gram = |portion: &&food::Portion| portion.name == GRAM;
-    let grams = match (old.food.base, &old.amount.portion) {
-        (Base::Gram | Base::Millilitre, _) => Some(old.amount.total()),
-        (Base::Portion, portion) => {
-            let is_weighed = portion.as_ref().filter(gram).is_some();
-            is_weighed.then_some(old.amount.quantity)
-        }
-    };
-    let portion = sheet.portions.iter().find(gram).cloned();
-    let amount = match (grams, sheet.food.base, portion) {
+    let gram = sheet.portions.iter().find(|p| p.name == GRAM).cloned();
+    let amount = match (grams(old), sheet.food.base, gram) {
         (Some(quantity), Base::Gram | Base::Millilitre, _) => Amount {
             quantity,
             portion: None,
@@ -104,6 +96,31 @@ pub fn swap(store: &Store, old: &Ingredient, food: &FoodId) -> Result<Ingredient
         food: sheet.food,
         amount,
     })
+}
+
+/// The food as Claude estimated it, for undoing a match or a swap. It gets the amount of what is
+/// there now, `old`, or keeps its own if that has no weight.
+pub fn estimate_again(old: &Ingredient, estimate: Ingredient) -> Ingredient {
+    let amount = grams(old).map(|quantity| Amount {
+        quantity,
+        portion: None,
+    });
+    Ingredient {
+        amount: amount.unwrap_or(estimate.amount),
+        food: estimate.food,
+    }
+}
+
+/// None if it is only counted in portions. 1 ml counts as 1 g.
+fn grams(ingredient: &Ingredient) -> Option<f64> {
+    let Ingredient { food, amount } = ingredient;
+    match food.base {
+        Base::Gram | Base::Millilitre => Some(amount.total()),
+        Base::Portion => {
+            let is_weighed = amount.portion.as_ref().is_some_and(|p| p.name == GRAM);
+            is_weighed.then_some(amount.quantity)
+        }
+    }
 }
 
 fn schema() -> Value {
@@ -740,5 +757,34 @@ mod tests {
             200.0
         );
         assert!(swap(&store, &old, &FoodId::Own("gone".to_owned())).is_err());
+    }
+
+    #[test]
+    fn an_estimate_gets_the_grams_of_what_was_there_or_its_own() {
+        let store = store();
+        let item = list(&store, &[food("Gouda", "", [356.0, 25.0, 0.0, 28.0])]).unwrap();
+        let estimate = Ingredient {
+            food: item[0].estimate.clone(),
+            amount: item[0].ingredient.amount.clone(),
+        };
+        let casserole = recipe::Draft {
+            name: "Auflauf".to_owned(),
+            ingredients: vec![item[0].ingredient.clone()],
+            portions: 4.0,
+            weight: Some(800.0),
+        };
+        let casserole = recipe::create(&store, Uuid::now_v7(), 1, &casserole).unwrap();
+        let sheet = food::sheet(&store, &casserole).unwrap().unwrap();
+        let gram = sheet.portions.into_iter().find(|p| p.name == GRAM);
+        assert!(gram.is_some());
+        for (quantity, portion, grams) in [(300.0, gram, 300.0), (2.0, None, 200.0)] {
+            let old = Ingredient {
+                food: sheet.food.clone(),
+                amount: Amount { quantity, portion },
+            };
+            let again = estimate_again(&old, estimate.clone());
+            assert_eq!(again.food, estimate.food);
+            assert_eq!((again.amount.quantity, again.amount.portion), (grams, None));
+        }
     }
 }

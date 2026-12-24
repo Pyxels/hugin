@@ -37,6 +37,7 @@ import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.DescribedFood
 import de.hugin.bridge.Food
 import de.hugin.bridge.FoodAmount
 import de.hugin.bridge.FoodBase
@@ -45,91 +46,180 @@ import de.hugin.bridge.FoodValues
 import de.hugin.bridge.Ingredient
 import de.hugin.bridge.amountValues
 
-/** The ingredients of a recipe or an entry while they are changed. */
-class IngredientsInput
-private constructor(list: List<Ingredient>, isPicking: Boolean, edited: Int?) {
-    constructor(list: List<Ingredient>) : this(list, false, null)
+/** An [ingredient], or a food of a meal with what Claude [estimate]d for it. */
+data class ListedFood(
+    val ingredient: Ingredient,
+    val estimate: Ingredient? = null,
+    private val isEstimateDoubtful: Boolean = false,
+) {
+    constructor(food: DescribedFood) : this(food.ingredient, food.estimate, food.isDoubtful)
 
-    var list by mutableStateOf(list)
+    /** Whether it has other values than the estimate. */
+    val isMatched
+        get() = estimate != null && ingredient.food.id != estimate.food.id
 
-    /** Whether a food is searched to be added. */
-    var isPicking by mutableStateOf(isPicking)
+    /** Whether the kcal and the macros of the food contradict each other. */
+    val isDoubtful
+        get() = isEstimateDoubtful && !isMatched
 
-    /** The place of the one in the sheet. */
-    var edited by mutableStateOf(edited)
+    fun saved(): ArrayList<Any?> =
+        arrayListOf(ingredient.saved(), estimate?.saved(), isEstimateDoubtful)
 
     companion object {
-        val Saver =
-            listSaver<IngredientsInput, Any?>(
-                save = { listOf(it.isPicking, it.edited, ArrayList(it.list.map(::saved))) },
-                restore = { (isPicking, edited, list) ->
-                    val ingredients = (list as List<*>).map { restored(it as List<*>) }
-                    IngredientsInput(ingredients, isPicking as Boolean, edited as Int?)
-                },
-            )
-
-        private fun saved(ingredient: Ingredient): ArrayList<Any?> {
-            val (food, amount) = ingredient
-            val values = food.values
-            return arrayListOf(
-                food.id,
-                food.isOwn,
-                food.isProduct,
-                food.isRecipe,
-                food.name,
-                food.base.name,
-                values.kcal,
-                values.protein,
-                values.carbs,
-                values.fat,
-                values.fibre,
-                values.sugar,
-                values.salt,
-                amount.quantity,
-                amount.portion?.name,
-                amount.portion?.size,
-            )
-        }
-
-        private fun restored(saved: List<*>): Ingredient {
-            val next = saved.iterator()
-            return Ingredient(
-                Food(
-                    id = next.next() as String,
-                    isOwn = next.next() as Boolean,
-                    isProduct = next.next() as Boolean,
-                    isRecipe = next.next() as Boolean,
-                    name = next.next() as String,
-                    base = FoodBase.valueOf(next.next() as String),
-                    values =
-                        FoodValues(
-                            kcal = next.next() as Double,
-                            protein = next.next() as Double,
-                            carbs = next.next() as Double,
-                            fat = next.next() as Double,
-                            fibre = next.next() as Double?,
-                            sugar = next.next() as Double?,
-                            salt = next.next() as Double?,
-                        ),
-                ),
-                FoodAmount(
-                    quantity = next.next() as Double,
-                    portion =
-                        (next.next() as String?)?.let { FoodPortion(it, next.next() as Double) },
-                ),
+        fun restored(saved: List<*>): ListedFood {
+            val (ingredient, estimate, isDoubtful) = saved
+            return ListedFood(
+                restoredIngredient(ingredient as List<*>),
+                (estimate as List<*>?)?.let(::restoredIngredient),
+                isDoubtful as Boolean,
             )
         }
     }
 }
 
+/**
+ * The ingredients of a recipe or an entry while they are changed, or the foods of a meal that
+ * Claude described ([isMeal]).
+ */
+class IngredientsInput
+private constructor(
+    val isMeal: Boolean,
+    foods: List<ListedFood>,
+    isPicking: Boolean,
+    swapped: Int?,
+    edited: Int?,
+) {
+    constructor(
+        list: List<Ingredient>,
+        isMeal: Boolean,
+    ) : this(isMeal, list.map { ListedFood(it) }, false, null, null)
+
+    var foods by mutableStateOf(foods)
+
+    val list: List<Ingredient>
+        get() = foods.map { it.ingredient }
+
+    /** Whether a food is searched, to be added or to take the place of the [swapped] one. */
+    var isPicking by mutableStateOf(isPicking)
+        private set
+
+    var swapped by mutableStateOf(swapped)
+        private set
+
+    /** The place of the one in the sheet. */
+    var edited by mutableStateOf(edited)
+
+    /** Searches a food to add, or one for the place [swapped]. */
+    fun pick(swapped: Int? = null) {
+        this.swapped = swapped
+        edited = null
+        isPicking = true
+    }
+
+    fun stopPicking() {
+        isPicking = false
+        swapped = null
+    }
+
+    fun onPicked(new: Ingredient) {
+        val at = swapped
+        if (at == null) foods += ListedFood(new) else set(at, new)
+        stopPicking()
+    }
+
+    operator fun set(at: Int, new: Ingredient) {
+        foods = foods.mapIndexed { i, old -> if (i == at) old.copy(ingredient = new) else old }
+    }
+
+    fun remove(at: Int) {
+        edited = null
+        foods = foods.filterIndexed { i, _ -> i != at }
+    }
+
+    companion object {
+        val Saver =
+            listSaver<IngredientsInput, Any?>(
+                save = {
+                    val foods = ArrayList(it.foods.map(ListedFood::saved))
+                    listOf(it.isMeal, it.isPicking, it.swapped, it.edited, foods)
+                },
+                restore = { (isMeal, isPicking, swapped, edited, foods) ->
+                    IngredientsInput(
+                        isMeal as Boolean,
+                        (foods as List<*>).map { ListedFood.restored(it as List<*>) },
+                        isPicking as Boolean,
+                        swapped as Int?,
+                        edited as Int?,
+                    )
+                },
+            )
+    }
+}
+
+private fun Ingredient.saved(): ArrayList<Any?> {
+    val values = food.values
+    return arrayListOf(
+        food.id,
+        food.isOwn,
+        food.isProduct,
+        food.isRecipe,
+        food.isEstimate,
+        food.name,
+        food.base.name,
+        values.kcal,
+        values.protein,
+        values.carbs,
+        values.fat,
+        values.fibre,
+        values.sugar,
+        values.salt,
+        amount.quantity,
+        amount.portion?.name,
+        amount.portion?.size,
+    )
+}
+
+private fun restoredIngredient(saved: List<*>): Ingredient {
+    val next = saved.iterator()
+    return Ingredient(
+        Food(
+            id = next.next() as String,
+            isOwn = next.next() as Boolean,
+            isProduct = next.next() as Boolean,
+            isRecipe = next.next() as Boolean,
+            isEstimate = next.next() as Boolean,
+            name = next.next() as String,
+            base = FoodBase.valueOf(next.next() as String),
+            values =
+                FoodValues(
+                    kcal = next.next() as Double,
+                    protein = next.next() as Double,
+                    carbs = next.next() as Double,
+                    fat = next.next() as Double,
+                    fibre = next.next() as Double?,
+                    sugar = next.next() as Double?,
+                    salt = next.next() as Double?,
+                ),
+        ),
+        FoodAmount(
+            quantity = next.next() as Double,
+            portion = (next.next() as String?)?.let { FoodPortion(it, next.next() as Double) },
+        ),
+    )
+}
+
 /** Starts from [list], whatever it is later. */
 @Composable
-fun rememberIngredientsInput(list: List<Ingredient>): IngredientsInput =
-    rememberSaveable(saver = IngredientsInput.Saver) { IngredientsInput(list) }
+fun rememberIngredientsInput(
+    list: List<Ingredient>,
+    isMeal: Boolean = false,
+): IngredientsInput =
+    rememberSaveable(saver = IngredientsInput.Saver) { IngredientsInput(list, isMeal) }
 
 /**
  * The screen [content] with an [IngredientsCard], or the search for a food to add in its place.
- * What [content] has to keep meanwhile is remembered outside of it.
+ * What [content] has to keep meanwhile is remembered outside of it. The foods of a meal can also be
+ * swapped for others.
  */
 @Composable
 fun IngredientsEditor(
@@ -144,11 +234,10 @@ fun IngredientsEditor(
             core,
             finder,
             labels,
-            onPicked = {
-                input.list += it
-                input.isPicking = false
-            },
-            onClose = { input.isPicking = false },
+            input.isMeal,
+            swapped = input.swapped?.let { input.list[it] },
+            onPicked = input::onPicked,
+            onClose = input::stopPicking,
         )
         return
     }
@@ -158,14 +247,16 @@ fun IngredientsEditor(
     BackHandler { input.edited = null }
     IngredientSheet(
         core,
-        input.list[edited],
-        onChange = { new ->
-            input.list = input.list.mapIndexed { at, old -> if (at == edited) new else old }
-        },
-        onRemove = {
-            input.edited = null
-            input.list = input.list.filterIndexed { at, _ -> at != edited }
-        },
+        input.foods[edited],
+        onChange = { input[edited] = it },
+        onSwap =
+            if (input.isMeal) {
+                {
+                    input[edited] = it
+                    input.pick(swapped = edited)
+                }
+            } else null,
+        onRemove = { input.remove(edited) },
         onClose = { input.edited = null },
     )
 }
@@ -188,7 +279,7 @@ fun IngredientsCard(input: IngredientsInput, about: String) {
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                stringResource(R.string.ingredients),
+                stringResource(if (input.isMeal) R.string.describe_foods else R.string.ingredients),
                 color = Palette.muted,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -202,24 +293,28 @@ fun IngredientsCard(input: IngredientsInput, about: String) {
             )
         }
         Column {
-            input.list.forEachIndexed { at, ingredient ->
-                IngredientRow(ingredient) { input.edited = at }
+            input.foods.forEachIndexed { at, food ->
+                IngredientRow(food, input.isMeal) { input.edited = at }
             }
         }
-        TextButton({ input.isPicking = true }, contentPadding = PaddingValues()) {
+        TextButton({ input.pick() }, contentPadding = PaddingValues()) {
             Icon(
                 painterResource(R.drawable.ic_plus),
                 contentDescription = null,
                 Modifier.padding(end = Space.tight).size(IconSize.small),
             )
-            Text(stringResource(R.string.ingredient_add))
+            Text(
+                stringResource(if (input.isMeal) R.string.describe_add else R.string.ingredient_add)
+            )
         }
     }
 }
 
 @Composable
-private fun IngredientRow(ingredient: Ingredient, onClick: () -> Unit) {
+private fun IngredientRow(listed: ListedFood, isMeal: Boolean, onClick: () -> Unit) {
+    val ingredient = listed.ingredient
     val (food, amount) = ingredient
+    val text = LocalResources.current.amount(food.id, food.base, amount)
     val holds = remember(ingredient) { amountValues(food, amount) }
     Row(
         Modifier.fillMaxWidth()
@@ -232,10 +327,27 @@ private fun IngredientRow(ingredient: Ingredient, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(food.name, style = MaterialTheme.typography.bodyLarge)
             Text(
-                LocalResources.current.amount(food.id, food.base, amount),
+                if (isMeal) stringResource(R.string.food_meal_and_amount, text, food.sourceText())
+                else text,
                 color = Palette.muted,
                 style = MaterialTheme.typography.bodySmall,
             )
+            listed.estimate
+                ?.takeIf { listed.isMatched && it.food.name != food.name }
+                ?.let {
+                    Text(
+                        stringResource(R.string.describe_called, it.food.name),
+                        color = Palette.muted,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            if (listed.isDoubtful) {
+                Text(
+                    stringResource(R.string.describe_doubtful),
+                    color = Palette.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             MacroBar(
                 holds.shares,
                 Modifier.padding(top = Space.tight).width(ChartMark.barSmallWidth),

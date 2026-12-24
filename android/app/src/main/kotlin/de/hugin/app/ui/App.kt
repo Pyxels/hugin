@@ -32,6 +32,7 @@ import de.hugin.app.Garmin
 import de.hugin.app.HabitTimer
 import de.hugin.app.LabelReader
 import de.hugin.app.LogMessage
+import de.hugin.app.MealReader
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
 import de.hugin.app.ui.checkins.CheckInOnDay
@@ -45,6 +46,7 @@ import de.hugin.app.ui.food.AddSheet
 import de.hugin.app.ui.food.AdjustScreen
 import de.hugin.app.ui.food.AdjustedEntry
 import de.hugin.app.ui.food.BarcodeScreen
+import de.hugin.app.ui.food.DescribeScreen
 import de.hugin.app.ui.food.FoodEntrySheet
 import de.hugin.app.ui.food.FoodFormScreen
 import de.hugin.app.ui.food.FoodScreen
@@ -97,6 +99,8 @@ private sealed interface Screen : Serializable {
     data class AddFood(val meal: MealOnDay?) : Screen
 
     data class Barcode(val meal: MealOnDay) : Screen
+
+    data class Describe(val meal: MealOnDay) : Screen
 
     /**
      * [id] is null for a new food, which is that of a barcode with a [start]. Saving opens the
@@ -167,6 +171,7 @@ fun App(
     garmin: Garmin,
     claude: Claude,
     labelReader: LabelReader,
+    mealReader: MealReader,
     habitTimer: HabitTimer,
     reminders: CheckInReminders,
     habitToOpen: HabitOnDay?,
@@ -206,6 +211,7 @@ fun App(
             garmin,
             claude,
             labelReader,
+            mealReader,
             habitTimer,
             reminders,
             habitToOpen,
@@ -226,6 +232,7 @@ private fun Screens(
     garmin: Garmin,
     claude: Claude,
     labelReader: LabelReader,
+    mealReader: MealReader,
     habitTimer: HabitTimer,
     reminders: CheckInReminders,
     habitToOpen: HabitOnDay?,
@@ -235,6 +242,7 @@ private fun Screens(
 ) {
     val today = now.toLocalDate()
     val timer = rememberTimerControls(core, habitTimer, today)
+    val access by claude.state.collectAsStateWithLifecycle()
 
     var stack by rememberSaveable { mutableStateOf<List<Screen>>(listOf(Screen.Today)) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -313,6 +321,10 @@ private fun Screens(
             )
         )
     }
+    fun describe(meal: MealOnDay) {
+        mealReader.start()
+        open(Screen.Describe(meal))
+    }
     val openData = {
         backup.clear()
         open(Screen.YourData)
@@ -380,6 +392,7 @@ private fun Screens(
                     },
                     onFound = ::openFound,
                     onBarcode = { meal -> open(Screen.Barcode(meal)) },
+                    onDescribe = if (access?.hasKey == true) ::describe else null,
                     onNewFood = { meal -> open(Screen.FoodForm(null, meal)) },
                     onRecipes = { meal -> open(Screen.Recipes(meal)) },
                 )
@@ -390,6 +403,20 @@ private fun Screens(
                     onBack = back,
                     onFound = { openFound(it, screen.meal) },
                     onByHand = { code -> openForm(screen.meal, code?.let { ProductStart(it) }) },
+                )
+            is Screen.Describe ->
+                DescribeScreen(
+                    core = core,
+                    finder = productFinder,
+                    labels = labelReader,
+                    reader = mealReader,
+                    meal = screen.meal,
+                    today = today,
+                    onBack = back,
+                    onLogged = {
+                        back()
+                        foodLogger.offerUndo(it)
+                    },
                 )
             is Screen.FoodForm ->
                 FoodFormScreen(

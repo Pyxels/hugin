@@ -107,7 +107,7 @@ fun LogFoodSheet(
                 )
             }
         }
-        if (sheet.isDoubtful) Doubt { onEditFood(food.isRecipe) }
+        if (sheet.isDoubtful) Doubt(onCorrect = { onEditFood(food.isRecipe) })
         AmountFields(
             writer.state,
             food,
@@ -168,13 +168,16 @@ fun AdjustButton(amount: FoodAmount?, writer: SheetWriter, onAdjust: (FoodAmount
     }
 }
 
-/** The kcal of a product and its macros contradict each other. The button needs [onCorrect]. */
+/** The kcal of a food and its macros contradict each other. The button needs [onCorrect]. */
 @Composable
-fun Doubt(onCorrect: (() -> Unit)? = null) {
+fun Doubt(
+    text: String = stringResource(R.string.product_doubtful),
+    onCorrect: (() -> Unit)? = null,
+) {
     Surface(shape = MaterialTheme.shapes.small, color = Palette.track) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Space.card, vertical = Space.gap)) {
             Text(
-                stringResource(R.string.product_doubtful),
+                text,
                 style = MaterialTheme.typography.bodyMedium,
             )
             if (onCorrect != null) {

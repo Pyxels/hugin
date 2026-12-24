@@ -33,7 +33,7 @@ val Exception.claudeCost: Double
 fun claudeErrorText(error: Exception): String =
     (error as? BridgeException)?.text() ?: stringResource(R.string.claude_key_unreadable)
 
-/** Says what is sent, before the first photo. */
+/** Says what is sent, before the first photo or description. */
 @Composable
 fun ClaudeNote(onContinue: () -> Unit, onClose: () -> Unit) {
     AlertDialog(

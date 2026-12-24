@@ -1,6 +1,7 @@
 //! What every question to Claude needs: the check of a key, the model, the costs and the failures.
 
 use hugin_nutrition::claude::{self, Client, Failure, Model};
+use hugin_nutrition::describe::DescribeError;
 use hugin_nutrition::food::FoodError;
 use jiff::civil::Date;
 
@@ -46,18 +47,21 @@ impl Hugin {
 impl Hugin {
     /// Asks Claude one thing and notes what it cost, also when it failed. Returns the answer and
     /// its cost in dollars. The database is free meanwhile.
-    pub(crate) fn ask_claude<T>(
+    pub(crate) fn ask_claude<T, E: Into<DescribeError>>(
         &self,
         key: &str,
         model: ClaudeModel,
         today: Date,
-        ask: impl FnOnce(&Client) -> Result<T, Failure>,
+        ask: impl FnOnce(&Client) -> Result<T, E>,
     ) -> Result<(T, f64), BridgeError> {
         let client = Client::new(key, model.into());
         let answer = ask(&client);
         let cost = client.spent();
         claude::add_cost(&self.store(), today, cost).map_err(FoodError::from)?;
-        let answer = answer.map_err(|failure| failed(failure, cost))?;
+        let answer = answer.map_err(|error| match error.into() {
+            DescribeError::Food(error) => error.into(),
+            DescribeError::Failed(failure) => failed(failure, cost),
+        })?;
         Ok((answer, cost))
     }
 }

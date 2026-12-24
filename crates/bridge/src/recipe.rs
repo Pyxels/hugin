@@ -218,7 +218,7 @@ fn start(
     }
 }
 
-fn into_all<T, U: From<T>>(items: Vec<T>) -> Vec<U> {
+pub(crate) fn into_all<T, U: From<T>>(items: Vec<T>) -> Vec<U> {
     items.into_iter().map(Into::into).collect()
 }
 

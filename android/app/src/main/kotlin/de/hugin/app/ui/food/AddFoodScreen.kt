@@ -48,7 +48,7 @@ import java.time.LocalDateTime
 /**
  * Finds a food to log. Plus logs its last amount; the row, or Plus on a food without one, opens the
  * amount sheet with [onOpen]. Stays open for the next food. Without an [initialMeal], day and meal
- * follow the clock until one is picked.
+ * follow the clock until one is picked. Without [onDescribe] there is no key for it.
  */
 @Composable
 fun AddFoodScreen(
@@ -61,6 +61,7 @@ fun AddFoodScreen(
     onOpen: (id: String, MealOnDay) -> Unit,
     onFound: (FoodLookup, MealOnDay) -> Unit,
     onBarcode: (MealOnDay) -> Unit,
+    onDescribe: ((MealOnDay) -> Unit)?,
     onNewFood: (MealOnDay) -> Unit,
     onRecipes: (MealOnDay) -> Unit,
 ) {
@@ -77,12 +78,15 @@ fun AddFoodScreen(
         onAdd = { logger.add(it, meal, today, onAsk = { onOpen(it.id, meal) }) },
         onOpen = { onOpen(it.id, meal) },
         snackbarHost = { SnackbarHost(snackbar) },
+        ways =
+            listOfNotNull(
+                Way(R.drawable.ic_barcode, R.string.barcode) { onBarcode(meal) },
+                onDescribe?.let { Way(R.drawable.ic_camera, R.string.describe) { it(meal) } },
+                Way(R.drawable.ic_own_food, R.string.food_own) { onNewFood(meal) },
+                Way(R.drawable.ic_recipe, R.string.recipe) { onRecipes(meal) },
+            ),
         header = { Header(meal, today, onClose, onMeal = { picked = meal.copy(meal = it) }) },
-    ) {
-        Way(R.drawable.ic_barcode, stringResource(R.string.barcode)) { onBarcode(meal) }
-        Way(R.drawable.ic_own_food, stringResource(R.string.food_own)) { onNewFood(meal) }
-        Way(R.drawable.ic_recipe, stringResource(R.string.recipe)) { onRecipes(meal) }
-    }
+    )
 }
 
 /** The title opens the choice of the meal. */

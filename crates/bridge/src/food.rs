@@ -62,6 +62,8 @@ pub struct Food {
     /// Of Open Food Facts.
     pub is_product: bool,
     pub is_recipe: bool,
+    /// By Claude, for one meal.
+    pub is_estimate: bool,
     pub name: String,
     pub base: FoodBase,
     /// For 100 g, 100 ml or one portion.
@@ -97,6 +99,8 @@ pub struct FoundFood {
     /// Of Open Food Facts.
     pub is_product: bool,
     pub is_recipe: bool,
+    /// By Claude, for one meal.
+    pub is_estimate: bool,
     pub name: String,
     pub base: FoodBase,
     pub kcal: f64,
@@ -272,12 +276,7 @@ impl Hugin {
     /// The food as it is now, None once it is deleted. The form that changes it starts from it too.
     pub fn food_sheet(&self, id: FoodId) -> Result<Option<FoodSheet>, BridgeError> {
         let sheet = food::sheet(&self.store(), &id)?;
-        Ok(sheet.map(|sheet| FoodSheet {
-            is_doubtful: sheet.is_doubtful,
-            food: sheet.food.into(),
-            amount: sheet.amount.into(),
-            portions: sheet.portions.into_iter().map(Into::into).collect(),
-        }))
+        Ok(sheet.map(Into::into))
     }
 
     /// Returns the id of the entry, by which `delete_food_entry` undoes it.
@@ -464,6 +463,7 @@ impl From<food::Food> for Food {
             is_own: matches!(food.id, FoodId::Own(_)),
             is_product: matches!(food.id, FoodId::Off(_)),
             is_recipe: matches!(food.id, FoodId::Recipe(_)),
+            is_estimate: matches!(food.id, FoodId::Estimate(_)),
             id: food.id,
             name: food.name,
             base: food.base.into(),
@@ -529,6 +529,17 @@ impl From<FoodDraft> for food::Draft {
     }
 }
 
+impl From<food::Sheet> for FoodSheet {
+    fn from(sheet: food::Sheet) -> Self {
+        Self {
+            is_doubtful: sheet.is_doubtful,
+            food: sheet.food.into(),
+            amount: sheet.amount.into(),
+            portions: sheet.portions.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
 impl From<search::Found> for FoundFood {
     fn from(found: search::Found) -> Self {
         let food = found.food;
@@ -536,6 +547,7 @@ impl From<search::Found> for FoundFood {
             is_own: matches!(food.id, FoodId::Own(_)),
             is_product: matches!(food.id, FoodId::Off(_)),
             is_recipe: matches!(food.id, FoodId::Recipe(_)),
+            is_estimate: matches!(food.id, FoodId::Estimate(_)),
             id: food.id,
             name: food.name,
             base: food.base.into(),

@@ -1,6 +1,7 @@
 package de.hugin.app.ui.food
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,9 +44,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -55,6 +59,7 @@ import de.hugin.app.FoodLogger
 import de.hugin.app.LogMessage
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
+import de.hugin.app.Undoable
 import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.cardRow
@@ -73,7 +78,7 @@ private class Results(val text: String, val foods: List<FoundFood>)
 
 /**
  * Lists what [search] finds on the phone, then at Open Food Facts. A food opens with [onOpen]; Plus
- * is only there with [onAdd]. [ways] are the others to a food than the search.
+ * is only there with [onAdd].
  */
 @Composable
 fun FoodSearch(
@@ -82,9 +87,9 @@ fun FoodSearch(
     search: (Hugin, String) -> List<FoundFood>,
     onAdd: ((FoundFood) -> Unit)?,
     onOpen: (FoundFood) -> Unit,
+    ways: List<Way>,
     snackbarHost: @Composable () -> Unit = {},
     header: @Composable () -> Unit,
-    ways: @Composable RowScope.() -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
     val results = core.query(text) { Results(text, search(it, text)) }?.value
@@ -111,13 +116,7 @@ fun FoodSearch(
                         bottom = Space.screen,
                     ),
             ) {
-                item {
-                    Row(
-                        Modifier.padding(bottom = Space.gap).height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(Space.gap),
-                        content = ways,
-                    )
-                }
+                item { Ways(ways) }
                 val isSearch = results.text.isNotBlank()
                 item {
                     if (results.foods.isEmpty()) {
@@ -186,22 +185,27 @@ fun LogMessages(logger: FoodLogger, snackbar: SnackbarHostState) {
                     message.name,
                     resources.amount(message.food, message.base, message.amount),
                 )
+            is LogMessage.LoggedMeal ->
+                pluralStringResource(
+                    R.plurals.describe_logged,
+                    message.entryIds.size,
+                    message.entryIds.size,
+                    stringResource(message.meal.label),
+                )
             is LogMessage.Refused -> message.error.text()
         }
     val undo =
         when {
-            message !is LogMessage.Logged -> null
+            message !is Undoable -> null
             // Undo leaves the recipe as it is now.
-            message.updatedRecipe -> stringResource(R.string.adjust_undo)
+            message is LogMessage.Logged && message.updatedRecipe ->
+                stringResource(R.string.adjust_undo)
             else -> stringResource(R.string.food_undo)
         }
     LaunchedEffect(message) {
         val result = snackbar.showSnackbar(text, undo, duration = SnackbarDuration.Long)
-        if (result == SnackbarResult.ActionPerformed && message is LogMessage.Logged) {
-            logger.undo(message)
-        } else {
-            logger.clear(message)
-        }
+        if (result == SnackbarResult.ActionPerformed && message is Undoable) logger.undo(message)
+        else logger.clear(message)
     }
 }
 
@@ -252,17 +256,49 @@ private fun SearchField(text: String, onChange: (String) -> Unit) {
     }
 }
 
+/** Another way to a food than the search. */
+class Way(@param:DrawableRes val icon: Int, @param:StringRes val text: Int, val onClick: () -> Unit)
+
+private const val WAYS = 4
+
+/** The least width of the screen, in dp at normal font size, for all [WAYS] in one row. */
+private const val WAYS_WIDTH = 360
+
 @Composable
-fun RowScope.Way(@DrawableRes icon: Int, text: String, onClick: () -> Unit) {
-    HuginCard(Modifier.weight(1f).fillMaxHeight(), onClick, PaddingValues(Space.gap)) {
+private fun Ways(ways: List<Way>) {
+    val density = LocalDensity.current
+    val width = LocalWindowInfo.current.containerSize.width / density.density / density.fontScale
+    val isTight = ways.size == WAYS && width < WAYS_WIDTH
+    Column(
+        Modifier.padding(bottom = Space.gap),
+        verticalArrangement = Arrangement.spacedBy(Space.gap),
+    ) {
+        ways.chunked(if (isTight) WAYS / 2 else WAYS).forEach { row ->
+            Row(
+                Modifier.height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(Space.gap),
+            ) {
+                row.forEach { WayCard(it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.WayCard(way: Way) {
+    HuginCard(
+        Modifier.weight(1f).fillMaxHeight(),
+        way.onClick,
+        PaddingValues(horizontal = Space.tight, vertical = Space.gap),
+    ) {
         Icon(
-            painterResource(icon),
+            painterResource(way.icon),
             contentDescription = null,
             Modifier.align(Alignment.CenterHorizontally).size(IconSize.circleSmall),
             tint = Palette.accent,
         )
         Text(
-            text,
+            stringResource(way.text),
             Modifier.align(Alignment.CenterHorizontally),
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.labelLarge,
@@ -354,15 +390,7 @@ fun FoodRow(
 /** BLS · per 100 g · last 60 g. The last amount is what Plus logs. */
 @Composable
 private fun FoundFood.source(): String {
-    val from =
-        stringResource(
-            when {
-                isOwn -> R.string.food_own
-                isRecipe -> R.string.recipe
-                isProduct -> R.string.food_source_products
-                else -> R.string.food_source_bls
-            }
-        )
+    val from = sourceText(isOwn, isRecipe, isProduct, isEstimate)
     val per = stringResource(if (base == FoodBase.PORTION) base.unit else base.label)
     val last = last ?: return stringResource(R.string.food_source, from, per)
     return stringResource(

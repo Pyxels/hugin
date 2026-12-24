@@ -19,6 +19,7 @@ class HuginApp : Application(), CameraXConfig.Provider {
     val garmin by lazy { Garmin(this, core) }
     val claude by lazy { Claude(this, core) }
     val labelReader by lazy { LabelReader(claude) }
+    val mealReader by lazy { MealReader(claude, core) }
 
     /** Only the back camera: to look for others makes the first start slow. */
     override fun getCameraXConfig(): CameraXConfig =

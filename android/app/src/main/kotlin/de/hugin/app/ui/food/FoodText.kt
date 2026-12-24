@@ -6,6 +6,7 @@ import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import de.hugin.app.R
 import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.Palette
@@ -71,6 +72,26 @@ fun OtherDay(day: LocalDate) {
         style = MaterialTheme.typography.bodySmall,
     )
 }
+
+/** Where the values of a food come from. */
+@Composable
+fun sourceText(
+    isOwn: Boolean,
+    isRecipe: Boolean,
+    isProduct: Boolean,
+    isEstimate: Boolean,
+): String =
+    stringResource(
+        when {
+            isOwn -> R.string.food_own
+            isRecipe -> R.string.recipe
+            isProduct -> R.string.food_source_products
+            isEstimate -> R.string.food_source_estimate
+            else -> R.string.food_source_bls
+        }
+    )
+
+@Composable fun Food.sourceText(): String = sourceText(isOwn, isRecipe, isProduct, isEstimate)
 
 /** 150 g */
 private fun Resources.size(base: FoodBase, size: Double): String =

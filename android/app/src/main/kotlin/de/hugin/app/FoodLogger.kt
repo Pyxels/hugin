@@ -7,6 +7,7 @@ import de.hugin.bridge.BridgeException
 import de.hugin.bridge.FoodAmount
 import de.hugin.bridge.FoodBase
 import de.hugin.bridge.Hugin
+import de.hugin.bridge.Meal
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
@@ -24,10 +25,15 @@ sealed interface LogMessage {
         val amount: FoodAmount,
         val entryId: String,
         val updatedRecipe: Boolean = false,
-    ) : LogMessage
+    ) : Undoable
+
+    /** Several foods at once. */
+    class LoggedMeal(val meal: Meal, val entryIds: List<String>) : Undoable
 
     class Refused(val error: BridgeException) : LogMessage
 }
+
+sealed interface Undoable : LogMessage
 
 /** Logs foods with one tap and undoes it. Outlives the activity, so no tap is lost with it. */
 class FoodLogger(private val core: Core) {
@@ -62,13 +68,16 @@ class FoodLogger(private val core: Core) {
         }
     }
 
-    /** Offers to undo what a sheet logged. */
-    fun offerUndo(logged: LogMessage.Logged) {
+    /** Offers to undo what a sheet or another screen logged. */
+    fun offerUndo(logged: Undoable) {
         message = logged
     }
 
-    fun undo(logged: LogMessage.Logged) {
-        core.send { it.deleteFoodEntry(logged.entryId) }
+    fun undo(logged: Undoable) {
+        when (logged) {
+            is LogMessage.Logged -> core.send { it.deleteFoodEntry(logged.entryId) }
+            is LogMessage.LoggedMeal -> core.send { it.deleteFoodEntries(logged.entryIds) }
+        }
         clear(logged)
     }
 

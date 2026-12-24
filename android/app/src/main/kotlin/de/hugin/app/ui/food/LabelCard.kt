@@ -107,8 +107,8 @@ fun LabelCard(
 }
 
 @Composable
-private fun Waiting(onCancel: () -> Unit) {
-    Line(stringResource(R.string.label_reading))
+fun Waiting(onCancel: () -> Unit, @StringRes text: Int = R.string.label_reading) {
+    Line(stringResource(text))
     LinearProgressIndicator(Modifier.fillMaxWidth())
     TextButton(onCancel, Modifier.fillMaxWidth().heightIn(min = Space.touchTarget)) {
         Text(stringResource(R.string.cancel))
@@ -150,7 +150,7 @@ private fun HeldBack(base: FoodBase, typed: FoodBase, onReplace: () -> Unit) {
 }
 
 @Composable
-private fun PhotographButton(@StringRes text: Int, onClick: () -> Unit) {
+fun PhotographButton(@StringRes text: Int, onClick: () -> Unit) {
     OutlinedButton(onClick, Modifier.fillMaxWidth().heightIn(min = Space.touchTarget)) {
         PhotographText(text)
     }
@@ -164,7 +164,7 @@ private fun PhotographText(@StringRes text: Int) {
 }
 
 @Composable
-private fun Line(text: String, isError: Boolean = false) {
+fun Line(text: String, isError: Boolean = false) {
     Text(
         text,
         Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -174,9 +174,9 @@ private fun Line(text: String, isError: Boolean = false) {
 }
 
 @Composable
-private fun Cost(dollars: Double) {
+fun Cost(dollars: Double, @StringRes text: Int = R.string.label_cost) {
     Text(
-        stringResource(R.string.label_cost, costText(dollars)),
+        stringResource(text, costText(dollars)),
         color = Palette.muted,
         style = MaterialTheme.typography.bodySmall,
     )
