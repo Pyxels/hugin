@@ -1,14 +1,7 @@
 package de.hugin.app.ui.settings
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,22 +9,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Claude
+import de.hugin.app.ClaudeKey
 import de.hugin.app.ClaudeState
 import de.hugin.app.Core
 import de.hugin.app.NewKey
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.About
-import de.hugin.app.ui.components.DeleteButton
-import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.PillFlow
 import de.hugin.app.ui.costText
-import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.ClaudeCosts
 import de.hugin.bridge.ClaudeModel
 import java.time.LocalDate
@@ -67,14 +57,21 @@ fun ClaudeScreen(
 /** Who reads labels and meals, and who is the coach. */
 private class Models(val reading: ClaudeModel, val coach: ClaudeModel)
 
-/** The model, or what is wrong with the key, for the list of the settings. */
+/**
+ * That it is connected and what it cost this month, or what is wrong with the key, for the list of
+ * the settings.
+ */
 @Composable
-fun claudeLine(state: ClaudeState, model: ClaudeModel): GroupLine =
-    when {
-        state.isKeyUnreadable ->
+fun claudeLine(state: ClaudeState, costs: ClaudeCosts): GroupLine =
+    when (state.key) {
+        ClaudeKey.UNREADABLE ->
             GroupLine(stringResource(R.string.key_line_unreadable), isError = true)
-        state.hasKey -> GroupLine(stringResource(model.label), isError = false)
-        else -> GroupLine(stringResource(R.string.claude_no_key), isError = false)
+        ClaudeKey.STORED ->
+            GroupLine(
+                stringResource(R.string.claude_line, costText(costs.month)),
+                isError = false,
+            )
+        ClaudeKey.NONE -> GroupLine(stringResource(R.string.claude_no_key), isError = false)
     }
 
 @Composable
@@ -92,8 +89,10 @@ private fun Cards(
         claude.clearNewKey()
         entering = true
     }
-    KeyCard(state, onEnter, onRemove = claude::removeKey)
-    if (state.hasKey) {
+    val hasKey = state.key != ClaudeKey.NONE
+    if (!hasKey) NoKeyCard(onEnter)
+    else {
+        KeyRow(state.key == ClaudeKey.UNREADABLE, onEnter, onRemove = claude::removeKey)
         ModelCard(R.string.claude_model, models.reading, { it.about }) { model ->
             core.send { it.setClaudeModel(model) }
         }
@@ -106,14 +105,13 @@ private fun Cards(
         stringResource(R.string.coach_page_line),
         onOpenAbout,
     )
-    if (state.hasKey || costs.total > 0) CostCard(costs)
+    if (hasKey || costs.total > 0) CostCard(costs)
     if (entering && state.newKey == NewKey.Saved) entering = false
     if (entering) {
         KeySheet(
-            stringResource(R.string.claude_key),
-            stringResource(R.string.claude_key_workspace),
             stringResource(R.string.claude_key_checking),
             state.newKey,
+            KeySite.Claude.takeIf { hasKey },
             onSave = claude::save,
             onClose = {
                 entering = false
@@ -124,43 +122,37 @@ private fun Cards(
 }
 
 @Composable
-private fun KeyCard(state: ClaudeState, onEnter: () -> Unit, onRemove: () -> Unit) {
-    var removing by rememberSaveable { mutableStateOf(false) }
+private fun NoKeyCard(onEnter: () -> Unit) {
     HuginCard {
-        Text(
-            stringResource(if (state.hasKey) R.string.claude_connected else R.string.claude_no_key),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        if (state.isKeyUnreadable) ProblemText(stringResource(R.string.claude_key_unreadable))
-        About(
-            stringResource(if (state.hasKey) R.string.key_about else R.string.claude_no_key_about)
-        )
-        if (state.hasKey) {
-            Row(
-                Modifier.padding(top = Space.gap),
-                horizontalArrangement = Arrangement.spacedBy(Space.gap),
-            ) {
-                DeleteButton(stringResource(R.string.key_remove)) { removing = true }
-                OutlinedButton(onEnter, Modifier.weight(1f).heightIn(min = Space.touchTarget)) {
-                    Text(stringResource(R.string.key_new))
-                }
-            }
-        } else {
-            Button(
-                onEnter,
-                Modifier.padding(top = Space.gap).fillMaxWidth().heightIn(min = Space.touchTarget),
-            ) {
-                Text(stringResource(R.string.key_enter))
-            }
-        }
+        Text(stringResource(R.string.claude_no_key), style = MaterialTheme.typography.titleMedium)
+        About(stringResource(R.string.claude_no_key_about))
+        KeySteps(KeySite.Claude, onPaste = onEnter)
     }
-    if (removing) {
-        DeleteDialog(
-            stringResource(R.string.claude_key_remove_question),
-            onDelete = onRemove,
-            onClose = { removing = false },
-            action = stringResource(R.string.key_remove),
-        )
+}
+
+@Composable
+private fun KeyRow(isUnreadable: Boolean, onEnter: () -> Unit, onRemove: () -> Unit) {
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    GroupRow(
+        stringResource(R.string.key),
+        stringResource(
+            if (isUnreadable) R.string.key_line_unreadable else R.string.claude_connected
+        ),
+        onClick = { isOpen = true },
+        isError = isUnreadable,
+    )
+    if (isOpen) {
+        KeyOptionsSheet(
+            R.string.claude_key_remove_question,
+            onNew = {
+                isOpen = false
+                onEnter()
+            },
+            onRemove = onRemove,
+            onClose = { isOpen = false },
+        ) {
+            if (isUnreadable) About(stringResource(R.string.claude_key_unreadable))
+        }
     }
 }
 

@@ -42,6 +42,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.hugin.app.ClaudeKey
 import de.hugin.app.ClaudeState
 import de.hugin.app.Coach
 import de.hugin.app.Core
@@ -179,7 +180,8 @@ fun Chat(
                             HuginCard(
                                 onClick = {
                                     onDraft(Draft(text, ready))
-                                    if (access?.hasKey == false) actions.onOpenClaude()
+                                    if (access != null && access.key != ClaudeKey.STORED)
+                                        actions.onOpenClaude()
                                 },
                                 contentPadding =
                                     PaddingValues(horizontal = Space.card, vertical = Space.gap),
@@ -194,7 +196,7 @@ fun Chat(
                         shown.conversation,
                         isAsking,
                         today,
-                        ask.takeIf { access?.hasKey == true },
+                        ask.takeIf { access?.key == ClaudeKey.STORED },
                         actions.onNew,
                     )
                 }
@@ -327,13 +329,16 @@ private fun Composer(
     val modifier =
         Modifier.fillMaxWidth()
             .padding(start = Space.screen, end = Space.screen, bottom = Space.screen)
-    if (!access.hasKey) {
+    val missing =
+        when (access.key) {
+            ClaudeKey.NONE -> R.string.coach_no_key
+            ClaudeKey.UNREADABLE -> R.string.claude_key_unreadable
+            ClaudeKey.STORED -> null
+        }
+    if (missing != null) {
         HuginCard(modifier) {
             Text(
-                stringResource(
-                    if (access.isKeyUnreadable) R.string.claude_key_unreadable
-                    else R.string.coach_no_key
-                ),
+                stringResource(missing),
                 style = MaterialTheme.typography.bodyMedium,
             )
             Button(

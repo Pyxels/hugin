@@ -17,13 +17,13 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 
 /**
- * Picks a day from the [first] up to the [last], if there are any. The Material picker counts in
- * UTC days.
+ * Picks a day from the [first] up to the [last], if there are any. Without a [day] none is selected
+ * at first. The Material picker counts in UTC days.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DayPicker(
-    day: LocalDate,
+    day: LocalDate?,
     last: LocalDate?,
     onPick: (LocalDate) -> Unit,
     onClose: () -> Unit,
@@ -35,18 +35,20 @@ fun DayPicker(
         }
     val state =
         rememberDatePickerState(
-            initialSelectedDateMillis = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            initialSelectedDateMillis =
+                day?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
             selectableDates = selectable,
         )
     DatePickerDialog(
         onClose,
         confirmButton = {
-            TextButton({
-                state.selectedDateMillis?.let {
-                    onPick(utcDay(it))
-                }
-                onClose()
-            }) {
+            TextButton(
+                {
+                    state.selectedDateMillis?.let { onPick(utcDay(it)) }
+                    onClose()
+                },
+                enabled = state.selectedDateMillis != null,
+            ) {
                 Text(stringResource(R.string.ok))
             }
         },

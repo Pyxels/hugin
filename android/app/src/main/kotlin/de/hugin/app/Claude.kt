@@ -20,15 +20,21 @@ private const val KEY = "claude.key"
 private const val NOTE_SEEN = "claude.note_seen"
 private const val COACH_NOTE_SEEN = "claude.coach_note_seen"
 
+/** What this phone has of a key. */
+enum class ClaudeKey {
+    NONE,
+    /** The phone cannot decrypt the stored one. */
+    UNREADABLE,
+    STORED,
+}
+
 data class ClaudeState(
     /** What asks Claude is only shown with one. */
-    val hasKey: Boolean,
+    val key: ClaudeKey,
     /** Whether the user knows what is sent. */
     val isNoteSeen: Boolean,
     /** The same for the coach, who gets much more. */
     val isCoachNoteSeen: Boolean,
-    /** Whether the phone could not decrypt the stored key. */
-    val isKeyUnreadable: Boolean = false,
     val newKey: NewKey? = null,
 )
 
@@ -51,21 +57,18 @@ class Claude(private val context: Context, private val core: Core) {
     }
 
     private suspend fun load() {
-        var isUnreadable = false
-        val hasKey =
+        val key =
             try {
-                secrets.read(KEY) != null
+                if (secrets.read(KEY) == null) ClaudeKey.NONE else ClaudeKey.STORED
             } catch (_: SecretUnreadable) {
-                isUnreadable = true
-                false
+                ClaudeKey.UNREADABLE
             }
         _state.value =
             withContext(Dispatchers.IO) {
                 ClaudeState(
-                    hasKey,
+                    key,
                     isNoteSeen = settings.getBoolean(NOTE_SEEN, false),
                     isCoachNoteSeen = settings.getBoolean(COACH_NOTE_SEEN, false),
-                    isUnreadable,
                 )
             }
     }
@@ -74,14 +77,16 @@ class Claude(private val context: Context, private val core: Core) {
     suspend fun <T> ask(call: (hugin: Hugin, key: String) -> T): T {
         val key =
             try {
-                secrets.read(KEY).orEmpty()
+                secrets.read(KEY)
             } catch (e: SecretUnreadable) {
                 currentCoroutineContext().ensureActive()
-                change { it.copy(isKeyUnreadable = true) }
+                change { it.copy(key = ClaudeKey.UNREADABLE) }
                 throw e
             }
+        // It may have been unreadable before.
+        if (key != null) change { it.copy(key = ClaudeKey.STORED) }
         return try {
-            core.writeOverNetwork { call(it, key) }
+            core.writeOverNetwork { call(it, key.orEmpty()) }
         } catch (e: BridgeException) {
             currentCoroutineContext().ensureActive()
             throw e
@@ -105,8 +110,7 @@ class Claude(private val context: Context, private val core: Core) {
             withContext(NonCancellable) {
                 val isStored = secrets.write(mapOf(KEY to key.trim()))
                 change {
-                    if (isStored)
-                        it.copy(hasKey = true, isKeyUnreadable = false, newKey = NewKey.Saved)
+                    if (isStored) it.copy(key = ClaudeKey.STORED, newKey = NewKey.Saved)
                     else it.copy(newKey = NewKey.Refused(null))
                 }
             }
@@ -126,7 +130,7 @@ class Claude(private val context: Context, private val core: Core) {
             // It may be storing its key already.
             check?.join()
             val isRemoved = secrets.write(mapOf(KEY to null))
-            if (isRemoved) change { it.copy(hasKey = false, isKeyUnreadable = false) }
+            if (isRemoved) change { it.copy(key = ClaudeKey.NONE) }
         }
     }
 

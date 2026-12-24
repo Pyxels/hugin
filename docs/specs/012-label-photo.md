@@ -8,7 +8,7 @@ Claude reads the nutrition table of a package and fills in the own-food form.
 
 ## Behaviour
 
-- Settings gets a Claude section: API key, checked on saving, stored encrypted and never shown again, the model (Sonnet 5.6 as default, Opus 5.6 or Haiku 5.5), and remove key. Without a key the photo buttons and the model are hidden, and the costs while there are none.
+- Settings gets a Claude section: three steps to a key with a link to the page of the keys, API key, checked on saving, stored encrypted and never shown again, the model (Sonnet 5.6 as default, Opus 5.6 or Haiku 5.5), and remove key. Without a key the photo buttons and the model are hidden, and the costs while there are none.
 - "Photograph label" is on the own-food form, also when a barcode was not found or a product is corrected.
 - The photo is scaled down, stripped of its metadata and sent to the Claude API with nothing about the user. The first use says so. It is only ever in memory, and gone when the form closes or Android ends the app; the form then says so.
 - Claude returns name, base, serving and the values of the form. What it cannot read stays empty. What the user typed stays, also the name of a product; if that is for another base, the label fills in nothing until a tap replaces all values or the user picks the label's base. The serving becomes a portion. Everything can be edited, and nothing is saved without Save.

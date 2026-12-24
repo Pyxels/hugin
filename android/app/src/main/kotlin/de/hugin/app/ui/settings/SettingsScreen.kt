@@ -53,8 +53,8 @@ fun SettingsScreen(
     val access by garmin.state.collectAsStateWithLifecycle()
     val garminLine = access?.let { garminLine(core, it, today) }
     val claudeState by claude.state.collectAsStateWithLifecycle()
-    val model = core.query { it.claudeModel() }?.value
-    val claudeLine = claudeState?.let { state -> model?.let { claudeLine(state, it) } }
+    val costs = core.query(today) { it.claudeCosts(today) }?.value
+    val claudeLine = claudeState?.let { state -> costs?.let { claudeLine(state, it) } }
     val targets = core.query(today) { it.targetsScreen(today) }?.value
     val reminders = core.query { it.reminderSettings() }?.value
     GroupScreen(

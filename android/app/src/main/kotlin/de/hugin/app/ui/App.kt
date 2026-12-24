@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Backup
 import de.hugin.app.CheckInReminders
 import de.hugin.app.Claude
+import de.hugin.app.ClaudeKey
 import de.hugin.app.Coach
 import de.hugin.app.Core
 import de.hugin.app.FoodLogger
@@ -496,7 +497,7 @@ private fun Screens(
                             },
                             onFound = ::openFound,
                             onBarcode = { open(Screen.Barcode) },
-                            onDescribe = if (access?.hasKey == true) ::describe else null,
+                            onDescribe = if (access?.key == ClaudeKey.STORED) ::describe else null,
                             onNewFood = { name -> open(Screen.FoodForm(null, name = name)) },
                             onRecipes = { open(Screen.Recipes) },
                             onPlate = { open(Screen.Plate(it)) },

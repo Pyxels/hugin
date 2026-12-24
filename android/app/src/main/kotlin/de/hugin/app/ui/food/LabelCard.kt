@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.hugin.app.ClaudeKey
 import de.hugin.app.LabelReader
 import de.hugin.app.R
 import de.hugin.app.ui.ClaudeNote
@@ -67,7 +68,7 @@ fun LabelCard(
 ) {
     val access by labels.claude.state.collectAsStateWithLifecycle()
     var isAsking by rememberSaveable { mutableStateOf(false) }
-    val state = access?.takeIf { it.hasKey } ?: return
+    val state = access?.takeIf { it.key != ClaudeKey.NONE } ?: return
     val photograph = { if (state.isNoteSeen) onPhotograph() else isAsking = true }
     val request = labels.request
     val label = status.label

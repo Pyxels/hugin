@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Claude
+import de.hugin.app.ClaudeKey
 import de.hugin.app.Core
 import de.hugin.app.Garmin
 import de.hugin.app.R
@@ -89,7 +90,8 @@ fun HealthScreen(
             return@Scaffold
         // It needs a key, so it does not nag without one.
         val asksForReview =
-            isReviewDue?.and(claudeState?.hasKey ?: return@Scaffold) ?: return@Scaffold
+            isReviewDue?.and((claudeState ?: return@Scaffold).key == ClaudeKey.STORED)
+                ?: return@Scaffold
         val hasKey = state.expiresOn != null
         val (day, screen, planToday) = loaded
         val (plan, easier) = planToday
