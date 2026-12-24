@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,7 +42,9 @@ fun HuginSheet(
     footer: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    ModalBottomSheet(onClose, sheetState = state) {
+    // Inside the sheet this inset would change its height near the top of the screen. After a drag
+    // it would then count as still moving, and take no taps.
+    ModalBottomSheet(onClose, Modifier.statusBarsPadding(), sheetState = state) {
         Column(
             Modifier.weight(1f, fill = false)
                 .fillMaxWidth()
