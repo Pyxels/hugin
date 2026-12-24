@@ -11,12 +11,12 @@ use jiff::civil::Date;
 use rusqlite::Connection;
 use uuid::Uuid;
 
-use crate::TrainingError;
 use crate::activity::{Activity, activities, whole_minutes};
 use crate::fill::{CLIMB_STEP, MINUTES_STEP};
 use crate::load::{EasyShare, easy_share, is_mostly_above_easy};
 use crate::plan::{Kind, Plan, WORKOUTS, Workout, WorkoutDraft, monday_of, sunday_of};
 use crate::view::share;
+use crate::{Number, TrainingError};
 
 named!(
     /// How a workout was done, as the user said.
@@ -121,6 +121,8 @@ pub struct Progress {
     /// of the week. For the longest day, the longest one with such a workout, together with what is
     /// done on it.
     pub planned: u32,
+    /// Both together, or for the longest day the longest there will be.
+    pub total: u32,
     /// Of the target, at most 1 and 0 if it is not known. None without a target.
     pub done_share: Option<f64>,
     /// How much further what is planned leads. Both together are at most 1.
@@ -159,6 +161,34 @@ pub struct WorkoutSheet {
     pub choices: Vec<Choice>,
     /// It is not done and not in days to come.
     pub can_be_marked: bool,
+    /// What was measured beside what was planned, of those both have.
+    pub measures: Vec<Measure>,
+}
+
+/// The shares are of one bar, which the larger one nearly fills.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Measure {
+    pub number: Number,
+    pub done: u32,
+    pub planned: u32,
+    pub done_share: f64,
+    pub planned_share: f64,
+}
+
+impl Measure {
+    const FILLED: f64 = 0.95;
+
+    fn new(number: Number, done: Option<u32>, planned: Option<u32>) -> Option<Self> {
+        let (done, planned) = (done?, planned.filter(|planned| *planned > 0)?);
+        let part = |value| Self::FILLED * f64::from(value) / f64::from(done.max(planned));
+        Some(Self {
+            number,
+            done,
+            planned,
+            done_share: part(done),
+            planned_share: part(planned),
+        })
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -242,14 +272,26 @@ pub fn workout_sheet(
         return Ok(None);
     };
     let day = workout.draft.day;
+    let is_taken = |activity: &Activity| completing.values().any(|used| used.id == activity.id);
     let in_week = actual.activities.iter();
     let mut in_week: Vec<_> = in_week
         .filter(|a| monday_of(a.day) == monday_of(day))
         .filter(|a| completing.get(id).is_none_or(|used| used.id != a.id))
+        // Nobody looks for what is not done yet at what another one has.
+        .filter(|a| !matches!(outcome, Outcome::Ahead) || !is_taken(a))
         .collect();
     in_week.sort_by_key(|a| a.day != day);
-    let is_taken = |activity: &Activity| completing.values().any(|used| used.id == activity.id);
+    let activity = completing.get(id);
+    let measures = activity.into_iter().flat_map(|done| {
+        let planned = &workout.draft;
+        [
+            Measure::new(Number::WorkoutMinutes, done.minutes(), planned.minutes),
+            Measure::new(Number::WorkoutDistance, done.distance(), planned.distance),
+            Measure::new(Number::WorkoutClimb, done.climb(), planned.climb),
+        ]
+    });
     Ok(Some(WorkoutSheet {
+        measures: measures.flatten().collect(),
         by_hand: actual.by_hand.get(id).copied(),
         is_corrected: matches!(actual.by_hand.get(id), Some(ByHand::Activity(_)))
             || actual.refused.contains_key(id),
@@ -666,15 +708,15 @@ impl Actual {
             .collect()
     }
 
-    /// The minutes on foot done in a week that is over. None if nothing is known of it.
-    pub fn past_minutes(
+    /// The minutes on foot done in a week that has begun. None if nothing is known of it.
+    pub fn minutes_done(
         &self,
         monday: Date,
         workouts: &[Workout],
         completing: &Completing<'_>,
         today: Date,
     ) -> Option<u32> {
-        if sunday_of(monday) >= today {
+        if monday > today {
             return None;
         }
         let efforts = self.efforts(monday, workouts, completing, today);
@@ -705,6 +747,7 @@ fn progress(target: Option<u32>, done: Option<u32>, planned: u32, total: u32) ->
         target,
         done,
         planned,
+        total,
         done_share,
         planned_share: share_of(total)
             .zip(done_share)
@@ -1510,7 +1553,14 @@ mod tests {
                 .map(|c| c.activity.id)
         };
         assert!(!ids(&other).any(|id| id == 2));
-        let shown = sheet(&run, day(1)).unwrap();
+        assert!(
+            !sheet(&run, day(1))
+                .unwrap()
+                .choices
+                .iter()
+                .any(|c| c.is_taken)
+        );
+        let shown = sheet(&run, day(2)).unwrap();
         assert!(
             shown
                 .choices
@@ -1523,7 +1573,7 @@ mod tests {
     }
 
     #[test]
-    fn all_weeks_show_what_was_done_in_those_that_are_over() {
+    fn all_weeks_show_what_was_done_until_now() {
         let store = store();
         add_weeks(&store, &[day(-14), day(-7), MONDAY]);
         let long = add_workout(&store, planned(-3, Kind::Run, 100));
@@ -1537,10 +1587,11 @@ mod tests {
             weeks.collect::<Vec<_>>()
         };
         let nothing = (None, None, None);
-        assert_eq!(shown(day(0)), [nothing, (Some(100), None, None), nothing]);
+        let now = (None, Some(200), Some(1.0));
+        assert_eq!(shown(day(0)), [nothing, (Some(100), None, None), now]);
         publish(&store, &done(2, day(-3), "running", 150, 0));
-        let over = (Some(100), Some(150), Some(1.0));
-        assert_eq!(shown(day(0)), [nothing, over, nothing]);
+        let over = (Some(100), Some(150), Some(0.75));
+        assert_eq!(shown(day(0)), [nothing, over, now]);
         // One without an activity is known to be empty once Garmin has all its days.
         upload(&store, day(-8));
         assert_eq!(shown(day(0))[0], nothing);
@@ -1548,6 +1599,6 @@ mod tests {
         assert_eq!(shown(day(0))[0], (None, Some(0), Some(0.0)));
         activity::withdraw(store.conn(), 2).unwrap();
         put_right(&store, &long, Correction::Mark);
-        assert_eq!(shown(day(0))[1], (Some(100), Some(100), Some(1.0)));
+        assert_eq!(shown(day(0))[1], (Some(100), Some(100), Some(0.5)));
     }
 }

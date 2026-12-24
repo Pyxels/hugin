@@ -14,6 +14,11 @@ pub struct PlanColumn {
     pub race: Option<String>,
     pub time_off: Option<String>,
     pub note: Option<String>,
+    /// Of what is planned and done together, else of what was missed or skipped. None if nothing
+    /// says a time.
+    pub minutes: Option<u32>,
+    /// The distance of the same ones, while nothing says a time.
+    pub metres: Option<u32>,
 }
 
 #[derive(uniffi::Record)]
@@ -23,11 +28,15 @@ pub struct PlanColumnPart {
     pub kind: PlanWorkoutKind,
     pub is_hard: bool,
     pub is_race: bool,
+    /// Whether it is called a long one.
+    pub is_long: bool,
     pub state: PlanPartState,
     /// As done, else as planned.
     pub minutes: u32,
     /// The plan says no time, and `minutes` only gives it a height.
     pub is_guess: bool,
+    /// The planned distance, while `minutes` is a guess.
+    pub metres: Option<u32>,
     /// Its height, 0 to 1 of the highest column on the screen.
     pub share: f64,
     /// How much of `share`, at its top, was moved here from missed ones.
@@ -54,6 +63,12 @@ pub fn plan_typical_columns(week: PlanTypicalWeekDraft, monday: Date) -> Vec<Pla
     columns.into_iter().map(Into::into).collect()
 }
 
+/// The time on foot of a usual week as it is being edited. Reads no data either.
+#[uniffi::export]
+pub fn plan_typical_minutes(week: PlanTypicalWeekDraft) -> u32 {
+    training::TypicalWeekDraft::from(week).minutes_on_foot()
+}
+
 same_variants!(training::PartState => PlanPartState:
     Planned Done Missed Skipped Waiting Unknown);
 
@@ -65,6 +80,8 @@ impl From<training::Column> for PlanColumn {
             race: column.race,
             time_off: column.time_off,
             note: column.note,
+            minutes: column.minutes,
+            metres: column.metres,
         }
     }
 }
@@ -76,9 +93,11 @@ impl From<training::ColumnPart> for PlanColumnPart {
             kind: part.kind.into(),
             is_hard: part.is_hard,
             is_race: part.is_race,
+            is_long: part.is_long,
             state: part.state.into(),
             minutes: part.minutes,
             is_guess: part.is_guess,
+            metres: part.metres,
             share: part.share,
             moved_share: part.moved_share,
         }

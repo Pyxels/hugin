@@ -55,13 +55,11 @@ pub const TOTAL_KCAL: &str = "total_kcal";
 /// Whole minutes of the longest workout that started on the day. [`workout`] has it per type.
 pub const WORKOUT: &str = "workout";
 
-/// What the workouts of a day of the plan burn beyond what the body does at rest, and their minutes,
-/// also of those done already. Only of the current week, and then of all its days.
+/// What the workouts of a day of the plan burn beyond what the body does at rest, also of
+/// those done already. Only of the current week, and then of all its days.
 pub const PLANNED_KCAL: &str = "planned_kcal";
-pub const PLANNED_MINUTES: &str = "planned_minutes";
 /// The same of an average week of the four before, on the Monday after them.
 pub const USUAL_KCAL: &str = "usual_kcal";
-pub const USUAL_MINUTES: &str = "usual_minutes";
 
 const WORKOUT_TYPE: &str = "workout:";
 

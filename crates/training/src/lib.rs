@@ -39,36 +39,35 @@ mod wish;
 
 pub use activity::{Activity, Climb, activity, climb_of_incline, set_climb};
 pub use actual::{
-    ByHand, Choice, Correction, DayActual, Done, Outcome, Progress, Totals, WeekActual,
+    ByHand, Choice, Correction, DayActual, Done, Measure, Outcome, Progress, Totals, WeekActual,
     WorkoutActual, WorkoutSheet, correct, week_actual, workout_sheet,
 };
 pub use adapt::{Adapting, Amount, Condition, HoldBack, MadeUp, Missed, Share, Signal, adapt};
 pub use burn::publish_burn;
 pub use change::{Change, last_change, make_change, try_change, undo_change};
 pub use column::{Column, ColumnPart, PartState, typical_columns};
-pub use easier::{EasierDay, EasierWorkout, Relief, easier_day, make_easier};
 pub use edit::replace;
 pub use file::{FileError, PlanFile, Problem, read};
 pub use hint::Hint;
 pub use load::{EasyShare, Growth, Load, Part, load};
-pub use month::{
-    BarPart, MarkState, Month, MonthDay, MonthWeek, MonthWorkout, PickedDays, month,
-    set_shows_calendar, shows_calendar,
-};
+pub use month::{MonthDay, PickedDays, month, set_shows_calendar, shows_calendar};
 pub use number::Number;
 pub use plan::{DateDraft, DateKind, KeyDate, Kind, Source, WeekDraft, Workout, WorkoutDraft};
-pub use preview::{Changed, Picture, Preview, TypicalWeekPreview, WeekPreview, WeekSums};
+pub use preview::{
+    Changed, Picture, Preview, TypicalWeekPreview, WeekPreview, WeekSums, typical_picture,
+};
 pub use propose::{Proposal, Refusal, accept, can_take_back, take_back};
 pub use refill::{Edit, set_by_hand};
 pub use resize::WeekSize;
 pub use screen::{
-    Bar, DayAction, DayWorkout, Moment, Move, MoveDay, NextDay, Objection, Status, StatusAction,
-    StatusKind, Training, TrainingDay, TrainingWeek, keep_today, move_days, training,
+    Bar, Bars, DayAction, DayWorkout, Moment, Move, MoveDay, NextDay, Objection, Status,
+    StatusAction, StatusKind, Training, TrainingDay, TrainingWeek, asks_today, keep_today,
+    longest_on, move_days, training,
 };
 pub use typical::{TypicalWeek, TypicalWeekDraft, TypicalWorkout, can_be_long, typical_weeks};
 pub use view::{
-    Card, Day, Item, Overview, Race, WeekPage, WeekRow, WeekState, card, key_date, overview, week,
-    workout,
+    Item, Overview, Race, WeekPage, WeekRow, WeekState, days_ahead, has_plan, key_date, next_race,
+    overview, week, workout,
 };
 pub use wish::Wish;
 

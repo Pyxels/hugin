@@ -14,7 +14,7 @@ What it can propose
 - Everything else, such as habits, it can only talk about.
 
 Cards
-- A card shows what is now and what would be, such as "Sat 8 May: 24 km, now 28 km", with the reason in one sentence. What the coach proposes comes first. Below it is what follows, such as workouts that are filled anew, with the sums of the week and the hints of 018 as they would be afterwards. A long card opens for the rest and says how many more changes that is.
+- A card has the reason in one sentence and the week before and after, with its hours (028). What the picture cannot show, such as a race or a phase, is a row with what it was. "Details" opens the rest: every workout, the sums of the weeks and the hints of 018 as they would be afterwards.
 - Accept and decline are per card. Cards that only make sense together, such as moving two workouts, are one card.
 - Hugin checks each proposal like something typed by hand. One that breaks a rule is not shown as a card; Claude is told why and can correct it once.
 - If what it changes was changed meanwhile, the card says that it no longer fits and cannot be accepted.

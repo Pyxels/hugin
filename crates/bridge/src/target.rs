@@ -9,7 +9,7 @@ use jiff::civil::{Date, Weekday};
 use uuid::Uuid;
 
 use crate::food::MacroShares;
-use crate::training_calories::{self, TrainingSuggestion, TrainingWeek};
+use crate::training_calories::{self, TrainingDay};
 use crate::weight::ChartLine;
 use crate::{BridgeError, Hugin, now};
 
@@ -167,11 +167,13 @@ pub enum TargetsScreen {
         is_goal_new: bool,
         /// The outlook is that of the target before it.
         proposal: Option<TargetProposal>,
-        /// With the question whether calories should follow training, until it is answered.
-        training_suggestion: Option<TrainingSuggestion>,
+        /// With the question whether calories should follow training, once there is no proposal and
+        /// until it is answered.
+        training_suggestion: Vec<TrainingDay>,
         /// The answer, which is the switch.
         follows_training: Option<bool>,
-        training_week: Option<TrainingWeek>,
+        /// The days of this week that follow it.
+        training_week: Vec<TrainingDay>,
     },
 }
 
@@ -312,7 +314,21 @@ pub(crate) fn begin_day(store: &Store, today: Date) -> Result<(), BridgeError> {
     Ok(expenditure::catch_up(store, Uuid::now_v7, now(), today)?)
 }
 
-pub(crate) fn proposal(store: &Store, today: Date) -> Result<Option<TargetProposal>, BridgeError> {
+/// The questions about calories, one at a time: the training one waits for the proposal.
+pub(crate) fn questions(
+    store: &Store,
+    today: Date,
+) -> Result<(Option<TargetProposal>, Vec<TrainingDay>), BridgeError> {
+    let proposal = proposal(store, today)?;
+    let suggestion = if proposal.is_none() {
+        training_calories::suggestion(store, today)?
+    } else {
+        Vec::new()
+    };
+    Ok((proposal, suggestion))
+}
+
+fn proposal(store: &Store, today: Date) -> Result<Option<TargetProposal>, BridgeError> {
     let proposal = plan::proposal(store, today)?;
     Ok(proposal.map(|proposal| TargetProposal {
         day: today,
@@ -434,6 +450,7 @@ impl From<plan::Outlook> for TargetOutlook {
 
 fn targets(store: &Store, today: Date, screen: plan::Screen) -> Result<TargetsScreen, BridgeError> {
     let expenditure = screen.expenditure;
+    let (proposal, training_suggestion) = questions(store, today)?;
     Ok(TargetsScreen::Targets {
         choice: screen.choice.into(),
         outlook: Box::new(screen.outlook.into()),
@@ -448,8 +465,8 @@ fn targets(store: &Store, today: Date, screen: plan::Screen) -> Result<TargetsSc
         },
         learning: screen.hold.into(),
         is_goal_new: screen.is_goal_new,
-        proposal: proposal(store, today)?,
-        training_suggestion: training_calories::suggestion(store, today)?,
+        proposal,
+        training_suggestion,
         follows_training: hugin_nutrition::training::follows(store)?,
         training_week: training_calories::week(store, today)?,
     })

@@ -439,14 +439,15 @@ mod tests {
 
     use super::*;
     use crate::actual::{Actual, Outcome};
+    use crate::easier::{Relief, make_easier};
     use crate::fixture::{
         add_build_week, add_date, add_weeks, add_workout, build, done, edit, minutes, publish,
         store, workout, workouts,
     };
     use crate::plan::Plan;
     use crate::{
-        Correction, DateKind, Kind, Relief, Source, TypicalWorkout, WeekSums, correct, make_easier,
-        typical_weeks, week_actual,
+        Correction, DateKind, Kind, Source, TypicalWorkout, WeekSums, correct, typical_weeks,
+        week_actual,
     };
     use uuid::Uuid;
 
@@ -775,7 +776,7 @@ mod tests {
             );
             let at = edit(today);
             let proposal = accept(&store, &at, Condition::default(), &[to_today]).unwrap();
-            make_easier(&store, Uuid::now_v7(), 2, &hard.id, Some(relief)).unwrap();
+            make_easier(&store, Uuid::now_v7(), 2, &hard.id, relief).unwrap();
             assert!(take_back(&store, 3, today, &proposal.undo).unwrap());
             let actual = Actual::load(store.conn()).unwrap();
             let shown = Plan::adapted(store.conn()).unwrap().workouts;

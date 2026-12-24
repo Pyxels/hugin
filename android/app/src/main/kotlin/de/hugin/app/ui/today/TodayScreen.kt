@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -41,13 +42,17 @@ import de.hugin.app.ui.habits.TimerControls
 import de.hugin.app.ui.health.NumbersCard
 import de.hugin.app.ui.health.SmallSleepCard
 import de.hugin.app.ui.long
+import de.hugin.app.ui.plan.TrainingCard
+import de.hugin.app.ui.plan.planDay
+import de.hugin.app.ui.plan.rememberPlanChanges
 import de.hugin.app.ui.settings.ExportReminderCard
 import de.hugin.app.ui.settings.GarminHintCard
+import de.hugin.app.ui.targets.FollowTrainingCard
 import de.hugin.app.ui.targets.ProposalCard
-import de.hugin.app.ui.targets.TrainingCard
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.weight.WeightCard
 import de.hugin.bridge.CheckInCard
+import de.hugin.bridge.CheckInCardState
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -60,6 +65,7 @@ fun TodayScreen(
     bottomBar: @Composable () -> Unit,
     onOpenFood: () -> Unit,
     onOpenPlate: () -> Unit,
+    onOpenTraining: (setsUp: Boolean) -> Unit,
     onOpenHealth: () -> Unit,
     onOpenTargets: () -> Unit,
     onOpenWeight: () -> Unit,
@@ -77,6 +83,7 @@ fun TodayScreen(
     val today = now.toLocalDate()
     // With what they are about: for another day a card is just there, nothing moves to it.
     val food = core.query(today) { today to it.foodCard(today) }
+    val plan = core.query(now) { now.toLocalDate() to it.planDay(now.toLocalDate(), now) }
     val weight = core.query(today) { it.weightCard(today) }
     val health = core.query(today) { today to it.healthCards(today) }
     val habits = core.query(today) { it.habitsCard(today) }
@@ -91,10 +98,11 @@ fun TodayScreen(
             (today to keyExpiresOn) to keyExpiresOn?.let { hugin.garminKeyHint(it, today) }
         }
     val snackbar = remember { SnackbarHostState() }
+    val changes = rememberPlanChanges(core, snackbar)
     dismissed?.let { DismissedMessage(core, it, snackbar, onEnded = { onDismissed(null) }) }
     Scaffold(bottomBar = bottomBar, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
-        if (food == null || weight == null || habits == null) return@Scaffold
+        if (food == null || plan == null || weight == null || habits == null) return@Scaffold
         if (health == null || reminder == null || !timer.isRead) return@Scaffold
         val access = garminState
         if (access == null || keyHint == null || checkIn == null) return@Scaffold
@@ -102,7 +110,12 @@ fun TodayScreen(
         val (healthDay, healthCards) = health.value
         val (hintFor, hint) = keyHint.value
         val (reminderDay, reminderCard) = reminder.value
-        val (checkInFor, checkInCard) = checkIn.value
+        val (planDay, training) = plan.value
+        val (checkInFor, dueOrDone) = checkIn.value
+        // The card of the training carries the signal.
+        val checkInCard = dueOrDone.takeUnless {
+            training != null && it?.state is CheckInCardState.Signal
+        }
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -119,7 +132,12 @@ fun TodayScreen(
             }
             val onPlate = foodCard.onPlate.toInt()
             CardsBelow(
-                listOf(checkInCard, foodCard.proposal, foodCard.trainingSuggestion, onPlate > 0)
+                listOf(
+                    checkInCard,
+                    foodCard.proposal,
+                    foodCard.trainingSuggestion.isEmpty(),
+                    onPlate > 0,
+                )
             ) {
                 Column {
                     key(hintFor) {
@@ -127,10 +145,19 @@ fun TodayScreen(
                             GarminHintCard(it, onOpen = onOpenGarmin)
                         }
                     }
+                    key(planDay) {
+                        TrainingCard(
+                            training,
+                            planDay,
+                            changes,
+                            onOpen = { onOpenTraining(false) },
+                            onSetUp = { onOpenTraining(true) },
+                        )
+                    }
                     key(checkInFor) {
                         Appearing(
                             checkInCard,
-                            below = Space.gap,
+                            above = Space.gap,
                             id = { "${it.day} ${it.part} ${it.state::class.java.name}" },
                         ) {
                             CheckInCard(
@@ -149,18 +176,19 @@ fun TodayScreen(
                         }
                     }
                     key(foodDay) {
-                        Appearing(onPlate.takeIf { it > 0 }, below = Space.gap) {
+                        Appearing(onPlate.takeIf { it > 0 }, above = Space.gap) {
                             PlateNote(it, onOpenPlate)
                         }
-                        Appearing(foodCard.proposal, below = Space.gap, id = { it.day }) {
+                        Appearing(foodCard.proposal, above = Space.gap, id = { it.day }) {
                             ProposalCard(core, it)
                         }
                         Appearing(
-                            foodCard.trainingSuggestion,
-                            below = Space.gap,
+                            foodCard.trainingSuggestion.takeIf { it.isNotEmpty() },
+                            above = Space.gap,
                         ) {
-                            TrainingCard(core, it, foodDay)
+                            FollowTrainingCard(core, it, foodDay)
                         }
+                        Spacer(Modifier.height(Space.gap))
                         FoodCard(foodCard, onOpenFood, onSetGoal = onOpenTargets)
                     }
                 }

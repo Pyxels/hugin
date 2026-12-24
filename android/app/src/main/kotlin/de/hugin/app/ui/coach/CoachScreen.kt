@@ -34,7 +34,7 @@ data class Draft(val text: String = "", val ready: CoachReady? = null) : Seriali
 
 /**
  * The chat with the coach, and over it the list of conversations. With [isReview] it opens with the
- * question to review the week in the field.
+ * question to review the week in the field. The next question is about the [week], if there is one.
  */
 @Composable
 fun CoachScreen(
@@ -42,6 +42,7 @@ fun CoachScreen(
     coach: Coach,
     today: LocalDate,
     isReview: Boolean,
+    week: LocalDate?,
     onBack: () -> Unit,
     onOpenClaude: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -51,6 +52,7 @@ fun CoachScreen(
     var conversation by rememberSaveable { mutableStateOf<String?>(null) }
     var isChosen by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf(Draft()) }
+    var askedWeek by rememberSaveable { mutableStateOf(week) }
     val review = stringResource(CoachReady.REVIEW_WEEK.text)
     LaunchedEffect(Unit) {
         if (isChosen) return@LaunchedEffect
@@ -71,6 +73,7 @@ fun CoachScreen(
     LaunchedEffect(coach.started) {
         conversation = coach.started ?: return@LaunchedEffect
         draft = Draft()
+        askedWeek = null
         coach.taken()
     }
 
@@ -93,6 +96,8 @@ fun CoachScreen(
                         today,
                         conversation,
                         isChosen,
+                        askedWeek,
+                        onForgetWeek = { askedWeek = null },
                         draft,
                         onDraft = { draft = it },
                         ChatActions(

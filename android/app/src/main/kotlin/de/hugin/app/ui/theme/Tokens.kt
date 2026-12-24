@@ -29,6 +29,8 @@ object Palette {
     val effortEasy = Color(0xFFA48BE0)
     val effortMedium = Color(0xFF7650C4)
     val effortHard = Color(0xFF43238C)
+    val otherSport = Color(0xFFD5DCD8)
+    val movedGround = Color(0xFFCFE3E1)
     val signalGreen = Color(0xFF1E8E5A)
     val signalAmber = Color(0xFFBF7E00)
     val signalRed = Color(0xFFC8372D)
@@ -92,7 +94,6 @@ object ChartMark {
     val barLarge = 10.dp
     val line = 2.dp
     val marker = 8.dp
-    val dayMark = 10.dp
     val dayMarkLine = 1.5.dp
     val dot = 4.dp
     val dotGap = 4.dp
@@ -113,6 +114,43 @@ object ChartMark {
     val weekWidth = 24.dp
     const val FILL_ALPHA = 0.1f
     const val DOT_ALPHA = 0.5f
+}
+
+/** A week as seven columns: large, tall for before and after, and small on a card or in a month. */
+object WeekMark {
+    val column = 30.dp
+    val height = 98.dp
+    val above = 34.dp
+    val below = 40.dp
+    val corner = 6.dp
+    val cap = 8.dp
+    val iconFrom = 17.dp
+    val icon = 16.dp
+    val rest = 4.dp
+    val ring = 3.dp
+    val dash = 4.dp
+    val dashGap = 3.dp
+    val stripe = 8.dp
+    val tall = 200.dp
+    val cardColumn = 12.dp
+    val cardHeight = 44.dp
+    val cardCorner = 3.dp
+    val cardCap = 4.dp
+    val monthColumn = 12.dp
+    val monthHeight = 28.dp
+}
+
+object SeasonMark {
+    val bar = 6.dp
+    val height = 54.dp
+    val flag = 17.dp
+    val row = 40.dp
+    val date = 52.dp
+    val event = 52.dp
+    val tab = 76.dp
+    val circle = 40.dp
+    val raceCircle = 64.dp
+    val number = 108.dp
 }
 
 /** How everything moves: at most 300 ms after a tap, and never past its end. */

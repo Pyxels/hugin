@@ -12,10 +12,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,9 +36,10 @@ import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.app.ui.components.ignoringTapsAfter
-import de.hugin.app.ui.plan.CoachEntry
-import de.hugin.app.ui.plan.PlanCard
-import de.hugin.app.ui.plan.rememberAddWeek
+import de.hugin.app.ui.plan.ReviewRow
+import de.hugin.app.ui.plan.TrainingCard
+import de.hugin.app.ui.plan.planDay
+import de.hugin.app.ui.plan.rememberPlanChanges
 import de.hugin.app.ui.settings.GarminConnectButton
 import de.hugin.app.ui.settings.GarminHintCard
 import de.hugin.app.ui.settings.garminConnectOpener
@@ -63,18 +67,14 @@ fun HealthScreen(
     bottomBar: @Composable () -> Unit,
     onOpenGarmin: () -> Unit,
     onOpenActivities: () -> Unit,
-    onOpenPlan: () -> Unit,
-    onImportPlan: () -> Unit,
-    onOpenCoach: (isReview: Boolean) -> Unit,
+    onOpenTraining: (setsUp: Boolean) -> Unit,
+    onReviewWeek: () -> Unit,
 ) {
     val today = now.toLocalDate()
-    val loaded =
-        core
-            .query(today) {
-                val plan = it.planCard(today) to it.planEasierDay(today)
-                Triple(today, it.healthScreen(today), plan)
-            }
-            ?.value
+    val loaded = core.query(today) { today to it.healthScreen(today) }?.value
+    val plan = core.query(now) { it.planDay(now.toLocalDate(), now) }
+    val snackbar = remember { SnackbarHostState() }
+    val changes = rememberPlanChanges(core, snackbar)
     val status = core.query(today) { it.garminStatus(today) }?.value
     val dailySyncedAt = status?.dailySyncedAt
     val watchData = core.query(dailySyncedAt) { it.oldWatchData(utcOffset(dailySyncedAt)) }
@@ -82,10 +82,10 @@ fun HealthScreen(
     val claudeState by claude.state.collectAsStateWithLifecycle()
     val isReviewDue = core.query(now) { it.isCoachReviewDue(now) }?.value
     val hint = core.garminKeyHint(garminState?.expiresOn, today)
-    val startPlan = rememberAddWeek(core, today, onAdded = { onOpenPlan() })
-    Scaffold(bottomBar = bottomBar) { padding ->
+    Scaffold(bottomBar = bottomBar, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
         val state = garminState
+        if (plan == null) return@Scaffold
         if (loaded == null || status == null || state == null || hint == null || watchData == null)
             return@Scaffold
         // It needs a key, so it does not nag without one.
@@ -93,8 +93,7 @@ fun HealthScreen(
             isReviewDue?.and((claudeState ?: return@Scaffold).key == ClaudeKey.STORED)
                 ?: return@Scaffold
         val hasKey = state.expiresOn != null
-        val (day, screen, planToday) = loaded
-        val (plan, easier) = planToday
+        val (day, screen) = loaded
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -122,7 +121,22 @@ fun HealthScreen(
             key(day) {
                 val isShown = hasKey || screen.cards.hasData
                 val oldData = watchData.value.takeIf { hasKey }
-                CardsBelow(listOf(oldData)) {
+                CardsBelow(listOf(asksForReview, oldData)) {
+                    Column {
+                        TrainingCard(
+                            plan.value,
+                            day,
+                            changes,
+                            onOpen = { onOpenTraining(false) },
+                            onSetUp = { onOpenTraining(true) },
+                        )
+                        Appearing(asksForReview, above = Space.gap) {
+                            ReviewRow(
+                                onReviewWeek,
+                                onDismiss = { core.send { it.dismissCoachReview(now) } },
+                            )
+                        }
+                    }
                     if (isShown) {
                         Column {
                             Appearing(oldData, below = Space.gap) {
@@ -132,20 +146,6 @@ fun HealthScreen(
                         }
                         AllNumbersCard(screen.cards.numbers, screen.moreNumbers, today)
                     }
-                    PlanCard(
-                        core,
-                        plan,
-                        easier,
-                        day,
-                        onOpenPlan,
-                        onStart = startPlan,
-                        onImportPlan,
-                        CoachEntry(
-                            asksForReview,
-                            onOpenCoach,
-                            onDismiss = { core.send { it.dismissCoachReview(now) } },
-                        ),
-                    )
                     if (isShown) {
                         ActivitiesCard(
                             screen.activities,

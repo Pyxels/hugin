@@ -1,5 +1,4 @@
-//! The plan against what was done: the week, the sheets of a workout and of an activity, and the
-//! load. Times are in minutes moving, distances and climbing in metres.
+//! The plan against what was done: a workout, an activity, and the load. Times are in minutes moving, distances and climbing in metres.
 
 use hugin_garmin as garmin;
 use hugin_training as training;
@@ -7,51 +6,8 @@ use jiff::civil::Date;
 use uuid::Uuid;
 
 use crate::health::Sport;
-use crate::plan::PlanWorkout;
+use crate::plan::PlanNumber;
 use crate::{BridgeError, Hugin, now};
-
-/// Goes with [`crate::plan::PlanWeek`], which has the state, the hints and the key dates of the same
-/// days.
-#[derive(uniffi::Record)]
-pub struct PlanWeekActual {
-    pub monday: Date,
-    /// None outside the plan.
-    pub totals: Option<PlanTotals>,
-    /// Of all activities on foot. None without any heart rate.
-    pub easy_share: Option<PlanEasyShare>,
-    /// From Monday to Sunday, outside the plan too.
-    pub days: Vec<PlanDayActual>,
-}
-
-#[derive(uniffi::Record)]
-pub struct PlanTotals {
-    /// Whether anything is known of what was done. If so, a `done` without a value was not measured.
-    pub is_known: bool,
-    /// On foot.
-    pub minutes: PlanProgress,
-    /// On foot and touring.
-    pub climb: PlanProgress,
-    /// The distance on foot of the longest day.
-    pub longest: PlanProgress,
-}
-
-#[derive(uniffi::Record)]
-pub struct PlanProgress {
-    pub target: Option<u32>,
-    pub done: Option<u32>,
-    /// Of the workouts still to come, or of all while nothing is known of the week. For the longest
-    /// day, how long it will be.
-    pub planned: u32,
-    /// Of the target, for the bar. None without one.
-    pub done_share: Option<f64>,
-    /// What the bar goes on with. Both together are at most 1.
-    pub planned_share: Option<f64>,
-    /// In a week with a typical week that is not over: how much more than the target both are
-    /// together, less below 0. None if it fits.
-    pub off: Option<i32>,
-    /// Whether something in it has no value, so that `off` may be nearer to the target.
-    pub lacks_some: bool,
-}
 
 /// The shares add up to 1.
 #[derive(uniffi::Record)]
@@ -64,27 +20,13 @@ pub struct PlanEasyShare {
     pub hard: PlanZones,
     /// Where the bar has its mark, 0 to 1.
     pub goal: f64,
+    pub is_mostly_easy: bool,
 }
 
 #[derive(uniffi::Record)]
 pub struct PlanZones {
     pub minutes: u32,
     pub share: f64,
-}
-
-#[derive(uniffi::Record)]
-pub struct PlanDayActual {
-    pub day: Date,
-    pub workouts: Vec<PlanWorkoutActual>,
-    /// The activities that complete no workout.
-    pub extra: Vec<PlanActivity>,
-}
-
-#[derive(uniffi::Record)]
-pub struct PlanWorkoutActual {
-    pub workout: PlanWorkout,
-    /// None for a rest.
-    pub outcome: Option<PlanOutcome>,
 }
 
 #[derive(uniffi::Enum)]
@@ -142,6 +84,18 @@ pub struct PlanWorkoutLinks {
     /// The other activities of its week, which can be linked, those of its day first.
     pub choices: Vec<PlanChoice>,
     pub can_be_marked: bool,
+    /// What was measured beside what was planned, of those both have.
+    pub measures: Vec<PlanMeasure>,
+}
+
+/// The shares are of one bar, which the larger one nearly fills.
+#[derive(uniffi::Record)]
+pub struct PlanMeasure {
+    pub number: PlanNumber,
+    pub done: u32,
+    pub planned: u32,
+    pub done_share: f64,
+    pub planned_share: f64,
 }
 
 #[derive(uniffi::Record)]
@@ -154,10 +108,11 @@ pub struct PlanChoice {
 #[derive(uniffi::Enum)]
 pub enum PlanByHand {
     /// Linked to this one.
-    Activity { id: i64 },
+    Activity {
+        id: i64,
+    },
     /// Marked as done. Its planned values count until an activity matches it.
     Done,
-    /// [`crate::plan_adapting::PlanRelief::Rest`] was chosen.
     Skipped,
 }
 
@@ -185,13 +140,17 @@ pub struct PlanLoad {
     /// decimals.
     pub ratio: f64,
     pub growth: PlanGrowth,
+    /// Where it lies on a scale of 0 to 1.
+    pub position: f64,
+    /// Up to where on that scale a load is steady, and from there on rising.
+    pub steady_until: f64,
+    pub rising_until: f64,
 }
 
 #[derive(uniffi::Enum)]
 pub enum PlanGrowth {
     Steady,
     Rising,
-    /// The plan card on Health says so.
     TooFast,
 }
 
@@ -204,12 +163,6 @@ pub fn plan_climb_of_incline(distance: u32, percent: f64) -> u32 {
 
 #[uniffi::export]
 impl Hugin {
-    /// What was done in the week of `day`, whether the plan has it or not.
-    pub fn plan_week_actual(&self, day: Date, today: Date) -> Result<PlanWeekActual, BridgeError> {
-        let store = self.adapted(today)?;
-        Ok(training::week_actual(&store, day, today)?.into())
-    }
-
     /// None for a rest and once the workout is deleted.
     pub fn plan_workout_links(
         &self,
@@ -240,50 +193,30 @@ impl Hugin {
             climb.map(Into::into),
         )?)
     }
-
-    /// None in the first 28 days since the first activity, and when Garmin gave no load.
-    pub fn plan_load(&self, today: Date) -> Result<Option<PlanLoad>, BridgeError> {
-        let load = training::load(&self.store(), today)?;
-        Ok(load.map(|load| PlanLoad {
-            ratio: load.ratio,
-            growth: load.growth.into(),
-        }))
-    }
 }
 
 same_variants!(training::Growth => PlanGrowth: Steady Rising TooFast);
 
-impl From<training::WeekActual> for PlanWeekActual {
-    fn from(week: training::WeekActual) -> Self {
+impl From<training::Load> for PlanLoad {
+    fn from(load: training::Load) -> Self {
         Self {
-            monday: week.monday,
-            totals: week.totals.map(|totals| PlanTotals {
-                is_known: totals.is_known,
-                minutes: totals.minutes.into(),
-                climb: totals.climb.into(),
-                longest: totals.longest.into(),
-            }),
-            easy_share: week.easy_share.map(|share| PlanEasyShare {
-                easy: share.easy.into(),
-                medium: share.medium.into(),
-                hard: share.hard.into(),
-                goal: share.goal,
-            }),
-            days: week.days.into_iter().map(Into::into).collect(),
+            ratio: load.ratio,
+            growth: load.growth.into(),
+            position: load.position,
+            steady_until: load.steady_until,
+            rising_until: load.rising_until,
         }
     }
 }
 
-impl From<training::Progress> for PlanProgress {
-    fn from(progress: training::Progress) -> Self {
+impl From<training::EasyShare> for PlanEasyShare {
+    fn from(share: training::EasyShare) -> Self {
         Self {
-            target: progress.target,
-            done: progress.done,
-            planned: progress.planned,
-            done_share: progress.done_share,
-            planned_share: progress.planned_share,
-            off: progress.off,
-            lacks_some: progress.lacks_some,
+            easy: share.easy.into(),
+            medium: share.medium.into(),
+            hard: share.hard.into(),
+            goal: share.goal,
+            is_mostly_easy: share.is_mostly_easy,
         }
     }
 }
@@ -293,26 +226,6 @@ impl From<training::Part> for PlanZones {
         Self {
             minutes: part.minutes,
             share: part.share,
-        }
-    }
-}
-
-impl From<training::DayActual> for PlanDayActual {
-    fn from(day: training::DayActual) -> Self {
-        let workouts = day.workouts.into_iter();
-        Self {
-            day: day.day,
-            workouts: workouts.map(Into::into).collect(),
-            extra: day.extra.into_iter().map(Into::into).collect(),
-        }
-    }
-}
-
-impl From<training::WorkoutActual> for PlanWorkoutActual {
-    fn from(workout: training::WorkoutActual) -> Self {
-        Self {
-            workout: workout.workout.into(),
-            outcome: workout.outcome.map(Into::into),
         }
     }
 }
@@ -369,6 +282,19 @@ impl From<training::WorkoutSheet> for PlanWorkoutLinks {
                 })
                 .collect(),
             can_be_marked: sheet.can_be_marked,
+            measures: sheet.measures.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<training::Measure> for PlanMeasure {
+    fn from(measure: training::Measure) -> Self {
+        Self {
+            number: measure.number.into(),
+            done: measure.done,
+            planned: measure.planned,
+            done_share: measure.done_share,
+            planned_share: measure.planned_share,
         }
     }
 }

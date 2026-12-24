@@ -34,7 +34,7 @@ Higher days
 - The targets screen shows the seven days as bars once there are higher ones. A change applies from today, past days keep theirs.
 
 Weekly proposal
-- On Monday a card on Today, Food and the targets screen proposes the new target with the reason ("2,080 kcal, 60 less: you burn less than estimated", or that the weight has changed). Accept or keep; without an answer the old target stays and the proposal ends with the week. While it is open, the goal on the targets screen says that its rate is that of the current target. A held `E` proposes nothing, nor does a target less than 50 kcal from the current one; `E` still moves, so small changes add up.
+- On Monday a card on Today and the targets screen proposes the new target with the reason ("2,080 kcal, 60 less: you burn less than estimated", or that the weight has changed). Accept or keep; without an answer the old target stays and the proposal ends with the week. While it is open, the goal on the targets screen says that its rate is that of the current target. A held `E` proposes nothing, nor does a target less than 50 kcal from the current one; `E` still moves, so small changes add up.
 - Changing macros or higher days does not accept a proposal; a new goal, floor or typed `E` replaces it.
 - Each accepted target applies from that day, past days keep theirs.
 

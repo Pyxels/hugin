@@ -3,64 +3,16 @@
 use hugin_training as training;
 use jiff::civil::Date;
 
-use crate::plan::{PlanDate, PlanWorkoutKind};
+use crate::plan::PlanDate;
 use crate::plan_column::PlanColumn;
 use crate::{BridgeError, Hugin};
-
-#[derive(uniffi::Record)]
-pub struct PlanMonth {
-    /// Each that has a day of the month.
-    pub weeks: Vec<PlanMonthWeek>,
-    /// From the first to the last, outside the plan too.
-    pub days: Vec<PlanMonthDay>,
-}
-
-#[derive(uniffi::Record)]
-pub struct PlanMonthWeek {
-    pub is_key: bool,
-    pub is_lighter: bool,
-}
 
 #[derive(uniffi::Record)]
 pub struct PlanMonthDay {
     /// Those the day belongs to.
     pub dates: Vec<PlanDate>,
-    pub has_race: bool,
-    pub has_note: bool,
-    /// Its part of the bar for the days without running.
-    pub bar: Option<PlanBarPart>,
-    /// As the week has them, rests too.
-    pub workouts: Vec<PlanMonthWorkout>,
-    /// Whether there are more than those with a mark.
-    pub has_more: bool,
     /// On the scale of the month.
     pub column: PlanColumn,
-}
-
-/// Without a start or an end the bar goes on, also from one week or month to the next.
-#[derive(uniffi::Record)]
-pub struct PlanBarPart {
-    pub is_start: bool,
-    pub is_end: bool,
-}
-
-#[derive(uniffi::Record)]
-pub struct PlanMonthWorkout {
-    pub kind: PlanWorkoutKind,
-    pub is_hard: bool,
-    pub state: PlanMarkState,
-    /// Only a few of a day have one, and never a rest.
-    pub has_mark: bool,
-}
-
-#[derive(uniffi::Enum)]
-pub enum PlanMarkState {
-    /// Nothing is known of it yet, or ever.
-    Planned,
-    Done,
-    NotDone,
-    /// On purpose.
-    Skipped,
 }
 
 /// The first and the last day of a key date while they are picked one after the other.
@@ -70,6 +22,12 @@ pub struct PlanPickedDays {
     pub last: Date,
     /// Whether the next tap is the last day.
     pub awaits_last: bool,
+}
+
+/// How many days `day` is away, less than 0 once it is over. Reads no data, as below.
+#[uniffi::export]
+pub fn plan_days_ahead(day: Date, today: Date) -> i32 {
+    training::days_ahead(day, today)
 }
 
 /// What a tap on `day` makes of the days. Reads no data, so sheets call it directly.
@@ -90,20 +48,16 @@ pub fn tap_plan_day(days: PlanPickedDays, day: Date) -> PlanPickedDays {
 
 #[uniffi::export]
 impl Hugin {
-    /// The month of `day`, whether the plan has it or not.
-    pub fn plan_month(&self, day: Date, today: Date) -> Result<PlanMonth, BridgeError> {
+    /// The days of the month of `day`, whether the plan has them or not.
+    pub fn plan_month(&self, day: Date, today: Date) -> Result<Vec<PlanMonthDay>, BridgeError> {
         let store = self.adapted(today)?;
-        let month = training::month(&store, day, today)?;
-        let weeks = month.weeks.into_iter();
-        Ok(PlanMonth {
-            weeks: weeks
-                .map(|week| PlanMonthWeek {
-                    is_key: week.is_key,
-                    is_lighter: week.is_lighter,
-                })
-                .collect(),
-            days: month.days.into_iter().map(Into::into).collect(),
-        })
+        let days = training::month(&store, day, today)?.into_iter();
+        Ok(days
+            .map(|day| PlanMonthDay {
+                dates: day.dates.into_iter().map(Into::into).collect(),
+                column: day.column.into(),
+            })
+            .collect())
     }
 
     /// Whether the list of all weeks shows as a calendar.
@@ -113,32 +67,5 @@ impl Hugin {
 
     pub fn set_plan_shows_calendar(&self, shows: bool) -> Result<(), BridgeError> {
         Ok(training::set_shows_calendar(&self.store(), shows)?)
-    }
-}
-
-same_variants!(training::MarkState => PlanMarkState: Planned Done NotDone Skipped);
-
-impl From<training::MonthDay> for PlanMonthDay {
-    fn from(day: training::MonthDay) -> Self {
-        let workouts = day.workouts.into_iter();
-        Self {
-            dates: day.dates.into_iter().map(Into::into).collect(),
-            has_race: day.has_race,
-            has_note: day.has_note,
-            bar: day.bar.map(|bar| PlanBarPart {
-                is_start: bar.is_start,
-                is_end: bar.is_end,
-            }),
-            workouts: workouts
-                .map(|workout| PlanMonthWorkout {
-                    kind: workout.kind.into(),
-                    is_hard: workout.is_hard,
-                    state: workout.state.into(),
-                    has_mark: workout.has_mark,
-                })
-                .collect(),
-            has_more: day.has_more,
-            column: day.column.into(),
-        }
     }
 }

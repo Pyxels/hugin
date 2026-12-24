@@ -9,8 +9,9 @@ Change how it acts:  curl localhost:8098/mode/<modes joined with +>, until the n
                      ok (a short answer), long (200 words), lookup (asks for last October first),
                      propose (a line to add), replace (the first line of the page about the user),
                      wrong (a line that replaces none, corrected when Hugin sends it back),
-                     week (a card: other hours next week), move (two workouts of the weeks ahead change
-                     places), date (a new race), goal (hold the weight, or lose some if it is held),
+                     less (a card: 4 h this week), week (a card: other hours next week),
+                     move (two workouts of the weeks ahead change places),
+                     date (a new race), goal (hold the weight, or lose some if it is held),
                      many (a card of eight changes, with a new typical week and a workout less),
                      broken (a card for a week that is over, a good one when Hugin sends it back),
                      grow (an answer after which the conversation is long),
@@ -18,6 +19,7 @@ Change how it acts:  curl localhost:8098/mode/<modes joined with +>, until the n
                      retention (Opus is not allowed, Sonnet is), reject (401), credit, model (404),
                      429, 500, slow (20 s for each answer)
                      none (no food or table on the photo)
+After `just clock`:  curl localhost:8098/today/<YYYY-MM-DD>, to give it the same day
 It prints every request without its key and content. A meal is always spaghetti, a label muesli.
 """
 
@@ -30,6 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PAGE = "# Page about the person\n"
 SHORT = "Take it easy today. You slept 5 h 05, and your HRV of 38 ms is below your normal 45 to 62."
+LESS = "Keep the hard run, it helps you most. The long run gets shorter."
 LONG = "\n".join(
     [
         "This is the first sentence of a long answer. The week was solid, but less easy than those before.",
@@ -61,6 +64,11 @@ LABEL = {
     "fibre": "9,2 g", "protein": "12 g", "salt": "0,05 g", "has_alcohol": False, "has_polyols": False,
 }  # fmt: skip
 modes = {"ok"}
+clock_shift = timedelta(0)
+
+
+def today():
+    return (datetime.now() + clock_shift).date()
 
 
 def blocks(request):
@@ -114,7 +122,7 @@ def many(request):
     yield change("workout", "delete", {}, gone)
     yield change("workout", "change", {"note": "Only if the knee is fine"}, noted)
     yield change("workout", "add", {"kind": "bike", "minutes": 45}, fuller)
-    yield change("key_date", "add", {"kind": "note"}, date.today() + timedelta(24), "Visit from Ada")
+    yield change("key_date", "add", {"kind": "note"}, today() + timedelta(24), "Visit from Ada")
     yield change("typical_workout", "add", {"kind": "run", "minutes": 30, "km": 5}, "Tuesday", "Short")
     yield change("typical_workout", "add", {"kind": "strength", "minutes": 30}, "Thursday", "Short")
     yield change("typical_workout", "add", {"kind": "hike", "long": "true", "minutes": 90, "km": 7}, "Sunday", "Short")
@@ -122,14 +130,17 @@ def many(request):
 
 def cards(request):
     """What the answer proposes for the plan and the calorie goal."""
-    monday = date.today() - timedelta(date.today().weekday())
+    monday = today() - timedelta(today().weekday())
     shorter = change("week", "change", {"minutes": 200 + int(time.time()) % 100}, monday + timedelta(7))
+    if "less" in modes:
+        less = change("week", "change", {"minutes": 240, "longest_km": 13}, monday)
+        yield {"reason": "Then the week fits into 4 hours.", "changes": [less]}
     if "week" in modes:
         yield {"reason": "You said that you have less time next week.", "changes": [shorter]}
     if "move" in modes:
         yield {"reason": "Then the hard one comes after a rest.", "changes": moved(request)}
     if "date" in modes:
-        race = change("key_date", "add", {"kind": "race"}, date.today() + timedelta(24), "Fun Run")
+        race = change("key_date", "add", {"kind": "race"}, today() + timedelta(24), "Fun Run")
         yield {"reason": "You want to run this race.", "changes": [race]}
     if "goal" in modes:
         is_held = any("hold the weight" in line for line in section(request, "Weight and calorie goal"))
@@ -185,11 +196,11 @@ def answer(request):
         return "end_turn", []
     is_looked_up = request["messages"][-1]["content"][0]["type"] == "tool_result"
     if "lookup" in modes and not is_looked_up:
-        year = date.today().year - (date.today().month < 11)
+        year = today().year - (today().month < 11)
         period = {"from": f"{year}-10-01", "to": f"{year}-10-31"}
         return "tool_use", [{"type": "tool_use", "id": "call", "name": "look_up_period", "input": period}]
     said = {
-        "answer": LONG if "long" in modes else SHORT,
+        "answer": LONG if "long" in modes else LESS if "less" in modes else SHORT,
         "cards": list(cards(request)),
         "page_lines": list(lines(request)),
     }
@@ -204,6 +215,10 @@ class Claude(BaseHTTPRequestHandler):
         if self.path.startswith("/mode/"):
             modes.clear()
             modes.update(self.path.removeprefix("/mode/").split("+"))
+            return self.reply(200, {})
+        if self.path.startswith("/today/"):
+            global clock_shift
+            clock_shift = date.fromisoformat(self.path.removeprefix("/today/")) - date.today()
             return self.reply(200, {})
         if not self.is_refused(self.path):
             self.reply(200, {"type": "model"})

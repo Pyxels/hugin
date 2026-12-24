@@ -37,19 +37,19 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 
 ### Training plan
 
-- One plan: weeks with targets for hours, climbing and the longest day, the workouts of each day, races with their size, time off and notes.
-- One usual week fills the season and is fitted to the targets, by fixed calculation. What the user entered always stays.
+- One plan: weeks with goals for hours, climbing and the longest day, the workouts of each day, races with their size, time off and notes.
+- One usual week fills the season and is fitted to the goals, by fixed calculation. What the user entered always stays.
 - Every change can be seen before and after, and is one step with one Undo.
-- Garmin activities complete the workouts. Each week shows what is done against its targets, how much was easy, and whether the load grows too fast.
-- All weeks as a list, or as a calendar with the races, vacations and workouts of a month.
+- Garmin activities complete the workouts. Each week shows what is done against its goals, how much was easy, and whether the load grows too fast.
+- Today's training is the first card on Today and Health, with the signal of the morning. Training shows a week as columns, the season as bars, as a list of weeks or by month.
 - Missed easy workouts are spread over the rest of the week, and a bad morning offers an easier day.
 - A JSON file (`docs/plan-format.md`) replaces it.
 
 ### Coach
 
 - A chat with Claude about the training, with the user's own key. It knows the plan, what was done, recovery, weight, calories, habits and a page the user writes about themselves.
-- Nothing is sent before a question. Ready questions fit the moment, and at the end of a week the plan card offers to review it.
-- It proposes changes to the plan and the calorie goal as cards that show now and afterwards. Nothing changes until one is accepted, and it can be taken back.
+- Nothing is sent before a question. Ready questions fit the moment, and at the end of a week Health offers to review it.
+- It proposes changes to the plan and the calorie goal as cards with a picture of the week before and after. Nothing changes until one is accepted, and it can be taken back.
 
 ### Data
 

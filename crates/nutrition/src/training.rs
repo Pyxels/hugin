@@ -1,9 +1,6 @@
 //! More calories in a week with harder training than usual, fewer in a lighter one. The learned
 //! expenditure holds the usual training, so only the difference to it counts.
 
-use std::cmp::Reverse;
-use std::ops::RangeInclusive;
-
 use hugin_store::{Store, StoreError, metric, setting};
 use jiff::ToSpan;
 use jiff::civil::{Date, Weekday};
@@ -11,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension};
 
 use crate::expenditure::monday;
 use crate::plan::{self, TargetError};
-use crate::target::{Basis, Target, tens};
+use crate::target::{Basis, tens};
 
 /// Of the difference to a usual week.
 const SUGGESTED_SHARE: f64 = 0.5;
@@ -33,8 +30,6 @@ struct Burn {
     /// In kcal, from Monday on.
     planned: [f64; 7],
     usual: f64,
-    planned_minutes: f64,
-    usual_minutes: f64,
 }
 
 impl Burn {
@@ -46,12 +41,7 @@ impl Burn {
         let (Ok(planned), Some(usual)) = (planned, on_monday(metric::USUAL_KCAL)?.pop()) else {
             return Ok(None);
         };
-        Ok(Some(Self {
-            planned,
-            usual,
-            planned_minutes: of_week(metric::PLANNED_MINUTES)?.iter().sum(),
-            usual_minutes: on_monday(metric::USUAL_MINUTES)?.iter().sum(),
-        }))
+        Ok(Some(Self { planned, usual }))
     }
 
     /// How many kcal more or fewer the week should have, 0 for too few.
@@ -133,37 +123,16 @@ fn days_of_week() -> [Weekday; 7] {
     std::array::from_fn(|offset| Weekday::Monday.wrapping_add(offset as i8))
 }
 
-/// What the training would change in the rest of this week.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Suggestion {
-    /// Of all sports, in the whole week.
-    pub planned_minutes: u32,
-    pub usual_minutes: u32,
-    /// The sum of the days, below 0 for fewer.
-    pub kcal: i32,
-    /// Those that change, from today on. The largest change first.
-    pub days: Vec<(Date, i32)>,
-}
-
-/// With what the question whether calories should follow training is asked: only until it is
-/// answered, in a week that has something to suggest. None without a goal.
-pub fn suggestion(store: &Store, today: Date) -> Result<Option<Suggestion>, TargetError> {
-    let conn = store.conn();
+/// What the training would change in the rest of this week, by day, with the question whether
+/// calories should follow it. Empty once that is answered, in a week that has nothing to suggest,
+/// and without a goal.
+pub fn suggestion(store: &Store, today: Date) -> Result<Vec<(Date, i32)>, TargetError> {
     if follows(store)?.is_some() {
-        return Ok(None);
+        return Ok(Vec::new());
     }
-    let Some(burn) = Burn::load(conn, monday(today))?.filter(|burn| burn.suggested() != 0.0) else {
-        return Ok(None);
-    };
-    let mut days = worked_out(conn, today)?;
+    let mut days = worked_out(store.conn(), today)?;
     days.retain(|(_, kcal)| *kcal != 0);
-    days.sort_by_key(|(_, kcal)| Reverse(kcal.abs()));
-    Ok((!days.is_empty()).then(|| Suggestion {
-        planned_minutes: burn.planned_minutes.round() as u32,
-        usual_minutes: burn.usual_minutes.round() as u32,
-        kcal: days.iter().map(|(_, kcal)| kcal).sum(),
-        days,
-    }))
+    Ok(days)
 }
 
 /// What the training of this week changes on `today` and the days to come, 0 for nothing.
@@ -243,81 +212,13 @@ pub(crate) fn kcal(conn: &Connection, day: Date) -> rusqlite::Result<i32> {
     Ok(kcal.unwrap_or(0))
 }
 
-/// The days with calories for training, below 0 for fewer.
-pub fn days(store: &Store, range: RangeInclusive<Date>) -> Result<Vec<(Date, i32)>, TargetError> {
+/// The days of the week of `day` with calories for training, below 0 for fewer.
+pub fn week(store: &Store, day: Date) -> Result<Vec<(Date, i32)>, TargetError> {
     let sql = "SELECT day, kcal FROM training_day WHERE day BETWEEN ?1 AND ?2 ORDER BY day";
     let mut stmt = store.conn().prepare(sql)?;
-    let days = stmt.query_map((range.start(), range.end()), |row| {
-        Ok((row.get(0)?, row.get(1)?))
-    })?;
+    let start = monday(day);
+    let days = stmt.query_map((start, sunday(start)), |row| Ok((row.get(0)?, row.get(1)?)))?;
     Ok(days.collect::<Result<_, _>>()?)
-}
-
-/// This week with the calories for its training.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Week {
-    pub monday: Date,
-    /// The sum of what the days have for training, also the past ones. Below 0 for fewer.
-    pub kcal: i32,
-    /// From Monday on.
-    pub days: [Bar; 7],
-}
-
-/// A day of the week. Its shares are of the highest bar.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Bar {
-    pub day: Weekday,
-    /// As it holds on that day, or before the first goal that of today, without training.
-    pub target: Target,
-    /// What it has with and without training alike.
-    pub share: f64,
-    /// What training adds on top, or takes away there.
-    pub training_share: f64,
-}
-
-/// None if no day of this week has calories for training, and without a goal.
-pub fn week(store: &Store, today: Date) -> Result<Option<Week>, TargetError> {
-    let conn = store.conn();
-    let start = monday(today);
-    let all = plan::all(conn, today)?;
-    let Some((_, latest)) = all.last() else {
-        return Ok(None);
-    };
-    let mut trainings = [0; 7];
-    for (offset, training) in (0_i32..).zip(&mut trainings) {
-        *training = kcal(conn, start.saturating_add(offset.days()))?;
-    }
-    if trainings == [0; 7] {
-        return Ok(None);
-    }
-    let targets = days_of_week().map(|weekday| {
-        let offset = weekday.to_monday_zero_offset();
-        let day = start.saturating_add(offset.days());
-        let holding = all.iter().rev().find(|(from, _)| *from <= day);
-        let basis = holding.map_or(latest, |(_, basis)| basis);
-        (
-            weekday,
-            basis.with_training(weekday, trainings[offset as usize]),
-        )
-    });
-    let height = |target: &Target| target.kcal.max(without_training(target));
-    let highest = targets.iter().map(|(_, target)| height(target)).max();
-    // No target is 0.
-    let share = |kcal: u32| f64::from(kcal) / f64::from(highest.unwrap_or(1));
-    Ok(Some(Week {
-        monday: start,
-        kcal: trainings.iter().sum(),
-        days: targets.map(|(day, target)| Bar {
-            day,
-            target,
-            share: share(target.kcal.min(without_training(&target))),
-            training_share: share(target.training.unsigned_abs()),
-        }),
-    }))
-}
-
-fn without_training(target: &Target) -> u32 {
-    target.kcal.saturating_add_signed(-target.training)
 }
 
 #[cfg(test)]
@@ -341,20 +242,18 @@ mod tests {
         f
     }
 
-    /// As `training` does, for the week that begins with day `monday`. An hour burns 500 kcal.
+    /// As `training` does, for the week that begins with day `monday`.
     fn plan_week(f: &Fixture, monday: i32, planned: [f64; 7], usual: f64) {
         let publish = |n, key, value| {
             metric::publish(f.store.conn(), date(n), key, Some(value)).unwrap();
         };
         for (n, kcal) in (monday..).zip(planned) {
             publish(n, metric::PLANNED_KCAL, kcal);
-            publish(n, metric::PLANNED_MINUTES, kcal / 500.0 * 60.0);
         }
         publish(monday, metric::USUAL_KCAL, usual);
-        publish(monday, metric::USUAL_MINUTES, usual / 500.0 * 60.0);
     }
 
-    fn suggested(f: &Fixture, today: i32) -> Option<Suggestion> {
+    fn suggested(f: &Fixture, today: i32) -> Vec<(Date, i32)> {
         suggestion(&f.store, date(today)).unwrap()
     }
 
@@ -384,17 +283,12 @@ mod tests {
     fn a_hard_week_worked_out_by_hand() {
         let f = holding(2000.0);
         plan_week(&f, 0, HARD, USUAL);
-        let hard = Suggestion {
-            planned_minutes: 636,
-            usual_minutes: 420,
-            kcal: 890,
-            days: vec![(date(5), 650), (date(2), 160), (date(1), 80)],
-        };
-        assert_eq!(suggested(&f, 0), Some(hard));
+        let hard = [(date(1), 80), (date(2), 160), (date(5), 650)];
+        assert_eq!(suggested(&f, 0), hard);
         assert_eq!(targets(&f, 0), [2000; 7]);
         accept(&f, 0);
         assert_eq!(targets(&f, 0), [2000, 2080, 2160, 2000, 2000, 2650, 2000]);
-        assert_eq!((suggested(&f, 0), targets(&f, 7)), (None, [2000; 7]));
+        assert_eq!((suggested(&f, 0), targets(&f, 7)), (vec![], [2000; 7]));
         let saturday = plan::day(&f.store, date(5)).unwrap().unwrap().target;
         // Protein and fat are those of 2000 kcal, and 650 / 4 = 162.5 g go to the carbs.
         let macros = [saturday.protein, saturday.carbs, saturday.fat];
@@ -406,9 +300,8 @@ mod tests {
     fn a_light_week_worked_out_by_hand() {
         let f = holding(2000.0);
         plan_week(&f, 0, LIGHT, USUAL);
-        let light = suggested(&f, 0).unwrap();
-        assert_eq!((light.kcal, light.days.len()), (-700, 7));
-        assert_eq!(light.days[0], (date(0), -100));
+        let light: Vec<_> = (0..7).map(|n| (date(n), -100)).collect();
+        assert_eq!(suggested(&f, 0), light);
         accept(&f, 0);
         assert_eq!(targets(&f, 0), [1900; 7]);
 
@@ -418,10 +311,9 @@ mod tests {
         // At the floor there is nothing to give.
         f.choose(0, Choice::new(Goal::Lose(1.0)));
         assert_eq!(targets(&f, 0), [1500; 7]);
-        assert_eq!(week(&f.store, date(0)).unwrap(), None);
         let f = holding(1500.0);
         plan_week(&f, 0, LIGHT, USUAL);
-        assert_eq!(suggested(&f, 0), None);
+        assert!(suggested(&f, 0).is_empty());
     }
 
     #[test]
@@ -429,7 +321,7 @@ mod tests {
         let is_suggested = |planned: f64, usual| {
             let f = holding(2000.0);
             plan_week(&f, 0, [0.0, 0.0, planned, 0.0, 0.0, 0.0, 0.0], usual);
-            suggested(&f, 0).is_some()
+            !suggested(&f, 0).is_empty()
         };
         // Half of 700 are 350.
         assert!(is_suggested(2700.0, 2000.0) && !is_suggested(2699.0, 2000.0));
@@ -468,11 +360,7 @@ mod tests {
         // 550 * 600 / 3000 = 110 instead of 106.5, and Saturday 440.
         let hard = [0.0, 600.0, 1100.0, 0.0, 0.0, 2900.0, 0.0];
         plan_week(&f, 0, hard, USUAL);
-        let shown = suggested(&f, 0).unwrap();
-        assert_eq!(
-            (shown.kcal, shown.days),
-            (550, vec![(date(5), 440), (date(2), 110)])
-        );
+        assert_eq!(suggested(&f, 0), [(date(2), 110), (date(5), 440)]);
         accept(&f, 0);
         let accepted = [2000, 2000, 2110, 2000, 2000, 2440, 2000];
         assert_eq!(targets(&f, 0), accepted);
@@ -492,7 +380,7 @@ mod tests {
         let normal = targets(&f, 0);
         assert_eq!(normal[4], 1530);
         plan_week(&f, 0, [2000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], USUAL);
-        assert_eq!(suggested(&f, 0).unwrap().kcal, -360);
+        assert_eq!(suggested(&f, 0), [(date(5), -180), (date(6), -180)]);
         accept(&f, 0);
         assert_eq!(targets(&f, 0)[..5], normal[..5]);
         assert_eq!(targets(&f, 0)[5..], [normal[5] - 180, normal[6] - 180]);
@@ -500,7 +388,7 @@ mod tests {
         // Without the higher ones no day can take it.
         let f = holding(1530.0);
         plan_week(&f, 0, LIGHT, USUAL);
-        assert_eq!(suggested(&f, 0), None);
+        assert!(suggested(&f, 0).is_empty());
     }
 
     #[test]
@@ -520,8 +408,7 @@ mod tests {
         let f = holding(2000.0);
         plan_week(&f, 0, HARD, USUAL);
         // It counts from Wednesday, and Tuesday's share is not made up for.
-        let days = suggested(&f, 2).unwrap().days;
-        assert_eq!(days, [(date(5), 650), (date(2), 160)]);
+        assert_eq!(suggested(&f, 2), [(date(2), 160), (date(5), 650)]);
         accept(&f, 2);
         assert_eq!(targets(&f, 0), [2000, 2000, 2160, 2000, 2000, 2650, 2000]);
 
@@ -563,39 +450,17 @@ mod tests {
     fn it_asks_once_and_a_no_takes_everything_back_from_today_on() {
         let f = holding(2000.0);
         plan_week(&f, 0, HARD, USUAL);
-        assert_eq!(week(&f.store, date(0)).unwrap(), None);
         accept(&f, 0);
-        let shown = week(&f.store, date(2)).unwrap().unwrap();
-        assert_eq!(
-            (shown.kcal, shown.days.map(|bar| bar.target.kcal)),
-            (890, targets(&f, 0))
-        );
         decline(&f, 2);
         follow(&f, 2);
         assert_eq!(targets(&f, 0), [2000, 2080, 2000, 2000, 2000, 2000, 2000]);
         // Never again, and the switch changes that.
         plan_week(&f, 7, LIGHT, USUAL);
         follow(&f, 7);
-        assert_eq!((suggested(&f, 7), targets(&f, 7)), (None, [2000; 7]));
+        assert_eq!((suggested(&f, 7), targets(&f, 7)), (vec![], [2000; 7]));
         accept(&f, 8);
         assert_eq!(targets(&f, 7)[..2], [2000, 1900]);
-        assert_eq!(suggested(&f, 8), None);
-    }
-
-    #[test]
-    fn the_bars_show_what_training_adds_or_takes() {
-        let bars = |planned| {
-            let f = holding(2000.0);
-            plan_week(&f, 0, planned, USUAL);
-            accept(&f, 0);
-            let days = week(&f.store, date(0)).unwrap().unwrap().days;
-            days.map(|bar| [bar.share, bar.training_share].map(|share| (share * 100.0).round()))
-        };
-        // Of 2650 kcal, 2000 are 75 % and 650 are 25 %.
-        let hard = bars(HARD);
-        assert_eq!((hard[0], hard[5]), ([75.0, 0.0], [75.0, 25.0]));
-        // Of 2000, 1900 are 95 %.
-        assert_eq!(bars(LIGHT), [[95.0, 5.0]; 7]);
+        assert!(suggested(&f, 8).is_empty());
     }
 
     #[test]
@@ -604,7 +469,7 @@ mod tests {
         plan_week(&f, 21, HARD, USUAL);
         let is_proposed = || plan::proposal(&f.store, date(21)).unwrap().is_some();
         let saturday = || targets(&f, 21)[5];
-        assert!(is_proposed() && suggested(&f, 21).is_some());
+        assert!(is_proposed() && !suggested(&f, 21).is_empty());
         accept(&f, 21);
         assert!(is_proposed());
         assert_eq!(saturday(), 1960 + 650);
@@ -633,20 +498,16 @@ mod tests {
         let f = Fixture::new(2000.0);
         f.weigh(0, 80.0);
         plan_week(&f, 0, HARD, USUAL);
-        assert_eq!(suggested(&f, 0), None);
-        assert_eq!(week(&f.store, date(0)).unwrap(), None);
+        assert!(suggested(&f, 0).is_empty());
         f.choose(2, Choice::new(Goal::Hold));
-        assert_eq!(suggested(&f, 2).unwrap().days.len(), 2);
+        assert_eq!(suggested(&f, 2).len(), 2);
         accept(&f, 2);
-        // Monday had no target yet.
-        let days = week(&f.store, date(2)).unwrap().unwrap().days;
-        assert_eq!((days[0].target.kcal, days[2].target.kcal), (2000, 2160));
         assert_eq!(plan::day(&f.store, date(0)).unwrap(), None);
 
         let f = holding(2000.0);
         plan_week(&f, 0, HARD, USUAL);
         metric::publish(f.store.conn(), date(0), metric::USUAL_KCAL, None).unwrap();
-        assert_eq!(suggested(&f, 0), None);
+        assert!(suggested(&f, 0).is_empty());
     }
 
     #[test]

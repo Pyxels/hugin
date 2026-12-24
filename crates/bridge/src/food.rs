@@ -1,13 +1,17 @@
 //! The food log on Today and the Food screen, finding foods for it, and own foods.
 
+use hugin_checkins as checkins;
 use hugin_nutrition::code::Code;
 use hugin_nutrition::food::{self, FoodError, FoodId};
 use hugin_nutrition::{days, log, plan, plate, search};
+use hugin_training as training;
 use jiff::civil::{Date, DateTime};
 use uuid::Uuid;
 
+use crate::plan::PlanWorkout;
+use crate::plan_adapting::of_body;
 use crate::target::{self, DayDoubt, DayMark, DayTarget, TargetProposal};
-use crate::training_calories::{self, TrainingSuggestion};
+use crate::training_calories::TrainingDay;
 use crate::{BridgeError, Hugin, now};
 
 // A `String` in Kotlin, such as "bls:C133000".
@@ -159,9 +163,11 @@ pub struct FoodCard {
     pub totals: Option<FoodTotals>,
     /// None without a goal.
     pub target: Option<DayTarget>,
+    /// None as long as the training of a bad morning asks.
     pub proposal: Option<TargetProposal>,
-    /// With the question whether calories should follow training, until it is answered.
-    pub training_suggestion: Option<TrainingSuggestion>,
+    /// With the question whether calories should follow training, once nothing else asks and until
+    /// it is answered.
+    pub training_suggestion: Vec<TrainingDay>,
     /// How many foods are on the plate, not logged yet.
     pub on_plate: u32,
 }
@@ -172,10 +178,8 @@ pub struct FoodDay {
     /// None on days before the first goal.
     pub target: Option<DayTarget>,
     pub has_goal: bool,
-    /// The one of today, whatever day this is.
-    pub proposal: Option<TargetProposal>,
-    /// As on [`FoodCard`].
-    pub training_suggestion: Option<TrainingSuggestion>,
+    /// What the calories for training are for, if the target has some.
+    pub training: Option<PlanWorkout>,
     /// The day to ask about here.
     pub doubt: Option<DayDoubt>,
     pub mark: Option<DayMark>,
@@ -278,11 +282,17 @@ pub fn start_amount(base: FoodBase, portion: Option<FoodPortion>) -> FoodAmount 
 impl Hugin {
     pub fn food_card(&self, today: Date) -> Result<FoodCard, BridgeError> {
         let store = self.adapted(today)?;
+        let morning = of_body(checkins::condition(&store, today)?);
+        let (proposal, training_suggestion) = if training::asks_today(&store, today, morning)? {
+            (None, Vec::new())
+        } else {
+            target::questions(&store, today)?
+        };
         Ok(FoodCard {
             totals: log::summary(&store, today)?.map(Into::into),
             target: plan::day(&store, today)?.map(Into::into),
-            proposal: target::proposal(&store, today)?,
-            training_suggestion: training_calories::suggestion(&store, today)?,
+            proposal,
+            training_suggestion,
             on_plate: plate::count(&store)?,
         })
     }
@@ -290,12 +300,16 @@ impl Hugin {
     pub fn food_day(&self, day: Date, today: Date) -> Result<FoodDay, BridgeError> {
         let store = self.adapted(today)?;
         let log = log::day(&store, day)?;
+        let target = plan::day(&store, day)?;
+        let training = match &target {
+            Some(target) if target.target.training != 0 => training::longest_on(&store, day)?,
+            _ => None,
+        };
         Ok(FoodDay {
             totals: log.totals.into(),
-            target: plan::day(&store, day)?.map(Into::into),
+            target: target.map(Into::into),
+            training: training.map(Into::into),
             has_goal: plan::has_goal(&store, today)?,
-            proposal: target::proposal(&store, today)?,
-            training_suggestion: training_calories::suggestion(&store, today)?,
             doubt: days::question(&store, today, day)?.map(Into::into),
             mark: days::marked(&store, day)?.map(Into::into),
             on_plate: plate::count(&store)?,

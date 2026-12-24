@@ -10,12 +10,12 @@ use serde::{Deserialize, Serialize};
 use crate::TrainingError;
 use crate::actual::{Actual, Completing, Outcome, Progress, own_without_climb};
 use crate::adapt::{Condition, adapt};
-use crate::column::{Column, columns, scale};
+use crate::column::{Column, columns, scale, typical_columns};
 use crate::hint::{Hint, hints};
 use crate::plan::{
     DateDraft, Plan, Source, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
 };
-use crate::typical::{TypicalWeek, TypicalWorkout};
+use crate::typical::{TypicalWeek, TypicalWeekDraft, TypicalWorkout};
 use crate::undo::{Rows, Undo};
 
 /// Everything that changes, also what filling and adapting then do by themselves. Old ones are read
@@ -28,7 +28,8 @@ pub struct Preview {
     pub workouts: Vec<Changed<WorkoutDraft>>,
     pub dates: Vec<Changed<DateDraft>>,
     pub typical_weeks: Vec<TypicalWeekPreview>,
-    /// The seven days of each of the weeks, before and after on the same scale. Without ids.
+    /// The seven days of each of the weeks but those that only have other hints, before and after on
+    /// the same scale. Without ids.
     pub pictures: Vec<Picture>,
     /// On which another workout or date is then.
     pub changed_days: u32,
@@ -39,6 +40,28 @@ pub struct Picture {
     pub monday: Date,
     pub before: Vec<Column>,
     pub after: Vec<Column>,
+}
+
+impl Picture {
+    fn scale(&mut self) {
+        let all = self.before.iter_mut().chain(&mut self.after);
+        scale(&mut all.collect::<Vec<_>>());
+    }
+}
+
+/// A usual week before and after it is edited, from the Monday `monday` on.
+pub fn typical_picture(
+    before: &TypicalWeekDraft,
+    after: &TypicalWeekDraft,
+    monday: Date,
+) -> Picture {
+    let mut picture = Picture {
+        monday,
+        before: typical_columns(before, monday),
+        after: typical_columns(after, monday),
+    };
+    picture.scale();
+    picture
 }
 
 /// At least one of the two is there.
@@ -79,6 +102,19 @@ pub struct WeekSums {
     /// The longest day on foot in metres.
     pub longest: u32,
     pub hints: Vec<Hint>,
+}
+
+impl Preview {
+    /// Whether the first of the pictures shows all there is to see of a changed workout: it lies in
+    /// that week, and its column looks different.
+    pub fn is_pictured(&self, workout: &Changed<WorkoutDraft>) -> bool {
+        let look = |draft: &WorkoutDraft| (draft.day, draft.kind, draft.is_hard, draft.minutes);
+        let sides = [&workout.before, &workout.after];
+        let [before, after] = sides.map(|side| side.as_ref().map(look));
+        let week = self.pictures.first().map(|picture| picture.monday);
+        let mut days = sides.into_iter().flatten().map(|draft| draft.day);
+        before != after && days.all(|day| week == Some(monday_of(day)))
+    }
 }
 
 /// What `change` leads to, with what filling and adapting then do, and what takes it back. `proposed`
@@ -207,9 +243,19 @@ impl Known {
             }
         });
         let mut pictures: Vec<_> = pictures.collect();
-        let all = pictures.iter_mut();
-        let all = all.flat_map(|picture| picture.before.iter_mut().chain(&mut picture.after));
-        scale(&mut all.collect::<Vec<_>>());
+        // One that only has another hint has nothing to show.
+        let is_other = |week: &WeekPreview| {
+            let [before, after] = [&week.before, &week.after].map(|sums| {
+                sums.as_ref()
+                    .map(|sums| (&sums.draft, sums.minutes, sums.climb))
+            });
+            before != after
+        };
+        let mut weeks = weeks.iter();
+        pictures.retain(|picture| {
+            weeks.next().is_some_and(is_other) || picture.before != picture.after
+        });
+        pictures.iter_mut().for_each(Picture::scale);
         pictures
     }
 

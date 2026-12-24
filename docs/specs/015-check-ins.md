@@ -20,7 +20,7 @@ One question at a time
 
 Morning
 - Steps: how you feel, 1 to 5; pain, none, minor or noticeable; where, only with pain; weight, only while the day has none; then the result.
-- The result shows the signal, never before: green without a flag, amber with one, red with two or more, each flag as a reason beside its value and normal range.
+- The result shows the signal, never before: green without a flag, amber with one, red with two or more, each flag as a reason beside its value and normal range. The other values open with a tap. With a plan it names today's training, and afterwards the training card (028) carries the signal on Today.
 - Flags: slept under 6 h or a sleep score under 60; HRV last night below Garmin's balanced range; resting heart rate at least 5 above the median of the last 28 days; highest Body Battery of the day under 50.
 - A missing value raises no flag and is named. The median needs 14 days.
 - The check-in never waits for Garmin: the watch has often not synced yet. Everything can be answered and finished without it, and yesterday's values never stand in for last night's.

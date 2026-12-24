@@ -37,25 +37,32 @@ class Part(val before: String?, val after: String?) {
 /** Parts next to each other, behind what they are about. */
 class Line(val label: String?, val parts: List<Part>)
 
-/** One change of a card. Without an [icon] it only follows from the others. */
-class CardRow(@DrawableRes val icon: Int?, val isRemoved: Boolean, val lines: List<Line>)
+/** One change of a card. */
+class CardRow(@DrawableRes val icon: Int?, val lines: List<Line>)
 
-/** What the coach asked for, and then what the plan does because of it. */
+/** How many changes a card shows beside its picture. */
+private const val MOST_ROWS = 6
+
+/** What the picture of the week cannot show, and the details: all that is counted and moved. */
 @Composable
-fun CoachChange.rows(today: LocalDate): List<CardRow> =
+fun CoachChange.rows(today: LocalDate): Pair<List<CardRow>, List<CardRow>> =
     when (this) {
-        is CoachChange.Goal -> listOf(row())
-        is CoachChange.Unreadable -> emptyList()
+        is CoachChange.Goal -> listOf(row()) to listOf()
+        is CoachChange.Unreadable -> listOf<CardRow>() to listOf()
         is CoachChange.Plan -> {
+            val pictured = preview.pictures.firstOrNull()?.monday
             val (hinted, changed) = preview.weeks.partition { it.isOnlyHinted }
-            val (proposed, following) = preview.workouts.partition { it.isProposed }
-            preview.weeks.mapNotNull { it.targets(today) } +
-                proposed.map { it.row(today) } +
-                preview.dates.map { it.row(today) } +
-                preview.typicalWeeks.flatMap { week -> week.workouts.map { it.row(week) } } +
-                changed.mapNotNull { it.sums(today) } +
-                following.map { it.row(today) } +
-                hinted.mapNotNull { it.hints(today) }
+            val (hidden, shown) = preview.workouts.partition { it.isProposed && !it.isPictured }
+            val rows =
+                preview.weeks.mapNotNull { it.goals(today, isPictured = it.monday == pictured) } +
+                    hidden.map { it.row(today) } +
+                    preview.dates.map { it.row(today) } +
+                    preview.typicalWeeks.flatMap { week -> week.workouts.map { it.row(week) } }
+            rows.take(MOST_ROWS) to
+                rows.drop(MOST_ROWS) +
+                    shown.map { it.row(today) } +
+                    changed.mapNotNull { it.sums(today) } +
+                    hinted.mapNotNull { it.hints(today) }
         }
     }
 
@@ -83,7 +90,6 @@ private fun CoachChange.Goal.row(): CardRow {
     val limit = limit?.let { stringResource(it.text) }
     return CardRow(
         R.drawable.ic_flame,
-        isRemoved = false,
         listOfNotNull(
             line(
                 mark(before, after),
@@ -99,12 +105,11 @@ private fun CoachChange.Goal.row(): CardRow {
     )
 }
 
-/** Its targets and marks, null if they stay. */
+/** Its goals and marks, null if they stay. Its picture has the hours when it [isPictured]. */
 @Composable
-private fun PlanWeekChange.targets(today: LocalDate): CardRow? {
+private fun PlanWeekChange.goals(today: LocalDate, isPictured: Boolean): CardRow? {
     val before = before?.draft
     val after = after?.draft
-    if (before == after) return null
     @Composable
     fun field(label: String?, text: @Composable (PlanWeekDraft) -> String?): Line? {
         val part = part(before, after, text)
@@ -114,15 +119,12 @@ private fun PlanWeekChange.targets(today: LocalDate): CardRow? {
     fun number(number: PlanNumber, of: (PlanWeekDraft) -> UInt?): Line? =
         field(stringResource(number.label)) { week -> of(week)?.let { number.valueText(it) } }
     val range = stringResource(R.string.coach_card_week, range(today))
-    return CardRow(
-        R.drawable.ic_today,
-        isRemoved = after == null,
+    val lines =
         listOfNotNull(
-            line(mark(before, after), Part(range, range)),
-            number(PlanNumber.WEEK_MINUTES) { it.minutes },
+            if (isPictured) null else number(PlanNumber.WEEK_MINUTES) { it.minutes },
             number(PlanNumber.WEEK_CLIMB) { it.climb },
             number(PlanNumber.WEEK_LONGEST) { it.longest },
-            field(stringResource(R.string.plan_typical_week)) {
+            field(stringResource(R.string.plan_workouts_from)) {
                 when (val source = it.source) {
                     is PlanWeekSource.Other -> source.id
                     is PlanWeekSource.Usual -> stringResource(R.string.plan_usual_week)
@@ -130,12 +132,16 @@ private fun PlanWeekChange.targets(today: LocalDate): CardRow? {
                 }
             },
             field(stringResource(R.string.plan_phase)) { it.phase },
-            field(null) { week -> stringResource(R.string.plan_key_week).takeIf { week.isKey } },
+            field(null) { week -> stringResource(R.string.plan_big_week).takeIf { week.isKey } },
             field(null) { week ->
-                stringResource(R.string.plan_lighter_week).takeIf { week.isLighter }
+                stringResource(R.string.plan_easy_week).takeIf { week.isLighter }
             },
             field(stringResource(R.string.plan_note)) { it.note },
-        ),
+        )
+    if (lines.isEmpty() && before != null && after != null) return null
+    return CardRow(
+        R.drawable.ic_today,
+        listOfNotNull(line(mark(before, after), Part(range, range))) + lines,
     )
 }
 
@@ -159,7 +165,7 @@ private fun PlanWeekChange.sums(today: LocalDate): CardRow? {
                 week.longest.takeIf { it > 0u }?.let { PlanNumber.WEEK_LONGEST.valueText(it) }
             },
         )
-    return CardRow(null, isRemoved = false, listOfNotNull(sums, longest, hints(null)))
+    return CardRow(null, listOfNotNull(sums, longest, hints(null)))
 }
 
 private val PlanWeekChange.isOnlyHinted: Boolean
@@ -170,7 +176,7 @@ private val PlanWeekChange.isOnlyHinted: Boolean
 
 @Composable
 private fun PlanWeekChange.hints(today: LocalDate): CardRow? =
-    hints(range(today))?.let { CardRow(null, isRemoved = false, listOf(it)) }
+    hints(range(today))?.let { CardRow(null, listOf(it)) }
 
 /** Those it then has, and those that go. One that says something else is a change. */
 @Composable
@@ -199,12 +205,7 @@ private fun PlanWorkoutChange.row(today: LocalDate): CardRow {
             part(before, after) { it.day.namedAhead(today) },
             Part(null, null),
         )
-    return CardRow(
-        (after ?: before)?.kind?.icon.takeIf { isProposed },
-        isRemoved = after == null,
-        if (isProposed) lines
-        else listOf(Line(lines[0].label, lines.take(2).flatMap { it.parts })) + lines.drop(2),
-    )
+    return CardRow((after ?: before)?.kind?.icon, lines)
 }
 
 @Composable
@@ -226,7 +227,6 @@ private fun PlanTypicalWorkoutChange.row(week: PlanTypicalWeekChange): CardRow {
         )
     return CardRow(
         (new ?: old)?.kind?.icon,
-        isRemoved = after == null,
         lines + Line(null, listOf(Part(name, name))),
     )
 }
@@ -270,7 +270,6 @@ private fun workoutLines(
 private fun PlanDateChange.row(today: LocalDate): CardRow =
     CardRow(
         (after ?: before)?.kind?.icon,
-        isRemoved = after == null,
         listOfNotNull(
             line(mark(before, after), part(before, after) { it.name }),
             line(

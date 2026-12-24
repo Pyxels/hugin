@@ -16,18 +16,20 @@ use crate::plan::{
 };
 use crate::refill::{Edit, OwnChanges, State, refill};
 
-/// Adds a week after the last one and returns its Monday. The first week, and one after a plan
-/// that is over, is the week of `today`.
-pub fn add_week(store: &Store, id: Uuid, now: i64, today: Date) -> Result<Date, TrainingError> {
-    let last: Option<Date> = store.conn().query_row(
-        "SELECT max(monday) FROM plan_week WHERE deleted_at IS NULL",
-        (),
-        |row| row.get(0),
-    )?;
-    let after = last.map(|monday| monday.saturating_add(7.days()));
-    let monday = monday_of(today).max(after.unwrap_or(Date::MIN));
-    write_week(store.conn(), id, now, monday, &WeekDraft::default())?;
-    Ok(monday)
+/// Adds a week after the last one, with the hours of the usual week as its goal. The first week, and
+/// one after a plan that is over, is the week of `today`.
+pub fn add_week(store: &Store, edit: &Edit) -> Result<(), TrainingError> {
+    let plan = Plan::load(store.conn())?;
+    let after = plan.weeks.last().map(|(m, _)| m.saturating_add(7.days()));
+    let monday = monday_of(edit.today).max(after.unwrap_or(Date::MIN));
+    let usual = plan.typical.iter().find(|typical| typical.is_usual);
+    let draft = WeekDraft {
+        minutes: usual
+            .map(|usual| usual.draft.minutes_on_foot())
+            .filter(|m| *m > 0),
+        ..WeekDraft::default()
+    };
+    save_week(store, edit, monday, draft)
 }
 
 /// Changes the week of `day`, or puts one that is not in the plan into it. It is filled if its
@@ -360,11 +362,10 @@ mod tests {
     #[test]
     fn weeks_are_added_at_the_end_across_the_year() {
         let store = store();
-        let add = |today| add_week(&store, Uuid::now_v7(), 1, today).unwrap();
-        assert_eq!(add(date(2027, 1, 1)), MONDAY);
-        assert_eq!(add(date(2027, 1, 1)), NEXT);
-        // The plan is long over.
-        assert_eq!(add(date(2027, 3, 3)), date(2027, 3, 1));
+        // The last time the plan is long over.
+        for today in [date(2027, 1, 1), date(2027, 1, 1), date(2027, 3, 3)] {
+            add_week(&store, &edit(today)).unwrap();
+        }
         assert_eq!(mondays(&store), [MONDAY, NEXT, date(2027, 3, 1)]);
     }
 
@@ -429,7 +430,11 @@ mod tests {
             (holding.count, holding.since)
         };
         assert_eq!(since(), (0, None));
-        add_week(&store, Uuid::now_v7(), 9 * DAY, MONDAY).unwrap();
+        let first = Edit {
+            now: 9 * DAY,
+            ..edit(MONDAY)
+        };
+        add_week(&store, &first).unwrap();
         let later = Edit {
             now: 20 * DAY,
             ..edit(MONDAY)

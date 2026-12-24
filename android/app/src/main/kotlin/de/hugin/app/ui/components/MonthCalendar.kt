@@ -10,13 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
@@ -67,14 +65,14 @@ import kotlinx.coroutines.launch
 private val FirstMonth = YearMonth.of(2001, 1)
 
 /** The most a month can touch, so that every page is as high. */
-private const val WEEKS = 6
+const val MONTH_WEEKS = 6
 
 private fun monthPage(day: LocalDate) =
     ChronoUnit.MONTHS.between(FirstMonth, YearMonth.from(day)).toInt()
 
 /**
- * How a day looks: [mark] is drawn under its number, which has the [color], and [label] says it.
- * With a [CalendarRoom] the mark fills that instead, as wide as the day.
+ * How a day looks: [mark] is drawn behind or below its number, which has the [color], and [label]
+ * says it.
  */
 class CalendarDay(
     val label: String,
@@ -84,23 +82,10 @@ class CalendarDay(
 )
 
 /**
- * Every day of a month, and what stands beside each week that has one of them, given the
- * [CalendarRoom] for it.
- */
-class CalendarMonth(
-    val days: List<CalendarDay>,
-    val weeks: List<@Composable () -> Unit> = listOf(),
-)
-
-/**
- * For marks that do not fit around a number: [under] it, [below] the frame of a selected day, and
- * [beside] each week.
- */
-class CalendarRoom(val under: Dp, val below: Dp, val beside: Dp)
-
-/**
  * Months to turn, up to the one of [last], opened at the one of [selected]. When they go on after
- * the one of [today], a button leads back to it. [onTurned] gets the month that was turned to.
+ * the one of [today], a button leads back to it, and [onTurned] gets the one that was turned to.
+ * The marks are drawn behind the numbers, or with this height [markBelow] them, and [hasFrame] puts
+ * one around the selected day.
  */
 @Composable
 fun MonthCalendar(
@@ -109,9 +94,27 @@ fun MonthCalendar(
     onPick: (LocalDate) -> Unit,
     legend: @Composable () -> Unit,
     last: LocalDate = today,
-    room: CalendarRoom? = null,
+    markBelow: Dp? = null,
+    hasFrame: Boolean = true,
     onTurned: (YearMonth) -> Unit = {},
-    content: @Composable (YearMonth) -> CalendarMonth,
+    days: @Composable (YearMonth) -> List<CalendarDay>,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
+        Months(selected, today, last, onTurned) { month ->
+            Month(month, days(month), selected, today, markBelow, hasFrame, onPick)
+        }
+        legend()
+    }
+}
+
+/** The same with each [month] as it likes, below the letters of the weekdays. */
+@Composable
+fun Months(
+    selected: LocalDate,
+    today: LocalDate,
+    last: LocalDate,
+    onTurned: (YearMonth) -> Unit = {},
+    month: @Composable (YearMonth) -> Unit,
 ) {
     val lastPage = monthPage(last)
     val thisMonth = monthPage(today)
@@ -128,7 +131,6 @@ fun MonthCalendar(
         if (settled != lastSettled) turned(FirstMonth.plusMonths(settled.toLong()))
         lastSettled = settled
     }
-    val height = room?.let { numberHeight() + it.under + it.below } ?: Space.touchTarget
     Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(Space.tight),
@@ -158,7 +160,7 @@ fun MonthCalendar(
                 enabled = pager.currentPage < lastPage,
             )
         }
-        Row(Modifier.padding(start = room?.beside ?: 0.dp).clearAndSetSemantics {}) {
+        Row(Modifier.clearAndSetSemantics {}) {
             DayOfWeek.entries.forEach {
                 Text(
                     it.letter(),
@@ -169,24 +171,11 @@ fun MonthCalendar(
                 )
             }
         }
-        HorizontalPager(
-            pager,
-            key = { it },
-            // For what fills the room to be there when a month is swiped in.
-            beyondViewportPageCount = if (room == null) 0 else 1,
-        ) { page ->
-            val month = FirstMonth.plusMonths(page.toLong())
-            Month(month, content(month), selected, today, height, room, onPick)
+        // One is read before it is swiped in.
+        HorizontalPager(pager, key = { it }, beyondViewportPageCount = 1) { page ->
+            month(FirstMonth.plusMonths(page.toLong()))
         }
-        legend()
     }
-}
-
-/** Of a day in a [CalendarRoom], with the space above it. */
-@Composable
-private fun numberHeight(): Dp {
-    val number = rememberTextMeasurer().measure("0", MaterialTheme.typography.bodyMedium)
-    return with(LocalDensity.current) { number.size.height.toDp() } + ChartMark.line
 }
 
 /** The month, and under it the way back to this one. */
@@ -209,6 +198,13 @@ private fun RowScope.TitleBack(title: String, isThisMonth: Boolean, onBack: () -
     }
 }
 
+/** Of a day with its mark below, with the space above it. */
+@Composable
+private fun numberHeight(): Dp {
+    val number = rememberTextMeasurer().measure("0", MaterialTheme.typography.bodyMedium)
+    return with(LocalDensity.current) { number.size.height.toDp() } + ChartMark.line
+}
+
 /** What a mark stands for. */
 @Composable
 fun LegendItem(text: String, mark: @Composable () -> Unit) {
@@ -224,34 +220,28 @@ fun LegendItem(text: String, mark: @Composable () -> Unit) {
 @Composable
 private fun Month(
     month: YearMonth,
-    content: CalendarMonth,
+    days: List<CalendarDay>,
     selected: LocalDate,
     today: LocalDate,
-    height: Dp,
-    room: CalendarRoom?,
+    markBelow: Dp?,
+    hasFrame: Boolean,
     onPick: (LocalDate) -> Unit,
 ) {
+    val height = markBelow?.let { numberHeight() + it } ?: Space.touchTarget
     val monday = month.atDay(1).with(DayOfWeek.MONDAY)
     Column(Modifier.selectableGroup()) {
-        for (week in 0 until WEEKS) {
+        for (week in 0 until MONTH_WEEKS) {
             Row(Modifier.fillMaxWidth().height(height)) {
-                if (room != null) {
-                    Box(
-                        Modifier.width(room.beside).fillMaxHeight(),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        content.weeks.getOrNull(week)?.invoke()
-                    }
-                }
                 for (n in 0..6) {
                     val day = monday.plusDays(week * 7L + n)
                     if (YearMonth.from(day) == month) {
                         Day(
                             day,
-                            content.days[day.dayOfMonth - 1],
-                            room,
+                            days[day.dayOfMonth - 1],
                             isSelected = day == selected,
                             isToday = day == today,
+                            markBelow,
+                            hasFrame,
                             onPick = { onPick(day) },
                         )
                     } else {
@@ -267,54 +257,51 @@ private fun Month(
 private fun RowScope.Day(
     day: LocalDate,
     look: CalendarDay,
-    room: CalendarRoom?,
     isSelected: Boolean,
     isToday: Boolean,
+    markBelow: Dp?,
+    hasFrame: Boolean,
     onPick: () -> Unit,
 ) {
     val description =
         if (look.label.isEmpty()) day.long()
         else stringResource(R.string.calendar_day, day.long(), look.label)
-    // A rounder one would cut the marks at its corners.
-    val shape = if (room == null) MaterialTheme.shapes.small else RoundedCornerShape(Radius.barEnd)
-    Box(Modifier.weight(1f).fillMaxHeight()) {
-        if (room != null) {
-            Canvas(
-                Modifier.align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(room.under + room.below)
-            ) {
-                look.mark(this)
-            }
-        }
-        Box(
-            Modifier.fillMaxSize()
-                .padding(bottom = room?.below ?: 0.dp)
-                .clip(shape)
-                .then(
-                    if (isSelected) Modifier.border(ChartMark.line, Palette.text, shape)
-                    else Modifier
-                )
-                .selectable(
-                    isSelected,
-                    enabled = look.isEnabled,
-                    role = Role.Tab,
-                    onClick = onPick,
-                )
-                .semantics { contentDescription = description },
-            contentAlignment = if (room == null) Alignment.Center else Alignment.TopCenter,
-        ) {
-            if (room == null) Canvas(Modifier.size(ChartMark.ring)) { look.mark(this) }
-            Text(
-                day.dayOfMonth.toString(),
-                Modifier.padding(top = if (room == null) 0.dp else ChartMark.line)
-                    .clearAndSetSemantics {},
-                color = look.color,
-                fontWeight = if (isToday) FontWeight.ExtraBold else null,
-                overflow = TextOverflow.Visible,
-                softWrap = false,
-                style = MaterialTheme.typography.bodyMedium,
+    // A rounder one would cut the marks at its corners, or a band over several days.
+    val shape =
+        if (markBelow == null && hasFrame) MaterialTheme.shapes.small
+        else RoundedCornerShape(Radius.barEnd)
+    Box(
+        Modifier.weight(1f)
+            .fillMaxHeight()
+            .clip(shape)
+            .then(
+                if (isSelected && hasFrame) Modifier.border(ChartMark.line, Palette.text, shape)
+                else Modifier
             )
+            .selectable(
+                isSelected,
+                enabled = look.isEnabled,
+                role = Role.Tab,
+                onClick = onPick,
+            )
+            .semantics { contentDescription = description },
+        contentAlignment = if (markBelow == null) Alignment.Center else Alignment.TopCenter,
+    ) {
+        Canvas(
+            if (markBelow == null) Modifier.size(ChartMark.ring)
+            else Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(markBelow)
+        ) {
+            look.mark(this)
         }
+        Text(
+            day.dayOfMonth.toString(),
+            Modifier.padding(top = if (markBelow == null) 0.dp else ChartMark.line)
+                .clearAndSetSemantics {},
+            color = look.color,
+            fontWeight = if (isToday) FontWeight.ExtraBold else null,
+            overflow = TextOverflow.Visible,
+            softWrap = false,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }

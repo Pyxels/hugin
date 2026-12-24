@@ -1,25 +1,13 @@
-//! The training plan: the card on Health, the week, the list of all weeks, their sheets, the
-//! typical weeks it is filled from, and the import of a file. Times are in minutes, distances and climbing
+//! The training plan: the list of all weeks, their forms, the usual weeks it is filled from, and the
+//! import of a file. Times are in minutes, distances and climbing
 //! in metres.
 
 use hugin_training::{self as training, FileError, Problem, TrainingError};
 use jiff::civil::{Date, Weekday};
 use uuid::Uuid;
 
-use crate::plan_actual::PlanWorkoutActual;
 use crate::plan_adapting::PlanShare;
 use crate::{BridgeError, Hugin, now};
-
-#[derive(uniffi::Record)]
-pub struct PlanCard {
-    /// The workouts of today with what became of them, or those of the next day that has any not
-    /// done yet, without rests. Empty when none are left.
-    pub workouts: Vec<PlanWorkoutActual>,
-    /// The next race, or the one that is on.
-    pub race: Option<PlanRace>,
-    /// How many times the usual load the last week had, if that is rising too fast.
-    pub too_fast: Option<f64>,
-}
 
 #[derive(uniffi::Record)]
 pub struct PlanRace {
@@ -29,24 +17,10 @@ pub struct PlanRace {
     pub days_left: u32,
 }
 
-#[derive(uniffi::Record)]
-pub struct PlanWeek {
-    pub monday: Date,
-    pub state: PlanWeekState,
-    /// Whether it is in the plan and has days after today, the only ones that are filled.
-    pub can_be_filled: bool,
-    /// Empty outside the plan.
-    pub hints: Vec<PlanHint>,
-    /// From Monday to Sunday, outside the plan too.
-    pub days: Vec<PlanDay>,
-}
-
 #[derive(uniffi::Enum)]
 pub enum PlanWeekState {
     InPlan {
         draft: Box<PlanWeekDraft>,
-        /// How many workouts on foot say no time and have no activity, so the hours lack them.
-        untimed: u32,
         /// The name of the typical week it is filled from.
         filled_from: Option<String>,
     },
@@ -78,14 +52,6 @@ pub enum PlanHint {
     },
 }
 
-/// Its workouts are in [`crate::plan_actual::PlanDayActual`].
-#[derive(uniffi::Record)]
-pub struct PlanDay {
-    pub day: Date,
-    /// Those the day belongs to.
-    pub dates: Vec<PlanDate>,
-}
-
 #[derive(uniffi::Record)]
 pub struct PlanWorkout {
     pub id: String,
@@ -96,6 +62,8 @@ pub struct PlanWorkout {
     pub planned: Option<PlanWorkoutDraft>,
     /// What it has more than planned, for missed ones.
     pub added: Option<PlanShare>,
+    /// Whether it is called a long one.
+    pub is_long: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -133,7 +101,7 @@ pub struct PlanWeekRow {
     pub has_target: bool,
     /// The length of the bar, 0 to 1.
     pub share: f64,
-    /// What was done on foot in a week that is over. None if nothing is known of it.
+    /// What was done on foot, None in weeks to come and if nothing is known of it.
     pub done: Option<u32>,
     /// The length of its bar, on the same scale.
     pub done_share: Option<f64>,
@@ -143,6 +111,8 @@ pub struct PlanWeekRow {
     pub has_race: bool,
     /// Every day of it is time off.
     pub is_time_off: bool,
+    /// The one that has all of its days.
+    pub time_off: Option<PlanDate>,
 }
 
 #[derive(uniffi::Record)]
@@ -344,30 +314,6 @@ pub fn check_plan_file(file: Vec<u8>) -> Result<PlanFilePreview, BridgeError> {
 
 #[uniffi::export]
 impl Hugin {
-    /// None without a plan.
-    pub fn plan_card(&self, today: Date) -> Result<Option<PlanCard>, BridgeError> {
-        let store = self.adapted(today)?;
-        let card = training::card(&store, today)?;
-        Ok(card.map(|card| PlanCard {
-            too_fast: card.too_fast,
-            workouts: card.workouts.into_iter().map(Into::into).collect(),
-            race: card.race.map(Into::into),
-        }))
-    }
-
-    /// The week of `day`, whether the plan has it or not.
-    pub fn plan_week(&self, day: Date, today: Date) -> Result<PlanWeek, BridgeError> {
-        let store = self.adapted(today)?;
-        let week = training::week(&store, day, today)?;
-        Ok(PlanWeek {
-            monday: week.monday,
-            state: week.state.into(),
-            can_be_filled: week.can_be_filled,
-            hints: week.hints.into_iter().map(Into::into).collect(),
-            days: week.days.into_iter().map(Into::into).collect(),
-        })
-    }
-
     pub fn plan_overview(&self, today: Date) -> Result<PlanOverview, BridgeError> {
         let store = self.adapted(today)?;
         let overview = training::overview(&store, today)?;
@@ -516,28 +462,14 @@ impl From<PlanTypicalWeekDraft> for training::TypicalWeekDraft {
 impl From<training::WeekState> for PlanWeekState {
     fn from(state: training::WeekState) -> Self {
         match state {
-            training::WeekState::InPlan {
-                week,
-                filled_from,
-                untimed,
-            } => Self::InPlan {
+            training::WeekState::InPlan { week, filled_from } => Self::InPlan {
                 draft: Box::new(week.into()),
-                untimed,
                 filled_from,
             },
             training::WeekState::NoPlan => Self::NoPlan,
             training::WeekState::BeforePlan { first_monday } => Self::BeforePlan { first_monday },
             training::WeekState::Gap => Self::Gap,
             training::WeekState::AfterPlan { last_sunday } => Self::AfterPlan { last_sunday },
-        }
-    }
-}
-
-impl From<training::Day> for PlanDay {
-    fn from(day: training::Day) -> Self {
-        Self {
-            day: day.day,
-            dates: day.dates.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -569,6 +501,7 @@ impl From<training::WeekRow> for PlanWeekRow {
             phase_until: week.phase_until,
             has_race: week.has_race,
             is_time_off: week.is_time_off,
+            time_off: week.time_off.map(Into::into),
         }
     }
 }
@@ -576,6 +509,7 @@ impl From<training::WeekRow> for PlanWeekRow {
 impl From<training::Workout> for PlanWorkout {
     fn from(workout: training::Workout) -> Self {
         Self {
+            is_long: workout.is_long(),
             id: workout.id,
             draft: workout.draft.into(),
             race: workout.race,

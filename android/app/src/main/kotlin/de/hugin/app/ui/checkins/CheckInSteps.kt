@@ -58,6 +58,7 @@ import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.Label
+import de.hugin.app.ui.components.MainButton
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.app.ui.components.SwitchRow
@@ -69,7 +70,13 @@ import de.hugin.app.ui.habits.Mark
 import de.hugin.app.ui.habits.TimerControls
 import de.hugin.app.ui.habits.circleInset
 import de.hugin.app.ui.habits.markSemantics
-import de.hugin.app.ui.plan.EasierDay
+import de.hugin.app.ui.plan.ActionButtons
+import de.hugin.app.ui.plan.DOT
+import de.hugin.app.ui.plan.DayOfPlan
+import de.hugin.app.ui.plan.PlanChanges
+import de.hugin.app.ui.plan.TitleAndEffort
+import de.hugin.app.ui.plan.outcomeText
+import de.hugin.app.ui.plan.sizes
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.CheckInMark
 import de.hugin.app.ui.theme.IconSize
@@ -86,7 +93,7 @@ import de.hugin.bridge.HabitGoal
 import de.hugin.bridge.HabitRow
 import de.hugin.bridge.HabitToAvoid
 import de.hugin.bridge.Meal
-import de.hugin.bridge.PlanEasierDay
+import de.hugin.bridge.PlanDayAction
 import de.hugin.bridge.WeightForm
 import java.time.LocalDate
 
@@ -450,7 +457,8 @@ internal fun ResultStep(
     garmin: Garmin,
     timer: TimerControls,
     sheet: CheckInSheet,
-    easier: PlanEasierDay?,
+    plan: DayOfPlan?,
+    changes: PlanChanges,
     day: LocalDate,
     today: LocalDate,
 ) {
@@ -462,7 +470,7 @@ internal fun ResultStep(
     Column(
         // The signal comes with a sync and brings offers, and each choice puts another in its
         // place.
-        Modifier.ignoringTapsAfter(signal?.level to easier, SETTLE_MILLIS),
+        Modifier.ignoringTapsAfter(Triple(signal?.level, plan, changes.isWriting), SETTLE_MILLIS),
         verticalArrangement = Arrangement.spacedBy(Space.gap),
     ) {
         if (signal != null) {
@@ -482,7 +490,7 @@ internal fun ResultStep(
                 style = MaterialTheme.typography.titleMedium,
             )
         }
-        easier?.let { EasierDay(core, it) }
+        plan?.let { TodaysTraining(it, changes) }
         if (sheet.habits.isEmpty()) {
             About(
                 stringResource(
@@ -496,6 +504,30 @@ internal fun ResultStep(
                 timer,
                 day,
             )
+        }
+    }
+}
+
+/** What is to do today, and on a bad morning the choice to do less. */
+@Composable
+private fun TodaysTraining(plan: DayOfPlan, changes: PlanChanges) {
+    val workouts = plan.training.day.workouts
+    if (workouts.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
+        Label(stringResource(R.string.plan_training_today))
+        workouts.forEach { workout ->
+            TitleAndEffort(workout.workout, MaterialTheme.typography.titleLarge)
+            val line = workout.workout.draft.sizes().joinToString(DOT)
+            (workout.outcomeText() ?: line.takeIf { it.isNotEmpty() })?.let { About(it) }
+            if (PlanDayAction.KEEP in workout.actions) {
+                ActionButtons(
+                    workout,
+                    plan.easier,
+                    changes,
+                    onMove = {},
+                    Modifier.padding(vertical = Space.tight),
+                )
+            }
         }
     }
 }
@@ -592,22 +624,6 @@ private fun EntryField(
         ) {
             Text(action)
         }
-    }
-}
-
-@Composable
-internal fun MainButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    Button(
-        onClick,
-        modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
-        enabled = enabled,
-    ) {
-        Text(text)
     }
 }
 

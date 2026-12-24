@@ -107,7 +107,7 @@ pub enum PlanWeekSize {
 /// that is filled anew. The coach's cards have the same.
 #[derive(uniffi::Record)]
 pub struct PlanPreview {
-    /// The seven days of each week that changes, all on one scale.
+    /// The seven days of each week that changes in more than its hints, all on one scale.
     pub pictures: Vec<PlanPicture>,
     /// How many days then have other workouts or dates.
     pub changed_days: u32,
@@ -124,6 +124,27 @@ pub struct PlanPicture {
     pub monday: Date,
     pub before: Vec<PlanColumn>,
     pub after: Vec<PlanColumn>,
+}
+
+impl From<training::Picture> for PlanPicture {
+    fn from(picture: training::Picture) -> Self {
+        Self {
+            monday: picture.monday,
+            before: picture.before.into_iter().map(Into::into).collect(),
+            after: picture.after.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+/// A usual week before and after it is edited, from the Monday `monday` on. Reads no data, so the
+/// screen calls it directly.
+#[uniffi::export]
+pub fn plan_typical_picture(
+    before: PlanTypicalWeekDraft,
+    after: PlanTypicalWeekDraft,
+    monday: Date,
+) -> PlanPicture {
+    training::typical_picture(&before.into(), &after.into(), monday).into()
 }
 
 /// Here and below None before is something new, and None afterwards something deleted.
@@ -152,6 +173,8 @@ pub struct PlanWorkoutChange {
     pub after: Option<PlanWorkoutDraft>,
     /// Whether it is meant itself, and does not only follow from the rest.
     pub is_proposed: bool,
+    /// Whether the first of the pictures shows it.
+    pub is_pictured: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -263,23 +286,22 @@ impl From<PlanChange> for training::Change {
 }
 
 impl From<training::Preview> for PlanPreview {
-    fn from(preview: training::Preview) -> Self {
-        let columns = |days: Vec<training::Column>| days.into_iter().map(Into::into).collect();
-        let pictures = preview.pictures.into_iter().map(|picture| PlanPicture {
-            monday: picture.monday,
-            before: columns(picture.before),
-            after: columns(picture.after),
-        });
+    fn from(mut preview: training::Preview) -> Self {
+        let workouts = std::mem::take(&mut preview.workouts);
+        let pictured = workouts.iter().map(|workout| preview.is_pictured(workout));
+        let pictured: Vec<_> = pictured.collect();
+        let pictures = preview.pictures.into_iter().map(Into::into);
         let weeks = preview.weeks.into_iter().map(|week| PlanWeekChange {
             monday: week.monday,
             before: week.before.map(Into::into),
             after: week.after.map(Into::into),
         });
-        let workouts = preview.workouts.into_iter();
-        let workouts = workouts.map(|workout| PlanWorkoutChange {
+        let workouts = workouts.into_iter().zip(pictured);
+        let workouts = workouts.map(|(workout, is_pictured)| PlanWorkoutChange {
             before: workout.before.map(Into::into),
             after: workout.after.map(Into::into),
             is_proposed: workout.is_proposed,
+            is_pictured,
         });
         let dates = preview.dates.into_iter().map(|date| PlanDateChange {
             before: date.before.map(Into::into),

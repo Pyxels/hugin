@@ -11,7 +11,8 @@ use crate::actual::{Actual, Completing, Outcome, Progress, own_without_climb};
 use crate::adapt::{Adapting, Amount, Condition, HoldBack, Signal, adapt};
 use crate::column::{Column, ColumnPart, PartState, columns, scale};
 use crate::easier::eased;
-use crate::load::{Growth, load};
+use crate::hint::Hint;
+use crate::load::{EasyShare, Growth, Load, easy_share, load};
 use crate::plan::{DateKind, KeyDate, Plan, Source, Workout, monday_of, sunday_of};
 use crate::refill::can_bring_back;
 use crate::resize::{WeekSize, resize};
@@ -46,6 +47,8 @@ pub struct Training {
     pub next: Option<NextDay>,
     /// The next race after today.
     pub race: Option<Race>,
+    /// The growth of the training, once enough is known.
+    pub load: Option<Load>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -54,30 +57,50 @@ pub struct TrainingWeek {
     pub state: WeekState,
     /// From Monday to Sunday.
     pub columns: Vec<Column>,
-    /// Moving on foot. None outside the plan.
-    pub bar: Option<Bar>,
+    /// None outside the plan.
+    pub bars: Option<Bars>,
+    /// Of all activities on foot. None without any heart rate.
+    pub easy_share: Option<EasyShare>,
     /// Of this week, by the day they come from.
     pub moves: Vec<Move>,
     /// What was missed and does not fit this week.
     pub left_out: Amount,
+    /// The workouts it is made up for.
+    pub missed: Vec<DayWorkout>,
     /// Why nothing is moved.
     pub held_back: Vec<HoldBack>,
+    /// Empty outside the plan.
+    pub hints: Vec<Hint>,
+    /// Whether it is in the plan and has days after today, the only ones that are filled.
+    pub can_be_filled: bool,
     /// None outside the plan, and for a week that is over while nothing is known of it.
     pub status: Option<Status>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bars {
+    /// Moving on foot.
+    pub minutes: Bar,
+    /// On foot and touring.
+    pub climb: Bar,
+    /// The distance of the longest day on foot.
+    pub longest: Bar,
 }
 
 /// The parts are of its whole length: the goal, or what is done and planned if that is more.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Bar {
     pub goal: Option<u32>,
-    /// None if nothing is known.
+    /// None if nothing is known of a past week, and in weeks to come.
     pub done: Option<u32>,
     pub planned: u32,
+    /// Both together.
+    pub all: u32,
     pub done_share: f64,
     pub planned_share: f64,
     /// Where the line is. None without a goal, and at the end.
     pub goal_share: Option<f64>,
-    /// Whether a workout on foot says no time, so that the hours are at least these.
+    /// Whether something in it has no value, so that it is at least this.
     pub lacks_some: bool,
 }
 
@@ -115,6 +138,10 @@ pub enum StatusKind {
     /// without that.
     Missed,
     Short,
+    /// On track in a week that is marked as easy, with its goal and nothing moved.
+    EasyWeek(u32),
+    /// On track with just as much planned as the goal.
+    AsGoal,
     OnTrack,
 }
 
@@ -136,9 +163,12 @@ pub enum StatusAction {
 pub struct TrainingDay {
     pub day: Date,
     pub workouts: Vec<DayWorkout>,
+    /// The id of the one a card shows: the one that asks what to do, else the first that is still to
+    /// do, else the first. None if there is nothing but rest.
+    pub foremost: Option<String>,
     /// What was done and not planned.
     pub extra: Vec<Activity>,
-    /// Those the day belongs to.
+    /// Those the day belongs to, but for a race that is one of the workouts.
     pub dates: Vec<KeyDate>,
 }
 
@@ -149,6 +179,8 @@ pub struct DayWorkout {
     pub outcome: Option<Outcome>,
     /// At most three, but a fourth without a watch.
     pub actions: Vec<DayAction>,
+    /// The one of them that is most likely right.
+    pub main: Option<DayAction>,
     /// Where its missed time went.
     pub moves: Vec<Move>,
     pub left_out: Amount,
@@ -201,9 +233,6 @@ pub enum Objection {
     OnFoot,
 }
 
-/// From here on a workout is a long one.
-const LONG: u32 = 90;
-
 /// The week and the day `day`. None without a plan.
 pub fn training(
     store: &Store,
@@ -226,7 +255,38 @@ pub fn training(
         day: known.day(day, adapting.as_ref(), &completing),
         next: known.next(day, &completing),
         race: race.map(|race| Race::of(race, today)),
+        load: load(store, today)?,
     }))
+}
+
+/// Whether the training of `today` asks what to do after a bad `morning`.
+pub fn asks_today(store: &Store, today: Date, morning: Condition) -> Result<bool, TrainingError> {
+    let moment = Moment {
+        now: today.into(),
+        read: None,
+        morning,
+        last: morning,
+    };
+    let known = Known::load(store, moment)?;
+    let completing = known.actual.completing(&known.plan.workouts);
+    let is_asking = known
+        .of_day(today)
+        .any(|workout| known.is_at_risk(workout, &completing));
+    Ok(is_asking)
+}
+
+/// The workout of `day` that takes the most time, which is what its calories are for.
+pub fn longest_on(store: &Store, day: Date) -> Result<Option<Workout>, TrainingError> {
+    let workouts = Plan::adapted(store.conn())?.workouts;
+    let actual = Actual::load(store.conn())?;
+    let completing = actual.completing(&workouts);
+    let counts = |workout: &&Workout| {
+        let outcome = actual.outcome(workout, &completing, day);
+        workout.draft.day == day && !matches!(outcome, None | Some(Outcome::Skipped))
+    };
+    let on_day = workouts.iter().filter(counts);
+    let longest = on_day.max_by_key(|workout| workout.draft.minutes);
+    Ok(longest.cloned())
 }
 
 /// The training of `today` stays as it is, in spite of the morning.
@@ -312,7 +372,7 @@ impl Known {
         adapting: Option<&Adapting>,
         completing: &Completing<'_>,
     ) -> Result<TrainingWeek, TrainingError> {
-        let state = week(store, monday, self.today)?.state;
+        let page = week(store, monday, self.today)?;
         let days = monday.series(1.day()).take(7);
         let columns = self.columns(days, completing);
         let no_climb = own_without_climb(store.conn())?;
@@ -320,9 +380,25 @@ impl Known {
             self.actual
                 .totals(monday, &self.plan, completing, self.today, &no_climb)
         });
-        let minutes = totals.map(|totals| totals.minutes);
+        let minutes = totals.as_ref().map(|totals| totals.minutes);
+        let has_begun = (monday..=sunday_of(monday)).contains(&self.today);
+        let bar = |progress: Progress, is_known: bool| Bar {
+            // As good as nothing until the watch says more.
+            done: progress.done.or((has_begun && !is_known).then_some(0)),
+            ..Bar::of(progress)
+        };
+        let on_foot = self.actual.activities.iter();
+        let on_foot = on_foot.filter(|a| a.kind.is_on_foot() && monday_of(a.day) == monday);
+        let missed = adapting.iter().flat_map(|adapting| &adapting.missed);
+        let missed = missed.map(|missed| self.day_workout(&missed.workout, adapting, completing));
         Ok(TrainingWeek {
-            bar: minutes.map(Bar::of),
+            bars: totals.map(|totals| Bars {
+                minutes: bar(totals.minutes, totals.is_known),
+                climb: bar(totals.climb, totals.is_known),
+                longest: bar(totals.longest, totals.is_known),
+            }),
+            easy_share: easy_share(on_foot),
+            missed: missed.collect(),
             status: match minutes {
                 Some(minutes) => self.status(store, monday, minutes, adapting, completing)?,
                 None => None,
@@ -332,7 +408,9 @@ impl Known {
             held_back: adapting.map(|a| a.held_back.clone()).unwrap_or_default(),
             columns,
             monday,
-            state,
+            state: page.state,
+            hints: page.hints,
+            can_be_filled: page.can_be_filled,
         })
     }
 
@@ -374,7 +452,7 @@ impl Known {
             return status(StatusKind::Waiting(workout.draft.day), mark(workout));
         }
         let goal = minutes.target.filter(|goal| *goal > 0);
-        let all = minutes.done.unwrap_or(0) + minutes.planned;
+        let all = minutes.total;
         let is_near = |goal: u32| f64::from(all) >= f64::from(goal) * (1.0 - TOLERANCE);
         if monday < monday_of(self.today) {
             let Some((goal, done)) = goal.zip(minutes.done) else {
@@ -390,6 +468,13 @@ impl Known {
                 },
                 None,
             );
+        }
+        let is_off = |day| {
+            let mut dates = self.plan.dates.iter().map(|date| &date.draft);
+            dates.any(|date| date.kind == DateKind::TimeOff && date.covers(day))
+        };
+        if all == 0 && monday.series(1.day()).take(7).all(is_off) {
+            return Ok(None);
         }
         let is_empty = !in_week.clone().any(|(_, outcome)| outcome.is_some());
         let Some(goal) = goal else {
@@ -409,8 +494,18 @@ impl Known {
         // One without a time may be long enough.
         if is_near(goal) || minutes.lacks_some {
             let undoes = adapting.is_some_and(|adapting| adapting.can_be_put_back);
+            let is_moved = adapting.is_some_and(|adapting| {
+                let is_left_out = adapting.left_out.in_steps() != Amount::default();
+                is_left_out || !moves(adapting, &self.plan).is_empty()
+            });
+            let is_easy = self.plan.week(monday).is_some_and(|week| week.is_lighter);
             return status(
-                StatusKind::OnTrack,
+                match goal {
+                    _ if is_moved => StatusKind::OnTrack,
+                    _ if is_easy => StatusKind::EasyWeek(goal),
+                    _ if minutes.planned == goal => StatusKind::AsGoal,
+                    _ => StatusKind::OnTrack,
+                },
                 undoes.then_some(StatusAction::StopMakingUp),
             );
         }
@@ -447,37 +542,67 @@ impl Known {
         adapting: Option<&Adapting>,
         completing: &Completing<'_>,
     ) -> TrainingDay {
-        let workouts = self.of_day(day).map(|workout| {
-            let outcome = self.outcome(workout, completing);
-            let missed = adapting.and_then(|adapting| {
-                let mut missed = adapting.missed.iter();
-                let missed = missed.find(|missed| missed.workout.id == workout.id)?;
-                // Nothing of what is held back or put back is left out.
-                let is_spread = adapting.held_back.is_empty() && !adapting.is_put_back;
-                is_spread.then_some((adapting, missed))
-            });
-            let moves = missed.map(|(adapting, _)| {
-                let mut moves = moves(adapting, &self.plan);
-                moves.retain(|moved| moved.from == day);
-                moves
-            });
-            let moves = moves.unwrap_or_default();
-            let moved = moves.iter().map(|moved| moved.amount);
-            let left_out = missed.map(|(_, missed)| missed.amount.less(Amount::sum(moved)));
-            let can_undo = !moves.is_empty() && adapting.is_some_and(|a| a.can_be_put_back);
-            DayWorkout {
-                actions: self.actions(workout, outcome.as_ref(), can_undo, completing),
-                left_out: left_out.unwrap_or_default().in_steps(),
-                moves,
-                workout: workout.clone(),
-                outcome,
-            }
-        });
+        let workouts = self.of_day(day);
+        let workouts = workouts.map(|workout| self.day_workout(workout, adapting, completing));
+        let workouts: Vec<_> = workouts.collect();
+        let is_workout = |date: &KeyDate| workouts.iter().any(|w| w.workout.id == date.id);
+        let dates = covering(&self.plan, day).filter(|date| !is_workout(date));
+        let is_open = |workout: &DayWorkout| {
+            !matches!(
+                workout.outcome,
+                None | Some(Outcome::Done { .. } | Outcome::Skipped)
+            )
+        };
+        let find = |is_it: &dyn Fn(&DayWorkout) -> bool| workouts.iter().find(|w| is_it(w));
+        let foremost = find(&|w| w.actions.contains(&DayAction::Keep))
+            .or_else(|| find(&is_open))
+            .or_else(|| find(&|w| w.outcome.is_some()));
         TrainingDay {
             day,
-            workouts: workouts.collect(),
+            foremost: foremost.map(|workout| workout.workout.id.clone()),
+            dates: dates.cloned().collect(),
             extra: self.actual.extras(day, completing).cloned().collect(),
-            dates: covering(&self.plan, day).cloned().collect(),
+            workouts,
+        }
+    }
+
+    fn day_workout(
+        &self,
+        workout: &Workout,
+        adapting: Option<&Adapting>,
+        completing: &Completing<'_>,
+    ) -> DayWorkout {
+        let outcome = self.outcome(workout, completing);
+        let missed = adapting.and_then(|adapting| {
+            let mut missed = adapting.missed.iter();
+            let missed = missed.find(|missed| missed.workout.id == workout.id)?;
+            // Nothing of what is held back or put back is left out.
+            let is_spread = adapting.held_back.is_empty() && !adapting.is_put_back;
+            is_spread.then_some((adapting, missed))
+        });
+        let moves = missed.map(|(adapting, _)| {
+            let mut moves = moves(adapting, &self.plan);
+            moves.retain(|moved| moved.from == workout.draft.day);
+            moves
+        });
+        let moves = moves.unwrap_or_default();
+        let moved = moves.iter().map(|moved| moved.amount);
+        let left_out = missed.map(|(_, missed)| missed.amount.less(Amount::sum(moved)));
+        let can_undo = !moves.is_empty() && adapting.is_some_and(|a| a.can_be_put_back);
+        let actions = self.actions(workout, outcome.as_ref(), can_undo, completing);
+        let is_main = |action: &DayAction| match action {
+            DayAction::Easier => actions.contains(&DayAction::Keep),
+            // Without a watch.
+            DayAction::MarkDone => outcome == Some(Outcome::Ahead),
+            _ => false,
+        };
+        DayWorkout {
+            main: actions.iter().copied().find(is_main),
+            actions,
+            left_out: left_out.unwrap_or_default().in_steps(),
+            moves,
+            workout: workout.clone(),
+            outcome,
         }
     }
 
@@ -577,9 +702,8 @@ impl Known {
         completing: &Completing<'_>,
     ) -> Option<Objection> {
         let on_foot = workout.draft.kind.is_on_foot();
-        let is_long = |workout: &Workout| workout.draft.minutes >= Some(LONG);
         let others = |day| self.others(workout, day, completing);
-        let is_strain = workout.draft.is_hard || is_long(workout);
+        let is_strain = workout.draft.is_hard || workout.takes_long();
         let mut near = [day.yesterday(), Ok(day), day.tomorrow()]
             .into_iter()
             .flatten();
@@ -590,7 +714,7 @@ impl Known {
             Some(Objection::Race)
         } else if is_strain && near.any(|day| others(day).any(|other| other.draft.is_hard)) {
             Some(Objection::NextToHard)
-        } else if others(day).any(is_long) {
+        } else if others(day).any(Workout::takes_long) {
             Some(Objection::LongDay)
         } else if on_foot && others(day).any(|other| other.draft.kind.is_on_foot()) {
             Some(Objection::OnFoot)
@@ -605,19 +729,20 @@ fn covering(plan: &Plan, day: Date) -> impl Iterator<Item = &KeyDate> {
 }
 
 impl Bar {
-    fn of(minutes: Progress) -> Self {
-        let goal = minutes.target.filter(|goal| *goal > 0);
-        let all = minutes.done.unwrap_or(0) + minutes.planned;
+    fn of(progress: Progress) -> Self {
+        let goal = progress.target.filter(|goal| *goal > 0);
+        let all = progress.total;
         let whole = all.max(goal.unwrap_or(0));
         let part = |part| share(part, whole).unwrap_or(0.0);
         Self {
             goal,
-            done: minutes.done,
-            planned: minutes.planned,
-            done_share: part(minutes.done.unwrap_or(0)),
-            planned_share: part(minutes.planned),
+            done: progress.done,
+            planned: progress.planned,
+            all,
+            done_share: part(progress.done.unwrap_or(0)),
+            planned_share: part(all - progress.done.unwrap_or(0).min(all)),
             goal_share: goal.filter(|goal| *goal < whole).map(part),
-            lacks_some: minutes.lacks_some,
+            lacks_some: progress.lacks_some,
         }
     }
 }
@@ -781,6 +906,9 @@ mod tests {
         let store = store();
         add_weeks(&store, &[MONDAY, day(7)]);
         assert_eq!(status(&store, moment(MONDAY)), (StatusKind::NoGoal, true));
+        // Nor does a week off miss anything.
+        add_date(&store, "Holiday", DateKind::TimeOff, day(7), day(13));
+        assert_eq!(at(&store, day(7), moment(MONDAY)).week.status, None);
         let week_of = |minutes| WeekDraft {
             minutes: Some(minutes),
             ..WeekDraft::default()
@@ -878,7 +1006,7 @@ mod tests {
         let runs = crate::fixture::typical(jiff::civil::Weekday::Tuesday, Kind::Run, 40, 6000, 0);
         crate::fixture::add_typical_week(&store, "Runs", vec![runs]);
         crate::set_usual_week(&store, &edit(today), "Runs").unwrap();
-        add_date(&store, "Holiday", DateKind::TimeOff, day(7), day(13));
+        add_date(&store, "Holiday", DateKind::TimeOff, day(7), day(12));
         assert_eq!(action(7), None);
     }
 
@@ -928,6 +1056,60 @@ mod tests {
             .unwrap();
         assert_eq!(actions(2, moment(today)), [MarkDone, Easier, Move, Skip]);
         assert_eq!(actions(1, moment(day(8))), []);
+    }
+
+    #[test]
+    fn a_card_shows_the_workout_that_asks_then_what_is_left_to_do() {
+        let store = store();
+        add_weeks(&store, &[MONDAY]);
+        let add = |kind, minutes, is_hard| {
+            let draft = WorkoutDraft {
+                minutes: Some(minutes),
+                is_hard,
+                ..workout(MONDAY, kind)
+            };
+            add_workout(&store, draft)
+        };
+        let strength = add(Kind::Strength, 40, false);
+        let hard = add(Kind::Run, 60, true);
+        let foremost = |signal| {
+            let morning = Condition {
+                signal: Some(signal),
+                hurts: false,
+            };
+            let moment = Moment {
+                morning,
+                ..moment(MONDAY)
+            };
+            let day = at(&store, MONDAY, moment).day;
+            let main = day.workouts.iter().find_map(|workout| workout.main);
+            (day.foremost, main)
+        };
+        let done_by_hand = Some(DayAction::MarkDone);
+        assert_eq!(
+            foremost(Signal::Red),
+            (Some(hard.clone()), done_by_hand),
+            "without a watch"
+        );
+        assert_eq!(
+            foremost(Signal::Green),
+            (Some(strength.clone()), done_by_hand)
+        );
+        read_until(&store, MONDAY);
+        let easier = Some(DayAction::Easier);
+        assert_eq!(foremost(Signal::Red), (Some(hard.clone()), easier));
+        assert_eq!(foremost(Signal::Green), (Some(strength.clone()), None));
+        let longest = || longest_on(&store, MONDAY).unwrap().map(|w| w.id);
+        assert_eq!(longest(), Some(hard.clone()));
+        let skip = |id| {
+            let skip = crate::Change::SkipWorkout(id);
+            crate::make_change(&store, &edit(MONDAY), Condition::default(), skip).unwrap();
+        };
+        skip(hard);
+        assert_eq!(longest(), Some(strength.clone()));
+        skip(strength.clone());
+        assert_eq!(longest(), None);
+        assert_eq!(foremost(Signal::Red), (Some(strength), None));
     }
 
     #[test]

@@ -32,10 +32,10 @@ Other screens, such as Settings, Weight and Targets, are derived from these.
 - Sleep stages are one blue from dark (deep) to light (REM), awake is grey, always with a legend. A mark across a night's bar is the sleep needed.
 - Effort is one purple from light (easy) to dark (hard), always with a legend. A mark across a bar is the target.
 - In the plan `accent` is done and `accentSoft` still planned, a dashed outline missed, hatched moved time. A purple cap is hard, always with the word.
-- In the bars of the targets `accentSoft` is what training adds, `track` what it takes away.
 - Text is `text` or `muted`, never a chart colour.
 - A line breaks where a day has no value. A value from before today says its day.
-- A workout in the plan calendar is round, a hard one pointed: filled once done, an outline while planned, struck out if not done.
+- A week of training is seven columns, in four sizes from one component: Today and Health, Training, before and after, a month. Their height is time; from a font of 150 %, or when "50 min" does not fit, they are a list of days.
+- A question or change has its two answers side by side, the main one at the end.
 - A habit dot is filled for done, a ring for missed or still open today, `track` for not due or skipped. The calendar tells more apart: half a ring for partly done, a dashed ring for open, a stroke through skipped, always with a legend.
 - A habit to avoid is marked by a square: filled in `muted` on the days it happened, also in its dots and calendar, where free days are `track`. Its words only count, never judge.
 - How a day was is a face from 1 to 5, its colour from `ratings`: the ends have a word, the calendar a legend of the faces it shows, the chosen one an accent ring. A signal colour always has its word beside it.

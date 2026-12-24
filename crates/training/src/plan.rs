@@ -8,7 +8,7 @@ use rusqlite::{Connection, Row};
 use serde::{Deserialize, Serialize};
 
 use crate::adapt::{Overlay, Share};
-use crate::typical::{self, TypicalWeek};
+use crate::typical::{self, TypicalWeek, can_be_long};
 use crate::{Number, TrainingError};
 
 named!(
@@ -162,6 +162,23 @@ pub struct Workout {
     pub planned: Option<WorkoutDraft>,
     /// What it has more than planned, for missed ones.
     pub added: Option<Share>,
+    /// Whether it is the long one of its typical week.
+    pub is_long_one: bool,
+}
+
+/// From here on a workout is a long one.
+const LONG: u32 = 90;
+
+impl Workout {
+    /// Whether it is called a long run or hike.
+    pub fn is_long(&self) -> bool {
+        let is_long = self.is_long_one || self.takes_long();
+        is_long && can_be_long(self.draft.kind, self.draft.is_hard)
+    }
+
+    pub(crate) fn takes_long(&self) -> bool {
+        self.draft.minutes >= Some(LONG)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -264,11 +281,17 @@ impl Plan {
                 .collect::<Result<_, _>>()?,
             workouts: conn
                 .prepare(&format!(
-                    "SELECT id, day, kind, is_hard, minutes, distance, climb, note, race
+                    "SELECT id, day, kind, is_hard, minutes, distance, climb, note, race,
+                         typical_workout IN (SELECT id FROM typical_workout WHERE is_long)
                      FROM {WORKOUTS}
                      ORDER BY day, race IS NULL, coalesce(typical_workout, id), id"
                 ))?
-                .query_map((), workout_of)?
+                .query_map((), |row| {
+                    Ok(Workout {
+                        is_long_one: row.get::<_, Option<bool>>(9)?.unwrap_or(false),
+                        ..workout_of(row)?
+                    })
+                })?
                 .collect::<Result<_, _>>()?,
             dates: conn
                 .prepare(
@@ -298,6 +321,7 @@ pub(crate) fn workout_of(row: &Row<'_>) -> rusqlite::Result<Workout> {
         },
         planned: None,
         added: None,
+        is_long_one: false,
     })
 }
 

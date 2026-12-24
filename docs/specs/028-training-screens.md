@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 ---
 
 # Training screens
@@ -14,7 +14,7 @@ Training card, at the top of Today and on Health
 
 Training
 - The season strip opens Season. Arrows or swiping change the week.
-- A column chooses its day. An empty day opens Add with that day. The hours and the status open Week details.
+- A column chooses its day and says its time, without one its distance. An empty day opens Add with that day. The hours and the status open Week details.
 - The day card opens the workout. Its actions stand in a bar at the bottom: to come Easier, Move, Skip; tired Easier, Rest, Keep; missed "I did it", Move, "Undo move"; waiting "I did it", Skip; without a watch "I did it" as well. Rest, done and past days have none. A day with several workouts shows rows instead of the bar.
 - Moved time is drawn from the missed day to where it went.
 - "Coach" opens the coach with the week shown.
@@ -25,7 +25,7 @@ Season
 
 Add and changes
 - "+" offers workout, race, time off and note on one screen. A change of several days shows before and after with Save, then Undo.
-- The coach's cards use the same picture of before and after, under one sentence, with Accept and No directly below; the sums are behind "Details". What the picture cannot show stays a row, without striking through more than a word.
+- The coach's cards use the same picture of before and after, under one sentence, with Decline and Accept directly below; the sums are behind "Details". What the picture cannot show stays a row, without striking through more than a word.
 
 Calories
 - Once, when 021 first has something to suggest, Today asks "Should calories follow training?". After a yes they follow within the limits of 021 without asking again; after a no it never asks again. The switch is on the targets screen. Today, Food and the day say "+350 kcal".
@@ -35,14 +35,14 @@ Words
 - Usual week, Race, Time off, Note, Easy, Big, Goal, Undo, Missed, Skipped, Hard. Not: target (for training), key date, filled, own change, typical week.
 
 Large font and TalkBack
-- From a font of 150 % the columns become a list of days. Each column is one button, such as "Thursday, today, hard run, 50 minutes, planned".
+- From a font of 150 %, or as soon as the columns are too narrow for "50 min", they become a list of days. Each column is one button, such as "Thursday, today, hard run, 50 minutes, planned".
 
 ## Acceptance
 
-- [ ] Every screen and state in `docs/design/screens/training/` is there, with made-up data.
-- [ ] Today, Health, Training, Season and Food always agree.
-- [ ] The real plan with all its weeks is readable, at 360 dp too, and scrolls without stutter.
-- [ ] The old plan screens, their strings and unused bridge functions are gone.
+- [x] Every screen and state in `docs/design/screens/training/` is there, with made-up data.
+- [x] Today, Health, Training, Season and Food always agree.
+- [x] The real plan with all its weeks is readable, at 360 dp too, and scrolls without stutter.
+- [x] The old plan screens, their strings and unused bridge functions are gone.
 
 ## Out of scope
 
@@ -50,4 +50,4 @@ Large font and TalkBack
 
 ## Design
 
-- `docs/design/screens/training/`. A bar's end is the plan if that is more than the goal, with a line at the goal. A column part under 17 dp has no icon. The purple cap is only for hard. A week's note takes one line, a workout's two; the sheet shows all.
+- `docs/design/screens/training/`. A bar's end is the plan if that is more than the goal, with a line at the goal. A column part under 17 dp has no icon. The purple cap is only for hard. The note of this week takes one line, of a workout two; the sheet shows all. Another week's stands below its status.

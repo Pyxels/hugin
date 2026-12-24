@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Changing the plan
@@ -35,13 +35,13 @@ Before and after
 - Every change is one step with one Undo, however many days it touched, until something it touched is changed again, done or over. The last 20 are kept. The Undo of moved time stops catching up until Sunday.
 
 Status
-- One per week, the first that applies: pain or a red or amber signal, until "Keep"; load above 1.5; waiting for the watch, for today from 18:00 on; no workouts, or no goal; more than a tenth short of the goal, because of what was missed or without that; on track. A past week says whether it was within that tenth. Each has one sentence, one reason and at most one action.
+- One per week, the first that applies, or that the workouts have no time yet: pain or a red or amber signal, until "Keep"; load above 1.5; waiting for the watch, for today from 18:00 on; no workouts, or no goal; more than a tenth short of the goal, because of what was missed or without that; on track. A past week says whether it was within that tenth. Each has one sentence, one reason and at most one action.
 
 ## Acceptance
 
 - [x] An imported plan with races twice shows each once, with its size, and exports it.
-- [ ] A usual week, a goal and a date change exactly the days shown before, never own entries, past days or today.
-- [ ] Easier, move, skip, "I did it", less time, easy and big week each work and are undone in one step, also after a restart.
+- [x] A usual week, a goal and a date change exactly the days shown before, never own entries, past days or today.
+- [x] Easier, move, skip, "I did it", less time, easy and big week each work and are undone in one step, also after a restart.
 - [x] Rust tests cover joining races, own entries, scaling, moving with its warnings, undo, and the order of the statuses.
 
 ## Out of scope

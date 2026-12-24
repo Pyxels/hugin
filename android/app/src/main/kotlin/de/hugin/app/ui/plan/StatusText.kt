@@ -1,0 +1,183 @@
+package de.hugin.app.ui.plan
+
+import androidx.annotation.DrawableRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import de.hugin.app.R
+import de.hugin.app.ui.checkins.reasons
+import de.hugin.app.ui.long
+import de.hugin.app.ui.short
+import de.hugin.app.ui.shortWithWeekday
+import de.hugin.app.ui.theme.Palette
+import de.hugin.bridge.PlanHoldBack
+import de.hugin.bridge.PlanNumber
+import de.hugin.bridge.PlanStatusAction
+import de.hugin.bridge.PlanStatusKind
+import de.hugin.bridge.PlanTraining
+import java.time.LocalDate
+import kotlin.math.abs
+
+/** What the status row of a week shows. */
+class StatusLook(
+    @DrawableRes val icon: Int,
+    val color: Color,
+    val tint: Color,
+    val title: String,
+    val text: String?,
+)
+
+private fun good(title: String, text: String?) =
+    StatusLook(R.drawable.ic_check, Palette.signalGreen, Palette.surface, title, text)
+
+private fun quiet(@DrawableRes icon: Int, title: String, text: String?) =
+    StatusLook(icon, Palette.track, Palette.text, title, text)
+
+/** How the week stands, first of all what needs an answer. */
+@Composable
+fun PlanTraining.statusLook(today: LocalDate): StatusLook? {
+    val status = week.status ?: return null
+    val bar = week.bars?.minutes
+    val all = bar?.let { PlanNumber.WEEK_MINUTES.valueText(it.all) }.orEmpty()
+    val withPlanned =
+        when {
+            bar?.lacksSome != true -> stringResource(R.string.plan_with_planned, all)
+            bar.all == 0u -> stringResource(R.string.plan_without_times)
+            else -> stringResource(R.string.plan_with_planned_least, all)
+        }
+    return when (val kind = status.kind) {
+        is PlanStatusKind.Pain ->
+            StatusLook(
+                R.drawable.ic_heart,
+                Palette.signalRed,
+                Palette.surface,
+                stringResource(R.string.plan_status_pain),
+                stringResource(R.string.plan_status_pain_about),
+            )
+        is PlanStatusKind.Red,
+        is PlanStatusKind.Amber ->
+            StatusLook(
+                R.drawable.ic_heart,
+                if (kind is PlanStatusKind.Red) Palette.signalRed else Palette.signalAmber,
+                Palette.surface,
+                stringResource(
+                    if (kind is PlanStatusKind.Red) R.string.plan_tired else R.string.plan_careful
+                ),
+                reasons(),
+            )
+        is PlanStatusKind.TooFast ->
+            StatusLook(
+                R.drawable.ic_arrow_up,
+                Palette.signalAmber,
+                Palette.surface,
+                stringResource(R.string.plan_status_too_fast),
+                stringResource(R.string.plan_load_times, kind.ratio),
+            )
+        is PlanStatusKind.Waiting ->
+            quiet(
+                R.drawable.ic_sync,
+                stringResource(R.string.plan_outcome_waiting),
+                readText(today),
+            )
+        is PlanStatusKind.Good -> good(stringResource(R.string.plan_status_good), offText(kind.off))
+        is PlanStatusKind.Under ->
+            quiet(
+                R.drawable.ic_arrow_down,
+                stringResource(R.string.plan_status_under),
+                offText(kind.off),
+            )
+        is PlanStatusKind.NothingPlanned ->
+            quiet(
+                R.drawable.ic_note,
+                stringResource(R.string.plan_status_nothing),
+                stringResource(
+                    if (status.action is PlanStatusAction.FillUsualWeek)
+                        R.string.plan_status_nothing_fill
+                    else R.string.plan_status_nothing_add
+                ),
+            )
+        is PlanStatusKind.NoGoal ->
+            quiet(
+                R.drawable.ic_run,
+                if (week.isEmpty) stringResource(R.string.plan_status_nothing) else withPlanned,
+                stringResource(R.string.plan_status_no_goal),
+            )
+        is PlanStatusKind.Missed ->
+            quiet(R.drawable.ic_close, stringResource(R.string.plan_status_missed), withPlanned)
+        is PlanStatusKind.Short ->
+            quiet(R.drawable.ic_arrow_down, stringResource(R.string.plan_status_short), withPlanned)
+        is PlanStatusKind.EasyWeek ->
+            quiet(
+                R.drawable.ic_arrow_down,
+                stringResource(R.string.plan_easy_week),
+                if (bar?.planned != kind.goal) withPlanned
+                else
+                    stringResource(
+                        R.string.plan_status_goal,
+                        PlanNumber.WEEK_MINUTES.valueText(kind.goal),
+                    ),
+            )
+        is PlanStatusKind.AsGoal ->
+            good(
+                stringResource(R.string.plan_status_on_track),
+                stringResource(R.string.plan_status_as_goal, all),
+            )
+        is PlanStatusKind.OnTrack ->
+            // It may be, but nothing says so.
+            if (bar?.all == 0u) quiet(R.drawable.ic_note, withPlanned, null)
+            else good(stringResource(R.string.plan_status_on_track), movedText() ?: withPlanned)
+    }
+}
+
+/** 12 min under the goal */
+@Composable
+private fun offText(off: Int): String =
+    when {
+        off == 0 -> stringResource(R.string.plan_off_none)
+        else ->
+            stringResource(
+                if (off < 0) R.string.plan_off_under else R.string.plan_off_over,
+                PlanNumber.WEEK_MINUTES.valueText(abs(off).toUInt()),
+            )
+    }
+
+/** Last read at 07:12, with its day unless it was today. */
+@Composable
+private fun PlanTraining.readText(today: LocalDate): String? = readAt?.let {
+    val time = it.toLocalTime().short()
+    val day = it.toLocalDate()
+    stringResource(
+        R.string.plan_last_read,
+        if (day == today) time else "${day.shortWithWeekday()}, $time",
+    )
+}
+
+/** 20 min moved to Sunday, 30 min left out. Null while nothing is made up for. */
+@Composable
+private fun PlanTraining.movedText(): String? {
+    val moved =
+        week.moves
+            .groupBy { it.to }
+            .mapNotNull { (day, moves) ->
+                val amounts = moves.mapNotNull { it.amount.text() }
+                if (amounts.isEmpty()) null
+                else
+                    stringResource(
+                        R.string.plan_moved_to,
+                        amounts.joinToString(),
+                        day.dayOfWeek.long(),
+                    )
+            }
+    val left = week.leftOut.text()?.let { stringResource(R.string.plan_left_out, it) }
+    return (moved + listOfNotNull(left)).takeIf { it.isNotEmpty() }?.joinToString()
+}
+
+@Composable
+fun PlanHoldBack.text(): String =
+    stringResource(
+        when (this) {
+            PlanHoldBack.SIGNAL -> R.string.plan_held_signal
+            PlanHoldBack.PAIN -> R.string.plan_held_pain
+            PlanHoldBack.LOAD -> R.string.plan_held_load
+        }
+    )

@@ -13,6 +13,11 @@ pub struct Load {
     /// Rounded to two decimals, as it is judged.
     pub ratio: f64,
     pub growth: Growth,
+    /// Where it lies on a scale of 0 to 1.
+    pub position: f64,
+    /// Up to where on that scale a load is steady, and from there on rising.
+    pub steady_until: f64,
+    pub rising_until: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -25,6 +30,11 @@ pub enum Growth {
 const DAYS: i32 = 28;
 const STEADY_UP_TO: f64 = 1.3;
 const RISING_UP_TO: f64 = 1.5;
+
+/// Up to which part of the scale a load is steady and rising. It ends at a ratio of 2.
+const STEADY_PART: f64 = 0.6;
+const RISING_PART: f64 = 0.75;
+const SCALE_UP_TO: f64 = 2.0;
 
 /// The least share of the time on foot that should be easy.
 const EASY_GOAL: f64 = 0.8;
@@ -40,6 +50,7 @@ pub struct EasyShare {
     pub hard: Part,
     /// Where the bar has its mark.
     pub goal: f64,
+    pub is_mostly_easy: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -78,7 +89,24 @@ fn load_of(activities: &[Activity], today: Date) -> Option<Load> {
     } else {
         Growth::TooFast
     };
-    Some(Load { ratio, growth })
+    Some(Load {
+        ratio,
+        growth,
+        position: position(ratio),
+        steady_until: STEADY_PART,
+        rising_until: RISING_PART,
+    })
+}
+
+fn position(ratio: f64) -> f64 {
+    let within = |from: f64, to: f64| (ratio.min(to) - from) / (to - from);
+    if ratio <= STEADY_UP_TO {
+        STEADY_PART * within(0.0, STEADY_UP_TO)
+    } else if ratio <= RISING_UP_TO {
+        STEADY_PART + (RISING_PART - STEADY_PART) * within(STEADY_UP_TO, RISING_UP_TO)
+    } else {
+        RISING_PART + (1.0 - RISING_PART) * within(RISING_UP_TO, SCALE_UP_TO)
+    }
 }
 
 /// None without any heart rate.
@@ -95,8 +123,10 @@ pub(crate) fn easy_share<'a>(on_foot: impl Iterator<Item = &'a Activity>) -> Opt
             share: seconds / all,
         }
     };
+    let easy = part(&zones[..2]);
     (all > 0.0).then(|| EasyShare {
-        easy: part(&zones[..2]),
+        is_mostly_easy: easy.share >= EASY_GOAL,
+        easy,
         medium: part(&zones[2..3]),
         hard: part(&zones[3..]),
         goal: EASY_GOAL,

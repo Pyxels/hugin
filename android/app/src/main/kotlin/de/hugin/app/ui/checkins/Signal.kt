@@ -17,6 +17,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,6 +34,9 @@ import de.hugin.app.Garmin
 import de.hugin.app.GarminState
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.About
+import de.hugin.app.ui.components.Appearing
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.duration
 import de.hugin.app.ui.settings.GarminConnectButton
 import de.hugin.app.ui.settings.garminConnectOpener
@@ -45,46 +52,83 @@ import de.hugin.bridge.SignalReading
 import de.hugin.bridge.SyncTrigger
 import java.time.LocalDate
 
-/** The colour with its word, then every value beside its normal range. */
+/** The colour in one row with its word, and [text] below it. */
+@Composable
+fun SignalRow(level: SignalLevel, text: String?, end: @Composable () -> Unit = {}) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Space.gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(IconSize.small).background(level.color, CircleShape))
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+            Text(stringResource(level.text), style = MaterialTheme.typography.titleMedium)
+            text?.let { About(it) }
+        }
+        end()
+    }
+}
+
+/**
+ * The colour with the values that stand out, and all of them beside their normal range on a tap.
+ */
 @Composable
 fun SignalView(signal: MorningSignal) {
-    Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
-        Row(
-            Modifier.semantics(mergeDescendants = true) {},
-            horizontalArrangement = Arrangement.spacedBy(Space.gap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(IconSize.mark).background(signal.level.color, CircleShape))
+    var showsAll by rememberSaveable { mutableStateOf(false) }
+    val (measured, missing) = signal.readings.partition { it.value != null }
+    val (flagged, normal) = measured.partition { it.flagged }
+    Column {
+        SignalRow(signal.level, text = null)
+        flagged.forEach { Reading(it, signal.level.color) }
+        Appearing(showsAll) {
             Column {
-                Text(
-                    stringResource(signal.level.word),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Text(
-                    stringResource(signal.level.about),
-                    color = Palette.muted,
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                normal.forEach { Reading(it, signal.level.color) }
+                if (missing.isNotEmpty()) {
+                    val names = missing.map { stringResource(it.measure.label) }
+                    Caption(stringResource(R.string.signal_missing, names.joinToString()))
+                }
             }
         }
-        val (measured, missing) = signal.readings.partition { it.value != null }
-        measured.sortedByDescending { it.flagged }.forEach { Reading(it, signal.level.color) }
-        if (missing.isNotEmpty()) {
-            val names = missing.map { stringResource(it.measure.label) }
-            Text(
-                stringResource(R.string.signal_missing, names.joinToString()),
-                color = Palette.muted,
-                style = MaterialTheme.typography.bodySmall,
-            )
+        if (!showsAll && normal.size + missing.size > 0) {
+            TextButton({ showsAll = true }, contentPadding = PaddingValues()) {
+                Text(stringResource(R.string.signal_show_all))
+            }
         }
     }
+}
+
+/** Slept 5 h 10. HRV 38 ms, normally 46 ms or more. Null when nothing stands out. */
+@Composable
+fun MorningSignal.reasons(): String? {
+    val sentences = readings.mapNotNull { reading ->
+        val value = reading.value?.takeIf { reading.flagged } ?: return@mapNotNull null
+        val measure = reading.measure
+        val normal = reading.normal?.let { measure.text(it) }
+        when {
+            measure == SignalMeasure.SLEEP_MINUTES ->
+                stringResource(R.string.signal_slept, measure.text(value))
+            normal == null ->
+                stringResource(
+                    R.string.signal_reason_short,
+                    stringResource(measure.label),
+                    measure.text(value),
+                )
+            else ->
+                stringResource(
+                    R.string.signal_reason,
+                    stringResource(measure.label),
+                    measure.text(value),
+                    normal,
+                )
+        }
+    }
+    return sentences.takeIf { it.isNotEmpty() }?.joinToString(" ")
 }
 
 @Composable
 private fun Reading(reading: SignalReading, flag: Color) {
     val value = reading.value ?: return
     Row(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        Modifier.fillMaxWidth().padding(top = Space.gap).semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(Space.gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -159,7 +203,7 @@ private val SignalMeasure.label: Int
             SignalMeasure.BODY_BATTERY -> R.string.signal_battery
         }
 
-private val SignalLevel.color: Color
+val SignalLevel.color: Color
     get() =
         when (this) {
             SignalLevel.GREEN -> Palette.signalGreen
@@ -168,21 +212,12 @@ private val SignalLevel.color: Color
         }
 
 @get:StringRes
-private val SignalLevel.word: Int
+private val SignalLevel.text: Int
     get() =
         when (this) {
             SignalLevel.GREEN -> R.string.signal_green
             SignalLevel.AMBER -> R.string.signal_amber
             SignalLevel.RED -> R.string.signal_red
-        }
-
-@get:StringRes
-private val SignalLevel.about: Int
-    get() =
-        when (this) {
-            SignalLevel.GREEN -> R.string.signal_green_about
-            SignalLevel.AMBER -> R.string.signal_amber_about
-            SignalLevel.RED -> R.string.signal_red_about
         }
 
 /**

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -52,8 +53,12 @@ import de.hugin.app.ui.ClaudeNote
 import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.PillButton
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SubHeader
+import de.hugin.app.ui.components.mondayOf
+import de.hugin.app.ui.components.weekPage
+import de.hugin.app.ui.plan.weekRange
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
@@ -93,7 +98,10 @@ enum class Ask {
     Sonnet,
 }
 
-/** The conversation [id], or a new one with ready questions, over the field for the next one. */
+/**
+ * The conversation [id], or a new one with ready questions, over the field for the next one, which
+ * is about the [week] if there is one.
+ */
 @Composable
 fun Chat(
     core: Core,
@@ -101,6 +109,8 @@ fun Chat(
     today: LocalDate,
     id: String?,
     isChosen: Boolean,
+    week: LocalDate?,
+    onForgetWeek: () -> Unit,
     draft: Draft,
     onDraft: (Draft) -> Unit,
     actions: ChatActions,
@@ -124,10 +134,19 @@ fun Chat(
     // Waits until the user knows what is sent.
     var pending by rememberSaveable { mutableStateOf<Ask?>(null) }
     var isNoteOpen by rememberSaveable { mutableStateOf(false) }
+    val otherWeek = week?.takeIf { it != mondayOf(weekPage(today)) }?.let { weekRange(it, today) }
+    // Claude knows the week of today by itself.
+    val question =
+        if (otherWeek == null) draft.text
+        else stringResource(R.string.coach_question_of_week, otherWeek, draft.text)
     fun send(ask: Ask) {
         focus.clearFocus()
         when (ask) {
-            Ask.Question -> coach.send(id, draft.text, draft.ready == CoachReady.REVIEW_WEEK)
+            Ask.Question -> {
+                // Another week does not settle the one that is due.
+                val isReview = draft.ready == CoachReady.REVIEW_WEEK && otherWeek == null
+                coach.send(id, question, isReview)
+            }
             Ask.Again -> id?.let(coach::ask)
             Ask.Sonnet -> id?.let(coach::askSonnet)
         }
@@ -141,7 +160,13 @@ fun Chat(
         Column(Modifier.fillMaxSize().padding(padding)) {
             Box(Modifier.padding(Space.screen)) {
                 SubHeader(stringResource(R.string.coach), actions.onBack) {
-                    if (id != null) {
+                    if (week != null) {
+                        PillButton(
+                            otherWeek ?: stringResource(R.string.plan_this_week),
+                            R.drawable.ic_close,
+                            onClick = onForgetWeek,
+                        )
+                    } else if (id != null) {
                         RoundButton(
                             R.drawable.ic_plus,
                             stringResource(R.string.coach_new),
@@ -207,6 +232,11 @@ fun Chat(
                     coach.refused,
                     isWaiting = isAsking || coach.isStarting,
                     draft,
+                    when {
+                        week == null -> stringResource(R.string.coach_question)
+                        otherWeek == null -> stringResource(R.string.coach_question_this_week)
+                        else -> stringResource(R.string.coach_question_about, otherWeek)
+                    },
                     onDraft,
                     onSend = { ask(Ask.Question) },
                     actions.onOpenClaude,
@@ -321,6 +351,7 @@ private fun Composer(
     refused: BridgeException?,
     isWaiting: Boolean,
     draft: Draft,
+    placeholder: String,
     onDraft: (Draft) -> Unit,
     onSend: () -> Unit,
     onOpenClaude: () -> Unit,
@@ -354,53 +385,49 @@ private fun Composer(
     val canSend = draft.text.isNotBlank() && !isWaiting
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.tight)) {
         refused?.let { ErrorText(it.text()) }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(Space.gap),
-            verticalAlignment = Alignment.Bottom,
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = Palette.surface,
+            shadowElevation = Space.lift,
         ) {
-            Field(draft, onDraft, Modifier.weight(1f))
-            RoundButton(
-                R.drawable.ic_send,
-                stringResource(R.string.coach_send),
-                onSend,
-                size = Space.addButton,
-                color = if (canSend) Palette.accent else Palette.track,
-                contentColor = if (canSend) Palette.onAccent else Palette.text,
-                enabled = canSend,
-            )
+            Row(verticalAlignment = Alignment.Bottom) {
+                Field(draft, placeholder, onDraft, Modifier.weight(1f))
+                RoundButton(
+                    R.drawable.ic_send,
+                    stringResource(R.string.coach_send),
+                    onSend,
+                    Modifier.padding((Space.addButton - Space.touchTarget) / 2),
+                    color = if (canSend) Palette.accent else Palette.track,
+                    contentColor = if (canSend) Palette.onAccent else Palette.text,
+                    enabled = canSend,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun Field(draft: Draft, onDraft: (Draft) -> Unit, modifier: Modifier) {
-    Surface(
+private fun Field(
+    draft: Draft,
+    placeholder: String,
+    onDraft: (Draft) -> Unit,
+    modifier: Modifier,
+) {
+    TextField(
+        draft.text,
+        // It stays the ready question while it is only changed.
+        { text -> onDraft(Draft(text, draft.ready.takeIf { text.isNotBlank() })) },
         modifier,
-        MaterialTheme.shapes.medium,
-        Palette.surface,
-        shadowElevation = Space.lift,
-    ) {
-        TextField(
-            draft.text,
-            // It stays the ready question while it is only changed.
-            { text -> onDraft(Draft(text, draft.ready.takeIf { text.isNotBlank() })) },
-            Modifier.fillMaxWidth(),
-            textStyle = MaterialTheme.typography.bodyLarge,
-            placeholder = {
-                Text(
-                    stringResource(R.string.coach_question),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            maxLines = MOST_LINES,
-            colors =
-                TextFieldDefaults.colors(
-                    focusedContainerColor = Palette.surface,
-                    unfocusedContainerColor = Palette.surface,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-        )
-    }
+        textStyle = MaterialTheme.typography.bodyLarge,
+        placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyLarge) },
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        maxLines = MOST_LINES,
+        colors =
+            TextFieldDefaults.colors(
+                focusedContainerColor = Palette.surface,
+                unfocusedContainerColor = Palette.surface,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+            ),
+    )
 }

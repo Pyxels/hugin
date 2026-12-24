@@ -19,13 +19,15 @@ import de.hugin.app.ui.components.rememberSheetCloser
 import de.hugin.app.ui.short
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.PlanTypicalWorkout
+import de.hugin.bridge.PlanWorkoutDraft
 import de.hugin.bridge.PlanWorkoutKind
 import de.hugin.bridge.canPlanWorkoutBeLong
 import de.hugin.bridge.checkPlanTypicalWorkout
 import java.time.DayOfWeek
+import java.time.LocalDate
 
 /**
- * Changes, moves or deletes the workout [opened] of a typical week, or adds one on [weekday]. The
+ * Changes, moves or deletes the workout [opened] of a usual week, or adds one on [weekday]. The
  * form saves it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,14 +98,18 @@ fun TypicalWorkoutSheet(
         },
     ) {
         SheetTitle(
-            stringResource(if (opened == null) R.string.plan_workout_new else R.string.plan_workout)
+            stringResource(
+                if (opened == null) R.string.plan_add_workout else R.string.plan_edit_workout
+            )
         )
-        PillPicker(DayOfWeek.entries, day, label = { it.short() }, onPick = { day = it })
         WorkoutInputs(
             input,
+            start.kind,
             error,
             onEdited = { error = null },
-            kinds = PlanWorkoutKind.entries,
+            day = {
+                PillPicker(DayOfWeek.entries, day, label = { it.short() }, onPick = { day = it })
+            },
         ) {
             Column {
                 Appearing(canPlanWorkoutBeLong(input.kind, input.isHard)) {
@@ -129,3 +135,15 @@ fun TypicalWorkoutSheet(
         )
     }
 }
+
+/** For what shows the workouts of the plan. The day is not shown. */
+fun PlanTypicalWorkout.onAnyDay() =
+    PlanWorkoutDraft(
+        day = LocalDate.ofEpochDay(0),
+        kind = kind,
+        isHard = isHard,
+        minutes = minutes,
+        distance = distance,
+        climb = climb,
+        note = note,
+    )

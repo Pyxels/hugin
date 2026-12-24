@@ -2,17 +2,17 @@
 //! on Today and Health shows the same of today.
 
 use hugin_checkins as checkins;
-use hugin_nutrition::training as calories;
 use hugin_store::{Store, StoreError};
 use hugin_training as training;
 use jiff::ToSpan;
 use jiff::civil::{Date, DateTime};
 
-use crate::plan::{PlanDate, PlanRace, PlanWeekState, PlanWorkout};
-use crate::plan_actual::{PlanActivity, PlanOutcome};
+use crate::checkins::MorningSignal;
+use crate::plan::{PlanDate, PlanHint, PlanRace, PlanWeekState, PlanWorkout};
+use crate::plan_actual::{PlanActivity, PlanEasyShare, PlanLoad, PlanOutcome};
 use crate::plan_adapting::{PlanAmount, of_body};
 use crate::plan_column::PlanColumn;
-use crate::training_calories::TrainingDay;
+use crate::training_calories::{self, TrainingDay};
 use crate::{BridgeError, Hugin};
 
 #[derive(uniffi::Record)]
@@ -25,6 +25,12 @@ pub struct PlanTraining {
     pub race: Option<PlanRace>,
     /// When the watch was last read.
     pub read_at: Option<DateTime>,
+    /// What the check-in of this morning says, whatever day this is.
+    pub signal: Option<MorningSignal>,
+    /// Whether there was noticeable pain this morning.
+    pub hurts: bool,
+    /// None in the first 28 days since the first activity, and when Garmin gave no load.
+    pub load: Option<PlanLoad>,
 }
 
 #[derive(uniffi::Record)]
@@ -33,15 +39,43 @@ pub struct PlanTrainingWeek {
     pub state: PlanWeekState,
     /// From Monday to Sunday.
     pub columns: Vec<PlanColumn>,
-    /// The time on foot. None outside the plan.
-    pub bar: Option<PlanBar>,
+    /// None outside the plan.
+    pub bars: Option<PlanBars>,
+    /// Of all activities on foot. None without any heart rate.
+    pub easy_share: Option<PlanEasyShare>,
+    /// Empty outside the plan.
+    pub hints: Vec<PlanHint>,
+    /// Whether it is in the plan and has days after today, the only ones that are filled.
+    pub can_be_filled: bool,
     /// From missed days to where their time went.
     pub moves: Vec<PlanMove>,
     pub left_out: PlanAmount,
+    /// The workouts that are made up for.
+    pub missed: Vec<PlanDayWorkout>,
+    /// Why nothing more is moved. Empty if nothing is missing.
+    pub held_back: Vec<PlanHoldBack>,
     /// None outside the plan, and once the week is over while nothing is known of it.
     pub status: Option<PlanStatus>,
     /// The days with other calories for training.
     pub calories: Vec<TrainingDay>,
+}
+
+#[derive(uniffi::Enum)]
+pub enum PlanHoldBack {
+    /// The last one was red or amber.
+    Signal,
+    Pain,
+    Load,
+}
+
+#[derive(uniffi::Record)]
+pub struct PlanBars {
+    /// On foot.
+    pub minutes: PlanBar,
+    /// On foot and touring.
+    pub climb: PlanBar,
+    /// The distance on foot of the longest day.
+    pub longest: PlanBar,
 }
 
 /// The shares are of the whole bar: the goal, or what is done and planned if that is more.
@@ -51,11 +85,13 @@ pub struct PlanBar {
     /// None if nothing is known.
     pub done: Option<u32>,
     pub planned: u32,
+    /// Both together.
+    pub all: u32,
     pub done_share: f64,
     pub planned_share: f64,
     /// Where the line of the goal is. None without one, and when it is the end.
     pub goal_share: Option<f64>,
-    /// A workout or race says no time, so that the hours are at least these.
+    /// Something in it has no value, so that it is at least this.
     pub lacks_some: bool,
 }
 
@@ -98,6 +134,12 @@ pub enum PlanStatusKind {
     /// More than a tenth below the goal, because of what was missed or without that.
     Missed,
     Short,
+    /// On track in a week marked as easy, with nothing moved.
+    EasyWeek {
+        goal: u32,
+    },
+    /// On track with just as much planned as the goal.
+    AsGoal,
     /// `moves` and `left_out` of the week say more.
     OnTrack,
 }
@@ -125,9 +167,11 @@ pub enum PlanStatusAction {
 pub struct PlanTrainingDay {
     pub day: Date,
     pub workouts: Vec<PlanDayWorkout>,
+    /// The id of the one a card shows. None if there is nothing but rest.
+    pub foremost: Option<String>,
     /// What was done and not planned. It counts too.
     pub extra: Vec<PlanActivity>,
-    /// Those the day belongs to.
+    /// Those the day belongs to, but for a race that is one of the workouts.
     pub dates: Vec<PlanDate>,
 }
 
@@ -138,6 +182,8 @@ pub struct PlanDayWorkout {
     pub outcome: Option<PlanOutcome>,
     /// In the order of the bar.
     pub actions: Vec<PlanDayAction>,
+    /// The one of them that is most likely right.
+    pub main: Option<PlanDayAction>,
     /// Where its missed time went.
     pub moves: Vec<PlanMove>,
     pub left_out: PlanAmount,
@@ -204,20 +250,25 @@ impl Hugin {
             return Ok(None);
         };
         let week = training.week;
-        let calories = calories::days(&store, week.monday..=week.monday.saturating_add(6.days()))?;
-        let calories = calories.into_iter();
         Ok(Some(PlanTraining {
             week: PlanTrainingWeek {
                 monday: week.monday,
                 state: week.state.into(),
                 columns: week.columns.into_iter().map(Into::into).collect(),
-                bar: week.bar.map(Into::into),
+                bars: week.bars.map(|bars| PlanBars {
+                    minutes: bars.minutes.into(),
+                    climb: bars.climb.into(),
+                    longest: bars.longest.into(),
+                }),
+                easy_share: week.easy_share.map(Into::into),
+                hints: week.hints.into_iter().map(Into::into).collect(),
+                can_be_filled: week.can_be_filled,
                 moves: week.moves.into_iter().map(Into::into).collect(),
                 left_out: week.left_out.into(),
+                missed: week.missed.into_iter().map(Into::into).collect(),
+                held_back: week.held_back.into_iter().map(Into::into).collect(),
                 status: week.status.map(Into::into),
-                calories: calories
-                    .map(|(day, kcal)| TrainingDay { day, kcal })
-                    .collect(),
+                calories: training_calories::week(&store, day)?,
             },
             day: training.day.into(),
             next: training.next.map(|next| PlanNextDay {
@@ -226,6 +277,9 @@ impl Hugin {
             }),
             race: training.race.map(Into::into),
             read_at: moment.read,
+            signal: checkins::day(&store, now.date())?.signal.map(Into::into),
+            hurts: moment.morning.hurts,
+            load: training.load.map(Into::into),
         }))
     }
 
@@ -269,6 +323,7 @@ impl From<training::Bar> for PlanBar {
             goal: bar.goal,
             done: bar.done,
             planned: bar.planned,
+            all: bar.all,
             done_share: bar.done_share,
             planned_share: bar.planned_share,
             goal_share: bar.goal_share,
@@ -303,6 +358,8 @@ impl From<training::Status> for PlanStatus {
                 StatusKind::NoGoal => PlanStatusKind::NoGoal,
                 StatusKind::Missed => PlanStatusKind::Missed,
                 StatusKind::Short => PlanStatusKind::Short,
+                StatusKind::EasyWeek(goal) => PlanStatusKind::EasyWeek { goal },
+                StatusKind::AsGoal => PlanStatusKind::AsGoal,
                 StatusKind::OnTrack => PlanStatusKind::OnTrack,
             },
             action: status.action.map(|action| match action {
@@ -320,18 +377,35 @@ impl From<training::Status> for PlanStatus {
 
 impl From<training::TrainingDay> for PlanTrainingDay {
     fn from(day: training::TrainingDay) -> Self {
-        let workouts = day.workouts.into_iter().map(|day| PlanDayWorkout {
+        Self {
+            day: day.day,
+            foremost: day.foremost,
+            workouts: day.workouts.into_iter().map(Into::into).collect(),
+            extra: day.extra.into_iter().map(Into::into).collect(),
+            dates: day.dates.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<training::DayWorkout> for PlanDayWorkout {
+    fn from(day: training::DayWorkout) -> Self {
+        Self {
             workout: day.workout.into(),
             outcome: day.outcome.map(Into::into),
             actions: day.actions.into_iter().map(Into::into).collect(),
+            main: day.main.map(Into::into),
             moves: day.moves.into_iter().map(Into::into).collect(),
             left_out: day.left_out.into(),
-        });
-        Self {
-            day: day.day,
-            workouts: workouts.collect(),
-            extra: day.extra.into_iter().map(Into::into).collect(),
-            dates: day.dates.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<training::HoldBack> for PlanHoldBack {
+    fn from(reason: training::HoldBack) -> Self {
+        match reason {
+            training::HoldBack::Amber | training::HoldBack::Red => Self::Signal,
+            training::HoldBack::Pain => Self::Pain,
+            training::HoldBack::TooFast(_) => Self::Load,
         }
     }
 }

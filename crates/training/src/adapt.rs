@@ -630,13 +630,14 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+    use crate::easier::{Relief, make_easier};
     use crate::fixture::{
         add_date, add_typical_week, add_workout, done, edit, publish, store, typical, workout,
         workouts,
     };
     use crate::{
-        Correction, Kind, Relief, Source, TypicalWorkout, WeekDraft, correct, delete_workout,
-        make_easier, read, replace, save_week, save_workout, week_actual,
+        Correction, Kind, Source, TypicalWorkout, WeekDraft, correct, delete_workout, read,
+        replace, save_week, save_workout, week_actual,
     };
 
     /// The week from here holds New Year.
@@ -902,14 +903,7 @@ mod tests {
         };
         let store = planned(SUN);
         // The hard run made easy stays a hard one, and the long one comes earlier.
-        make_easier(
-            &store,
-            Uuid::now_v7(),
-            1,
-            &id(&store, 1),
-            Some(Relief::Easy),
-        )
-        .unwrap();
+        make_easier(&store, Uuid::now_v7(), 1, &id(&store, 1), Relief::Easy).unwrap();
         let mut long = workouts(&store, MONDAY)[5].clone();
         long.draft.day = FRI;
         save_workout(&store, &long.id, 1, None, long.draft).unwrap();
@@ -1176,15 +1170,14 @@ mod tests {
     fn a_skipped_workout_is_neither_missed_nor_made_up_for() {
         let store = planned(WED);
         let tuesday = id(&store, 0);
-        let rest = |relief| make_easier(&store, Uuid::now_v7(), 1, &tuesday, relief).unwrap();
-        rest(Some(Relief::Rest));
+        make_easier(&store, Uuid::now_v7(), 1, &tuesday, Relief::Rest).unwrap();
         // What was done that day is extra.
         publish(&store, &done(1, TUE, "walking", 15, 1000));
         assert_eq!(adapted(&store, WED).missed, []);
         let day = |store: &Store| week_actual(store, MONDAY, WED).unwrap().days.remove(1);
         assert_eq!(day(&store).workouts[0].outcome, Some(Outcome::Skipped));
         assert_eq!(day(&store).extra.len(), 1);
-        rest(None);
+        correct(&store, Uuid::now_v7(), 1, &tuesday, Correction::Unmark).unwrap();
         assert_eq!(adapted(&store, WED).missed[0].amount.minutes, 25);
         assert_eq!(day(&store).extra.len(), 0);
     }

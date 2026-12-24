@@ -3,15 +3,15 @@ package de.hugin.app.ui.coach
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -26,32 +26,34 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import de.hugin.app.Coach
 import de.hugin.app.Decisions
 import de.hugin.app.R
-import de.hugin.app.ui.components.About
+import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.Caption
-import de.hugin.app.ui.components.CardLabel
+import de.hugin.app.ui.components.DISABLED_ALPHA
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginCard
-import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.app.ui.components.StartAndEnd
+import de.hugin.app.ui.components.TwoButtons
 import de.hugin.app.ui.components.ignoringTapsAfter
 import de.hugin.app.ui.food.Line as Message
-import de.hugin.app.ui.plan.RowIcon
+import de.hugin.app.ui.plan.CircleIcon
+import de.hugin.app.ui.plan.DOT
+import de.hugin.app.ui.plan.WeekPicture
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
@@ -64,9 +66,6 @@ import de.hugin.bridge.Hugin
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** How many changes a card shows before it is opened. */
-private const val MOST_ROWS = 6
-
 /** Those on the card or proposal with this [id]. */
 @Composable
 fun rememberDecisions(coach: Coach, id: String): Decisions {
@@ -75,24 +74,16 @@ fun rememberDecisions(coach: Coach, id: String): Decisions {
     return decisions
 }
 
-/** Decline and Accept, below each other when a large font needs it. */
 @Composable
 fun DeclineOrAccept(decisions: Decisions, decline: (Hugin) -> Unit, accept: (Hugin) -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().padding(top = Space.tight),
-        contentAlignment = Alignment.CenterEnd,
-    ) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.gap, Alignment.End)) {
-            val modifier = Modifier.heightIn(min = Space.touchTarget)
-            val isEnabled = !decisions.isWriting
-            OutlinedButton({ decisions.decide(decline) }, modifier, isEnabled) {
-                Text(stringResource(R.string.coach_decline))
-            }
-            Button({ decisions.decide(accept) }, modifier, isEnabled) {
-                Text(stringResource(R.string.coach_accept))
-            }
-        }
-    }
+    TwoButtons(
+        stringResource(R.string.coach_decline),
+        { decisions.decide(decline) },
+        stringResource(R.string.coach_accept),
+        { decisions.decide(accept) },
+        Modifier.padding(top = Space.gap),
+        enabled = !decisions.isWriting,
+    )
 }
 
 /** Changes the coach proposes, or what became of them. */
@@ -103,19 +94,26 @@ fun ChangeCard(coach: Coach, card: CoachCard, today: LocalDate) {
     val counts = state is CoachCardState.Open || state is CoachCardState.Accepted
     // A second tap must not accept what the card shows only since the first.
     HuginCard(Modifier.ignoringTapsAfter(state to card.seen, SETTLE_MILLIS)) {
-        CardLabel(
-            R.drawable.ic_coach,
-            stringResource(
-                if (card.change is CoachChange.Goal) R.string.coach_card_goal
-                else R.string.coach_card_plan
-            ),
-        )
-        About(card.reason)
-        if (card.change is CoachChange.Unreadable) {
-            Message(stringResource(R.string.coach_card_unreadable))
-        } else {
-            Rows(card.change.rows(today), counts)
+        Text(card.reason, style = MaterialTheme.typography.bodyLarge)
+        val change = card.change
+        val color = if (counts) Palette.text else Palette.muted
+        val rows = change.rows(today)
+        when (change) {
+            is CoachChange.Unreadable -> Message(stringResource(R.string.coach_card_unreadable))
+            is CoachChange.Goal -> {}
+            is CoachChange.Plan -> {
+                Column(
+                    Modifier.padding(top = Space.tight).alpha(if (counts) 1f else DISABLED_ALPHA)
+                ) {
+                    WeekPicture(change.preview, today)
+                }
+                val weeks = change.preview.pictures.size
+                if (weeks > 1) {
+                    Caption(pluralStringResource(R.plurals.plan_weeks_change, weeks, weeks))
+                }
+            }
         }
+        rows.first.forEach { ChangeRow(it, color) }
         // The state says it too.
         decisions.error
             ?.takeUnless { it is BridgeException.CoachCardOutdated }
@@ -144,11 +142,12 @@ fun ChangeCard(coach: Coach, card: CoachCard, today: LocalDate) {
             is CoachCardState.TakenBack ->
                 State(R.drawable.ic_back, R.string.coach_card_taken_back, Palette.muted)
         }
+        Details(rows.second, color)
     }
 }
 
 @Composable
-private fun Accepted() = State(R.drawable.ic_done, R.string.coach_card_accepted, Palette.accent)
+private fun Accepted() = State(R.drawable.ic_check, R.string.coach_card_accepted, Palette.accent)
 
 @Composable
 private fun State(@DrawableRes icon: Int, @StringRes text: Int, color: Color) {
@@ -182,92 +181,66 @@ private fun TakeBack(decisions: Decisions, id: String) {
     }
 }
 
-/**
- * The first of [rows], and the others once the card is opened. What is new stands out if it
- * [counts].
- */
+/** What the picture does not say at a glance, once it is opened. */
 @Composable
-private fun Rows(rows: List<CardRow>, counts: Boolean) {
+private fun Details(rows: List<CardRow>, color: Color) {
+    if (rows.isEmpty()) return
     var isOpen by rememberSaveable { mutableStateOf(false) }
-    // A button in place of a single row would save nothing.
-    val shown = if (isOpen || rows.size <= MOST_ROWS + 1) rows else rows.take(MOST_ROWS)
-    val color = if (counts) Palette.text else Palette.muted
-    shown.forEachIndexed { i, row ->
-        if (row.icon != null) {
-            Row(
-                Modifier.spoken(row).fillMaxWidth().padding(vertical = Space.tight),
-                horizontalArrangement = Arrangement.spacedBy(Space.gap),
-            ) {
-                RowIcon(row.icon)
-                Column(Modifier.weight(1f)) {
-                    row.lines.forEachIndexed { line, it ->
-                        val typography = MaterialTheme.typography
-                        val style = if (line == 0) typography.bodyLarge else typography.titleSmall
-                        LineText(it, row.isRemoved, color, style)
-                    }
-                }
-            }
-        } else {
-            if (shown.getOrNull(i - 1)?.icon != null) {
-                Label(stringResource(R.string.coach_card_follows))
-            }
-            Column(Modifier.spoken(row).fillMaxWidth()) {
-                row.lines.forEach {
-                    LineText(it, row.isRemoved, color, MaterialTheme.typography.bodySmall)
-                }
-            }
+    Column {
+        TextButton({ isOpen = !isOpen }, contentPadding = PaddingValues()) {
+            Text(
+                stringResource(
+                    if (isOpen) R.string.coach_card_details_hide else R.string.coach_card_details
+                ),
+                // As wide as the button, so that both start where the rows do.
+                Modifier.widthIn(min = ButtonDefaults.MinWidth),
+            )
         }
+        Appearing(isOpen) { Column { rows.forEach { ChangeRow(it, color) } } }
     }
-    val hidden = rows.size - shown.size
-    if (hidden > 0) {
-        TextButton({ isOpen = true }, Modifier.heightIn(min = Space.touchTarget)) {
-            Text(pluralStringResource(R.plurals.coach_card_more, hidden, hidden))
+}
+
+@Composable
+private fun ChangeRow(row: CardRow, color: Color) {
+    Row(
+        Modifier.semantics(mergeDescendants = true) {}
+            .fillMaxWidth()
+            .padding(vertical = Space.tight),
+        horizontalArrangement = Arrangement.spacedBy(Space.gap),
+    ) {
+        row.icon?.let { CircleIcon(it, IconSize.mark) }
+        Column(Modifier.weight(1f)) {
+            row.lines.forEachIndexed { index, line ->
+                val typography = MaterialTheme.typography
+                val isTitle = index == 0 && row.icon != null
+                LineText(line, color, if (isTitle) typography.bodyLarge else typography.titleSmall)
+            }
         }
     }
 }
 
-private const val BETWEEN = " \u00B7 "
-
-/** The old struck through before the new. */
+/** 1 h 10, was 50 min */
 @Composable
-private fun LineText(line: Line, isRemoved: Boolean, color: Color, style: TextStyle) {
-    val old = SpanStyle(textDecoration = TextDecoration.LineThrough)
+private fun LineText(line: Line, color: Color, style: TextStyle) {
+    val was =
+        line.parts.map { part ->
+            val before = part.before
+            when {
+                !part.isChanged || before == null -> null
+                part.after == null -> stringResource(R.string.coach_card_no_longer, before)
+                else -> stringResource(R.string.coach_card_was, before)
+            }
+        }
     val new = SpanStyle(color, fontWeight = FontWeight.ExtraBold)
     val text = buildAnnotatedString {
         line.label?.let { append("$it: ") }
         line.parts.forEachIndexed { i, part ->
-            if (i > 0) append(BETWEEN)
-            if (isRemoved || part.isChanged) {
-                part.before?.let { withStyle(old) { append(it) } }
-                if (isRemoved) return@forEachIndexed
-                if (part.before != null && part.after != null) append(" ")
-                part.after?.let { withStyle(new) { append(it) } }
-            } else {
-                append(part.after.orEmpty())
-            }
+            if (i > 0) append(DOT)
+            val after = part.after
+            if (after != null && part.isChanged) withStyle(new) { append(after) }
+            else append(after.orEmpty())
+            was[i]?.let { append(if (after == null) it else ", $it") }
         }
     }
     Text(text, color = Palette.muted, style = style)
-}
-
-/** What is struck through or stands out, in words. */
-@Composable
-private fun Modifier.spoken(row: CardRow): Modifier {
-    val lines =
-        row.lines.map { line ->
-            val parts =
-                line.parts.map { part ->
-                    val before = part.before
-                    val after = part.after
-                    when {
-                        row.isRemoved || before == after -> before.orEmpty()
-                        before == null -> stringResource(R.string.coach_card_now, after.orEmpty())
-                        after == null -> stringResource(R.string.coach_card_no_longer, before)
-                        else -> stringResource(R.string.coach_card_instead, after, before)
-                    }
-                }
-            listOfNotNull(line.label, parts.joinToString()).joinToString(": ")
-        }
-    val text = lines.joinToString(". ")
-    return clearAndSetSemantics { contentDescription = text }
 }

@@ -15,6 +15,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,11 +42,14 @@ import de.hugin.app.query
 import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginSheet
+import de.hugin.app.ui.components.MainButton
 import de.hugin.app.ui.components.MovingSteps
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.ignoringTapsAfter
 import de.hugin.app.ui.components.rememberHuginSheetState
 import de.hugin.app.ui.habits.TimerControls
+import de.hugin.app.ui.plan.planDay
+import de.hugin.app.ui.plan.rememberPlanChanges
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.CheckInMark
@@ -88,10 +93,12 @@ fun CheckInSheet(
         core
             .query(day, part, now) {
                 val hasOffers = part == CheckInPart.MORNING && day == today
-                it.checkInSheet(day, part, now) to if (hasOffers) it.planEasierDay(today) else null
+                it.checkInSheet(day, part, now) to if (hasOffers) it.planDay(today, now) else null
             }
             ?.value
     val sheet = loaded?.first
+    val snackbar = remember { SnackbarHostState() }
+    val changes = rememberPlanChanges(core, snackbar)
     val state = rememberHuginSheetState()
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -153,7 +160,8 @@ fun CheckInSheet(
 
     val done =
         @Composable {
-            Box(Modifier.ignoringTapsAfter(step, SETTLE_MILLIS)) {
+            Column(Modifier.ignoringTapsAfter(step, SETTLE_MILLIS)) {
+                SnackbarHost(snackbar)
                 // Just there when the sheet opens with the result.
                 if (step != null) {
                     Appearing(step == CheckInStep.RESULT) {
@@ -270,7 +278,16 @@ fun CheckInSheet(
                         CheckInStep.OPEN ->
                             OpenStep(core, timer, sheet, day, today, onAddFood, onNext = onSkip)
                         CheckInStep.RESULT ->
-                            ResultStep(core, garmin, timer, sheet, loaded.second, day, today)
+                            ResultStep(
+                                core,
+                                garmin,
+                                timer,
+                                sheet,
+                                loaded.second,
+                                changes,
+                                day,
+                                today,
+                            )
                     }
                     error?.let { ErrorText(it.text()) }
                 }

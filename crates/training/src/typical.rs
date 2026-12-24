@@ -66,7 +66,15 @@ mod weekday {
     }
 }
 
-/// Whether a workout can take the longest day of the week.
+impl TypicalWeekDraft {
+    /// What its workouts on foot add up to.
+    pub fn minutes_on_foot(&self) -> u32 {
+        let on_foot = self.workouts.iter().filter(|w| w.kind.is_on_foot());
+        on_foot.filter_map(|workout| workout.minutes).sum()
+    }
+}
+
+/// Whether a workout can be the long one of a typical week.
 pub fn can_be_long(kind: Kind, is_hard: bool) -> bool {
     !is_hard && matches!(kind, Kind::Run | Kind::Hike)
 }

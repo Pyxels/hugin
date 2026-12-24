@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,10 +30,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import de.hugin.app.R
 import de.hugin.app.ui.components.Appearing
-import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.ProgressBar
+import de.hugin.app.ui.plan.Chevron
+import de.hugin.app.ui.plan.inside
 import de.hugin.app.ui.targets.TargetProgress
 import de.hugin.app.ui.targets.leftText
 import de.hugin.app.ui.theme.ChartMark
@@ -45,6 +47,7 @@ import de.hugin.bridge.FoodCard
 import de.hugin.bridge.FoodDay
 import de.hugin.bridge.FoodSum
 import de.hugin.bridge.FoodTotals
+import de.hugin.bridge.PlanWorkout
 import kotlin.math.abs
 
 /** The food of the day on Today, beside its target once there is a goal. */
@@ -99,6 +102,7 @@ fun DayTotalsCard(
     showsAll: Boolean,
     onShowAll: (Boolean) -> Unit,
     onOpenTargets: () -> Unit,
+    onOpenTraining: () -> Unit,
 ) {
     val (totals, target) = log
     HuginCard(
@@ -123,15 +127,13 @@ fun DayTotalsCard(
             MoreArrow(showsAll)
         }
         if (target == null) MacroBar(totals.shares, height = ChartMark.barLarge)
-        else {
-            Column {
-                ProgressBar(target.share, height = ChartMark.barLarge)
-                Appearing(target.training.takeIf { it != 0 }, above = Space.tight) {
-                    Caption(stringResource(R.string.training_kcal, it.toDouble()))
-                }
+        else ProgressBar(target.share, height = ChartMark.barLarge)
+        Column {
+            GramsAndMore(totals, showsAll)
+            Appearing(target?.training?.takeIf { it != 0 }) {
+                TrainingRow(it, log.training, onOpenTraining)
             }
         }
-        GramsAndMore(totals, showsAll)
         if (log.hasGoal) ChangeTargetRow(onOpenTargets) else SetGoalButton(onOpenTargets)
     }
 }
@@ -155,6 +157,44 @@ private fun ChangeTargetRow(onClick: () -> Unit) {
             Modifier.size(IconSize.large),
             tint = Palette.muted,
         )
+    }
+}
+
+/** +350 for the long run, 2 h 10; a tap opens that. */
+@Composable
+private fun TrainingRow(kcal: Int, workout: PlanWorkout?, onClick: () -> Unit) {
+    Column {
+        HorizontalDivider(Modifier.padding(top = Space.gap), color = Palette.track)
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onClick)
+                .heightIn(min = Space.touchTarget)
+                .padding(top = Space.gap),
+            horizontalArrangement = Arrangement.spacedBy(Space.gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_flame),
+                contentDescription = null,
+                Modifier.size(IconSize.small),
+                tint = Palette.accent,
+            )
+            Text(
+                when {
+                    workout == null -> stringResource(R.string.training_for_week, kcal.toDouble())
+                    workout.race != null ->
+                        stringResource(
+                            R.string.training_for_race,
+                            kcal.toDouble(),
+                            workout.inside(),
+                        )
+                    else -> stringResource(R.string.training_for, kcal.toDouble(), workout.inside())
+                },
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Chevron()
+        }
     }
 }
 

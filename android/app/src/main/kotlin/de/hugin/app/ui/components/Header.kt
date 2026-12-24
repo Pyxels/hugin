@@ -60,7 +60,12 @@ fun MainHeader(
 
 /** The header of a screen that opens over a main one. [action] sits at the end or below. */
 @Composable
-fun SubHeader(title: String, onBack: () -> Unit, action: @Composable RowScope.() -> Unit = {}) {
+fun SubHeader(
+    title: String,
+    onBack: () -> Unit,
+    about: String? = null,
+    action: @Composable RowScope.() -> Unit = {},
+) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Space.gap),
@@ -73,6 +78,7 @@ fun SubHeader(title: String, onBack: () -> Unit, action: @Composable RowScope.()
                 Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleLarge,
             )
+            about?.let { Caption(it) }
         }
     }
 }

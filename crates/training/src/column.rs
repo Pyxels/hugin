@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::activity::Activity;
 use crate::actual::{Actual, Completing, Outcome};
 use crate::plan::{DateDraft, DateKind, Kind, Plan, Workout, WorkoutDraft};
-use crate::typical::TypicalWeekDraft;
+use crate::typical::{TypicalWeekDraft, TypicalWorkout};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Column {
@@ -18,6 +18,13 @@ pub struct Column {
     pub race: Option<String>,
     pub time_off: Option<String>,
     pub note: Option<String>,
+    /// Of what is planned and done together, else of what was missed or skipped. None if nothing
+    /// says a time.
+    #[serde(default)]
+    pub minutes: Option<u32>,
+    /// The distance of the same ones, while nothing says a time.
+    #[serde(default)]
+    pub metres: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -27,10 +34,15 @@ pub struct ColumnPart {
     pub kind: Kind,
     pub is_hard: bool,
     pub is_race: bool,
+    #[serde(default)]
+    pub is_long: bool,
     pub state: PartState,
     /// As done, else as planned, else a guess.
     pub minutes: u32,
     pub is_guess: bool,
+    /// The planned distance, while `minutes` is a guess.
+    #[serde(default)]
+    pub metres: Option<u32>,
     /// Its height, of the highest column it is drawn with.
     pub share: f64,
     /// How much of `share` was moved here from missed ones.
@@ -95,9 +107,11 @@ fn part(workout: &Workout, outcome: Option<Outcome>) -> ColumnPart {
         kind: workout.draft.kind,
         is_hard: workout.draft.is_hard,
         is_race: workout.race.is_some(),
+        is_long: workout.is_long(),
         state,
         minutes: done.unwrap_or(planned),
         is_guess: is_guess && done.is_none(),
+        metres: (workout.draft.distance).filter(|_| is_guess && done.is_none()),
         share: 0.0,
         // In minutes until it is scaled.
         moved_share: f64::from(if done.is_none() { added } else { 0 }),
@@ -110,9 +124,11 @@ fn extra(activity: &Activity) -> ColumnPart {
         kind: activity.kind,
         is_hard: false,
         is_race: false,
+        is_long: false,
         state: PartState::Done,
         minutes: activity.minutes().unwrap_or(0),
         is_guess: false,
+        metres: None,
         share: 0.0,
         moved_share: 0.0,
     }
@@ -141,6 +157,8 @@ pub(crate) fn columns(
             race: named(DateKind::Race),
             time_off: named(DateKind::TimeOff),
             note: named(DateKind::Note),
+            minutes: None,
+            metres: None,
         }
     };
     days.map(column).collect()
@@ -151,16 +169,17 @@ pub fn typical_columns(week: &TypicalWeekDraft, monday: Date) -> Vec<Column> {
     let column = |offset: i8| {
         let day = monday.saturating_add(i32::from(offset).days());
         let on_day = week.workouts.iter().filter(|w| w.weekday == day.weekday());
-        let workout = |draft| Workout {
+        let workout = |w: &TypicalWorkout| Workout {
             id: String::new(),
             race: None,
-            draft,
+            draft: w.on(day),
             planned: None,
             added: None,
+            is_long_one: w.is_long,
         };
         let parts = on_day.map(|w| ColumnPart {
             workout: w.id.clone(),
-            ..part(&workout(w.on(day)), None)
+            ..part(&workout(w), None)
         });
         Column {
             day,
@@ -168,6 +187,8 @@ pub fn typical_columns(week: &TypicalWeekDraft, monday: Date) -> Vec<Column> {
             race: None,
             time_off: None,
             note: None,
+            minutes: None,
+            metres: None,
         }
     };
     let mut columns: Vec<_> = (0..7).map(column).collect();
@@ -175,11 +196,26 @@ pub fn typical_columns(week: &TypicalWeekDraft, monday: Date) -> Vec<Column> {
     columns
 }
 
-/// Gives the parts of columns that are drawn together their heights.
+/// Adds up the columns that are drawn together and gives their parts their heights.
 pub(crate) fn scale(columns: &mut [&mut Column]) {
     let height = |column: &Column| column.parts.iter().map(|part| part.minutes).sum();
     let most = columns.iter().map(|column| height(column)).max();
     let most = f64::from(most.unwrap_or(0).max(LEAST_MINUTES));
+    for column in columns.iter_mut() {
+        let parts = &column.parts;
+        let sum = |size: &dyn Fn(&ColumnPart) -> u32| {
+            let sized = || parts.iter().filter(|part| size(part) > 0);
+            let is_left =
+                |part: &ColumnPart| matches!(part.state, PartState::Missed | PartState::Skipped);
+            let counts = sized().any(|part| !is_left(part));
+            let counted = sized().filter(|part| !counts || !is_left(part));
+            Some(counted.map(size).sum()).filter(|sum| *sum > 0)
+        };
+        let minutes = sum(&|part| if part.is_guess { 0 } else { part.minutes });
+        let metres = sum(&|part| part.metres.unwrap_or(0));
+        column.metres = metres.filter(|_| minutes.is_none());
+        column.minutes = minutes;
+    }
     for part in columns.iter_mut().flat_map(|column| &mut column.parts) {
         part.share = f64::from(part.minutes) / most;
         part.moved_share /= most;

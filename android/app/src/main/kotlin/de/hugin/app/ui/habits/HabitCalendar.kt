@@ -19,7 +19,6 @@ import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.CalendarDay
-import de.hugin.app.ui.components.CalendarMonth
 import de.hugin.app.ui.components.LegendItem
 import de.hugin.app.ui.components.MonthCalendar
 import de.hugin.app.ui.theme.ChartMark
@@ -63,11 +62,9 @@ fun HabitCalendar(
         val first = month.atDay(1)
         val days = core.query(id, first, today) { it.habitMonth(id, first, today) }?.value
         // Until it is read it looks like a day to come.
-        CalendarMonth(
-            List(month.lengthOfMonth()) {
-                (days?.getOrNull(it)?.state ?: HabitDayState.FUTURE).day()
-            }
-        )
+        List(month.lengthOfMonth()) {
+            (days?.getOrNull(it)?.state ?: HabitDayState.FUTURE).day()
+        }
     }
 }
 

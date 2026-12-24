@@ -16,9 +16,9 @@ Missed workouts
 - The week says what was changed, such as "35 min from Tuesday added", and can be put back, for the rest of the week.
 
 Bad mornings
-- On amber or red, or with noticeable pain, today's hard workouts offer "Make it easy", on red and with pain also "Rest instead": in the result of the morning check-in and on the plan card on Health. A race only gets a line to take care.
+- On amber or red, or with noticeable pain, today's hard workouts offer Easier, Rest and Keep: in the result of the morning check-in, on the training card and in Training. A race has none.
 - Easy keeps time and distance. Rest marks the workout as skipped on purpose, and it is not made up.
-- One tap changes it, another takes it back. Nothing happens without a tap.
+- One tap changes it, Undo takes it back. Nothing happens without a tap.
 - Without a signal and without pain, nothing is offered.
 
 ## Acceptance
@@ -34,4 +34,4 @@ Bad mornings
 
 ## Design
 
-- Derived from the plan screen (017) and the check-in result (015).
+- 028.

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +39,7 @@ import de.hugin.app.ui.food.Waiting
 import de.hugin.app.ui.plan.range
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.Palette
+import de.hugin.app.ui.theme.Radius
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
 import de.hugin.bridge.BridgeException
@@ -137,8 +139,9 @@ private fun Question(text: String, day: LocalDate?) {
         day?.let { Caption(it.withWeekday(), Modifier.padding(Space.tight)) }
         Surface(
             Modifier.padding(start = Space.touchTarget),
-            MaterialTheme.shapes.small,
-            Palette.track,
+            MaterialTheme.shapes.small.copy(bottomEnd = CornerSize(Radius.barEnd)),
+            Palette.accent,
+            Palette.onAccent,
         ) {
             SelectionContainer {
                 Text(
@@ -153,7 +156,10 @@ private fun Question(text: String, day: LocalDate?) {
 
 @Composable
 private fun Answer(answer: CoachExchangeState.Answered, today: LocalDate) {
-    HuginCard {
+    Column(
+        Modifier.padding(horizontal = Space.tight),
+        Arrangement.spacedBy(Space.tight),
+    ) {
         SelectionContainer {
             Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
                 answer.text.lines().filter { it.isNotBlank() }.forEach { AnswerLine(it) }
@@ -168,7 +174,7 @@ private fun Answer(answer: CoachExchangeState.Answered, today: LocalDate) {
 /** One that starts with a dash is an item of a list. */
 @Composable
 private fun AnswerLine(line: String) {
-    val style = MaterialTheme.typography.titleSmall
+    val style = MaterialTheme.typography.bodyLarge
     val item = line.trimStart().takeIf { it.startsWith(ITEM) }?.removePrefix(ITEM)
     if (item == null) {
         Text(line, style = style)

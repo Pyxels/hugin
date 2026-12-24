@@ -9,17 +9,13 @@ See races, vacations and workouts of a month at a glance, and enter them by tapp
 ## Behaviour
 
 Calendar
-- "All weeks" has a switch between List and Calendar and remembers the last choice.
+- Season (028) has a switch between Weeks and Months and remembers the last choice.
 - One month per page, weeks from Monday, opened at the current month. Swiping changes the month; months before and after the plan can be opened too. Away from the current month a button leads back.
-- A day shows a small mark per workout, hard ones told apart by more than colour, and done and not done ones as on the week page. A race shows a trophy. "Time off" is a bar across its days, also over a week or month change; a note is a mark of its own.
-- Key weeks and lighter weeks are marked beside their row. A legend explains the marks.
+- A day shows its workouts as a small column, a race as a flag on black, time off as a ground with its name across its days.
+- Tapping a day shows it below; tapping what is on it opens that. "+" adds on the chosen day.
 
-A day
-- Tapping a day selects it; turning the month selects today or the first. Below the calendar are its key dates and workouts, as on the week page; tapping one opens its sheet.
-- "Add" offers a key date or a workout on that day, and "Open week" leads to the week page. Outside the plan's weeks only key dates can be added.
-
-A key date over several days
-- In its sheet the first and last day are picked in one calendar: tap the first, then the last. A tap before the first starts anew. One tap alone is a single day.
+A date over several days
+- In its form the first and last day are picked in one calendar: tap the first, then the last. A tap before the first starts anew. One tap alone is a single day.
 
 ## Acceptance
 
@@ -34,4 +30,4 @@ A key date over several days
 
 ## Design
 
-- Derived from the month calendar of habits and check-ins (`MonthCalendar`) and the week page (017).
+- `screens/training/season-months`.

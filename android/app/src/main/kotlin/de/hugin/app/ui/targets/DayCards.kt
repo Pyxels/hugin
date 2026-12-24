@@ -2,26 +2,18 @@ package de.hugin.app.ui.targets
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.SwitchRow
+import de.hugin.app.ui.components.TwoButtons
 import de.hugin.app.ui.long
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -70,7 +62,7 @@ fun ProposalCard(core: Core, proposal: TargetProposal) {
                 style = MaterialTheme.typography.titleSmall,
             )
         }
-        Answers(
+        TwoButtons(
             stringResource(
                 if (proposal.isMean) R.string.proposal_keep_mean else R.string.proposal_keep,
                 proposal.kcalBefore.toDouble(),
@@ -96,29 +88,12 @@ fun DoubtCard(core: Core, doubt: DayDoubt, today: LocalDate, onOpen: () -> Unit)
             color = Palette.muted,
             style = MaterialTheme.typography.titleSmall,
         )
-        Answers(
+        TwoButtons(
             stringResource(R.string.doubt_incomplete),
             onNo = { answer(DayMark.INCOMPLETE) },
             stringResource(R.string.doubt_complete),
             onYes = { answer(DayMark.COMPLETE) },
         )
-    }
-}
-
-/** Two answers of the same size. */
-@Composable
-fun Answers(no: String, onNo: () -> Unit, yes: String, onYes: () -> Unit) {
-    Row(
-        Modifier.height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(Space.gap),
-    ) {
-        val half = Modifier.weight(1f).fillMaxHeight().heightIn(min = Space.touchTarget)
-        // Less than usual at the sides, for long words in large type.
-        val padding = PaddingValues(horizontal = Space.gap, vertical = Space.tight)
-        OutlinedButton(onNo, half, contentPadding = padding) {
-            Text(no, textAlign = TextAlign.Center)
-        }
-        Button(onYes, half, contentPadding = padding) { Text(yes, textAlign = TextAlign.Center) }
     }
 }
 

@@ -25,22 +25,6 @@ const LEAST_ACTIVITIES: usize = 3;
 /// What the body burns at rest, in kcal per kg and hour.
 const REST: f64 = 1.0;
 
-/// What something takes and burns.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-struct Effort {
-    minutes: f64,
-    kcal: f64,
-}
-
-impl Effort {
-    fn sum(efforts: impl Iterator<Item = Self>) -> Self {
-        efforts.fold(Self::default(), |sum, effort| Self {
-            minutes: sum.minutes + effort.minutes,
-            kcal: sum.kcal + effort.kcal,
-        })
-    }
-}
-
 /// How the workouts of one type usually are.
 struct Pace {
     /// What an hour burns.
@@ -78,28 +62,21 @@ impl Pace {
         hours.or(by_distance)
     }
 
-    /// Of a workout as it is planned, as long as usual if it does not say.
-    fn planned(&self, workout: &WorkoutDraft) -> Effort {
+    /// The kcal of a workout as it is planned, as long as usual if it does not say.
+    fn planned(&self, workout: &WorkoutDraft) -> f64 {
         let seconds = workout.minutes.map(|minutes| f64::from(minutes) * 60.0);
         let hours = self.hours(seconds, workout.distance.map(f64::from));
-        let hours = hours.unwrap_or(self.hours);
-        Effort {
-            minutes: hours * 60.0,
-            kcal: hours * self.kcal,
-        }
+        hours.unwrap_or(self.hours) * self.kcal
     }
 }
 
-/// What an activity took and burned. `done` says how its type usually is.
-fn effort_of(activity: &Activity, done: &[&Activity], kg: f64) -> Effort {
+/// The kcal an activity burned. `done` says how its type usually is.
+fn burned(activity: &Activity, done: &[&Activity], kg: f64) -> f64 {
     let pace = Pace::of(activity.kind, done, kg);
     let hours = pace.hours(activity.seconds, activity.metres).unwrap_or(0.0);
-    Effort {
-        minutes: hours * 60.0,
-        kcal: match activity.kcal {
-            Some(kcal) => (kcal - REST * kg * hours).max(0.0),
-            None => hours * pace.kcal,
-        },
+    match activity.kcal {
+        Some(kcal) => (kcal - REST * kg * hours).max(0.0),
+        None => hours * pace.kcal,
     }
 }
 
@@ -134,9 +111,8 @@ pub fn publish_burn(store: &Store, today: Date, kg: Option<f64>) -> Result<(), T
     let mut values = Vec::new();
     for offset in 0..7 {
         let day = monday.saturating_add(offset.days());
-        let effort = planned.map(|days| days[offset as usize]);
-        values.push((day, metric::PLANNED_KCAL, effort.map(|e| e.kcal)));
-        values.push((day, metric::PLANNED_MINUTES, effort.map(|e| e.minutes)));
+        let kcal = planned.map(|days| days[offset as usize]);
+        values.push((day, metric::PLANNED_KCAL, kcal));
     }
     // It stays as it is for the week, whatever becomes of the activities.
     let is_new = metric::values(&tx, metric::USUAL_KCAL, monday, monday)?.is_empty();
@@ -145,8 +121,7 @@ pub fn publish_burn(store: &Store, today: Date, kg: Option<f64>) -> Result<(), T
         && metric::complete(&tx, activity::COMPLETE)?.is_some_and(|days| days.end >= monday)
     {
         let week = usual_week(&done, monday, kg);
-        values.push((monday, metric::USUAL_KCAL, Some(week.kcal)));
-        values.push((monday, metric::USUAL_MINUTES, Some(week.minutes)));
+        values.push((monday, metric::USUAL_KCAL, Some(week)));
     }
     // It can fail on a full phone. The calories then stay as they were.
     let _ = write(tx, &values);
@@ -170,7 +145,7 @@ fn trained<'a>(
         .collect()
 }
 
-/// The days of this week as the screens show them, None without workouts. One that was missed, done
+/// The kcal of the days of this week as the screens show them, None without workouts. One that was missed, done
 /// shorter or as another type counts with what was done: what makes up for it is on other days.
 fn planned(
     plan: &Plan,
@@ -179,7 +154,7 @@ fn planned(
     today: Date,
     done: &[&Activity],
     kg: f64,
-) -> Option<[Effort; 7]> {
+) -> Option<[f64; 7]> {
     let monday = monday_of(today);
     let is_in_plan = plan.weeks.iter().any(|(m, _)| *m == monday);
     let of_week = plan.workouts.iter();
@@ -187,33 +162,28 @@ fn planned(
         .filter(|w| is_in_plan && monday_of(w.draft.day) == monday)
         .peekable();
     of_week.peek()?;
-    let mut days = [Effort::default(); 7];
+    let mut days = [0.0; 7];
     for workout in of_week {
         let draft = &workout.draft;
-        let effort = match actual.outcome(workout, completing, today) {
+        let kcal = match actual.outcome(workout, completing, today) {
             None | Some(Outcome::Skipped | Outcome::NotDone) => continue,
             Some(Outcome::Done {
                 activity: Some(activity),
                 is_shorter,
                 ..
-            }) if is_shorter || activity.kind != draft.kind => effort_of(&activity, done, kg),
+            }) if is_shorter || activity.kind != draft.kind => burned(&activity, done, kg),
             Some(_) => Pace::of(draft.kind, done, kg).planned(draft),
         };
-        let day = &mut days[draft.day.weekday().to_monday_zero_offset() as usize];
-        *day = Effort::sum([*day, effort].into_iter());
+        days[draft.day.weekday().to_monday_zero_offset() as usize] += kcal;
     }
     Some(days)
 }
 
 /// The average of the four weeks before `monday`. `done` is what was done before it.
-fn usual_week(done: &[&Activity], monday: Date, kg: f64) -> Effort {
+fn usual_week(done: &[&Activity], monday: Date, kg: f64) -> f64 {
     let recent = before(monday, USUAL_DAYS);
     let recent = done.iter().filter(|a| recent.contains(&a.day));
-    let all = Effort::sum(recent.map(|activity| effort_of(activity, done, kg)));
-    Effort {
-        minutes: all.minutes / 4.0,
-        kcal: all.kcal / 4.0,
-    }
+    recent.map(|a| burned(a, done, kg)).sum::<f64>() / 4.0
 }
 
 /// Writes the values that are new.
@@ -233,13 +203,14 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+    use crate::easier::{Relief, make_easier};
     use crate::fixture::{
         add_typical_week, add_weeks, add_workout, date_of, done, edit, publish, store, typical,
         workout, workouts,
     };
     use crate::{
-        Condition, DateDraft, DateKind, Relief, Source, WeekDraft, WorkoutDraft, adapt,
-        delete_workout, make_easier, save_date, save_week, save_workout,
+        Condition, DateDraft, DateKind, Source, WeekDraft, WorkoutDraft, adapt, delete_workout,
+        save_date, save_week, save_workout,
     };
 
     const KG: f64 = 80.0;
@@ -300,11 +271,9 @@ mod tests {
         all(store, metric::PLANNED_KCAL)
     }
 
-    /// The kcal and minutes of a usual week.
-    fn usual(store: &Store) -> Option<(u32, u32)> {
-        let [kcal, minutes] =
-            [metric::USUAL_KCAL, metric::USUAL_MINUTES].map(|key| all(store, key));
-        Some((*kcal.first()?, *minutes.first()?))
+    /// The kcal of a usual week.
+    fn usual(store: &Store) -> Option<u32> {
+        all(store, metric::USUAL_KCAL).first().copied()
     }
 
     /// An hour of running burns 800 - 80 = 720 kcal, so a usual week 3 * 720 = 2160.
@@ -331,9 +300,7 @@ mod tests {
         save_date(&store, &edit(MONDAY), "race", race).unwrap();
         add_workout(&store, workout(day(6), Kind::Rest));
         assert_eq!(planned(&store, 0), [0, 720, 1080, 240, 0, 1960, 0]);
-        let minutes = all(&store, metric::PLANNED_MINUTES);
-        assert_eq!(minutes, [0, 60, 90, 45, 0, 270, 0]);
-        assert_eq!(usual(&store), Some((2160, 180)));
+        assert_eq!(usual(&store), Some(2160));
     }
 
     #[test]
@@ -343,7 +310,7 @@ mod tests {
         add_workout(&store, timed(1, Kind::Run, 40));
         add_workout(&store, workout(day(4), Kind::Run));
         assert_eq!(planned(&store, 0), [0, 480, 0, 0, 720, 0, 0]);
-        assert_eq!(usual(&store), Some((2160, 180)));
+        assert_eq!(usual(&store), Some(2160));
     }
 
     #[test]
@@ -430,7 +397,7 @@ mod tests {
         add_workout(&store, timed(1, Kind::Run, 60));
         planned(&store, 0);
         let more = [640, 920, 400, 400].iter().sum::<u32>() / 4;
-        assert_eq!(usual(&store), Some((2160 + more, 180 + 5 * 60 / 4)));
+        assert_eq!(usual(&store), Some(2160 + more));
     }
 
     #[test]
@@ -461,7 +428,7 @@ mod tests {
         planned(&store, 0);
         publish(&store, &burned(1, day(-3), "running", 60, 5000.0));
         planned(&store, 3);
-        assert_eq!(usual(&store), Some((2160, 180)));
+        assert_eq!(usual(&store), Some(2160));
         // The next one is worked out anew, with (9 * 720 + 4920) / 4.
         add_weeks(&store, &[day(7)]);
         add_workout(&store, timed(8, Kind::Run, 60));
@@ -469,7 +436,7 @@ mod tests {
         publish_burn(&store, day(7), Some(KG)).unwrap();
         let next = metric::values(store.conn(), metric::USUAL_KCAL, day(7), day(7)).unwrap();
         assert_eq!(next, [2850.0]);
-        assert_eq!(usual(&store), Some((2160, 180)));
+        assert_eq!(usual(&store), Some(2160));
     }
 
     #[test]
@@ -483,7 +450,6 @@ mod tests {
         assert_eq!(planned(&store, 0).len(), 7);
         delete_workout(&store, 1, &id).unwrap();
         assert!(planned(&store, 0).is_empty());
-        assert!(all(&store, metric::PLANNED_MINUTES).is_empty());
         // A week of rest is planned.
         add_workout(&store, workout(day(1), Kind::Rest));
         assert_eq!(planned(&store, 0), [0; 7]);
@@ -502,10 +468,10 @@ mod tests {
         save_workout(&store, &id, 1, None, timed(3, Kind::Run, 30)).unwrap();
         assert_eq!(planned(&store, 0), [0, 0, 0, 360, 0, 1440, 0]);
         let relieve = |relief| make_easier(&store, Uuid::now_v7(), 1, &id, relief).unwrap();
-        relieve(Some(Relief::Rest));
+        relieve(Relief::Rest);
         assert_eq!(planned(&store, 0), [0, 0, 0, 0, 0, 1440, 0]);
         // An easy one takes as long.
-        relieve(Some(Relief::Easy));
+        relieve(Relief::Easy);
         assert_eq!(planned(&store, 0), [0, 0, 0, 360, 0, 1440, 0]);
     }
 
@@ -517,7 +483,6 @@ mod tests {
         // 200 - 80 * 50 / 60, less than half of the run.
         publish(&store, &burned(1, day(1), "walking", 50, 200.0));
         assert_eq!(planned(&store, 1)[1], 133);
-        assert_eq!(all(&store, metric::PLANNED_MINUTES)[1], 50);
         // Long enough for the run, but still a walk: 400 - 80 * 100 / 60.
         publish(&store, &burned(1, day(1), "walking", 100, 400.0));
         assert_eq!(planned(&store, 1)[1], 267);

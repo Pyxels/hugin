@@ -76,13 +76,18 @@ pub(crate) fn resize(
     };
     let minutes = minutes.or(Some(proposed).filter(|minutes| *minutes > 0))?;
     let minutes = minutes.min(Number::WeekMinutes.max());
-    let alike = |value: Option<u32>, step, number: Number| {
-        Some(part(value?, step, (minutes, usual)).min(number.max()))
+    // One that the other week does not have changes with the hours of this one.
+    let alike = |of: fn(&WeekDraft) -> Option<u32>, step, number: Number| {
+        let sized = |week: &WeekDraft| {
+            let whole = week.minutes.filter(|minutes| *minutes > 0)?;
+            Some(part(of(week)?, step, (minutes, whole)).min(number.max()))
+        };
+        sized(base).or_else(|| sized(week))
     };
     Some(WeekDraft {
         minutes: Some(minutes),
-        climb: alike(base.climb, CLIMB_STEP, Number::WeekClimb).or(week.climb),
-        longest: alike(base.longest, DISTANCE_STEP, Number::WeekLongest).or(week.longest),
+        climb: alike(|week| week.climb, CLIMB_STEP, Number::WeekClimb),
+        longest: alike(|week| week.longest, DISTANCE_STEP, Number::WeekLongest),
         is_key: match size {
             WeekSize::Less => week.is_key,
             size => size == WeekSize::Big,
@@ -163,6 +168,14 @@ mod tests {
         ] {
             assert_eq!(size(day, size_of, minutes), expected, "{size_of:?}");
         }
+        // The first has no longest day, so the own one is a part of the own hours.
+        let draft = WeekDraft {
+            minutes: Some(330),
+            ..WeekDraft::default()
+        };
+        save_week(&store, &edit(MONDAY), MONDAY, draft).unwrap();
+        let week = resized(&store, last, WeekSize::Easy, None);
+        assert_eq!(week.unwrap().unwrap().longest, Some(10_500));
         // Rounded, a small goal is still less, or there is none.
         let last = date(2027, 1, 18);
         for (goal, less, big) in [

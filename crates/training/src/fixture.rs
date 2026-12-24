@@ -5,6 +5,7 @@ use hugin_store::{Store, metric, setting};
 use jiff::civil::{Date, Weekday};
 use uuid::Uuid;
 
+use crate::plan::{Plan, monday_of};
 use crate::{
     DateDraft, DateKind, Edit, Kind, Source, TypicalWeekDraft, TypicalWorkout, WeekDraft, Workout,
     WorkoutDraft, save_date, save_week,
@@ -155,8 +156,9 @@ pub fn build(minutes: u32) -> WeekDraft {
 }
 
 pub fn workouts(store: &Store, day: Date) -> Vec<Workout> {
-    let days = crate::week(store, day, day).unwrap().days.into_iter();
-    days.flat_map(|day| day.workouts).collect()
+    let mut workouts = Plan::adapted(store.conn()).unwrap().workouts;
+    workouts.retain(|workout| monday_of(workout.draft.day) == monday_of(day));
+    workouts
 }
 
 /// The weekday, counted from 1, and the minutes of each workout.

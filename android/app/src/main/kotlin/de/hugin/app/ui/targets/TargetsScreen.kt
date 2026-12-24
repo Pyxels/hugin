@@ -43,6 +43,7 @@ import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.SwitchRow
 import de.hugin.app.ui.food.MacroBar
 import de.hugin.app.ui.food.MacroGrams
+import de.hugin.app.ui.plan.text
 import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
@@ -81,7 +82,7 @@ fun TargetsScreen(core: Core, today: LocalDate, onBack: () -> Unit, onLogWeight:
             when (screen) {
                 is TargetsScreen.Setup -> Setup(screen, onLogWeight, onOpen = { sheet = it })
                 is TargetsScreen.Targets ->
-                    CardsBelow(listOf(screen.proposal, screen.trainingSuggestion)) {
+                    CardsBelow(listOf(screen.proposal, screen.trainingSuggestion.isEmpty())) {
                         Targets(core, screen, today, onOpen = { sheet = it })
                     }
             }
@@ -192,8 +193,11 @@ private fun Targets(
     val proposal = screen.proposal
     Column {
         Appearing(proposal, below = Space.gap, id = { it.day }) { ProposalCard(core, it) }
-        Appearing(screen.trainingSuggestion, below = Space.gap) {
-            TrainingCard(core, it, today)
+        Appearing(
+            screen.trainingSuggestion.takeIf { it.isNotEmpty() },
+            below = Space.gap,
+        ) {
+            FollowTrainingCard(core, it, today)
         }
         EditCard(stringResource(R.string.target_goal), onClick = { onOpen(Sheet.Goal) }) {
             Text(
@@ -217,20 +221,18 @@ private fun Targets(
                     stringResource(R.string.food_kcal, outlook.kcal.toDouble()),
                     style = MaterialTheme.typography.headlineSmall,
                 )
-                Appearing(week != null, above = Space.tight) {
+                Appearing(week.isNotEmpty(), above = Space.tight) {
                     About(stringResource(R.string.training_not_in))
                 }
             }
             Macros(outlook)
         }
-        Appearing(week, above = Space.gap) {
-            TrainingWeekCard(it)
-        }
         if (screen.followsTraining != null) {
             HuginCard(Modifier.padding(top = Space.gap)) {
                 SwitchRow(
                     stringResource(R.string.training_follows),
-                    null,
+                    if (week.isEmpty()) stringResource(R.string.training_follows_about)
+                    else stringResource(R.string.training_follows_week, week.text()),
                     screen.followsTraining,
                 ) { follows ->
                     core.send { it.setCaloriesFollowTraining(follows, today) }
@@ -241,8 +243,8 @@ private fun Targets(
     EditCard(stringResource(R.string.target_higher), onClick = { onOpen(Sheet.HigherDays) }) {
         Column {
             Text(choice.higherText(outlook), style = MaterialTheme.typography.bodyLarge)
-            // Equal bars say nothing, and the card above has those of a week with training.
-            Appearing(week == null && choice.higherDays.isNotEmpty(), above = Space.tight) {
+            // Equal bars say nothing.
+            Appearing(choice.higherDays.isNotEmpty(), above = Space.tight) {
                 WeekBars(outlook)
             }
         }

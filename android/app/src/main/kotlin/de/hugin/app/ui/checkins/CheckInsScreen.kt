@@ -24,13 +24,10 @@ import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.CalendarDay
-import de.hugin.app.ui.components.CalendarMonth
-import de.hugin.app.ui.components.CalendarRoom
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
@@ -53,10 +50,6 @@ import de.hugin.bridge.MorningSignal
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** The faces of a day stand under its number, without room for more. */
-private val Room =
-    CalendarRoom(under = IconSize.large + ChartMark.line * 2, below = 0.dp, beside = 0.dp)
-
 /** A month with a face for how each day was, and below it both check-ins of the chosen day. */
 @Composable
 fun CheckInsScreen(
@@ -76,11 +69,11 @@ fun CheckInsScreen(
                 today,
                 { selected = it },
                 legend = { Legend(core.checkInDays(month, today).orEmpty()) },
-                room = Room,
+                markBelow = IconSize.large + ChartMark.line * 2,
                 onTurned = { month = it },
             ) { shown ->
                 val days = core.checkInDays(shown, today)
-                CalendarMonth(List(shown.lengthOfMonth()) { days?.getOrNull(it).day() })
+                List(shown.lengthOfMonth()) { days?.getOrNull(it).day() }
             }
         }
         if (day == null) return@GroupScreen

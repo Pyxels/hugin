@@ -76,13 +76,14 @@ import de.hugin.app.ui.food.RecipesScreen
 import de.hugin.app.ui.food.ToAdjust
 import de.hugin.app.ui.habits.DiscardTimerDialog
 import de.hugin.app.ui.habits.HabitFormScreen
+import de.hugin.app.ui.habits.HabitOrder
 import de.hugin.app.ui.habits.HabitOrderScreen
 import de.hugin.app.ui.habits.HabitSheet
 import de.hugin.app.ui.habits.HabitsScreen
 import de.hugin.app.ui.habits.rememberTimerControls
 import de.hugin.app.ui.health.ActivitiesScreen
 import de.hugin.app.ui.health.HealthScreen
-import de.hugin.app.ui.plan.PlanScreen
+import de.hugin.app.ui.plan.TrainingScreen
 import de.hugin.app.ui.settings.ClaudeScreen
 import de.hugin.app.ui.settings.FoodDataScreen
 import de.hugin.app.ui.settings.GarminScreen
@@ -96,6 +97,7 @@ import de.hugin.app.ui.weight.WeightScreen
 import de.hugin.app.ui.weight.WeightSheet
 import de.hugin.bridge.Adjusted
 import de.hugin.bridge.BridgeException
+import de.hugin.bridge.Food
 import de.hugin.bridge.FoodBase
 import de.hugin.bridge.FoodLookup
 import java.io.Serializable
@@ -116,10 +118,11 @@ private sealed interface Screen : Serializable {
 
     data object Activities : Screen
 
-    data object Plan : Screen
+    /** Opens at [day], else at today, and with the usual week over it when it [setsUp] a plan. */
+    data class Training(val day: LocalDate? = null, val setsUp: Boolean = false) : Screen
 
-    /** [isReview] opens it with the question to review the week. */
-    data class Coach(val isReview: Boolean) : Screen
+    /** [isReview] opens it with the question to review the week, [week] to ask about that one. */
+    data class Coach(val isReview: Boolean, val week: LocalDate? = null) : Screen
 
     data object CoachAbout : Screen
 
@@ -453,6 +456,7 @@ private fun Screens(
                                 openTab(Tab.Food)
                             },
                             onOpenPlate = ::openPlate,
+                            onOpenTraining = { open(Screen.Training(setsUp = it)) },
                             onOpenHealth = { openTab(Tab.Health) },
                             onOpenTargets = { open(Screen.Targets) },
                             onOpenWeight = { open(Screen.Weight) },
@@ -479,6 +483,7 @@ private fun Screens(
                             onAdd = { day, meal -> open(Screen.AddFood(MealOnDay(day, meal))) },
                             onOpen = { id, day -> entrySheet = EntryOnDay(id, day) },
                             onOpenTargets = { open(Screen.Targets) },
+                            onOpenTraining = { open(Screen.Training(it)) },
                             onOpenPlate = ::openPlate,
                             onSaveAsRecipe = { day, meal ->
                                 open(Screen.RecipeForm(null, MealOnDay(day, meal)))
@@ -598,17 +603,22 @@ private fun Screens(
                             bottomBar = { bottomBar(Tab.Health) },
                             onOpenGarmin = { open(Screen.Garmin) },
                             onOpenActivities = { open(Screen.Activities) },
-                            onOpenPlan = { if (isOpen()) open(Screen.Plan) },
-                            onImportPlan = openData,
-                            onOpenCoach = { open(Screen.Coach(it)) },
+                            onOpenTraining = { open(Screen.Training(setsUp = it)) },
+                            onReviewWeek = { open(Screen.Coach(isReview = true)) },
                         )
-                    Screen.Plan ->
-                        PlanScreen(
+                    is Screen.Training ->
+                        TrainingScreen(
                             core = core,
-                            today = today,
+                            now = now,
+                            day = screen.day,
+                            setsUp = screen.setsUp,
                             onBack = back,
                             onImport = openData,
-                            onOpenCoach = { open(Screen.Coach(isReview = false)) },
+                            onOpenCoach = { open(Screen.Coach(isReview = false, week = it)) },
+                            onOpenFood = {
+                                forget(Screen.Food)
+                                openTab(Tab.Food)
+                            },
                         )
                     is Screen.Coach ->
                         CoachScreen(
@@ -616,6 +626,7 @@ private fun Screens(
                             coach = coach,
                             today = today,
                             isReview = screen.isReview,
+                            week = screen.week,
                             onBack = back,
                             onOpenClaude = { open(Screen.Claude) },
                             onOpenAbout = { open(Screen.CoachAbout) },

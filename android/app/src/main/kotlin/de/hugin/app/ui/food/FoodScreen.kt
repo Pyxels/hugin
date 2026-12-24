@@ -49,8 +49,6 @@ import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.shortWithWeekday
 import de.hugin.app.ui.targets.DoubtCard
 import de.hugin.app.ui.targets.MarkCard
-import de.hugin.app.ui.targets.ProposalCard
-import de.hugin.app.ui.targets.TrainingCard
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -72,6 +70,7 @@ fun FoodScreen(
     onOpen: (entryId: String, LocalDate) -> Unit,
     onOpenTargets: () -> Unit,
     onOpenPlate: () -> Unit,
+    onOpenTraining: (LocalDate) -> Unit,
     onSaveAsRecipe: (LocalDate, Meal) -> Unit,
     isRecipeSaved: Boolean,
     onOpenRecipe: () -> Unit,
@@ -104,26 +103,24 @@ fun FoodScreen(
             MainHeader(stringResource(R.string.food)) {
                 DayPicker(day, today, onPick = { picked = it.takeIf { day -> day < today } })
             }
-            val proposal = log.proposal?.takeIf { shownDay == today }
-            val training = log.trainingSuggestion?.takeIf { shownDay == today }
             val onPlate = log.onPlate.toInt()
-            CardsBelow(listOf(onPlate > 0, proposal, training, log.doubt)) {
+            CardsBelow(listOf(onPlate > 0, log.doubt)) {
                 // Another day is just there: nothing moves from one to the other.
                 key(shownDay) {
                     Column {
                         Appearing(onPlate.takeIf { it > 0 }, below = Space.gap) {
                             PlateNote(it, onOpenPlate)
                         }
-                        Appearing(proposal, below = Space.gap, id = { it.day }) {
-                            ProposalCard(core, it)
-                        }
-                        Appearing(training, below = Space.gap) {
-                            TrainingCard(core, it, today)
-                        }
                         Appearing(log.doubt, below = Space.gap, id = { it.day }) {
                             DoubtCard(core, it, today, onOpen = { picked = it.day })
                         }
-                        DayTotalsCard(log, showsAll, onShowAll = { showsAll = it }, onOpenTargets)
+                        DayTotalsCard(
+                            log,
+                            showsAll,
+                            onShowAll = { showsAll = it },
+                            onOpenTargets,
+                            onOpenTraining = { onOpenTraining(shownDay) },
+                        )
                     }
                     log.meals.forEach { meal ->
                         MealCard(

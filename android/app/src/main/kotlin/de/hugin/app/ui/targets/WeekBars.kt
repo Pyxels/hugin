@@ -13,10 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -29,7 +27,6 @@ import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Radius
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.TargetOutlook
-import de.hugin.bridge.TrainingBar
 import java.time.DayOfWeek
 
 /** Saturday, Sunday */
@@ -57,48 +54,24 @@ fun HigherAndOthers(outlook: TargetOutlook) {
     }
 }
 
-/** The bars of a week with calories for training, which are on top in a colour of their own. */
+/** The bar of one day, up to [share] of the room. */
 @Composable
-fun TrainingBars(days: List<TrainingBar>) {
-    Row(Modifier.fillMaxWidth()) {
-        days.forEach {
-            val target = stringResource(R.string.target_weekday, it.day.long(), it.kcal.toDouble())
-            val description =
-                if (it.training == 0) target
-                else target + ", " + stringResource(R.string.training_kcal, it.training.toDouble())
-            DayBar(it.day, description, it.share, it.trainingShare, trainingColor(it.training))
-        }
-    }
-}
-
-/** What training adds, or what it takes away. */
-fun trainingColor(kcal: Int): Color = if (kcal < 0) Palette.track else Palette.accentSoft
-
-/** The bar of one day, up to [share] of the room and with another part up to [topShare] on it. */
-@Composable
-private fun RowScope.DayBar(
-    day: DayOfWeek,
-    description: String,
-    share: Double,
-    topShare: Double = 0.0,
-    topColor: Color = Palette.accentSoft,
-) {
-    val main = movingShare(share)
-    val top = movingShare(topShare)
+private fun RowScope.DayBar(day: DayOfWeek, description: String, share: Double) {
+    val shown = movingShare(share)
     Column(
         Modifier.weight(1f).clearAndSetSemantics { contentDescription = description },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(ChartMark.dotGap),
     ) {
         Canvas(Modifier.size(ChartMark.weekWidth, ChartMark.week)) {
-            val start = size.height * (1 - main.value - top.value)
-            val gap = ChartMark.segmentGap.toPx()
-            // A small part takes from the main one, to stay visible.
-            val room =
-                if (top.value == 0f) 0f
-                else maxOf(size.height * top.value, ChartMark.barSmall.toPx() + gap)
-            bar(Palette.accent, start + room, size.height)
-            bar(topColor, start, start + room - gap)
+            val height = size.height * shown.value
+            val round = CornerRadius(Radius.barEnd.toPx())
+            drawRoundRect(
+                Palette.accent,
+                Offset(0f, size.height - height),
+                Size(size.width, height),
+                round,
+            )
         }
         Text(
             day.letter(),
@@ -106,14 +79,6 @@ private fun RowScope.DayBar(
             style = MaterialTheme.typography.bodySmall,
         )
     }
-}
-
-/** Nothing if the part has no height. */
-private fun DrawScope.bar(color: Color, top: Float, bottom: Float) {
-    if (top >= bottom) return
-    val round = CornerRadius(Radius.barEnd.toPx())
-    val shape = RoundRect(0f, top, size.width, bottom, round, round)
-    drawPath(Path().apply { addRoundRect(shape) }, color)
 }
 
 @Composable

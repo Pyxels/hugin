@@ -3,7 +3,6 @@ package de.hugin.app.ui.checkins
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -13,7 +12,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -69,19 +67,13 @@ fun CheckInCard(
                         start = Space.card,
                         top = Space.tight,
                         end = Space.card,
-                        bottom = Space.card,
+                        bottom = Space.tight,
                     ),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CardLabel(
-                        card.part.icon,
-                        stringResource(card.part.title),
-                        Modifier.weight(1f),
-                    )
+                SignalRow(state.signal.level, state.signal.reasons()) {
                     // The cross ends where the values do, not its touch target.
                     HideButton(onDismiss, Modifier.offset(x = circleInset(IconSize.small)))
                 }
-                SignalView(state.signal)
             }
     }
 }

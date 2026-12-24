@@ -99,25 +99,13 @@ fn training_calories(
     store: &Store,
     today: Date,
 ) -> Result<Option<coach::TrainingCalories>, BridgeError> {
-    if calories::follows(store)? == Some(true) {
-        let Some(week) = calories::week(store, today)? else {
-            return Ok(None);
-        };
-        let days = week.monday.series(1.day()).zip(week.days);
-        let days = days.map(|(day, bar)| (day, bar.target.training));
-        return Ok(Some(coach::TrainingCalories {
-            follows: true,
-            days: days.filter(|(_, kcal)| *kcal != 0).collect(),
-        }));
-    }
-    let suggestion = calories::suggestion(store, today)?;
-    Ok(suggestion.map(|mut suggestion| {
-        suggestion.days.sort_by_key(|(day, _)| *day);
-        coach::TrainingCalories {
-            follows: false,
-            days: suggestion.days,
-        }
-    }))
+    let follows = calories::follows(store)? == Some(true);
+    let days = if follows {
+        calories::week(store, today)?
+    } else {
+        calories::suggestion(store, today)?
+    };
+    Ok((!days.is_empty()).then_some(coach::TrainingCalories { follows, days }))
 }
 
 fn adapting(store: &Store, today: Date) -> Result<Option<coach::Adapting>, BridgeError> {
@@ -261,7 +249,6 @@ fn day(
 /// What the ready questions depend on.
 pub(crate) fn moment(store: &Store, now: DateTime) -> Result<coach::Moment, BridgeError> {
     let today = now.date();
-    let card = training::card(store, today)?;
     let tomorrow = today.saturating_add(1.day());
     let days = training::week_actual(store, tomorrow, today)?.days;
     let workouts = days.into_iter().filter(|day| day.day == tomorrow);
@@ -272,7 +259,7 @@ pub(crate) fn moment(store: &Store, now: DateTime) -> Result<coach::Moment, Brid
     let pain = check_ins.morning.and_then(|morning| morning.pain);
     Ok(coach::Moment {
         now,
-        has_plan: card.is_some(),
+        has_plan: training::has_plan(store)?,
         has_activities: hugin_garmin::has_data(store)?,
         signal: check_ins.signal.map(|signal| level(signal.level)),
         pain: pain.map(self::pain),
@@ -281,7 +268,7 @@ pub(crate) fn moment(store: &Store, now: DateTime) -> Result<coach::Moment, Brid
             .filter(is_ahead)
             .map(|w| (workout_kind(&w.workout), w.workout.draft.is_hard))
             .collect(),
-        race: card.and_then(|card| card.race).map(|race| race.first_day),
+        race: training::next_race(store, today)?.map(|race| race.first_day),
     })
 }
 

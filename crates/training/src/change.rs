@@ -173,7 +173,7 @@ fn make(store: &Store, edit: &Edit, change: Change) -> Result<(), TrainingError>
             match eased(&shown) {
                 None => Ok(()),
                 Some(_) if shown.draft.is_hard => {
-                    make_easier(store, new_id(), now, &id, Some(Relief::Easy))
+                    make_easier(store, new_id(), now, &id, Relief::Easy)
                 }
                 Some(shorter) => save_workout(store, &id, now, None, shorter),
             }
@@ -185,11 +185,11 @@ fn make(store: &Store, edit: &Edit, change: Change) -> Result<(), TrainingError>
             };
             save_workout(store, &id, now, None, draft)
         }
-        Change::SkipWorkout(id) => make_easier(store, new_id(), now, &id, Some(Relief::Rest)),
+        Change::SkipWorkout(id) => make_easier(store, new_id(), now, &id, Relief::Rest),
         Change::CorrectWorkout { id, correction } => correct(store, new_id(), now, &id, correction),
         Change::SaveDate { id: it, draft } => save_date(store, edit, &id(it), draft),
         Change::DeleteDate(id) => delete_date(store, edit, &id),
-        Change::AddWeek => add_week(store, new_id(), now, today).map(|_| ()),
+        Change::AddWeek => add_week(store, edit),
         Change::SaveWeek { day, draft } => save_week(store, edit, day, draft),
         Change::ResizeWeek { day, size, minutes } => match resized(store, day, size, minutes)? {
             Some(draft) => save_week(store, edit, day, draft),
@@ -199,7 +199,15 @@ fn make(store: &Store, edit: &Edit, change: Change) -> Result<(), TrainingError>
         Change::ReplaceOwn(day) => replace_own(store, edit, day),
         Change::FillWeek(day) => fill_week(store, edit, day),
         Change::StopMakingUp => put_back(store, now, today),
-        Change::SaveTypicalWeek { id: it, draft } => save_typical_week(store, edit, &id(it), draft),
+        Change::SaveTypicalWeek { id: it, draft } => {
+            save_typical_week(store, edit, &id(it), draft)?;
+            // A plan can begin with it.
+            if crate::view::has_weeks(store)? {
+                Ok(())
+            } else {
+                add_week(store, edit)
+            }
+        }
         Change::SetUsualWeek(id) => set_usual_week(store, edit, &id),
         Change::DeleteTypicalWeek(id) => delete_typical_week(store, now, &id),
     }
@@ -367,13 +375,30 @@ mod tests {
                 },
                 4,
             ),
-            (Change::AddWeek, 0),
+            // It gets the hours of the usual week.
+            (Change::AddWeek, 6),
         ] {
             let changed = round(&store, day(-1), change.clone());
-            // Skipping and a week without workouts leave every workout as it is.
+            // Skipping leaves every workout as it is.
             let is_kept = matches!(change, Change::SkipWorkout(_));
             assert_eq!(changed, if is_kept { 0 } else { days }, "{change:?}");
         }
+    }
+
+    #[test]
+    fn the_picture_does_not_show_what_lies_in_another_week() {
+        let store = filled();
+        let moved = |day| {
+            let change = Change::MoveWorkout {
+                id: on(&store, self::day(4)).id,
+                day,
+            };
+            let preview = try_change(&store, &edit(self::day(-1)), LAST, change).unwrap();
+            let mut workouts = preview.workouts.iter();
+            let workout = workouts.find(|workout| workout.is_proposed).unwrap();
+            preview.is_pictured(workout)
+        };
+        assert_eq!([day(3), day(7)].map(moved), [true, false]);
     }
 
     #[test]
