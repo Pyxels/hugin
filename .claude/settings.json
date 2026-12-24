@@ -17,6 +17,8 @@
     ],
     "deny": [
       "Bash(git push*--force*)",
+      "Bash(just phone*)",
+      "Bash(nix develop * just phone*)",
       "Bash(git commit*--no-verify*)",
       "Read(**/*.jks)",
       "Read(**/*.keystore)",

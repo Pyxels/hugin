@@ -26,6 +26,8 @@ pkgs.mkShell {
   HUGIN_BUILD_TOOLS = android.buildToolsVersion;
   HUGIN_NDK_VERSION = android.ndkVersion;
   HUGIN_ABI = android.abi;
+  # A plain adb or gradle never reaches a connected phone
+  ANDROID_SERIAL = "emulator-5554";
   HUGIN_EMULATOR_ABI = android.emulatorAbi;
   JAVA_HOME = pkgs.jdk21.home;
   GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${android.aapt2}";

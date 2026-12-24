@@ -4,7 +4,7 @@ Personal dashboard for one Android phone: Garmin health data, calorie tracking, 
 
 ## Develop
 
-Needs nix (flakes) and direnv. `direnv allow`, then `just` lists the recipes: `just check` is the gate, `just run` puts the debug build on a phone connected over adb, or on the emulator `just emulator` starts.
+Needs nix (flakes) and direnv. `direnv allow`, then `just` lists the recipes: `just check` is the gate, `just run` puts the debug build on the emulator `just emulator` starts, `just phone` on a phone connected over adb.
 
 With Claude Code: `/spec <idea>` writes a spec, `/implement docs/specs/<file>` builds it. The rules are in `CLAUDE.md`.
 

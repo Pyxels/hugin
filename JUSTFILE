@@ -2,8 +2,8 @@
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# The emulator, never a connected phone unless asked: `ANDROID_SERIAL=<serial> just run`
-export ANDROID_SERIAL := env("ANDROID_SERIAL", "emulator-5554")
+# Every recipe uses the emulator, only `just phone` a connected phone
+export ANDROID_SERIAL := "emulator-5554"
 
 open := "am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n de.hugin.app.debug/de.hugin.app.MainActivity"
 
@@ -77,6 +77,21 @@ run:
     adb shell {{ open }} > /dev/null
     sleep 1
     adb exec-out screencap -p > target/screenshot.png
+
+# For the user only, never for agents: installs the debug build on the connected phone, next to the released app and with its data kept
+phone:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v gradle > /dev/null || { echo "Not in the dev shell: nix develop -c just phone" >&2; exit 1; }
+    mapfile -t phones < <(adb devices | awk '$2 == "device" && $1 !~ /^emulator-/ { print $1 }')
+    if [ "${#phones[@]}" -ne 1 ]; then
+        echo "Needs exactly one phone with USB debugging allowed, found ${#phones[@]}:" >&2
+        adb devices -l | grep -v '^emulator-' >&2
+        exit 1
+    fi
+    (cd android && gradle --console=plain -q assembleDebug)
+    adb -s "${phones[0]}" install -r android/app/build/outputs/apk/debug/app-debug.apk
+    adb -s "${phones[0]}" shell {{ open }} > /dev/null
 
 # Taps the element with exactly this text or content description, the nth (or `last`) in a list of all matches if there are several; scrolls down to find it, unless told not to: `just tap <text> 1 stay`
 tap text n="" scroll="":
