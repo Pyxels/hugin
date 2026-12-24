@@ -87,7 +87,7 @@ class PlanActions(
     val onImport: () -> Unit,
 )
 
-private val LastDay = LocalDate.of(2100, 12, 31)
+val LastDay = LocalDate.of(2100, 12, 31)
 
 /** One across a year change, whose title has two years. */
 private val LongestWeek = LocalDate.of(2026, 12, 28)
@@ -159,7 +159,8 @@ fun PlanScreen(core: Core, today: LocalDate, onBack: () -> Unit, onImport: () ->
         direction = { _, to -> if (to == PlanPart.Week) -1 else 1 },
     ) {
         when (it) {
-            // Keeps how far each week was scrolled while another part is open.
+            // Keeps how far each week was scrolled while another part is open, and all weeks where
+            // they were.
             PlanPart.Week ->
                 states.SaveableStateProvider(it) {
                     Weeks(
@@ -172,7 +173,8 @@ fun PlanScreen(core: Core, today: LocalDate, onBack: () -> Unit, onImport: () ->
                         actions,
                     )
                 }
-            PlanPart.AllWeeks -> PlanWeeks(core, today, backToWeek, actions)
+            PlanPart.AllWeeks ->
+                states.SaveableStateProvider(it) { PlanWeeks(core, today, backToWeek, actions) }
             PlanPart.TypicalWeeks -> TypicalWeeksScreen(core, backToWeek)
         }
     }

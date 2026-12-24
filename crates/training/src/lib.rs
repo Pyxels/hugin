@@ -20,6 +20,7 @@ mod fixture;
 mod hint;
 mod json;
 mod load;
+mod month;
 mod number;
 mod plan;
 mod refill;
@@ -43,6 +44,10 @@ pub use edit::{
 pub use file::{FileError, PlanFile, Problem, read};
 pub use hint::Hint;
 pub use load::{EasyShare, Growth, Load, Part, load};
+pub use month::{
+    BarPart, MarkState, Month, MonthDay, MonthWeek, MonthWorkout, PickedDays, month,
+    set_shows_calendar, shows_calendar,
+};
 pub use number::Number;
 pub use plan::{DateDraft, DateKind, KeyDate, Kind, WeekDraft, Workout, WorkoutDraft};
 pub use refill::{Edit, OwnChanges, Saved, refill_week};

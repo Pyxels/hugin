@@ -92,6 +92,8 @@ object ChartMark {
     val barLarge = 10.dp
     val line = 2.dp
     val marker = 8.dp
+    val dayMark = 10.dp
+    val dayMarkLine = 1.5.dp
     val dot = 4.dp
     val dotGap = 4.dp
     val streakWidth = 40.dp

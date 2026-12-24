@@ -1,6 +1,7 @@
 package de.hugin.app.ui.plan
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,6 +31,7 @@ import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.MovingRows
+import de.hugin.app.ui.components.NoneText
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.app.ui.components.SplitBar
@@ -271,22 +273,25 @@ private fun OutsideCard(text: String, action: String, onAction: () -> Unit) {
     }
 }
 
+/** What is on a day, or [none]. */
 @Composable
-private fun DayCard(
+fun DayCard(
     day: PlanDay,
     done: PlanDayActual,
-    canAdd: Boolean,
+    isInPlan: Boolean,
     today: LocalDate,
     actions: PlanActions,
+    none: String? = null,
+    onAdd: (() -> Unit)? = { actions.onOpen(PlanSheet.Workout(null, day.day)) },
 ) {
     val climbOf = { activity: PlanActivity ->
         actions.onOpen(PlanSheet.Climb(activity.id, activity.day))
     }
-    val name = day.day.shortWithWeekday()
+    val name = if (day.day.year == today.year) day.day.shortWithWeekday() else day.day.withWeekday()
     WorkoutsCard(
         if (day.day == today) stringResource(R.string.plan_today, name) else name,
         stringResource(R.string.plan_workout_add, name),
-        onAdd = if (canAdd) ({ actions.onOpen(PlanSheet.Workout(null, day.day)) }) else null,
+        onAdd = onAdd.takeIf { isInPlan },
     ) {
         MovingRows(day.dates, { it.id }) {
             DateRow(it.draft, today) { actions.onOpen(PlanSheet.Date(it.id, day.day)) }
@@ -301,9 +306,15 @@ private fun DayCard(
             }
         }
         // Outside the plan nothing is extra.
-        MovingRows(if (canAdd) done.extra else listOf(), { it.id }) {
+        val extra = if (isInPlan) done.extra else listOf()
+        MovingRows(extra, { it.id }) {
             ExtraRow(it)
             ClimbButton(it) { climbOf(it) }
+        }
+        if (none != null && day.dates.isEmpty() && done.workouts.isEmpty() && extra.isEmpty()) {
+            Box(Modifier.heightIn(min = Space.touchTarget), Alignment.CenterStart) {
+                NoneText(none)
+            }
         }
     }
 }

@@ -1,12 +1,19 @@
 package de.hugin.app.ui.plan
 
-import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,22 +27,39 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import de.hugin.app.Core
 import de.hugin.app.Loaded
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.AskingSheet
+import de.hugin.app.ui.components.CalendarDay
+import de.hugin.app.ui.components.CalendarMonth
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.DayPicker
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.Label
+import de.hugin.app.ui.components.MonthCalendar
 import de.hugin.app.ui.components.PillFlow
 import de.hugin.app.ui.components.PillPicker
-import de.hugin.app.ui.components.StartAndEnd
+import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.app.ui.components.SwitchRow
+import de.hugin.app.ui.components.ignoringTapsAfter
 import de.hugin.app.ui.components.rememberSheetWriter
+import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
+import de.hugin.app.ui.theme.Radius
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
 import de.hugin.bridge.BridgeException
@@ -43,14 +67,16 @@ import de.hugin.bridge.PlanDateDraft
 import de.hugin.bridge.PlanDateKind
 import de.hugin.bridge.PlanNumber
 import de.hugin.bridge.PlanOwnChanges
+import de.hugin.bridge.PlanPickedDays
 import de.hugin.bridge.PlanTypicalWeek
 import de.hugin.bridge.PlanWeekDraft
 import de.hugin.bridge.PlanWeekState
 import de.hugin.bridge.PlanWorkoutDraft
 import de.hugin.bridge.PlanWorkoutKind
 import de.hugin.bridge.PlanWorkoutLinks
-import de.hugin.bridge.movePlanDate
+import de.hugin.bridge.tapPlanDay
 import java.time.LocalDate
+import kotlinx.coroutines.delay
 
 /**
  * What a sheet starts with. It stays while the sheet is open, for the sheet closes as it was. One
@@ -312,11 +338,6 @@ fun DateSheet(core: Core, id: String?, day: LocalDate, onClose: () -> Unit) {
     DateFields(core, id, start, onClose)
 }
 
-private enum class End {
-    First,
-    Last,
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DateFields(core: Core, id: String?, start: PlanDateDraft, onClose: () -> Unit) {
@@ -326,7 +347,8 @@ private fun DateFields(core: Core, id: String?, start: PlanDateDraft, onClose: (
     var firstDay by rememberSaveable { mutableStateOf(start.firstDay) }
     var lastDay by rememberSaveable { mutableStateOf(start.lastDay) }
     var note by rememberSaveable { mutableStateOf(start.note.orEmpty()) }
-    var picking by rememberSaveable { mutableStateOf<End?>(null) }
+    var isPicking by rememberSaveable { mutableStateOf(false) }
+    var awaitsLast by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var question by rememberSaveable { mutableStateOf<OwnChangesQuestion?>(null) }
     // Whether the question is about deleting the date.
@@ -369,32 +391,34 @@ private fun DateFields(core: Core, id: String?, start: PlanDateDraft, onClose: (
             label = { stringResource(it.label) },
             onPick = { kind = it },
         )
-        DayRow(R.string.plan_first_day, firstDay, isError = false) { picking = End.First }
-        DayRow(
-            R.string.plan_last_day,
-            lastDay,
-            isError = writer.error is BridgeException.PlanDateReversed,
+        val days = PlanPickedDays(firstDay, lastDay, awaitsLast)
+        val calendar = remember { BringIntoViewRequester() }
+        LaunchedEffect(isPicking) {
+            if (!isPicking) return@LaunchedEffect
+            // Once it is open.
+            delay(SETTLE_MILLIS)
+            calendar.bringIntoView()
+        }
+        // The calendar opens and closes with its space, so both are one row of the sheet. The
+        // second tap of a double one would start the days anew.
+        Column(
+            Modifier.bringIntoViewRequester(calendar)
+                .ignoringTapsAfter(isPicking to days, SETTLE_MILLIS)
         ) {
-            picking = End.Last
+            DaysRow(days, isPicking) {
+                isPicking = !isPicking
+                awaitsLast = false
+            }
+            Appearing(isPicking, above = Space.gap) {
+                DaysCalendar(days) {
+                    val picked = tapPlanDay(days, it)
+                    firstDay = picked.first
+                    lastDay = picked.last
+                    awaitsLast = picked.awaitsLast
+                }
+            }
         }
         PlanTextField(note, R.string.plan_note, isLong = true) { note = it }
-    }
-    picking?.let { end ->
-        DayPicker(
-            if (end == End.First) firstDay else lastDay,
-            last = null,
-            onPick = {
-                if (end == End.First) {
-                    val moved = movePlanDate(draft, it)
-                    firstDay = moved.firstDay
-                    lastDay = moved.lastDay
-                } else {
-                    lastDay = it
-                }
-                writer.error = null
-            },
-            onClose = { picking = null },
-        )
     }
     question?.let {
         OwnChangesDialog(
@@ -415,10 +439,90 @@ private fun DateFields(core: Core, id: String?, start: PlanDateDraft, onClose: (
     }
 }
 
+/** Opens and closes the calendar to pick the [days] in. */
 @Composable
-private fun DayRow(@StringRes label: Int, day: LocalDate, isError: Boolean, onPick: () -> Unit) {
-    StartAndEnd(Modifier.fillMaxWidth(), end = { DayButton(day, isError, onPick) }) {
-        Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
+private fun DaysRow(days: PlanPickedDays, isOpen: Boolean, onClick: () -> Unit) {
+    val text =
+        if (days.first == days.last) days.first.withWeekday()
+        else stringResource(R.string.plan_range, days.first.withWeekday(), days.last.withWeekday())
+    // The one of the sheet, not of the screen under it.
+    val focus = LocalFocusManager.current
+    val toggle = {
+        // The keyboard would cover the calendar.
+        focus.clearFocus()
+        onClick()
+    }
+    val toggleAloud = {
+        toggle()
+        true
+    }
+    Row(
+        Modifier.fillMaxWidth()
+            // A rounder one would cut the first letter.
+            .clip(RoundedCornerShape(Radius.barEnd))
+            .clickable(role = Role.Button, onClick = toggle)
+            .semantics {
+                if (isOpen) collapse(action = toggleAloud) else expand(action = toggleAloud)
+            }
+            .heightIn(min = Space.touchTarget),
+        horizontalArrangement = Arrangement.spacedBy(Space.gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Label(stringResource(R.string.plan_days))
+            Text(text, style = MaterialTheme.typography.bodyLarge)
+        }
+        Icon(
+            painterResource(R.drawable.ic_chevron_down),
+            contentDescription = null,
+            Modifier.size(IconSize.small).rotate(if (isOpen) 180f else 0f),
+            tint = Palette.muted,
+        )
+    }
+}
+
+/** Both days are filled, and those in between pale. */
+@Composable
+private fun DaysCalendar(days: PlanPickedDays, onTap: (LocalDate) -> Unit) {
+    MonthCalendar(
+        days.first,
+        LocalDate.now(),
+        onTap,
+        // Below, for no day to move while the days are tapped.
+        legend = {
+            Text(
+                // It names the day for every tap to be read out, also one that starts anew.
+                if (days.awaitsLast)
+                    stringResource(R.string.plan_pick_last, days.first.withWeekday())
+                else stringResource(R.string.plan_pick_first),
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                color = Palette.muted,
+                style = MaterialTheme.typography.titleSmall,
+            )
+        },
+        last = LastDay,
+    ) { month ->
+        CalendarMonth(
+            List(month.lengthOfMonth()) {
+                val day = month.atDay(it + 1)
+                val isEnd = day == days.first || day == days.last
+                val label =
+                    when {
+                        day !in days.first..days.last -> null
+                        days.first == days.last -> R.string.plan_only_day
+                        day == days.first -> R.string.plan_first_day
+                        day == days.last -> R.string.plan_last_day
+                        else -> R.string.plan_day_between
+                    }
+                CalendarDay(
+                    label?.let { stringResource(it) }.orEmpty(),
+                    if (isEnd) Palette.onAccent else Palette.text,
+                    isEnabled = true,
+                ) {
+                    if (label != null) drawCircle(if (isEnd) Palette.accent else Palette.accentSoft)
+                }
+            }
+        )
     }
 }
 

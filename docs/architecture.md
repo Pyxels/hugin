@@ -34,7 +34,7 @@ Modules never call each other. `garmin` publishes its daily numbers (steps, slee
 
 ## Settings
 
-What an export carries, the reminders, the sync interval and the Claude model, is in the `setting` table of `store`; a module owns its keys. What belongs to this phone is in Android preferences. `Garmin` and `CheckInReminders` read the settings again after every write, so an import sets the job and the alarms anew.
+What an export carries, the reminders, the sync interval, the Claude model and how the plan shows all its weeks, is in the `setting` table of `store`; a module owns its keys. What belongs to this phone is in Android preferences. `Garmin` and `CheckInReminders` read the settings again after every write, so an import sets the job and the alarms anew.
 
 ## Garmin
 

@@ -34,6 +34,7 @@ Other screens, such as Settings, Weight and Targets, are derived from these.
 - In the bars of the targets `accentSoft` is what training adds, `track` what it takes away.
 - Text is `text` or `muted`, never a chart colour.
 - A line breaks where a day has no value. A value from before today says its day.
+- A workout in the plan calendar is round, a hard one pointed: filled once done, an outline while planned, struck out if not done.
 - A habit dot is filled for done, a ring for missed or still open today, `track` for not due or skipped. The calendar tells more apart: half a ring for partly done, a dashed ring for open, a stroke through skipped, always with a legend.
 - How a day was is a face from 1 to 5, its colour from `ratings`: the ends have a word, the calendar a legend, the chosen one an accent ring. A signal colour always has its word beside it.
 - A movement shows a change, never that a screen opened. It uses `motion` from the tokens, without bounce, and what is new counts from its start.

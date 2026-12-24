@@ -18,7 +18,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.Core
@@ -27,6 +31,7 @@ import de.hugin.app.query
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.NoneText
+import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.SplitBar
 import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.SubHeader
@@ -39,14 +44,41 @@ import de.hugin.bridge.PlanNumber
 import de.hugin.bridge.PlanWeekRow
 import java.time.LocalDate
 
-/** All weeks with the key dates between them, opened at this week. */
+/**
+ * All weeks with the key dates between them, opened at this week, or the months of the plan as a
+ * calendar.
+ */
 @Composable
 fun PlanWeeks(core: Core, today: LocalDate, onBack: () -> Unit, actions: PlanActions) {
-    val overview = core.query(today) { it.planOverview(today) }?.value
+    val stored = core.query { it.planShowsCalendar() }?.value
+    // It changes at once, before it is written.
+    var picked by remember { mutableStateOf<Boolean?>(null) }
+    val isCalendar = picked ?: stored
+    var selected by rememberSaveable { mutableStateOf(today) }
+    val overview =
+        if (isCalendar == false) core.query(today) { it.planOverview(today) }?.value else null
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Box(Modifier.padding(Space.screen)) {
                 SubHeader(stringResource(R.string.plan_all_weeks), onBack)
+            }
+            if (isCalendar == null) return@Column
+            Box(Modifier.padding(start = Space.screen, end = Space.screen, bottom = Space.gap)) {
+                PillPicker(
+                    listOf(false, true),
+                    isCalendar,
+                    label = {
+                        stringResource(if (it) R.string.plan_calendar else R.string.plan_list)
+                    },
+                    onPick = { shows ->
+                        picked = shows
+                        core.send { it.setPlanShowsCalendar(shows) }
+                    },
+                )
+            }
+            if (isCalendar) {
+                PlanCalendar(core, selected, today, { selected = it }, actions)
+                return@Column
             }
             // Composed with its rows only: the state begins at the row of this week.
             if (overview == null) return@Column

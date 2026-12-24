@@ -1,5 +1,5 @@
 ---
-status: ready
+status: in-progress
 ---
 
 # Plan calendar
@@ -15,18 +15,18 @@ Calendar
 - Key weeks and lighter weeks are marked beside their row. A legend explains the marks.
 
 A day
-- Tapping a day selects it. Below the calendar are its key dates and workouts, as on the week page; tapping one opens its sheet.
+- Tapping a day selects it; turning the month selects today or the first. Below the calendar are its key dates and workouts, as on the week page; tapping one opens its sheet.
 - "Add" offers a key date or a workout on that day, and "Open week" leads to the week page. Outside the plan's weeks only key dates can be added.
 
 A key date over several days
-- In its sheet the first and last day are picked in one calendar: tap the first, then the last. One tap alone is a single day.
+- In its sheet the first and last day are picked in one calendar: tap the first, then the last. A tap before the first starts anew. One tap alone is a single day.
 
 ## Acceptance
 
-- [ ] The real plan shows all its races, vacations and camps on the right days, also across a month and year change and with two on one day.
-- [ ] A race and a vacation can be entered, changed and deleted from the calendar.
+- [x] The real plan shows all its races, vacations and camps on the right days, also across a month and year change and with two on one day.
+- [x] A race and a vacation can be entered, changed and deleted from the calendar.
 - [ ] Usable with TalkBack, which reads what is on a day, and at the largest font.
-- [ ] No plan, and a month without anything, show something sensible.
+- [x] No plan, and a month without anything, show something sensible.
 
 ## Out of scope
 

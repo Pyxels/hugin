@@ -4,12 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -22,6 +18,8 @@ import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.CalendarDay
+import de.hugin.app.ui.components.CalendarMonth
+import de.hugin.app.ui.components.LegendItem
 import de.hugin.app.ui.components.MonthCalendar
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
@@ -45,7 +43,11 @@ fun HabitCalendar(
         val first = month.atDay(1)
         val days = core.query(id, first, today) { it.habitMonth(id, first, today) }?.value
         // Until it is read it looks like a day to come.
-        List(month.lengthOfMonth()) { (days?.getOrNull(it)?.state ?: HabitDayState.FUTURE).day() }
+        CalendarMonth(
+            List(month.lengthOfMonth()) {
+                (days?.getOrNull(it)?.state ?: HabitDayState.FUTURE).day()
+            }
+        )
     }
 }
 
@@ -71,16 +73,8 @@ private fun Legend() {
         verticalArrangement = Arrangement.spacedBy(Space.tight),
     ) {
         (HabitDayState.entries - HabitDayState.FUTURE).forEach { state ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Space.tight),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            LegendItem(stringResource(state.label)) {
                 Canvas(Modifier.size(IconSize.small)) { mark(state) }
-                Text(
-                    stringResource(state.label),
-                    color = Palette.muted,
-                    style = MaterialTheme.typography.bodySmall,
-                )
             }
         }
     }

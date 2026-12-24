@@ -357,6 +357,8 @@
     <string name="habits_week_months">%1$s to %2$s</string>
     <string name="month_previous">Previous month</string>
     <string name="month_next">Next month</string>
+    <string name="month_this">This month</string>
+    <string name="month_back">Back to this month</string>
     <string name="timer_channel">Running timer</string>
     <string name="timer_channel_target">Timer reached the target</string>
     <string name="timer_start">Start timer</string>
@@ -805,6 +807,11 @@
     <!-- Two days, such as "28 Dec to 3 Jan" -->
     <string name="plan_range">%1$s to %2$s</string>
     <string name="plan_all_weeks">All weeks</string>
+    <string name="plan_list">List</string>
+    <string name="plan_calendar">Calendar</string>
+    <string name="plan_day_empty">Nothing planned</string>
+    <string name="plan_add">Add</string>
+    <string name="plan_open_week">Open week</string>
     <string name="plan_this_week">This week</string>
     <string name="plan_back_to_this_week">Back to this week</string>
     <string name="plan_week_previous">Week before</string>
@@ -907,8 +914,13 @@
     <string name="plan_date">Key date</string>
     <string name="plan_date_new">New key date</string>
     <string name="plan_date_delete_question">Delete %1$s?</string>
+    <string name="plan_days">Days</string>
     <string name="plan_first_day">First day</string>
     <string name="plan_last_day">Last day</string>
+    <string name="plan_only_day">Only day</string>
+    <string name="plan_day_between">In between</string>
+    <string name="plan_pick_first">Tap the first day, then the last.</string>
+    <string name="plan_pick_last">From %1$s. Now tap the last day.</string>
     <string name="plan_name">Name</string>
     <string name="plan_note">Note</string>
     <string name="plan_week">Week</string>

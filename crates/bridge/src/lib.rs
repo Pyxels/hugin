@@ -30,6 +30,7 @@ mod label;
 mod plan;
 mod plan_actual;
 mod plan_adapting;
+mod plan_month;
 mod product;
 mod recipe;
 mod settings;

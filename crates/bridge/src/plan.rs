@@ -299,17 +299,6 @@ pub fn read_plan_number(number: PlanNumber, typed: String) -> Result<Option<u32>
     Ok(training::Number::from(number).typed(&typed)?)
 }
 
-/// The key date with another first day, as long as before.
-#[uniffi::export]
-pub fn move_plan_date(draft: PlanDateDraft, first_day: Date) -> PlanDateDraft {
-    let last_day = training::DateDraft::from(draft.clone()).last_day_from(first_day);
-    PlanDateDraft {
-        first_day,
-        last_day,
-        ..draft
-    }
-}
-
 /// Whether a workout can be the long one of a typical week.
 #[uniffi::export]
 pub fn can_plan_workout_be_long(kind: PlanWorkoutKind, is_hard: bool) -> bool {

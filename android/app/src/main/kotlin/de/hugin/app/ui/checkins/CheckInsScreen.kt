@@ -27,10 +27,12 @@ import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.CalendarDay
+import de.hugin.app.ui.components.CalendarMonth
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.LegendItem
 import de.hugin.app.ui.components.MonthCalendar
 import de.hugin.app.ui.components.NoneText
 import de.hugin.app.ui.long
@@ -63,7 +65,7 @@ fun CheckInsScreen(
             MonthCalendar(selected, today, { selected = it }, legend = { Legend() }) { month ->
                 val first = month.atDay(1)
                 val days = core.query(first, today) { it.checkInMonth(first, today) }?.value
-                List(month.lengthOfMonth()) { days?.getOrNull(it).day() }
+                CalendarMonth(List(month.lengthOfMonth()) { days?.getOrNull(it).day() })
             }
         }
         if (day == null) return@GroupScreen
@@ -192,17 +194,6 @@ private fun Legend() {
         LegendItem(stringResource(R.string.check_in_only_morning)) {
             Canvas(Modifier.size(IconSize.large)) { ring() }
         }
-    }
-}
-
-@Composable
-private fun LegendItem(text: String, mark: @Composable () -> Unit) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(Space.tight),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        mark()
-        Text(text, color = Palette.muted, style = MaterialTheme.typography.bodySmall)
     }
 }
 
