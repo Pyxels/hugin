@@ -4,12 +4,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import de.hugin.app.R
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.theme.Palette
@@ -43,7 +46,12 @@ fun ExportReminderCard(reminder: ExportReminder, onOpen: () -> Unit, onLater: ()
                 Text(stringResource(R.string.export_reminder_later))
             }
             TextButton(onOpen, contentPadding = PaddingValues()) {
-                Text(stringResource(R.string.export_action))
+                // Flush with the edge, for the button is wider than a short word.
+                Text(
+                    stringResource(R.string.export_action),
+                    Modifier.widthIn(min = ButtonDefaults.MinWidth),
+                    textAlign = TextAlign.End,
+                )
             }
         }
     }
