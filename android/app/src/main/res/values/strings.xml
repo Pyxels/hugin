@@ -506,7 +506,7 @@
     <string name="claude">Claude</string>
     <string name="claude_connected">Connected</string>
     <string name="claude_no_key">Not connected</string>
-    <string name="claude_no_key_about">With a key of the Claude API, Hugin reads nutrition labels and meals from a photo, and meals from a description. Create one in the Claude Console, where each costs about one cent.</string>
+    <string name="claude_no_key_about">With a key of the Claude API, Hugin reads nutrition labels and meals from a photo, and meals from a description. Create one in the Claude Console. Each reading costs about one cent.</string>
     <string name="claude_key">API key</string>
     <string name="claude_key_workspace">Create the key in the Claude Console for one workspace only, best one of its own with a spending limit.</string>
     <string name="claude_key_checking">Asking Claude\u2026</string>

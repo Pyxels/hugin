@@ -69,8 +69,8 @@ private fun Cards(claude: Claude, state: ClaudeState, costs: ClaudeCosts) {
         entering = true
     }
     KeyCard(state, onEnter, onRemove = claude::removeKey)
-    ModelCard(state.model, claude::setModel)
-    CostCard(costs)
+    if (state.hasKey) ModelCard(state.model, claude::setModel)
+    if (state.hasKey || costs.total > 0) CostCard(costs)
     if (entering && state.newKey == NewKey.Saved) entering = false
     if (entering) {
         KeySheet(
