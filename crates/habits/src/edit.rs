@@ -3,7 +3,7 @@
 use hugin_store::Store;
 use jiff::ToSpan;
 use jiff::civil::Date;
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use uuid::Uuid;
 
 use crate::HabitError;
@@ -11,6 +11,11 @@ use crate::history::{self, Habit};
 use crate::rule::{Icon, Kind, Rule, RuleColumns, Schedule, in_range};
 use crate::source::Source;
 use crate::timer;
+
+/// The `amount_before` of a day that Garmin filled.
+const GARMIN: i64 = -1;
+/// The `amount_before` of a day that was skipped.
+const SKIPPED: i64 = -2;
 
 /// A habit as the form holds it.
 #[derive(Debug, Clone, PartialEq)]
@@ -129,7 +134,8 @@ pub fn delete(store: &Store, now: i64, id: &str) -> Result<(), HabitError> {
     Ok(tx.commit()?)
 }
 
-/// Gives `day` the full target, or leaves it if it has more. Ends its timer without logging.
+/// Gives `day` the full target, or leaves it if it has more. Ends its timer without logging, but
+/// keeps what the day had, with the time of the timer, for [`clear`] to go back to.
 pub fn complete(
     store: &Store,
     new_id: fn() -> Uuid,
@@ -141,14 +147,33 @@ pub fn complete(
     let tx = store.conn().unchecked_transaction()?;
     let habit = existing(&tx, id)?;
     let target = habit.rule(day).kind.target();
-    let amount = habit.amount(day).max(target);
-    write_day(&tx, new_id, now, today, &habit, day, amount)?;
+    let amount = habit.amount(day);
+    let is_by_hand = habit.by_hand.contains(&day);
+    // The second of two quick taps would forget what was there before the first.
+    if !is_by_hand || amount < target {
+        let timer = timer::of_habit(&tx, id)?.filter(|timer| timer.day == day);
+        let before = match timer {
+            _ if habit.source(day).is_some() && !is_by_hand => GARMIN,
+            // Rounded up to the target it would not be from before.
+            Some(timer) if timer.minutes(&habit, now) > 0 => {
+                i64::from(timer.minutes(&habit, now).min(target - 1))
+            }
+            _ if habit.skips.contains(&day) => SKIPPED,
+            _ => i64::from(amount),
+        };
+        write_day(&tx, new_id, now, today, &habit, day, amount.max(target))?;
+        tx.execute(
+            "UPDATE habit_day SET amount_before = ?1 WHERE habit_id = ?2 AND day = ?3",
+            (before, id, day),
+        )?;
+    }
     timer::end_day(&tx, id, day)?;
     Ok(tx.commit()?)
 }
 
-/// Empties `day`: neither an amount, a skip nor a timer is left. Garmin no longer fills it, unless
-/// it was a skip that is taken back.
+/// Takes back [`complete`], unless the amount has changed since. Else it empties `day`: neither an
+/// amount nor a timer is left, and Garmin no longer fills it. Does nothing on a day that is not
+/// done, so that the second of two quick taps does not empty what the first brought back.
 pub fn clear(
     store: &Store,
     new_id: fn() -> Uuid,
@@ -159,11 +184,25 @@ pub fn clear(
 ) -> Result<(), HabitError> {
     not_in_future(day, today)?;
     let tx = store.conn().unchecked_transaction()?;
-    let habit = history::find(&tx, id)?;
-    if habit.is_some_and(|h| h.source(day).is_some() && !h.skips.contains(&day)) {
-        upsert_day(&tx, new_id(), now, id, day, 0, false)?;
-    } else {
-        clear_day(&tx, now, id, day)?;
+    let Some(habit) = history::find(&tx, id)? else {
+        return Ok(());
+    };
+    if !habit.is_done(day) {
+        return Ok(());
+    }
+    let before = amount_before(&tx, id, day)?;
+    // Under a target that is lower now the amount from before could be done as well.
+    let target = i64::from(habit.rule(day).kind.target());
+    match before {
+        Some(amount) if (1..target).contains(&amount) => {
+            upsert_day(&tx, new_id(), now, id, day, amount as u32, false)?;
+        }
+        Some(SKIPPED) => upsert_day(&tx, new_id(), now, id, day, 0, true)?,
+        Some(GARMIN) => clear_day(&tx, now, id, day)?,
+        _ if habit.source(day).is_some() && !habit.skips.contains(&day) => {
+            upsert_day(&tx, new_id(), now, id, day, 0, false)?;
+        }
+        _ => clear_day(&tx, now, id, day)?,
     }
     timer::end_day(&tx, id, day)?;
     Ok(tx.commit()?)
@@ -178,8 +217,7 @@ pub fn use_garmin(store: &Store, now: i64, id: &str, day: Date) -> Result<(), Ha
     Ok(tx.commit()?)
 }
 
-/// Makes `day` ask for nothing, in place of the amount and the timer it had. [`clear`] takes the
-/// skip back.
+/// Makes `day` ask for nothing, in place of the amount and the timer it had.
 pub fn skip(
     store: &Store,
     new_id: fn() -> Uuid,
@@ -193,6 +231,19 @@ pub fn skip(
     let habit = existing(&tx, id)?;
     upsert_day(&tx, new_id(), now, &habit.id, day, 0, true)?;
     timer::end_day(&tx, id, day)?;
+    Ok(tx.commit()?)
+}
+
+/// Takes a skip back, and ends the timer of the day. Garmin fills it again.
+pub fn unskip(store: &Store, now: i64, id: &str, day: Date) -> Result<(), HabitError> {
+    let tx = store.conn().unchecked_transaction()?;
+    let Some(habit) = history::find(&tx, id)? else {
+        return Ok(());
+    };
+    if habit.skips.contains(&day) {
+        clear_day(&tx, now, id, day)?;
+        timer::end_day(&tx, id, day)?;
+    }
     Ok(tx.commit()?)
 }
 
@@ -213,6 +264,17 @@ pub fn set_amount(
     let habit = existing(&tx, id)?;
     write_day(&tx, new_id, now, today, &habit, day, amount)?;
     Ok(tx.commit()?)
+}
+
+/// Of a day that was completed and not changed since.
+fn amount_before(conn: &Connection, id: &str, day: Date) -> Result<Option<i64>, HabitError> {
+    let before = conn.query_row(
+        "SELECT amount_before FROM habit_day
+         WHERE habit_id = ?1 AND day = ?2 AND deleted_at IS NULL",
+        (id, day),
+        |row| row.get(0),
+    );
+    Ok(before.optional()?.flatten())
 }
 
 fn write_day(
@@ -249,7 +311,7 @@ pub(crate) fn upsert_day(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT (habit_id, day) DO UPDATE SET
             amount = excluded.amount, skipped = excluded.skipped,
-            updated_at = excluded.updated_at, deleted_at = NULL",
+            amount_before = NULL, updated_at = excluded.updated_at, deleted_at = NULL",
         (id.to_string(), habit_id, day, amount, skipped, now),
     )?;
     Ok(())

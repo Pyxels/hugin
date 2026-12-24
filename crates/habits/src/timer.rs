@@ -60,6 +60,11 @@ impl Timer {
         total.min(i64::from(Number::MinutesAmount.max()) * MINUTE)
     }
 
+    /// The total to the nearest minute.
+    pub fn minutes(&self, habit: &Habit, now: i64) -> u32 {
+        ((self.total(habit, now) + MINUTE / 2) / MINUTE) as u32
+    }
+
     fn target(&self, habit: &Habit) -> u32 {
         habit.rule(self.day).kind.target()
     }
@@ -246,7 +251,7 @@ pub(crate) fn log(
     timer: &Timer,
 ) -> Result<(), HabitError> {
     let habit = existing(conn, &timer.habit_id)?;
-    let minutes = ((timer.total(&habit, now) + MINUTE / 2) / MINUTE) as u32;
+    let minutes = timer.minutes(&habit, now);
     if minutes > habit.amount(timer.day) {
         upsert_day(conn, new_id(), now, &habit.id, timer.day, minutes, false)?;
     }
@@ -570,7 +575,8 @@ mod tests {
         habit.start(at("10:00"), 2);
         clear(&habit.store, Uuid::now_v7, now, today, &habit.id, today).unwrap();
         assert!(!habit.has_timer());
-        assert_eq!(habit.logged(2), (0, false));
+        // The five minutes from before the day was completed.
+        assert_eq!(habit.logged(2), (5, false));
 
         habit.start(at("10:00"), 2);
         skip(&habit.store, Uuid::now_v7, now, today, &habit.id, today).unwrap();
@@ -581,6 +587,16 @@ mod tests {
         habit.stop(at("11:10"));
         let detail = detail(&habit.store, &habit.id, today).unwrap().unwrap();
         assert_eq!((detail.amount, detail.skipped), (10, false));
+    }
+
+    #[test]
+    fn time_just_under_the_target_is_kept_for_the_second_tap() {
+        let (today, now) = (march(2), at("10:19") + 40_000);
+        let habit = stretch(20);
+        habit.start(at("10:00"), 2);
+        complete(&habit.store, Uuid::now_v7, now, today, &habit.id, today).unwrap();
+        clear(&habit.store, Uuid::now_v7, now, today, &habit.id, today).unwrap();
+        assert_eq!(habit.logged(2), (19, false));
     }
 
     #[test]

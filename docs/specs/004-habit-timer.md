@@ -13,7 +13,7 @@ Time a habit such as "Stretch 20 min" with a timer that keeps running while the 
 - Stop adds the time, rounded to the nearest minute, to the amount of the day the timer was started on. Discard, on the habit's sheet, ends it without logging.
 - The timer counts on from what the day already has. When the total reaches the target the phone vibrates and plays the notification sound once, the habit counts as done, and the timer runs on until stopped. A habit that was already done gives no signal.
 - One timer runs at a time. Starting another stops and logs the first.
-- Completing, clearing or skipping the day by hand ends its timer without logging it. Clearing and skipping would lose its time, so they ask first, as Discard does.
+- Completing, clearing or skipping the day by hand ends its timer without logging it. Tapping the circle again after completing brings the time back as an amount. Clearing and skipping would lose its time, so they ask first, as Discard does.
 - An amount set by hand replaces what the day has logged; the timer's own time still comes on top. A target reached by hand gives no signal.
 - Archiving a habit stops and logs its timer. So does another type, which then treats the day as any type change does. Deleting it, an import and its undo end it without logging.
 - The total stops at 24 hours. A clock set back never takes logged or paused time away.

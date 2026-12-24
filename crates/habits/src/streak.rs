@@ -290,7 +290,7 @@ mod tests {
         assert_eq!((week[2].done, week[2].total), (0, 0));
 
         // Taken back, the day is missed again.
-        habit.clear(4);
+        crate::unskip(&habit.store, 1, &habit.id, march(4)).unwrap();
         assert_eq!(habit.streaks(6), (Days(1), Days(2)));
         // Skipping a done day clears its amount, ticking a skipped one clears the skip, an
         // amount of 0 leaves it.

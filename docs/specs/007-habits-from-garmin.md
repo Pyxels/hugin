@@ -19,7 +19,7 @@ Setting up
 Completing
 - The day's amount is what Garmin says, without naps for sleep, and with vigorous intensity minutes counted twice as Garmin does. A workout counts for the day it started on.
 - When Garmin corrects a day, or corrects or deletes an activity, the amount, tick and streak follow.
-- An entry by hand (circle, amount, clear or skip) wins over Garmin for that day. The habit's sheet then offers "Use Garmin again", which asks before it drops the entry.
+- An entry by hand (circle, amount, clear or skip) wins over Garmin for that day. Tapping the circle again after completing leaves the day to Garmin again. The habit's sheet then offers "Use Garmin again", which asks before it drops the entry.
 - A past day that no sync has completed yet is open, not missed. A day without data after that is missed. A sync completes yesterday only if the watch has uploaded all of it, else a sync a day later does.
 - While nothing syncs, days without data stay open and the streak pauses.
 - The row shows where the amount comes from ("From Garmin, 6,240 so far").

@@ -13,7 +13,8 @@ mod timer;
 mod view;
 
 pub use edit::{
-    Draft, archive, clear, complete, create, delete, restore, set_amount, skip, update, use_garmin,
+    Draft, archive, clear, complete, create, delete, restore, set_amount, skip, unskip, update,
+    use_garmin,
 };
 pub use rule::{Icon, Kind, Number, Schedule, Weekdays};
 pub use source::{Origin, Source};
@@ -27,9 +28,10 @@ pub use view::{
 /// `habit_rule` keeps what a habit asked for: a rule holds from its day until the next one, and
 /// the first also before its day. `habit_day` keeps what was done on a day, or that it was
 /// skipped: then its amount is 0. With a `source` it is only what was entered by hand, in place of
-/// what `daily_metric` says; not skipped and with the amount 0 it was cleared. `habit_timer` has one
-/// row while a timer runs or is paused; its `signal` is `none`, `reached` (still to be given) or
-/// `signalled`.
+/// what `daily_metric` says; not skipped and with the amount 0 it was cleared. `amount_before` is
+/// what the circle replaced when it completed the day, -1 for what Garmin said and -2 for a skip,
+/// until the next change. `habit_timer` has one row while a timer runs or is paused; its `signal` is `none`,
+/// `reached` (still to be given) or `signalled`.
 pub const MIGRATIONS: Migrations = Migrations {
     module: "habits",
     steps: &[
@@ -77,6 +79,7 @@ pub const MIGRATIONS: Migrations = Migrations {
         ALTER TABLE habit_rule ADD COLUMN source TEXT;
         ALTER TABLE habit_rule ADD COLUMN workout TEXT;
         ALTER TABLE habit_rule ADD COLUMN workout_minutes INTEGER",
+        "ALTER TABLE habit_day ADD COLUMN amount_before INTEGER",
     ],
 };
 

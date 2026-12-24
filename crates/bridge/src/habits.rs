@@ -432,7 +432,7 @@ impl Hugin {
         Ok(habits::delete(&self.store(), now(), &id)?)
     }
 
-    /// Gives the day the full target if `done`, else clears it.
+    /// Gives the day the full target if `done`, else takes that back or clears it.
     pub fn tick_habit(
         &self,
         id: String,
@@ -466,7 +466,7 @@ impl Hugin {
         if skipped {
             habits::skip(&store, Uuid::now_v7, now(), today, &id, day)?;
         } else {
-            habits::clear(&store, Uuid::now_v7, now(), today, &id, day)?;
+            habits::unskip(&store, now(), &id, day)?;
         }
         Ok(())
     }

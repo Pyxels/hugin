@@ -97,8 +97,8 @@ mod tests {
     use crate::fixture::{Fixture, draft, pages};
     use crate::streak::Streak::{Days, Weeks};
     use crate::{
-        DayState, Draft, Schedule, archive, detail, month, restore, skip, start, streaks, update,
-        use_garmin,
+        DayState, Draft, Schedule, archive, detail, month, restore, skip, start, streaks, unskip,
+        update, use_garmin,
     };
     use jiff::ToSpan;
     use jiff::civil::{Date, date};
@@ -290,8 +290,29 @@ mod tests {
             march(11),
         )
         .unwrap();
-        habit.clear(11);
+        unskip(&habit.store, 1, &habit.id, march(11)).unwrap();
         assert_eq!(habit.on(11), (9000, GARMIN));
+    }
+
+    #[test]
+    fn a_second_tap_on_the_circle_leaves_the_day_to_garmin_again() {
+        let habit = steps(false);
+        habit.publish(metric::STEPS, &[(10, 6000), (11, 9000)]);
+        habit.tick(&[10]);
+        assert_eq!(habit.on(10), (8000, Origin::HandOverGarmin));
+        habit.clear(10);
+        assert_eq!(habit.on(10), (6000, SO_FAR));
+        // A third quick tap changes nothing.
+        habit.clear(10);
+        assert_eq!(habit.on(10), (6000, SO_FAR));
+        // What Garmin made done is cleared by hand.
+        habit.clear(11);
+        assert_eq!(habit.on(11), (0, Origin::HandOverGarmin));
+        // An amount by hand in its place comes back too.
+        habit.amount(10, 7000).unwrap();
+        habit.tick(&[10]);
+        habit.clear(10);
+        assert_eq!(habit.on(10), (7000, Origin::HandOverGarmin));
     }
 
     #[test]
@@ -307,7 +328,7 @@ mod tests {
             ((9000, GARMIN), (3000, SO_FAR))
         );
         // Cleared by hand it is missed at once.
-        habit.clear(12);
+        habit.amount(12, 0).unwrap();
         assert_eq!(habit.marks(13), ".........x/!o");
         use_garmin(&habit.store, 1, &habit.id, march(12)).unwrap();
 
@@ -351,7 +372,8 @@ mod tests {
             assert_eq!(habit.current(10), current);
             // By hand they can be filled either way.
             habit.tick(&[7]);
-            habit.clear(7);
+            assert_eq!(habit.on(7).0, 8000);
+            habit.amount(7, 0).unwrap();
             let origin = if count_earlier {
                 Origin::HandOverGarmin
             } else {

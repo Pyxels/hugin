@@ -21,7 +21,7 @@ Due
 - Every n days: due n days after it was last done, or on the day it is created if never done. It stays due until done.
 
 Ticking
-- The circle completes the day: yes/no is done, counted and timed get the full target. Tapping a done circle clears the day.
+- The circle completes the day: yes/no is done, counted and timed get the full target. Tapping it again brings back the amount or skip from before, also after a restart, unless the amount was changed since. Without one it clears the day, as for any other done circle.
 - Tapping the row opens the habit's sheet for that day: the circle, the amount (counted and timed), saved with every change, and an edit button. The keyboard opens only when the number is tapped. Below the target is partial, above it is allowed.
 - The sheet keeps its day when midnight passes.
 - Any past day can be changed, never a future one.

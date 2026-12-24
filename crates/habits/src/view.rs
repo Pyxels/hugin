@@ -519,6 +519,65 @@ mod tests {
     }
 
     #[test]
+    fn a_second_tap_on_the_circle_goes_back_to_the_amount_before() {
+        let habit = Fixture::new(on, 0, pages(8), Schedule::Daily);
+        let amount = || {
+            detail(&habit.store, &habit.id, on(0))
+                .unwrap()
+                .unwrap()
+                .amount
+        };
+        habit.tick(&[0]);
+        habit.clear(0);
+        assert_eq!(amount(), 0);
+
+        habit.amount(0, 6).unwrap();
+        // Two quick taps can both complete it.
+        habit.tick(&[0, 0]);
+        assert_eq!(amount(), 8);
+        habit.clear(0);
+        assert_eq!(amount(), 6);
+        // The second of two quick taps finds the day undone.
+        habit.clear(0);
+        assert_eq!(amount(), 6);
+
+        // What was entered since counts.
+        habit.tick(&[0]);
+        habit.amount(0, 9).unwrap();
+        habit.clear(0);
+        assert_eq!(amount(), 0);
+        habit.amount(0, 6).unwrap();
+        habit.tick(&[0]);
+        habit.amount(0, 5).unwrap();
+        habit.tick(&[0]);
+        habit.clear(0);
+        assert_eq!(amount(), 5);
+
+        // An amount that reaches a lower target would leave the circle done.
+        habit.tick(&[0]);
+        habit.change(0, pages(4), Schedule::Daily);
+        habit.clear(0);
+        assert_eq!(amount(), 0);
+    }
+
+    #[test]
+    fn a_second_tap_on_the_circle_brings_a_skip_back() {
+        let habit = Fixture::new(on, 0, Kind::YesNo, Schedule::Daily);
+        crate::skip(&habit.store, Uuid::now_v7, 1, on(0), &habit.id, on(0)).unwrap();
+        let state = || {
+            let detail = detail(&habit.store, &habit.id, on(0)).unwrap().unwrap();
+            (detail.amount, detail.skipped)
+        };
+        habit.tick(&[0, 0]);
+        assert_eq!(state(), (1, false));
+        habit.clear(0);
+        habit.clear(0);
+        assert_eq!(state(), (0, true));
+        crate::unskip(&habit.store, 1, &habit.id, on(0)).unwrap();
+        assert_eq!(state(), (0, false));
+    }
+
+    #[test]
     fn a_deleted_habit_is_gone() {
         let habit = Fixture::new(on, 0, Kind::YesNo, Schedule::Daily);
         habit.tick(&[0]);
