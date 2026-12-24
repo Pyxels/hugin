@@ -10,7 +10,7 @@ Log what you eat from the built-in German food database or your own foods, and s
 
 Foods
 - BLS 4.0 is bundled as a slim table: name, kcal, protein, carbs, fat, fibre, sugar, salt per 100 g. A value the BLS does not know stays unknown.
-- An own food has a name, a base (100 g, 100 ml or one portion) and the same values. Only kcal and the macros are required. It can be edited and deleted.
+- An own food has a name, a base (100 g, 100 ml or one portion) and the same values. Only kcal and the macros are required. It can be edited and deleted. When the search on the phone finds nothing, the form of a new one starts with the searched name.
 - Any food can have own portions ("1 medium = 150 g").
 
 Search

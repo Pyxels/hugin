@@ -62,7 +62,7 @@ fun AddFoodScreen(
     onFound: (FoodLookup, MealOnDay) -> Unit,
     onBarcode: (MealOnDay) -> Unit,
     onDescribe: ((MealOnDay) -> Unit)?,
-    onNewFood: (MealOnDay) -> Unit,
+    onNewFood: (MealOnDay, name: String) -> Unit,
     onRecipes: (MealOnDay) -> Unit,
 ) {
     val today = now.toLocalDate()
@@ -81,8 +81,10 @@ fun AddFoodScreen(
         ways =
             listOfNotNull(
                 Way(R.drawable.ic_barcode, R.string.barcode) { onBarcode(meal) },
-                onDescribe?.let { Way(R.drawable.ic_camera, R.string.describe) { it(meal) } },
-                Way(R.drawable.ic_own_food, R.string.food_own) { onNewFood(meal) },
+                onDescribe?.let { describe ->
+                    Way(R.drawable.ic_camera, R.string.describe) { describe(meal) }
+                },
+                Way(R.drawable.ic_own_food, R.string.food_own) { onNewFood(meal, it) },
                 Way(R.drawable.ic_recipe, R.string.recipe) { onRecipes(meal) },
             ),
         header = { Header(meal, today, onClose, onMeal = { picked = meal.copy(meal = it) }) },

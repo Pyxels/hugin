@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -50,6 +51,7 @@ import de.hugin.app.ui.components.ScreenOver
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.askingBack
 import de.hugin.app.ui.text
+import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.Food
@@ -91,8 +93,9 @@ data class ProductStart(
 }
 
 /**
- * Creates an own food, that of a barcode with a [start]. With an [id] it changes or deletes that
- * own food, or corrects that product. [labels] reads the label on a photo for it.
+ * Creates an own food, that of a barcode with a [start], else beginning with a [name]. With an [id]
+ * it changes or deletes that own food, or corrects that product. [labels] reads the label on a
+ * photo for it.
  */
 @Composable
 fun FoodFormScreen(
@@ -100,13 +103,14 @@ fun FoodFormScreen(
     labels: LabelReader,
     id: String?,
     start: ProductStart?,
+    name: String,
     onBack: () -> Unit,
     onSaved: (id: String) -> Unit,
 ) {
     val sheet =
         if (id == null) null else (core.query(id) { it.foodSheet(id) } ?: return).value ?: return
     val hasPortions = sheet?.portions.orEmpty().isNotEmpty()
-    Form(core, labels, sheet?.food, start, hasPortions, onBack, onSaved)
+    Form(core, labels, sheet?.food, start, name, hasPortions, onBack, onSaved)
 }
 
 /** [food] is null for a new one. */
@@ -116,12 +120,13 @@ private fun Form(
     labels: LabelReader,
     food: Food?,
     start: ProductStart?,
+    name: String,
     hasPortions: Boolean,
     onBack: () -> Unit,
     onSaved: (id: String) -> Unit,
 ) {
     val initial = rememberSaveable {
-        food?.let { FoodInput(it) } ?: start?.let { FoodInput(it) } ?: FoodInput()
+        food?.let { FoodInput(it) } ?: start?.let { FoodInput(it) } ?: FoodInput(name)
     }
     var input by rememberSaveable { mutableStateOf(initial) }
     // What the user has not typed. A label takes no name from a food that has one.
@@ -357,6 +362,12 @@ private fun Form(
                 val problem =
                     if (missesValues) stringResource(R.string.food_values_missing)
                     else error?.text()
+                LaunchedEffect(problem) {
+                    if (problem == null) return@LaunchedEffect
+                    // Once the text is laid out: it pushes Save down.
+                    withFrameNanos {}
+                    scroll.animateScrollTo(scroll.maxValue, Motion.change())
+                }
                 problem?.let {
                     ErrorText(it, Modifier.padding(horizontal = Space.tight))
                 }

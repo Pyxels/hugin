@@ -104,11 +104,15 @@ private sealed interface Screen : Serializable {
     data class Describe(val meal: MealOnDay) : Screen
 
     /**
-     * [id] is null for a new food, which is that of a barcode with a [start]. Saving opens the
-     * sheet to log it to [meal].
+     * [id] is null for a new food, which is that of a barcode with a [start], or begins with a
+     * [name]. Saving opens the sheet to log it to [meal].
      */
-    data class FoodForm(val id: String?, val meal: MealOnDay, val start: ProductStart? = null) :
-        Screen
+    data class FoodForm(
+        val id: String?,
+        val meal: MealOnDay,
+        val start: ProductStart? = null,
+        val name: String = "",
+    ) : Screen
 
     /** [meal] is where Plus logs to. */
     data class Recipes(val meal: MealOnDay) : Screen
@@ -429,7 +433,9 @@ private fun Screens(
                         onFound = ::openFound,
                         onBarcode = { meal -> open(Screen.Barcode(meal)) },
                         onDescribe = if (access?.hasKey == true) ::describe else null,
-                        onNewFood = { meal -> open(Screen.FoodForm(null, meal)) },
+                        onNewFood = { meal, name ->
+                            open(Screen.FoodForm(null, meal, name = name))
+                        },
                         onRecipes = { meal -> open(Screen.Recipes(meal)) },
                     )
                 is Screen.Barcode ->
@@ -462,6 +468,7 @@ private fun Screens(
                         labels = labelReader,
                         id = screen.id,
                         start = screen.start,
+                        name = screen.name,
                         onBack = back,
                         onSaved = {
                             if (isOpen()) {

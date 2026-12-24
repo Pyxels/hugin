@@ -126,7 +126,7 @@ fun FoodSearch(
                         bottom = Space.screen,
                     ),
             ) {
-                item { Ways(ways) }
+                item { Ways(ways, missing = if (foods.isEmpty()) results.text.trim() else "") }
                 val isSearch = results.text.isNotBlank()
                 item {
                     if (foods.isEmpty()) {
@@ -267,7 +267,12 @@ private fun SearchField(text: String, onChange: (String) -> Unit) {
 }
 
 /** Another way to a food than the search. */
-class Way(@param:DrawableRes val icon: Int, @param:StringRes val text: Int, val onClick: () -> Unit)
+class Way(
+    @param:DrawableRes val icon: Int,
+    @param:StringRes val text: Int,
+    /** Gets what was searched and not found, else an empty text. */
+    val onClick: (missing: String) -> Unit,
+)
 
 private const val WAYS = 4
 
@@ -275,7 +280,7 @@ private const val WAYS = 4
 private const val WAYS_WIDTH = 360
 
 @Composable
-private fun Ways(ways: List<Way>) {
+private fun Ways(ways: List<Way>, missing: String) {
     val density = LocalDensity.current
     val width = LocalWindowInfo.current.containerSize.width / density.density / density.fontScale
     val isTight = ways.size == WAYS && width < WAYS_WIDTH
@@ -288,17 +293,17 @@ private fun Ways(ways: List<Way>) {
                 Modifier.height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(Space.gap),
             ) {
-                row.forEach { WayCard(it) }
+                row.forEach { WayCard(it, onClick = { it.onClick(missing) }) }
             }
         }
     }
 }
 
 @Composable
-private fun RowScope.WayCard(way: Way) {
+private fun RowScope.WayCard(way: Way, onClick: () -> Unit) {
     HuginCard(
         Modifier.weight(1f).fillMaxHeight(),
-        way.onClick,
+        onClick,
         PaddingValues(horizontal = Space.tight, vertical = Space.gap),
     ) {
         Icon(

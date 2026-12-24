@@ -26,7 +26,7 @@ private sealed interface Step : Serializable {
 
     data object Barcode : Step
 
-    data class NewFood(val start: ProductStart?) : Step
+    data class NewFood(val start: ProductStart?, val name: String = "") : Step
 }
 
 /** A [step] under the [key] of its state: 0 for the search, a new one for each other opened. */
@@ -101,7 +101,7 @@ fun IngredientPicker(
                             listOf(
                                 Way(R.drawable.ic_barcode, R.string.barcode) { go(Step.Barcode) },
                                 Way(R.drawable.ic_own_food, R.string.food_own) {
-                                    go(Step.NewFood(null))
+                                    go(Step.NewFood(null, it))
                                 },
                             ),
                         header = { SubHeader(stringResource(title), ::back) },
@@ -121,6 +121,7 @@ fun IngredientPicker(
                         labels = labels,
                         id = null,
                         start = step.start,
+                        name = step.name,
                         onBack = ::back,
                         // The form can still be saving when it is left.
                         onSaved = { if (open == shown) ask(it) },
