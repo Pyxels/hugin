@@ -1,12 +1,11 @@
 //! Which check-in is due, and its card on Today.
 
 use hugin_store::Store;
+use hugin_store::day::{self, MORNING};
 use jiff::civil::{Date, DateTime};
 
 use crate::{CheckInError, Signal, check_in, reminder, signal};
 
-/// The hour a day begins at: before it, it is still the evening before.
-pub(crate) const MORNING: i8 = 4;
 pub(crate) const NOON: i8 = 12;
 const EVENING: i8 = 19;
 
@@ -65,10 +64,9 @@ pub(crate) fn due(at: DateTime) -> Option<Due> {
 
 /// The day a check-in done at `at` counts for.
 pub fn day_of(part: Part, at: DateTime) -> Date {
-    if part == Part::Evening && at.hour() < MORNING {
-        at.date().yesterday().unwrap_or(at.date())
-    } else {
-        at.date()
+    match part {
+        Part::Morning => at.date(),
+        Part::Evening => day::of_evening(at),
     }
 }
 

@@ -32,7 +32,9 @@ import de.hugin.app.Core
 import de.hugin.app.FoodLogger
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
+import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.RoundButton
+import de.hugin.app.ui.health.named
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
@@ -40,14 +42,14 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.FoodLookup
 import de.hugin.bridge.Hugin
 import de.hugin.bridge.Meal
-import de.hugin.bridge.mealAt
-import java.time.LocalDate
+import de.hugin.bridge.foodPlaces
 import java.time.LocalDateTime
 
 /**
  * Finds a food to log. Plus logs its last amount; the row, or Plus on a food without one, opens the
  * amount sheet with [onOpen]. Stays open for the next food. Without an [initialMeal], day and meal
- * follow the clock until one is picked. Without [onDescribe] there is no key for it.
+ * follow the clock until one is picked. After midnight there is a choice of two days, unless the
+ * [initialMeal] is on another day than today. Without [onDescribe] there is no key for it.
  */
 @Composable
 fun AddFoodScreen(
@@ -66,7 +68,9 @@ fun AddFoodScreen(
 ) {
     val today = now.toLocalDate()
     var picked by rememberSaveable { mutableStateOf(initialMeal) }
-    val meal = picked ?: MealOnDay(today, mealAt(now.toLocalTime()))
+    var isMealPicked by rememberSaveable { mutableStateOf(initialMeal != null) }
+    val places = remember(now) { foodPlaces(now).map { MealOnDay(it.day, it.meal) } }
+    val meal = picked ?: places.first()
     val snackbar = remember { SnackbarHostState() }
     LogMessages(logger, snackbar)
     finder.OnFound { onFound(it, meal) }
@@ -86,7 +90,29 @@ fun AddFoodScreen(
                 Way(R.drawable.ic_own_food, R.string.food_own) { onNewFood(meal, it) },
                 Way(R.drawable.ic_recipe, R.string.recipe) { onRecipes(meal) },
             ),
-        header = { Header(meal, today, onClose, onMeal = { picked = meal.copy(meal = it) }) },
+        header = {
+            val isForToday = initialMeal == null || initialMeal.day == today
+            val hasDays = isForToday && places.size > 1 && places.any { it.day == meal.day }
+            Header(
+                meal,
+                isDayNamed = meal.day != today && !hasDays,
+                onClose,
+                onMeal = {
+                    picked = meal.copy(meal = it)
+                    isMealPicked = true
+                },
+            )
+            if (hasDays) {
+                PillPicker(
+                    places.map { it.day },
+                    meal.day,
+                    { it.named(today) },
+                ) { day ->
+                    picked =
+                        if (isMealPicked) meal.copy(day = day) else places.first { it.day == day }
+                }
+            }
+        },
     )
 }
 
@@ -94,7 +120,7 @@ fun AddFoodScreen(
 @Composable
 private fun Header(
     meal: MealOnDay,
-    today: LocalDate,
+    isDayNamed: Boolean,
     onClose: () -> Unit,
     onMeal: (Meal) -> Unit,
 ) {
@@ -121,7 +147,7 @@ private fun Header(
                         Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleLarge,
                     )
-                    if (meal.day != today) OtherDay(meal.day)
+                    if (isDayNamed) OtherDay(meal.day)
                 }
                 Icon(
                     painterResource(R.drawable.ic_chevron_down),

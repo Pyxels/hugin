@@ -1,7 +1,7 @@
 //! The food log: what was eaten on a day, by meal, and the day's totals.
 
-use hugin_store::{Holding, Store};
-use jiff::civil::{Date, Time, time};
+use hugin_store::{Holding, Store, day};
+use jiff::civil::{Date, DateTime, Time, time};
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 use rusqlite::{Connection, Params, Row, params};
 use uuid::Uuid;
@@ -21,8 +21,7 @@ impl Meal {
     /// In the order the Food screen shows them.
     pub const ALL: [Self; 4] = [Self::Breakfast, Self::Lunch, Self::Dinner, Self::Snacks];
 
-    /// The meal to log to at a time of day.
-    pub fn at(now: Time) -> Self {
+    fn at(now: Time) -> Self {
         if now < time(11, 0, 0, 0) {
             Self::Breakfast
         } else if now < time(15, 0, 0, 0) {
@@ -55,6 +54,31 @@ impl FromSql for Meal {
         let stored = value.as_str()?;
         let meal = Self::ALL.into_iter().find(|meal| meal.name() == stored);
         meal.ok_or(FromSqlError::InvalidType)
+    }
+}
+
+/// A day and meal to log to.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Place {
+    pub day: Date,
+    pub meal: Meal,
+}
+
+/// Where to log to at a local time, the likely one first. Until 4:00 the evening before goes on, so
+/// both days are offered.
+pub fn places(at: DateTime) -> Vec<Place> {
+    let today = Place {
+        day: at.date(),
+        meal: Meal::at(at.time()),
+    };
+    let evening = Place {
+        day: day::of_evening(at),
+        meal: Meal::Dinner,
+    };
+    if evening.day == today.day {
+        vec![today]
+    } else {
+        vec![evening, today]
     }
 }
 
@@ -611,6 +635,18 @@ mod tests {
 
     fn kcal(store: &Store) -> f64 {
         day(store, TODAY).unwrap().totals.kcal
+    }
+
+    #[test]
+    fn until_four_the_evening_before_goes_on() {
+        let at = |hour, minute| places(TODAY.at(hour, minute, 0, 0));
+        let place = |day, meal| Place { day, meal };
+        let yesterday = place(date(2026, 2, 28), Meal::Dinner);
+        let today = place(TODAY, Meal::Breakfast);
+        assert_eq!(at(0, 0), [yesterday, today]);
+        assert_eq!(at(3, 59), [yesterday, today]);
+        assert_eq!(at(4, 0), [today]);
+        assert_eq!(at(23, 59), [place(TODAY, Meal::Dinner)]);
     }
 
     #[test]

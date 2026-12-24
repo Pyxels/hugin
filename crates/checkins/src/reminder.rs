@@ -3,10 +3,11 @@
 use std::collections::BTreeSet;
 
 use hugin_store::Store;
+use hugin_store::day::MORNING;
 use jiff::ToSpan;
 use jiff::civil::{Date, DateTime, Time};
 
-use crate::card::{self, MORNING, NOON};
+use crate::card::{self, NOON};
 use crate::{CheckInError, Due, Part, day_of};
 
 /// An instant with what the phone's clock shows at it. Only the instant tells whether it has come:

@@ -3,7 +3,7 @@
 use hugin_nutrition::code::Code;
 use hugin_nutrition::food::{self, FoodError, FoodId};
 use hugin_nutrition::{days, log, plan, search};
-use jiff::civil::{Date, Time};
+use jiff::civil::{Date, DateTime};
 use uuid::Uuid;
 
 use crate::target::{self, DayDoubt, DayMark, DayTarget, TargetProposal};
@@ -22,6 +22,13 @@ pub enum Meal {
     Lunch,
     Dinner,
     Snacks,
+}
+
+/// A day and meal to log to.
+#[derive(uniffi::Record)]
+pub struct FoodPlace {
+    pub day: Date,
+    pub meal: Meal,
 }
 
 /// What the values of a food are for, and the unit of its amounts.
@@ -202,10 +209,17 @@ pub struct FoodSum {
     pub is_complete: bool,
 }
 
-/// The meal to log to at a time of day.
+/// The days and meals to log to at a local time, the one to start with first: only one, except
+/// after midnight.
 #[uniffi::export]
-pub fn meal_at(time: Time) -> Meal {
-    log::Meal::at(time).into()
+pub fn food_places(at: DateTime) -> Vec<FoodPlace> {
+    let places = log::places(at).into_iter();
+    places
+        .map(|place| FoodPlace {
+            day: place.day,
+            meal: place.meal.into(),
+        })
+        .collect()
 }
 
 /// The values of an amount, for a sheet to show while typing.

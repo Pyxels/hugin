@@ -2,7 +2,7 @@
 
 ## Layout
 
-- `crates/store`: the SQLite connection and the migration runner every module shares.
+- `crates/store`: the SQLite connection, the migration runner and the end of an evening (4:00) that every module shares.
 - `crates/garmin`, `crates/nutrition`, `crates/habits`, `crates/checkins`: one crate per module with its tables, logic and, where needed, network client.
 - `crates/backup`: export, import, undo and the reminder, for the whole database whatever modules it has.
 - `crates/bridge`: the UniFFI bridge (`Hugin` object), the only crate Kotlin sees.
