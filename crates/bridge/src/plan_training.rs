@@ -233,6 +233,8 @@ pub enum PlanObjection {
     NextToHard,
     /// It has a long one.
     LongDay,
+    /// It is next to a day with a long one, which a hard one should not be.
+    NextToLong,
     /// It has another one on foot.
     OnFoot,
 }
@@ -317,7 +319,7 @@ fn moment(store: &Store, now: DateTime) -> Result<training::Moment, BridgeError>
 
 same_variants!(training::DayAction => PlanDayAction:
     MarkDone Easier Move Skip Rest Keep StopMakingUp Unskip);
-same_variants!(training::Objection => PlanObjection: TimeOff Race NextToHard LongDay OnFoot);
+same_variants!(training::Objection => PlanObjection: TimeOff Race NextToHard LongDay NextToLong OnFoot);
 
 impl From<training::Bar> for PlanBar {
     fn from(bar: training::Bar) -> Self {

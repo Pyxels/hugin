@@ -178,6 +178,7 @@ private fun Fits(day: PlanMoveDay) {
                     PlanObjection.RACE -> R.string.plan_objection_race
                     PlanObjection.NEXT_TO_HARD -> R.string.plan_objection_hard
                     PlanObjection.LONG_DAY -> R.string.plan_objection_long
+                    PlanObjection.NEXT_TO_LONG -> R.string.plan_objection_next_to_long
                     PlanObjection.ON_FOOT -> R.string.plan_objection_foot
                 }
             ),

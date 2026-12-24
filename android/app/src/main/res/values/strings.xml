@@ -1217,6 +1217,7 @@
     <string name="plan_objection_race">There is a race on that day.</string>
     <string name="plan_objection_hard">A hard workout is next to it.</string>
     <string name="plan_objection_long">The long workout is on that day.</string>
+    <string name="plan_objection_next_to_long">The long workout is next to it.</string>
     <string name="plan_objection_foot">You already run or hike on that day.</string>
     <plurals name="plan_then_has">
         <item quantity="one">%1$s then has %2$d workout.</item>

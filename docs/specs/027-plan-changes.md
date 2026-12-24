@@ -27,7 +27,7 @@ Changing a week
 
 Changing a workout, today or later
 - Easier: a hard one becomes easy with the same size; an easy one gets a third shorter, rounded to 5 min. Not for races.
-- Move: to another day left in this week or to next Monday, with one line: "Fits", or what speaks against it, such as a hard day next to it, a long day or time off. It never blocks.
+- Move: to another day left in this week or to next Monday, with one line: "Fits", or what speaks against it, such as a hard day next to it, a long day, one next to a hard workout, or time off. The first day that fits is proposed. It never blocks.
 - Skip: it stays visible as skipped and is never caught up. It can be undone after a run was recorded that day too, which then counts for it. "I did it" marks a missed one, or one without a watch, as done.
 
 Before and after

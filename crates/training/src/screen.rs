@@ -232,6 +232,8 @@ pub enum Objection {
     NextToHard,
     /// It has a long one.
     LongDay,
+    /// It is next to a day with a long one. Only for a hard one.
+    NextToLong,
     /// It has another one on foot.
     OnFoot,
 }
@@ -717,19 +719,23 @@ impl Known {
     ) -> Option<Objection> {
         let on_foot = workout.draft.kind.is_on_foot();
         let others = |day| self.others(workout, day, completing);
-        let is_strain = workout.draft.is_hard || workout.takes_long();
-        let mut near = [day.yesterday(), Ok(day), day.tomorrow()]
+        let is_hard = workout.draft.is_hard;
+        let is_strain = is_hard || workout.takes_long();
+        let near = [day.yesterday(), Ok(day), day.tomorrow()]
             .into_iter()
             .flatten();
+        let is_near = |is_it: fn(&Workout) -> bool| near.clone().any(|day| others(day).any(is_it));
         let has = |kind| covering(&self.plan, day).any(|date| date.draft.kind == kind);
         if on_foot && has(DateKind::TimeOff) {
             Some(Objection::TimeOff)
         } else if has(DateKind::Race) {
             Some(Objection::Race)
-        } else if is_strain && near.any(|day| others(day).any(|other| other.draft.is_hard)) {
+        } else if is_strain && is_near(|other| other.draft.is_hard) {
             Some(Objection::NextToHard)
         } else if others(day).any(Workout::takes_long) {
             Some(Objection::LongDay)
+        } else if is_hard && is_near(Workout::takes_long) {
+            Some(Objection::NextToLong)
         } else if on_foot && others(day).any(|other| other.draft.kind.is_on_foot()) {
             Some(Objection::OnFoot)
         } else {
@@ -1213,7 +1219,11 @@ mod tests {
         // What is skipped is not in the way.
         let skip = crate::Change::SkipWorkout(ride);
         crate::make_change(&store, &edit(day(1)), Condition::default(), skip, "it").unwrap();
-        assert_eq!(objections(&hard)[..2], [(None, 2, true), (None, 1, false)]);
+        let next_to_long = (Some(Objection::NextToLong), 1, false);
+        assert_eq!(
+            objections(&hard)[..3],
+            [(None, 2, true), (None, 1, false), next_to_long]
+        );
         publish(&store, &done(1, day(1), "running", 50, 8000));
         assert_eq!(objections(&hard), []);
     }
