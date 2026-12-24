@@ -10,12 +10,13 @@ Collect the foods of a meal first, see what they add up to, and log them togethe
 
 Collecting
 - Every way of adding food puts it on the plate instead of logging it: plus in the lists, the amount sheet, barcode, own food, label photo, recipe and the list of an AI meal. Their buttons say "Add to plate".
-- There is one plate. It has no meal of its own: "Log" writes to the day and meal in the title of Add food, also after these were changed. On the opened plate the button names the meal, as "Log to Lunch".
+- There is one plate. It has no meal of its own: "Log" writes to the day and meal in the title of Add food, also after these were changed. The title of the opened plate, "Plate for Lunch", offers the same choice of day and meal. A choice in one holds in the other, and the button follows it: "Log to Lunch".
 - A row with a food on the plate shows it. Plus on the same food again adds another entry.
 - Adding a food clears the search and leaves the field ready for the next one.
+- While the search has text, the ways to a food (barcode, photo, own food, recipe) make room for the results. "No food found" offers "New food", which takes the text as its name.
 
 Bar
-- With something on the plate, a bar at the bottom of Add food shows "3 foods on the plate", their calories and "Log". It stays above the keyboard.
+- With something on the plate, a bar at the bottom of Add food shows "3 foods on the plate", their calories and "Log". It stays above the keyboard, and shows only the calories and "Log" where a large font leaves little room.
 - Tapping it opens the plate. At the top, visible while the list scrolls, is its total: calories, macros and what is left of the day's target after it. Below is each food with amount and calories. An amount can be changed and a food removed, with Undo. "Clear" asks first.
 
 Logging

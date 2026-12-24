@@ -97,11 +97,12 @@ fun IngredientPicker(
                         search = if (isMeal) Hugin::searchFoods else Hugin::searchIngredients,
                         onAdd = null,
                         onOpen = { ask(it.id) },
+                        onNewFood = { go(Step.NewFood(null, it)) },
                         ways =
                             listOf(
                                 Way(R.drawable.ic_barcode, R.string.barcode) { go(Step.Barcode) },
                                 Way(R.drawable.ic_own_food, R.string.food_own) {
-                                    go(Step.NewFood(null, it))
+                                    go(Step.NewFood(null))
                                 },
                             ),
                         header = { SubHeader(stringResource(title), ::back) },

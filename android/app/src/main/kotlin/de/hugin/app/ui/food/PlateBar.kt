@@ -35,9 +35,16 @@ import de.hugin.bridge.PlateBar
 
 /**
  * What is on the plate, at the bottom of Add food; null while it is empty. Opens it and logs it.
+ * Only the calories where the screen [isShort].
  */
 @Composable
-fun PlateBar(plate: PlateBar?, isLogging: Boolean, onOpen: () -> Unit, onLog: () -> Unit) {
+fun PlateBar(
+    plate: PlateBar?,
+    isLogging: Boolean,
+    isShort: Boolean,
+    onOpen: () -> Unit,
+    onLog: () -> Unit,
+) {
     Surface(
         color = if (plate == null) Color.Transparent else Palette.surface,
         shadowElevation = if (plate == null) 0.dp else Space.lift,
@@ -61,7 +68,9 @@ fun PlateBar(plate: PlateBar?, isLogging: Boolean, onOpen: () -> Unit, onLog: ()
                             style = MaterialTheme.typography.titleMedium,
                         )
                         val count = it.count.toInt()
-                        Caption(pluralStringResource(R.plurals.plate_foods, count, count))
+                        if (!isShort) {
+                            Caption(pluralStringResource(R.plurals.plate_foods, count, count))
+                        }
                     }
                     Chevron()
                     Button(

@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -25,6 +27,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -94,8 +97,15 @@ private fun List<FoundFood>.inOrder(ids: MutableList<String>): List<FoundFood> {
 }
 
 /**
+ * Below this height, in dp at normal font size and above the keyboard, the list leaves its title
+ * out and the bar below it is low. Else a large font leaves no room for a single food.
+ */
+private const val SHORT_HEIGHT = 320
+
+/**
  * Lists what [search] finds on the phone, then at Open Food Facts. A food opens with [onOpen]; Plus
- * is only there with [onAdd]. The rows show what is on the [plate]. After each new id in [added]
+ * is only there with [onAdd]. The [ways] make room for the results of a text; one without any can
+ * be the name for [onNewFood]. The rows show what is on the [plate]. After each new id in [added]
  * the next food can be typed.
  */
 @Composable
@@ -105,11 +115,12 @@ fun FoodSearch(
     search: (Hugin, String) -> List<FoundFood>,
     onAdd: ((FoundFood) -> Unit)?,
     onOpen: (FoundFood) -> Unit,
+    onNewFood: (name: String) -> Unit,
     ways: List<Way>,
     plate: PlateBar? = null,
     added: String? = null,
     snackbarHost: @Composable () -> Unit = {},
-    bottomBar: @Composable () -> Unit = {},
+    bottomBar: @Composable (isShort: Boolean) -> Unit = {},
     header: @Composable () -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
@@ -129,67 +140,72 @@ fun FoodSearch(
         field.requestFocus()
         keyboard?.show()
     }
-    Scaffold(Modifier.imePadding(), bottomBar = bottomBar, snackbarHost = snackbarHost) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            Column(
-                Modifier.padding(Space.screen),
-                verticalArrangement = Arrangement.spacedBy(Space.gap),
-            ) {
-                header()
-                SearchField(text, onChange = { text = it }, Modifier.focusRequester(field))
-            }
-            if (results == null) return@Column
-            // The results of another text start at the top.
-            val list =
-                rememberSaveable(results.text, saver = LazyListState.Saver) { LazyListState() }
-            val order = rememberSaveable(results.text) { ArrayList<String>() }
-            val foods = remember(results) { results.foods.inOrder(order) }
-            LazyColumn(
-                state = list,
-                contentPadding =
-                    PaddingValues(
-                        start = Space.screen,
-                        end = Space.screen,
-                        bottom = Space.screen,
-                    ),
-            ) {
-                item { Ways(ways, missing = if (foods.isEmpty()) results.text.trim() else "") }
-                val isSearch = results.text.isNotBlank()
-                item {
-                    if (foods.isEmpty()) {
-                        NoFoods(
-                            stringResource(
-                                if (isSearch) R.string.food_none_found
-                                else R.string.food_none_recent
+    BoxWithConstraints(Modifier.imePadding()) {
+        val isShort = maxHeight.value / LocalDensity.current.fontScale < SHORT_HEIGHT
+        Scaffold(bottomBar = { bottomBar(isShort) }, snackbarHost = snackbarHost) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                Column(
+                    Modifier.padding(Space.screen),
+                    verticalArrangement = Arrangement.spacedBy(Space.gap),
+                ) {
+                    header()
+                    SearchField(text, onChange = { text = it }, Modifier.focusRequester(field))
+                }
+                if (results == null) return@Column
+                // The results of another text start at the top.
+                val list =
+                    rememberSaveable(results.text, saver = LazyListState.Saver) { LazyListState() }
+                val order = rememberSaveable(results.text) { ArrayList<String>() }
+                val foods = remember(results) { results.foods.inOrder(order) }
+                LazyColumn(
+                    state = list,
+                    contentPadding =
+                        PaddingValues(
+                            start = Space.screen,
+                            end = Space.screen,
+                            bottom = Space.screen,
+                        ),
+                ) {
+                    val isSearch = results.text.isNotBlank()
+                    if (!isSearch) item { Ways(ways) }
+                    item {
+                        if (foods.isEmpty()) {
+                            NoFoods(
+                                stringResource(
+                                    if (isSearch) R.string.food_none_found
+                                    else R.string.food_none_recent
+                                ),
+                                onNew = { onNewFood(results.text.trim()) }.takeIf { isSearch },
                             )
-                        )
-                    } else {
-                        ListTitle(
-                            stringResource(
-                                if (isSearch) R.string.food_results else R.string.food_recent
+                        } else if (!isShort) {
+                            ListTitle(
+                                stringResource(
+                                    if (isSearch) R.string.food_results else R.string.food_recent
+                                )
                             )
+                        }
+                    }
+                    itemsIndexed(foods, key = { _, food -> food.id }) { index, food ->
+                        FoodRow(
+                            food,
+                            isLast = index == foods.lastIndex,
+                            onAdd = onAdd?.let { { it(food) } },
+                            onClick = { onOpen(food) },
+                            Modifier.movingRow(this),
+                            onPlate = plate.count(food),
+                            isFirst = isShort && index == 0,
                         )
                     }
-                }
-                itemsIndexed(foods, key = { _, food -> food.id }) { index, food ->
-                    FoodRow(
-                        food,
-                        isLast = index == foods.lastIndex,
-                        onAdd = onAdd?.let { { it(food) } },
-                        onClick = { onOpen(food) },
-                        Modifier.movingRow(this),
-                        onPlate = plate.count(food),
-                    )
-                }
-                if (isSearch) {
-                    productSearch(
-                        finder,
-                        results.text,
-                        onSearch = {
-                            focus.clearFocus()
-                            finder.search(results.text)
-                        },
-                    )
+                    if (isSearch) {
+                        productSearch(
+                            finder,
+                            results.text,
+                            onSearch = {
+                                focus.clearFocus()
+                                finder.search(results.text)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -333,15 +349,14 @@ private fun SearchField(text: String, onChange: (String) -> Unit, modifier: Modi
 class Way(
     @param:DrawableRes val icon: Int,
     @param:StringRes val text: Int,
-    /** Gets what was searched and not found, else an empty text. */
-    val onClick: (missing: String) -> Unit,
+    val onClick: () -> Unit,
 )
 
 /** The least width of the screen for each way in a row, in dp at normal font size. */
 private const val WAY_WIDTH = 90
 
 @Composable
-private fun Ways(ways: List<Way>, missing: String) {
+private fun Ways(ways: List<Way>) {
     val density = LocalDensity.current
     val width = LocalWindowInfo.current.containerSize.width / density.density / density.fontScale
     val perRow = if (width < WAY_WIDTH * ways.size) 2 else ways.size
@@ -354,17 +369,17 @@ private fun Ways(ways: List<Way>, missing: String) {
                 Modifier.height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(Space.gap),
             ) {
-                row.forEach { WayCard(it, onClick = { it.onClick(missing) }) }
+                row.forEach { WayCard(it) }
             }
         }
     }
 }
 
 @Composable
-private fun RowScope.WayCard(way: Way, onClick: () -> Unit) {
+private fun RowScope.WayCard(way: Way) {
     HuginCard(
         Modifier.weight(1f).fillMaxHeight(),
-        onClick,
+        way.onClick,
         PaddingValues(horizontal = Space.tight, vertical = Space.gap),
     ) {
         Icon(
@@ -383,13 +398,21 @@ private fun RowScope.WayCard(way: Way, onClick: () -> Unit) {
 }
 
 @Composable
-fun NoFoods(text: String) {
+fun NoFoods(text: String, onNew: (() -> Unit)? = null) {
     HuginCard {
         Text(
             text,
             color = Palette.muted,
             style = MaterialTheme.typography.bodyLarge,
         )
+        onNew?.let {
+            Button(
+                it,
+                Modifier.padding(top = Space.gap).fillMaxWidth().heightIn(min = Space.touchTarget),
+            ) {
+                Text(stringResource(R.string.food_own_new))
+            }
+        }
     }
 }
 
@@ -413,7 +436,8 @@ fun ListTitle(text: String) {
 
 /**
  * [onAdd] is for the Plus, which is only there with it. The row then shows what that adds, if it
- * does not have to ask, and that [onPlate] entries of the food are on the plate.
+ * does not have to ask, and that [onPlate] entries of the food are on the plate. It [isFirst] in a
+ * card without a title.
  */
 @Composable
 fun FoodRow(
@@ -423,15 +447,19 @@ fun FoodRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onPlate: Int = 0,
+    isFirst: Boolean = false,
 ) {
     val last = food.last?.takeIf { onAdd != null }
     Row(
         modifier
             .fillMaxWidth()
-            .cardRow(isFirst = false, isLast)
+            .cardRow(isFirst, isLast)
             .clickable(onClick = onClick)
             .padding(horizontal = Space.card, vertical = Space.tight)
-            .padding(bottom = if (isLast) Space.tight else 0.dp),
+            .padding(
+                top = if (isFirst) Space.tight else 0.dp,
+                bottom = if (isLast) Space.tight else 0.dp,
+            ),
         horizontalArrangement = Arrangement.spacedBy(Space.tight),
         verticalAlignment = Alignment.CenterVertically,
     ) {

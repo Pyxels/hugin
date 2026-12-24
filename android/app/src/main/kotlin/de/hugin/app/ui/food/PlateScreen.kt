@@ -49,7 +49,7 @@ import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.MovingRows
 import de.hugin.app.ui.components.NoneText
 import de.hugin.app.ui.components.ProgressBar
-import de.hugin.app.ui.components.SubHeader
+import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.rememberSheetWriter
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -59,7 +59,7 @@ import de.hugin.bridge.Meal
 import de.hugin.bridge.Plate
 import de.hugin.bridge.PlateEntrySheet
 import de.hugin.bridge.startAmount
-import java.time.LocalDateTime
+import java.time.LocalDate
 import kotlin.math.abs
 
 /**
@@ -69,19 +69,18 @@ import kotlin.math.abs
 private const val PINNED_HEIGHT = 480
 
 /**
- * The foods that are collected but not logged, below what they add up to. "Log" writes them to
- * [picked], the day and meal of Add food; null while the clock decides.
+ * The foods that are collected but not logged, below what they add up to. "Log" writes them to the
+ * [choice], which is that of Add food.
  */
 @Composable
 fun PlateScreen(
     core: Core,
     logger: FoodLogger,
-    picked: MealOnDay?,
-    now: LocalDateTime,
+    choice: MealChoice,
+    today: LocalDate,
     onBack: () -> Unit,
 ) {
-    val today = now.toLocalDate()
-    val meal = picked ?: remember(now) { placesAt(now) }.first()
+    val meal = choice.meal
     val plate = core.query(meal.day, today) { it.plate(meal.day, today) }?.value
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var clearing by rememberSaveable { mutableStateOf(false) }
@@ -104,8 +103,8 @@ fun PlateScreen(
         val total =
             @Composable { modifier: Modifier ->
                 Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.gap)) {
-                    SubHeader(stringResource(R.string.plate), onBack) {
-                        if (meal.day != today) OtherDay(meal.day)
+                    MealHeader(choice, R.string.plate_for) {
+                        RoundButton(R.drawable.ic_back, stringResource(R.string.back), onBack)
                     }
                     TotalsCard(plate.totals, footer = { plate.target?.let { Left(it) } })
                 }

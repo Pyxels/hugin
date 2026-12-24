@@ -68,12 +68,14 @@ import de.hugin.app.ui.food.FoodScreen
 import de.hugin.app.ui.food.LogFoodSheet
 import de.hugin.app.ui.food.LogMessages
 import de.hugin.app.ui.food.MealOnDay
+import de.hugin.app.ui.food.MealPick
 import de.hugin.app.ui.food.PlateScreen
 import de.hugin.app.ui.food.ProductStart
 import de.hugin.app.ui.food.RecipeFormScreen
 import de.hugin.app.ui.food.RecipeKeptDialog
 import de.hugin.app.ui.food.RecipesScreen
 import de.hugin.app.ui.food.ToAdjust
+import de.hugin.app.ui.food.mealChoice
 import de.hugin.app.ui.habits.DiscardTimerDialog
 import de.hugin.app.ui.habits.HabitFormScreen
 import de.hugin.app.ui.habits.HabitOrder
@@ -129,7 +131,7 @@ private sealed interface Screen : Serializable {
     /** [meal] is null while the clock decides. */
     data class AddFood(val meal: MealOnDay?) : Screen
 
-    /** Over Add food, with the [meal] that is picked there. */
+    /** Over Add food, with the same [meal]. */
     data class Plate(val meal: MealOnDay?) : Screen
 
     data object Barcode : Screen
@@ -289,6 +291,8 @@ private fun Screens(
 
     var stack by rememberSaveable { mutableStateOf<List<Screen>>(listOf(Screen.Today)) }
     var adding by rememberSaveable { mutableStateOf(false) }
+    // What was picked in Add food or on its plate, for both. Kept until Add food opens anew.
+    var mealPick by rememberSaveable { mutableStateOf<MealPick?>(null) }
     var foodSheet by rememberSaveable { mutableStateOf<String?>(null) }
     var entrySheet by rememberSaveable { mutableStateOf<EntryOnDay?>(null) }
     var recipeKept by rememberSaveable { mutableStateOf(false) }
@@ -344,6 +348,8 @@ private fun Screens(
             dismissedCheckIn = null
         }
         if (checkIn?.over !in next) checkIn = null
+        val addFood = next.lastOrNull { it is Screen.AddFood }
+        if (addFood != null && addFood != stack.lastOrNull { it is Screen.AddFood }) mealPick = null
         stack = next
     }
     fun open(screen: Screen) {
@@ -497,8 +503,8 @@ private fun Screens(
                             core = core,
                             logger = foodLogger,
                             finder = productFinder,
-                            initialMeal = screen.meal,
-                            now = now,
+                            choice = mealChoice(screen.meal, mealPick, now) { mealPick = it },
+                            today = today,
                             onClose = back,
                             onOpen = {
                                 // What is still looked up must not take the place of this sheet.
@@ -510,10 +516,16 @@ private fun Screens(
                             onDescribe = ::describe,
                             onNewFood = { name -> open(Screen.FoodForm(null, name = name)) },
                             onRecipes = { open(Screen.Recipes) },
-                            onPlate = { open(Screen.Plate(it)) },
+                            onPlate = { open(Screen.Plate(screen.meal)) },
                         )
                     is Screen.Plate ->
-                        PlateScreen(core, foodLogger, screen.meal, now, onBack = back)
+                        PlateScreen(
+                            core = core,
+                            logger = foodLogger,
+                            choice = mealChoice(screen.meal, mealPick, now) { mealPick = it },
+                            today = today,
+                            onBack = back,
+                        )
                     Screen.Barcode ->
                         BarcodeScreen(
                             finder = productFinder,

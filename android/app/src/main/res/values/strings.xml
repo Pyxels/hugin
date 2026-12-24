@@ -179,7 +179,7 @@
     <string name="food_recent">Recent</string>
     <string name="food_results">Results</string>
     <string name="food_none_recent">Foods you log are listed here. Search for the first one.</string>
-    <string name="food_none_found">No food found. Try another word, or enter it as a food of your own.</string>
+    <string name="food_none_found">No food found. Try another word.</string>
     <string name="food_source">%1$s \u00b7 per %2$s</string>
     <string name="food_source_last">%1$s \u00b7 last %2$s</string>
     <string name="food_source_bls">German food table</string>
@@ -208,6 +208,7 @@
     <string name="food_portion_delete_question">Delete the portion \u201c%1$s\u201d? Past days and recipes keep it.</string>
     <string name="food_log">Log</string>
     <string name="plate">Plate</string>
+    <string name="plate_for">Plate for %1$s</string>
     <string name="plate_none">Nothing on the plate</string>
     <string name="plate_log_to">Log to %1$s</string>
     <string name="plate_open">Open the plate</string>
