@@ -6,7 +6,7 @@ Look at every UI change in it. Cloud sessions have none.
 - Operate: `just tap <text>`, `just type <field> <text>`, `just hide-keyboard`. `just tap <text> 1 stay` is faster when the text is on screen. In the notification shade tap by coordinates. A tab may share its name with a heading on the screen: tap it by coordinates.
 - Double tap everything that adds, removes or toggles, in both directions, with both taps in one `adb shell "input tap X Y; input tap X Y"`: parallel calls lose taps.
 - What must survive: `just kill`, `just rotate 1`, `just font 1.5`, `just network off` or `slow`. `adb shell wm density 480` is 360 dp wide, 540 is 320 dp, `reset` normal. A layout change is looked at with 360 dp at font 2 and 320 dp at font 1, with one long word as a name and one name of two lines. A font change closes dialogs and some sheets: set the size first.
-- Data: `just reset` for a clean start, `just seed-year` loads a year of made-up data, `just seed <sql>` your own, and restarts the app, so seed before navigating, `just sql <query>` reads; deleted rows stay with `deleted_at`. Garmin values in habits, check-ins and targets come from `daily_metric`, the cards on Today and Health from the `garmin_*` tables.
+- Data: `just reset` for a clean start (it leaves the app closed: `just run`), `just seed-year` loads a year of made-up data, `just seed <sql>` your own, and restarts the app, so seed before navigating, `just sql <query>` reads; deleted rows stay with `deleted_at`. Garmin values in habits, check-ins and targets come from `daily_metric`, the cards on Today and Health from the `garmin_*` tables.
 - Day: `just clock <time>`.
 - On-screen keyboard: `adb shell settings put secure show_ime_with_hard_keyboard 1`.
 - Permission asked again: `adb shell pm revoke`, then `pm clear-permission-flags`.
@@ -14,4 +14,6 @@ Look at every UI change in it. Cloud sessions have none.
 - An expanded sheet needs two back presses.
 - Back gesture: `adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural`, back to buttons with `...navbar.threebutton`.
 - Camera: `just emulator "-no-window -camera-back imagefile:<png>"` shows it a picture, read again whenever the camera opens: a small barcode made with `zint-qt`, or a photo about 1000 px wide at the left of a 1500 x 2000 canvas. `none` for both cameras gives no camera.
+- File picker: it opens in the last folder used, and Back goes up a folder before it cancels.
+- Private data: `just run` saves a screenshot in `target/`, so install with `gradle installDebug` from `android/`, keep pictures outside the repository and end with `just reset`.
 - Release build: `just apk x86_64`.
