@@ -40,10 +40,15 @@ fun MacroBar(shares: MacroShares, modifier: Modifier = Modifier, height: Dp = Ch
     )
 }
 
+/** As far apart as there is room, and never closer than the gap: what does not fit wraps. */
+private object ApartWithGap : Arrangement.Horizontal by Arrangement.SpaceBetween {
+    override val spacing = Space.gap
+}
+
 /** The grams behind a [MacroBar], beside their colours. */
 @Composable
 fun MacroGrams(protein: Double, carbs: Double, fat: Double) {
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = ApartWithGap) {
         Grams(protein, R.string.food_protein_grams, Palette.protein)
         Grams(carbs, R.string.food_carbs_grams, Palette.carbs)
         Grams(fat, R.string.food_fat_grams, Palette.fat)
