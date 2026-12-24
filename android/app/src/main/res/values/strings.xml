@@ -930,7 +930,7 @@
     <!-- A time or climbing before it: 1 h 20 less planned than the target -->
     <string name="plan_less_than_target">%1$s less planned than the target</string>
     <string name="plan_up_to_less">Up to %1$s less planned than the target</string>
-    <string name="plan_more_than_target">%1$s more planned than the target</string>
+    <string name="plan_more_than_target">%1$s more than the target</string>
     <!-- Workouts on foot, below their hours -->
     <plurals name="plan_untimed">
         <item quantity="one">%1$d without a time</item>
