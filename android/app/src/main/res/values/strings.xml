@@ -1293,6 +1293,8 @@
     <string name="plan_one_day">One day</string>
     <string name="plan_whole_week">Whole week</string>
     <string name="plan_with_race">%1$s with the race</string>
+    <string name="plan_and_race">%1$s and the race</string>
+    <string name="plan_and_race_in">and the race, %1$s</string>
     <plurals name="plan_workouts_go">
         <item quantity="one">%1$d workout goes</item>
         <item quantity="other">%1$d workouts go</item>

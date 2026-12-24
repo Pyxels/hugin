@@ -1,5 +1,8 @@
 package de.hugin.app.ui.plan
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,11 +15,15 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.selectAll
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -150,11 +157,21 @@ private fun TypedNumber(
 ) {
     val color = if (isError) Palette.error else Palette.text
     val style = MaterialTheme.typography.titleMedium.copy(color = color)
+    val interactions = remember { MutableInteractionSource() }
+    val isFocused by interactions.collectIsFocusedAsState()
+    // Typing replaces the number.
+    LaunchedEffect(isFocused) { if (isFocused) input.state.edit { selectAll() } }
+    LaunchedEffect(interactions, input) {
+        interactions.interactions.collect {
+            if (it is PressInteraction.Release) input.state.edit { selectAll() }
+        }
+    }
     BasicTextField(
         input.state,
         modifier.heightIn(min = Space.touchTarget).wrapContentHeight().semantics {
             contentDescription = label
         },
+        interactionSource = interactions,
         inputTransformation = {
             if (DecimalInput.matches(asCharSequence())) onEdited() else revertAllChanges()
         },
@@ -164,21 +181,32 @@ private fun TypedNumber(
         lineLimits = TextFieldLineLimits.SingleLine,
         cursorBrush = SolidColor(Palette.accent),
         decorator = { field ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(ChartMark.dotGap),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    if (input.typed.isEmpty()) Text("\u2212", color = Palette.muted, style = style)
-                    field()
+            Column(verticalArrangement = Arrangement.spacedBy(ChartMark.line)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(ChartMark.dotGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                        if (input.typed.isEmpty())
+                            Text("\u2212", color = Palette.muted, style = style)
+                        field()
+                    }
+                    Text(
+                        stringResource(input.number.unit),
+                        Modifier.weight(1f),
+                        color = if (input.typed.isEmpty()) Palette.muted else color,
+                        maxLines = 1,
+                        softWrap = false,
+                        style = style,
+                    )
                 }
-                Text(
-                    stringResource(input.number.unit),
-                    Modifier.weight(1f),
-                    color = if (input.typed.isEmpty()) Palette.muted else color,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = style,
+                HorizontalDivider(
+                    color =
+                        when {
+                            isError -> Palette.error
+                            isFocused -> Palette.accent
+                            else -> Palette.outline
+                        }
                 )
             }
         },

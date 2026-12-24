@@ -147,11 +147,14 @@ private fun MoveRow(day: PlanMoveDay, isChosen: Boolean, onPick: () -> Unit) {
                     }
                     .ifEmpty { listOf(stringResource(R.string.plan_rest)) }
                     .joinToString()
-        Text(what, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         val size =
             if (day.isNextWeek) stringResource(R.string.plan_next_week)
             else column.minutes?.let { duration(it) }
-        size?.let { About(it) }
+        Column(Modifier.weight(1f)) {
+            Text(what, style = MaterialTheme.typography.bodyLarge)
+            if (isLargeFont()) size?.let { About(it) }
+        }
+        if (!isLargeFont()) size?.let { About(it) }
         if (isChosen) {
             CircleIcon(
                 R.drawable.ic_check,

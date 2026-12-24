@@ -24,7 +24,7 @@ Season
 - Months: sizes, races and time off per day; the chosen day below. The choice of the two is kept.
 
 Add and changes
-- "+" offers workout, race, time off and note on one screen. A change of several days shows before and after with Save, then Undo.
+- "+" offers workout, race, time off and note on one screen. Time off needs no name. A change of several days shows before and after with Save, then Undo.
 - The coach's cards use the same picture of before and after, under one sentence, with Decline and Accept directly below; the sums are behind "Details". What the picture cannot show stays a row, without striking through more than a word.
 
 Calories

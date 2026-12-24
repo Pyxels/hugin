@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
@@ -128,7 +127,7 @@ private fun Month(
     }
 }
 
-/** A ground with the name under each row of days off. */
+/** A ground under each row of days off. The day below has its name. */
 @Composable
 private fun TimeOffBands(week: List<PlanMonthDay?>) {
     val names = week.map { it?.column?.timeOff }
@@ -137,27 +136,16 @@ private fun TimeOffBands(week: List<PlanMonthDay?>) {
         val name = names[start]
         var end = start + 1
         while (end < names.size && names[end] == name) end++
-        if (name != null) Band(start, end, name)
+        if (name != null) Band(start, end)
         start = end
     }
 }
 
 @Composable
-private fun Band(start: Int, end: Int, name: String) {
+private fun Band(start: Int, end: Int) {
     Row(Modifier.fillMaxSize().padding(vertical = ChartMark.line).clearAndSetSemantics {}) {
         if (start > 0) Spacer(Modifier.weight(start.toFloat()))
-        Box(
-            Modifier.weight((end - start).toFloat()).fillMaxHeight().timeOffGround(),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Text(
-                name,
-                Modifier.padding(horizontal = Space.tight, vertical = Space.tight),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
+        Box(Modifier.weight((end - start).toFloat()).fillMaxHeight().timeOffGround())
         if (end < 7) Spacer(Modifier.weight((7 - end).toFloat()))
     }
 }

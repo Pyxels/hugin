@@ -407,19 +407,24 @@ private fun DateForm(
 ) {
     val today = now.toLocalDate()
     val isRace = start.kind == PlanDateKind.RACE
+    val isTimeOff = start.kind == PlanDateKind.TIME_OFF
     var name by rememberSaveable { mutableStateOf(start.name) }
     var sport by rememberSaveable { mutableStateOf(start.sport ?: PlanWorkoutKind.RUN) }
     var firstDay by rememberSaveable { mutableStateOf(start.firstDay) }
     var lastDay by rememberSaveable { mutableStateOf(start.lastDay) }
-    var awaitsLast by rememberSaveable { mutableStateOf(false) }
+    // Days off opened from a day begin with it.
+    var awaitsLast by rememberSaveable {
+        mutableStateOf(id == null && isTimeOff && start.firstDay != today)
+    }
     var note by rememberSaveable { mutableStateOf(start.note.orEmpty()) }
     val minutes = rememberPlanNumber(PlanNumber.WORKOUT_MINUTES, start.minutes)
     val distance = rememberPlanNumber(PlanNumber.WORKOUT_DISTANCE, start.distance)
     val climb = rememberPlanNumber(PlanNumber.WORKOUT_CLIMB, start.climb)
     val numbers = listOf(minutes, distance, climb)
+    val timeOff = stringResource(R.string.plan_time_off)
     val draft =
         PlanDateDraft(
-            name = name,
+            name = if (isTimeOff) name.ifBlank { timeOff } else name,
             firstDay = firstDay,
             lastDay = lastDay,
             kind = start.kind,
@@ -431,7 +436,6 @@ private fun DateForm(
         )
     val change = PlanChange.SaveDate(id, draft)
     val (previewed, preview) = core.previewOf(change, today) ?: (null to null)
-    val isTimeOff = start.kind == PlanDateKind.TIME_OFF
     PlanForm(
         title,
         stringResource(
@@ -442,7 +446,7 @@ private fun DateForm(
                 else -> R.string.plan_save_note
             }
         ),
-        hasInput = draft != start || numbers.problem() != null,
+        hasInput = draft.copy(name = name) != start || numbers.problem() != null,
         problem = { numbers.problem() },
         change,
         message =
@@ -579,7 +583,8 @@ private fun RaceInSeason(core: Core, day: LocalDate, preview: PlanPreview?, toda
                 hours?.let {
                     Caption(
                         stringResource(
-                            R.string.plan_with_race,
+                            if (preview.hasRaceOnTop(monday)) R.string.plan_and_race
+                            else R.string.plan_with_race,
                             PlanNumber.WEEK_MINUTES.valueText(it),
                         ),
                         Modifier.padding(start = Space.gap),

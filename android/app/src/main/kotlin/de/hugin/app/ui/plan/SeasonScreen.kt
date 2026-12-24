@@ -505,7 +505,7 @@ private fun DateRow(date: PlanDateDraft, today: LocalDate, onClick: () -> Unit) 
                     stringResource(
                         R.string.plan_range,
                         date.firstDay.namedAhead(today),
-                        date.lastDay.namedAhead(today),
+                        date.lastDay.insideAhead(today),
                     )
             val sizes = if (isRace) sizes(date.minutes, date.distance, date.climb) else listOf()
             Text(

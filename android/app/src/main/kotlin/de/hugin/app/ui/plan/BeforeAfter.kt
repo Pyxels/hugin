@@ -104,7 +104,11 @@ fun WeekPicture(
     val range = weekRange(picture.monday, today)
     if (week != null) {
         val (before, after) = week.hours()
-        HoursChange(before, after, about ?: range)
+        val more =
+            if (preview.hasRaceOnTop(picture.monday))
+                stringResource(R.string.plan_and_race_in, range)
+            else range
+        HoursChange(before, after, about ?: more)
     } else Label(range)
     Days(picture, today, look)
     if (week?.isLeast == true) week.after?.let { FactRow(R.drawable.ic_check, it.leastText()) }
