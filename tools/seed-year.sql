@@ -59,6 +59,8 @@ DELETE FROM plan_workout WHERE EXISTS(SELECT 1 FROM plan_week p WHERE p.typical_
 INSERT INTO plan_workout(id,day,kind,is_hard,minutes,distance,climb,note,updated_at,typical_workout,filled_day,state)
  SELECT printf('01900000-0000-7000-%04x-%012x',0x8600+t.weekday,w.i),date(p.monday,(t.weekday-1)||' days'),t.kind,t.is_hard,t.minutes,t.distance,t.climb,t.note,0,t.id,date(p.monday,(t.weekday-1)||' days'),'filled'
  FROM plan_week p JOIN w ON w.monday=p.monday JOIN typical_workout t ON t.typical_week=p.typical_week;
+-- A long ride tomorrow, on a Sunday today, makes this week harder than usual: Food suggests more calories.
+INSERT INTO plan_workout(id,day,kind,is_hard,minutes,distance,climb,note,updated_at) SELECT '01900000-0000-7000-8700-000000000001',min(date('now','localtime','+1 day'),date(monday,'6 days')),'bike',0,300,NULL,NULL,'Ride around the lake',0 FROM w WHERE i=10;
 INSERT INTO plan_date(id,name,first_day,last_day,kind,note,updated_at) SELECT printf('01900000-0000-7000-800a-%012x',i),v.column2,date(monday,v.column3||' days'),date(monday,v.column4||' days'),v.column5,v.column6,0
  FROM w JOIN (VALUES(11,'Town Run',6,6,'race',NULL),(13,'Holiday by the sea',2,9,'no_running','No running shoes'),(20,'Club evening',3,3,'note',NULL),(28,'Lake Trail',5,5,'race','Start at 9:00')) v ON v.column1=i;
 -- What was done of it, nearly as planned. Last week: Tuesday shorter, an extra walk on Wednesday, Thursday on a treadmill without climbing, no strength on Friday, Saturday faster.
