@@ -4,7 +4,7 @@ Look at every UI change in it. Cloud sessions have none.
 
 - Start: `nix develop -c just emulator` as a background task; it runs until `just emulator-stop`. Then `just run` and read `target/screenshot.png`.
 - Operate: `just tap <text>`, `just type <field> <text>`, `just hide-keyboard`. `just tap <text> 1 stay` is faster when the text is on screen. In the notification shade tap by coordinates.
-- What must survive: `just kill`, `just rotate 1`, `just font 1.5`, `just network off` or `slow`.
+- What must survive: `just kill`, `just rotate 1`, `just font 1.5`, `just network off` or `slow`. A font change closes dialogs and some sheets: set the size first.
 - Data: `just reset` for a clean start, `just seed <sql>` loads made-up data and restarts the app, so seed before navigating, `just sql <query>` reads. Garmin values on screen come from `daily_metric`.
 - Day: `just clock <time>`.
 - On-screen keyboard: `adb shell settings put secure show_ime_with_hard_keyboard 1`.

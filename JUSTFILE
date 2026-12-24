@@ -128,8 +128,7 @@ clock time="":
 network state:
     @adb -s emulator-5554 root > /dev/null
     @adb -s emulator-5554 wait-for-device
-    @adb -s emulator-5554 shell "tc qdisc del dev wlan0 root 2> /dev/null; svc wifi {{ if state == "off" { "disable" } else { "enable" } }}; svc data {{ if state == "off" { "disable" } else { "enable" } }}"
-    @{{ if state == "slow" { "adb -s emulator-5554 shell 'until tc qdisc add dev wlan0 root netem delay 2500ms 2> /dev/null; do sleep 1; done'" } else { "true" } }}
+    @adb -s emulator-5554 shell "for device in wlan0 eth0; do tc qdisc del dev \$device root 2> /dev/null; {{ if state == "slow" { "tc qdisc add dev \\$device root netem delay 2500ms" } else { "true" } }}; done; svc wifi {{ if state == "off" { "disable" } else { "enable" } }}; svc data {{ if state == "off" { "disable" } else { "enable" } }}"
 
 # Shows what a query finds in the debug app's database on the emulator, while the app runs
 sql query:
@@ -148,7 +147,7 @@ seed sql:
 
 # Deletes all data of the debug app on the emulator with its exports and stops it, for a clean start
 reset:
-    @adb -s emulator-5554 shell "pm clear de.hugin.app.debug > /dev/null; rm -f /sdcard/Documents/hugin-*.db /sdcard/Download/hugin-*.db"
+    @adb -s emulator-5554 shell "pm clear de.hugin.app.debug > /dev/null; rm -f /sdcard/Documents/hugin-*.db* /sdcard/Download/hugin-*.db*"
 
 # Kills the debug app in the background, as the system does when memory is short, and opens it again
 kill:
