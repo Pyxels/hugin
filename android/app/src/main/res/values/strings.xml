@@ -102,6 +102,7 @@
     <string name="target_daily">Daily target</string>
     <string name="target_daily_mean">Daily target, average of the week</string>
     <string name="target_macros">Protein and fat</string>
+    <string name="target_macros_about">The calories follow from your goal.</string>
     <string name="target_protein">Protein for each kg you weigh</string>
     <string name="target_protein_value">%1$s g</string>
     <string name="target_fat">Calories from fat</string>
@@ -116,13 +117,12 @@
     <string name="target_higher_none">Not possible right now: the other days are already at your lowest target.</string>
     <string name="target_other_days">Other days</string>
     <string name="target_weekday">%1$s, %2$,.0f kcal</string>
-    <string name="expenditure">You burn a day</string>
     <string name="expenditure_garmin">Start estimate from Garmin</string>
     <string name="expenditure_typed">Start estimate, entered by you</string>
     <string name="expenditure_learned">Learned from your food and weight</string>
     <string name="expenditure_ready">Learning, checked every Monday</string>
     <string name="expenditure_few_days">Learning, %1$s of %2$s days logged</string>
-    <string name="expenditure_short_window">Learning, food and weight cover %1$s of %2$s days</string>
+    <string name="expenditure_short_window">Learning, your food and weight go back %1$s of %2$s days</string>
     <string name="expenditure_few_recent_days">Paused: %1$s of the last 7 days logged, %2$s are needed</string>
     <string name="expenditure_no_weight">Paused: no weight for 7 days</string>
     <string name="expenditure_never_weighed">Paused: no weight logged yet</string>
@@ -138,6 +138,7 @@
     <string name="proposal_weight">Your weight has changed.</string>
     <string name="proposal_accept">Accept</string>
     <string name="proposal_keep">Keep %1$,.0f</string>
+    <string name="proposal_keep_mean">Keep %1$,.0f on average</string>
     <string name="doubt">Did you log everything on %1$s?</string>
     <string name="doubt_about">%1$,.0f kcal is much less than on your other days. An incomplete day would make Hugin think you burn less.</string>
     <string name="doubt_incomplete">No, leave it out</string>
@@ -145,7 +146,7 @@
     <string name="mark_incomplete">Not everything is logged</string>
     <string name="mark_incomplete_about">Hugin leaves this day out when it learns what you burn.</string>
     <string name="mark_fasted">Fasted</string>
-    <string name="mark_fasted_about">This day counts with 0 kcal. Without this, an empty day does not count.</string>
+    <string name="mark_fasted_about">You ate nothing, so the day counts with 0 kcal when Hugin learns what you burn. Otherwise it is left out.</string>
     <string name="step_less">%1$s: less</string>
     <string name="step_more">%1$s: more</string>
     <string name="food_previous_day">Previous day</string>

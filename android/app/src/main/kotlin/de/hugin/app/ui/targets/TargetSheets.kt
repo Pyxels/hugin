@@ -134,6 +134,7 @@ fun MacrosSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () 
         today,
         onClose,
         fields = { draft, onChange ->
+            About(stringResource(R.string.target_macros_about))
             Stepper(
                 R.string.target_protein,
                 stringResource(R.string.target_protein_value, draft.proteinPerKg.short()),

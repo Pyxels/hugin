@@ -213,7 +213,7 @@ private fun Targets(
         WeekBars(outlook)
         outlook.higherLimitText()?.let { About(it) }
     }
-    EditCard(stringResource(R.string.expenditure), onClick = { onOpen(Sheet.Expenditure) }) {
+    EditCard(stringResource(R.string.targets_burned), onClick = { onOpen(Sheet.Expenditure) }) {
         Text(
             stringResource(R.string.food_kcal, screen.expenditure.kcal),
             style = MaterialTheme.typography.headlineSmall,

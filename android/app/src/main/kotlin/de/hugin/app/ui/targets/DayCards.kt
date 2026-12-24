@@ -70,7 +70,10 @@ fun ProposalCard(core: Core, proposal: TargetProposal) {
             )
         }
         Answers(
-            stringResource(R.string.proposal_keep, proposal.kcalBefore.toDouble()),
+            stringResource(
+                if (proposal.isMean) R.string.proposal_keep_mean else R.string.proposal_keep,
+                proposal.kcalBefore.toDouble(),
+            ),
             onNo = { core.send { it.keepTarget(proposal.day) } },
             stringResource(R.string.proposal_accept),
             onYes = { core.send { it.acceptTarget(proposal.day) } },

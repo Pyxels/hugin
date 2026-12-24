@@ -85,7 +85,8 @@ pub enum Hold {
     NoWeight,
     /// Too few of the days count.
     FewDays { counted: u32, needed: u32 },
-    /// The food log and the weights do not go back far enough.
+    /// The food log and the weights do not go back far enough: `days` is the span from where both
+    /// have begun to the last weigh-in, whatever is logged in it.
     ShortWindow { days: u32, needed: u32 },
     /// Too few of the last 7 days count.
     FewRecentDays { counted: u32, needed: u32 },
