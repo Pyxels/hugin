@@ -10,7 +10,7 @@ The plan is seen before it is read: today's training on Today, the week as seven
 
 Training card, at the top of Today and on Health
 - Today's training with effort, size and note, or rest, done, race or no plan; the week in small columns and as a bar; the signal of the morning. On a bad morning it has Easier, Rest and Keep. A tap opens Training.
-- The green result of a morning check-in names today's training too.
+- The green result of a morning check-in names today's training too. It is one row, "Green, all values look normal"; amber and red show only the values that stand out, a tap the rest. Once done, only the training card carries the signal on Today; without a plan it is one row of its own.
 
 Training
 - The season strip opens Season. Arrows or swiping change the week.
@@ -25,7 +25,7 @@ Season
 
 Add and changes
 - "+" offers workout, race, time off and note on one screen. A change of several days shows before and after with Save, then Undo.
-- The coach's cards use the same picture of before and after.
+- The coach's cards use the same picture of before and after, under one sentence, with Accept and No directly below; the sums are behind "Details". What the picture cannot show stays a row, without striking through more than a word.
 
 Calories
 - Once, when 021 first has something to suggest, Today asks "Should calories follow training?". After a yes they follow within the limits of 021 without asking again; after a no it never asks again. The switch is on the targets screen. Today, Food and the day say "+350 kcal".
