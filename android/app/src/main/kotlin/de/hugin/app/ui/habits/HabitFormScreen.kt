@@ -252,6 +252,26 @@ private fun Form(
                 back,
             )
             HuginCard {
+                Field(
+                    name,
+                    stringResource(R.string.habit_name),
+                    onChange = {
+                        name = it
+                        error = null
+                    },
+                    KeyboardCapitalization.Sentences,
+                    isError = error is BridgeException.HabitNameMissing,
+                )
+                Label(stringResource(R.string.habit_icon))
+                IconPicker(
+                    icon,
+                    onPick = {
+                        icon = it
+                        isIconChosen = true
+                    },
+                )
+            }
+            HuginCard {
                 Label(stringResource(R.string.habit_source))
                 Caption(
                     stringResource(
@@ -344,26 +364,6 @@ private fun Form(
                         }
                     }
                 }
-            }
-            HuginCard {
-                Field(
-                    name,
-                    stringResource(R.string.habit_name),
-                    onChange = {
-                        name = it
-                        error = null
-                    },
-                    KeyboardCapitalization.Sentences,
-                    isError = error is BridgeException.HabitNameMissing,
-                )
-                Label(stringResource(R.string.habit_icon))
-                IconPicker(
-                    icon,
-                    onPick = {
-                        icon = it
-                        isIconChosen = true
-                    },
-                )
             }
             HuginCard {
                 Label(stringResource(R.string.habit_schedule))

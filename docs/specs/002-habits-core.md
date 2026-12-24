@@ -31,7 +31,7 @@ Habits screen
 - The strip shows a week, Monday to Sunday. Each day's ring is the share of its due or done habits that are done. Swiping shows earlier weeks, tapping a day shows its habits. The strip names the month, and the list its day unless that is today in the week shown.
 - Due and done habits come first, in order of creation, then the others under "Not due". These can be ticked too.
 - A row shows the amount or schedule, or that the day is skipped, and a progress bar for counted, timed and weekly habits.
-- "New habit" and edit open the same form. It is a full page and returns to the list. Archived habits are listed at the end of the screen; tapping one opens its form.
+- "New habit" and edit open the same form. It is a full page with name and icon, then what fills the habit with type and target, then the schedule, and returns to the list. Archived habits are listed at the end of the screen; tapping one opens its form.
 
 Today
 - The habits card lists the habits due or done today, with circles and "2 of 4". Without habits it offers to create one.
