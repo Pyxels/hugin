@@ -28,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -48,10 +47,10 @@ import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.ScreenOver
+import de.hugin.app.ui.components.ScrollToProblem
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.askingBack
 import de.hugin.app.ui.text
-import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.Food
@@ -362,12 +361,7 @@ private fun Form(
                 val problem =
                     if (missesValues) stringResource(R.string.food_values_missing)
                     else error?.text()
-                LaunchedEffect(problem) {
-                    if (problem == null) return@LaunchedEffect
-                    // Once the text is laid out: it pushes Save down.
-                    withFrameNanos {}
-                    scroll.animateScrollTo(scroll.maxValue, Motion.change())
-                }
+                ScrollToProblem(problem, scroll)
                 problem?.let {
                     ErrorText(it, Modifier.padding(horizontal = Space.tight))
                 }

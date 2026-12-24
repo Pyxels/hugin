@@ -34,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,12 +55,12 @@ import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.PillPicker
+import de.hugin.app.ui.components.ScrollToProblem
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.WeekdayPicker
 import de.hugin.app.ui.components.askingBack
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.IconSize
-import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
@@ -209,12 +208,7 @@ private fun Form(
     }
 
     val scroll = rememberScrollState()
-    LaunchedEffect(error) {
-        if (error == null) return@LaunchedEffect
-        // Once it is laid out: it would push the button off the screen.
-        withFrameNanos {}
-        scroll.animateScrollTo(scroll.maxValue, Motion.change())
-    }
+    ScrollToProblem(error, scroll)
 
     val input =
         listOf(

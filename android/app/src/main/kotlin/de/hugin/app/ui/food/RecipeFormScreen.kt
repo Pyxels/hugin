@@ -43,6 +43,7 @@ import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.PillPicker
+import de.hugin.app.ui.components.ScrollToProblem
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.askingBack
 import de.hugin.app.ui.text
@@ -216,6 +217,7 @@ private fun Form(
                 val problem =
                     if (missesPortions) stringResource(R.string.recipe_portions_missing)
                     else error?.text()
+                ScrollToProblem(problem, scroll)
                 problem?.let {
                     ErrorText(it, Modifier.padding(horizontal = Space.tight))
                 }

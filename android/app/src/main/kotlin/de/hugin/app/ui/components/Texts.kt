@@ -1,10 +1,14 @@
 package de.hugin.app.ui.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Palette
 
 /** Why a form or sheet was not saved, or a request failed, below what it is about. */
@@ -17,6 +21,19 @@ fun ErrorText(text: String, modifier: Modifier = Modifier, textAlign: TextAlign?
         textAlign = textAlign,
         style = MaterialTheme.typography.bodyMedium,
     )
+}
+
+/**
+ * Scrolls a form to its end for a new [problem], which would push the button there off the screen.
+ */
+@Composable
+fun ScrollToProblem(problem: Any?, scroll: ScrollState) {
+    LaunchedEffect(problem) {
+        if (problem == null) return@LaunchedEffect
+        // Once its text is laid out.
+        withFrameNanos {}
+        scroll.animateScrollTo(scroll.maxValue, Motion.change())
+    }
 }
 
 /** What a card, a field or a list is about, above it. */
