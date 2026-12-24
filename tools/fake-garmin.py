@@ -9,6 +9,7 @@ Point the app at it: sed -i -e 's#https://personal.connectapi.garmin.com#http://
 Keys:                whatever starts with "good" is accepted.
 Change how it acts:  curl localhost:8099/mode/<modes joined with +>, until the next change:
                      ok, reject (401), 429, 500 (empty, as behind a VPN), nosleep (500 for sleep),
+                     nodaily (500 for the daily summaries),
                      slow (8 s for each request but the sign-in), notuploaded (the watch last did yesterday at 17:00),
                      corrected (1,000 steps on the last four days, their activities take 5 minutes),
                      deleted (no activities on the last four days),
@@ -190,7 +191,8 @@ class Garmin(BaseHTTPRequestHandler):
             time.sleep(8)
         if "429" in modes:
             return self.reply(429)
-        if "500" in modes or ("nosleep" in modes and "/sleep/" in url.path):
+        failing = ("nosleep" in modes and "/sleep/" in url.path) or ("nodaily" in modes and "dailysummaries" in url.path)
+        if "500" in modes or failing:
             return self.reply(500)
         auth = self.headers.get("Authorization", "")
         if url.path.endswith("/personal-api-key/token"):
