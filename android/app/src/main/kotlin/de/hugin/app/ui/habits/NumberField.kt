@@ -48,6 +48,7 @@ fun NumberField(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     max: UInt? = null,
+    isError: Boolean = false,
 ) {
     val value = text.number()
     var field by remember { mutableStateOf(TextFieldValue(text)) }
@@ -101,6 +102,7 @@ fun NumberField(
                         )
                     }
                 },
+            isError = isError,
             singleLine = true,
             keyboardOptions =
                 KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),

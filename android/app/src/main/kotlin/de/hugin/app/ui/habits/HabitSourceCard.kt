@@ -60,7 +60,7 @@ enum class Filler(
     val number: HabitNumber? = null,
     val target: UInt = 0u,
 ) {
-    Hand(R.string.habit_source_hand, R.drawable.ic_habits, HabitIcon.CHECK),
+    Hand(R.string.habit_source_hand, R.drawable.ic_habits, HabitIcon.HEART),
     Steps(
         R.string.habit_source_steps,
         R.drawable.ic_steps,
@@ -192,6 +192,7 @@ private fun RowScope.SourceTile(filler: Filler, isSelected: Boolean, onPick: () 
 fun SourceFields(
     choice: SourceChoice,
     workoutTypes: List<WorkoutType>?,
+    isNumberWrong: Boolean,
     onChange: (SourceChoice) -> Unit,
 ) {
     val filler = choice.filler
@@ -219,6 +220,7 @@ fun SourceFields(
                     choice.minutes,
                     stringResource(R.string.habit_minutes_unit),
                     onChange = { onChange(choice.copy(minutes = it)) },
+                    isError = isNumberWrong,
                 )
             }
         }
@@ -238,6 +240,7 @@ fun SourceFields(
                     stringResource(R.string.habit_minutes_unit)
                 else null,
             onChange = { onChange(choice.copy(targets = choice.targets + (filler to it))) },
+            isError = isNumberWrong,
         )
     }
 }

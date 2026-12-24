@@ -9,7 +9,7 @@ A habit such as "8,000 steps" or "Go running" completes itself from the imported
 ## Behaviour
 
 Setting up
-- The habit form offers a source: by hand, steps, night's sleep, intensity minutes, floors or workout. Without a Garmin key, choosing one opens the Garmin settings; back with a key it is chosen, and what was typed is still there.
+- The habit form offers a source: by hand, steps, night's sleep, intensity minutes, floors or workout. All but by hand come from Garmin, and the form says so. Without a Garmin key, choosing one opens the Garmin settings; back with a key it is chosen, and what was typed is still there.
 - The source sets the type: steps, floors and intensity minutes are counted, sleep is timed, a workout is yes/no. Every schedule works. There is no play button.
 - Plus and minus go by 1,000 steps, 30 minutes of sleep, 10 intensity minutes, 1 floor and 10 minutes of a workout.
 - A workout has a type, from those already imported or "any", and an optional minimum duration one activity has to reach.

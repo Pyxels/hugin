@@ -270,7 +270,16 @@ impl Number {
     }
 
     pub(crate) fn check(self, value: u32) -> Result<u32, HabitError> {
-        in_range(value, self.limits())
+        let limits = self.limits();
+        match self {
+            Self::TimesAWeek | Self::EveryDays if !limits.contains(&value) => {
+                Err(HabitError::ScheduleOutOfRange {
+                    low: *limits.start(),
+                    high: *limits.end(),
+                })
+            }
+            _ => in_range(value, limits),
+        }
     }
 
     /// The highest one allowed.

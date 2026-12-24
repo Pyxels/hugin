@@ -1,6 +1,7 @@
 package de.hugin.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +32,7 @@ fun WeekdayPicker(
     selected: List<DayOfWeek>,
     onToggle: (DayOfWeek) -> Unit,
     isEnabled: (DayOfWeek) -> Boolean = { true },
+    isError: Boolean = false,
 ) {
     Row(Modifier.fillMaxWidth()) {
         DayOfWeek.entries.forEach { day ->
@@ -50,6 +52,10 @@ fun WeekdayPicker(
                         .background(
                             if (isSelected) Palette.accent else Palette.track,
                             CircleShape,
+                        )
+                        .then(
+                            if (isError) Modifier.border(Space.border, Palette.error, CircleShape)
+                            else Modifier
                         ),
                     contentAlignment = Alignment.Center,
                 ) {

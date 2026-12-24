@@ -524,6 +524,9 @@ impl From<HabitError> for BridgeError {
             HabitError::UnitMissing => Self::HabitUnitMissing,
             HabitError::NoWeekday => Self::HabitNoWeekday,
             HabitError::OutOfRange { low, high } => Self::HabitNumberOutOfRange { low, high },
+            HabitError::ScheduleOutOfRange { low, high } => {
+                Self::HabitScheduleOutOfRange { low, high }
+            }
             HabitError::FutureDay => Self::FutureDay,
         }
     }

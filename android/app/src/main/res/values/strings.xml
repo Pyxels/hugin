@@ -347,6 +347,8 @@
     <string name="habit_name">Name</string>
     <string name="habit_icon">Icon</string>
     <string name="habit_source">Filled by</string>
+    <string name="habit_source_garmin">All but By hand comes from Garmin.</string>
+    <string name="habit_source_needs_key">All but By hand comes from Garmin and needs a key.</string>
     <string name="habit_source_hand">By hand</string>
     <string name="habit_source_steps">Steps</string>
     <string name="habit_source_sleep">Sleep</string>
@@ -379,16 +381,16 @@
     <string name="habit_unit">Unit, such as pages</string>
     <string name="habit_schedule">Schedule</string>
     <string name="habit_schedule_daily">Daily</string>
-    <string name="habit_schedule_weekdays">Weekdays</string>
+    <string name="habit_schedule_weekdays">Chosen days</string>
     <string name="habit_schedule_times">Per week</string>
-    <string name="habit_schedule_interval">Interval</string>
+    <string name="habit_schedule_interval">Every few days</string>
     <string name="habit_times_unit">times a week</string>
     <string name="habit_interval_unit">days apart</string>
     <string name="habit_changes_from_today">A new source, type, target or schedule applies from today. Past days stay as they are.</string>
     <string name="habit_delete_question">Delete \u201c%1$s\u201d and its whole history?</string>
     <string name="habit_name_missing">Give the habit a name</string>
     <string name="habit_unit_missing">Enter a unit, such as pages</string>
-    <string name="habit_no_weekday">Choose at least one weekday</string>
+    <string name="habit_no_weekday">Choose at least one day</string>
     <string name="habit_out_of_range">Enter a number from %1$,d to %2$,d</string>
 
     <string name="settings">Settings</string>

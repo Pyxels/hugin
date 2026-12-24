@@ -106,6 +106,8 @@ pub enum HabitError {
     NoWeekday,
     #[error("the number is not between {low} and {high}")]
     OutOfRange { low: u32, high: u32 },
+    #[error("the number of the schedule is not between {low} and {high}")]
+    ScheduleOutOfRange { low: u32, high: u32 },
     #[error("a future day cannot be changed")]
     FutureDay,
 }

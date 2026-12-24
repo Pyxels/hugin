@@ -550,11 +550,16 @@ mod tests {
         for out_of_range in [
             draft(pages(0), Schedule::Daily),
             draft(Kind::Timed { minutes: 1441 }, Schedule::Daily),
+        ] {
+            let error = try_create(out_of_range);
+            assert!(matches!(error, HabitError::OutOfRange { .. }));
+        }
+        for out_of_range in [
             draft(Kind::YesNo, Schedule::TimesAWeek(8)),
             draft(Kind::YesNo, Schedule::EveryDays(1)),
         ] {
             let error = try_create(out_of_range);
-            assert!(matches!(error, HabitError::OutOfRange { .. }));
+            assert!(matches!(error, HabitError::ScheduleOutOfRange { .. }));
         }
 
         assert!(matches!(

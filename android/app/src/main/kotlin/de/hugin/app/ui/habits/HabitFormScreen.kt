@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +50,7 @@ import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.Appearing
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.ErrorText
@@ -59,6 +61,7 @@ import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.WeekdayPicker
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.IconSize
+import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
@@ -117,7 +120,7 @@ private fun Form(
 ) {
     val draft = habit?.draft
     var name by rememberSaveable { mutableStateOf(draft?.name.orEmpty()) }
-    var icon by rememberSaveable { mutableStateOf(draft?.icon ?: HabitIcon.CHECK) }
+    var icon by rememberSaveable { mutableStateOf(draft?.icon ?: Filler.Hand.habitIcon) }
     var isIconChosen by rememberSaveable { mutableStateOf(draft != null) }
 
     var choice by rememberSaveable { mutableStateOf(draft.sourceChoice()) }
@@ -148,6 +151,8 @@ private fun Form(
     }
 
     var error by remember { mutableStateOf<BridgeException?>(null) }
+    val isTargetWrong = error is BridgeException.HabitNumberOutOfRange
+    val isScheduleWrong = error is BridgeException.HabitScheduleOutOfRange
     var saving by remember { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -203,13 +208,21 @@ private fun Form(
         }
     }
 
+    val scroll = rememberScrollState()
+    LaunchedEffect(error) {
+        if (error == null) return@LaunchedEffect
+        // Once it is laid out: it would push the button off the screen.
+        withFrameNanos {}
+        scroll.animateScrollTo(scroll.maxValue, Motion.change())
+    }
+
     Scaffold { padding ->
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
                 .consumeWindowInsets(padding)
                 .imePadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(Space.screen),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
@@ -219,6 +232,12 @@ private fun Form(
             )
             HuginCard {
                 Label(stringResource(R.string.habit_source))
+                Caption(
+                    stringResource(
+                        if (hasGarminKey) R.string.habit_source_garmin
+                        else R.string.habit_source_needs_key
+                    )
+                )
                 Column {
                     SourcePicker(
                         choice.filler,
@@ -261,6 +280,7 @@ private fun Form(
                                                     target = it
                                                     error = null
                                                 },
+                                                isError = isTargetWrong,
                                             )
                                             Field(
                                                 unit,
@@ -270,6 +290,7 @@ private fun Form(
                                                     error = null
                                                 },
                                                 KeyboardCapitalization.None,
+                                                isError = error is BridgeException.HabitUnitMissing,
                                             )
                                         }
                                         Type.Timed -> {
@@ -282,6 +303,7 @@ private fun Form(
                                                     minutes = it
                                                     error = null
                                                 },
+                                                isError = isTargetWrong,
                                             )
                                         }
                                     }
@@ -291,6 +313,7 @@ private fun Form(
                             SourceFields(
                                 shown,
                                 workoutTypes,
+                                isTargetWrong,
                                 onChange = {
                                     choice = it
                                     error = null
@@ -310,6 +333,7 @@ private fun Form(
                         error = null
                     },
                     KeyboardCapitalization.Sentences,
+                    isError = error is BridgeException.HabitNameMissing,
                 )
                 Label(stringResource(R.string.habit_icon))
                 IconPicker(
@@ -347,6 +371,7 @@ private fun Form(
                                             if (it in weekdays) weekdays - it else weekdays + it
                                         error = null
                                     },
+                                    isError = error is BridgeException.HabitNoWeekday,
                                 )
                             Rhythm.TimesAWeek ->
                                 NumberField(
@@ -357,6 +382,7 @@ private fun Form(
                                         times = it
                                         error = null
                                     },
+                                    isError = isScheduleWrong,
                                 )
                             Rhythm.EveryDays ->
                                 NumberField(
@@ -367,6 +393,7 @@ private fun Form(
                                         interval = it
                                         error = null
                                     },
+                                    isError = isScheduleWrong,
                                 )
                         }
                     }
@@ -445,12 +472,14 @@ private fun Field(
     label: String,
     onChange: (String) -> Unit,
     capitalization: KeyboardCapitalization,
+    isError: Boolean,
 ) {
     OutlinedTextField(
         value,
         onChange,
         Modifier.fillMaxWidth(),
         label = { Text(label) },
+        isError = isError,
         singleLine = true,
         keyboardOptions =
             KeyboardOptions(capitalization = capitalization, imeAction = ImeAction.Done),
