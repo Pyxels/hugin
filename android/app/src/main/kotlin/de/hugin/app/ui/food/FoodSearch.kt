@@ -74,6 +74,7 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.FoodBase
 import de.hugin.bridge.FoundFood
 import de.hugin.bridge.Hugin
+import de.hugin.bridge.LastAmount
 import java.time.LocalDate
 
 /** The foods found by [text]. */
@@ -171,7 +172,7 @@ fun FoodSearch(
 
 /** What Plus does: logs the last amount of [food], or lets [onAsk] ask for one. */
 fun FoodLogger.add(food: FoundFood, meal: MealOnDay, today: LocalDate, onAsk: () -> Unit) {
-    val last = food.last
+    val last = food.last?.amount
     when {
         isSettling -> {}
         last == null -> onAsk()
@@ -349,7 +350,10 @@ fun ListTitle(text: String) {
     }
 }
 
-/** [onAdd] is for the Plus, which is only there with it. */
+/**
+ * [onAdd] is for the Plus, which is only there with it. The row then shows what that logs, if it
+ * does not have to ask.
+ */
 @Composable
 fun FoodRow(
     food: FoundFood,
@@ -358,6 +362,7 @@ fun FoodRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val last = food.last?.takeIf { onAdd != null }
     Row(
         modifier
             .fillMaxWidth()
@@ -371,7 +376,7 @@ fun FoodRow(
         Column(Modifier.weight(1f)) {
             Text(food.name, style = MaterialTheme.typography.bodyLarge)
             Text(
-                food.source(),
+                food.about(last),
                 color = Palette.muted,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -382,7 +387,7 @@ fun FoodRow(
             )
         }
         Text(
-            stringResource(R.string.food_kcal, food.kcal),
+            stringResource(R.string.food_kcal, last?.kcal ?: food.kcal),
             style = MaterialTheme.typography.labelLarge,
         )
         if (onAdd == null) return@Row
@@ -401,16 +406,14 @@ fun FoodRow(
     }
 }
 
-/** BLS · per 100 g · last 60 g. The last amount is what Plus logs. */
+/** Where the food is from and what the kcal are for: BLS · last 60 g, else BLS · per 100 g */
 @Composable
-private fun FoundFood.source(): String {
+private fun FoundFood.about(last: LastAmount?): String {
     val from = sourceText(isOwn, isRecipe, isProduct, isEstimate)
-    val per = stringResource(if (base == FoodBase.PORTION) base.unit else base.label)
-    val last = last ?: return stringResource(R.string.food_source, from, per)
-    return stringResource(
-        R.string.food_source_last,
-        from,
-        per,
-        LocalResources.current.amount(id, base, last),
-    )
+    if (last == null) {
+        val per = stringResource(if (base == FoodBase.PORTION) base.unit else base.label)
+        return stringResource(R.string.food_source, from, per)
+    }
+    val amount = LocalResources.current.amount(id, base, last.amount)
+    return stringResource(R.string.food_source_last, from, amount)
 }

@@ -110,10 +110,17 @@ pub struct FoundFood {
     pub is_estimate: bool,
     pub name: String,
     pub base: FoodBase,
+    /// For 100 g, 100 ml or one portion.
     pub kcal: f64,
     pub shares: MacroShares,
     /// What Plus logs. None if it has to ask for the amount.
-    pub last: Option<FoodAmount>,
+    pub last: Option<LastAmount>,
+}
+
+#[derive(uniffi::Record)]
+pub struct LastAmount {
+    pub amount: FoodAmount,
+    pub kcal: f64,
 }
 
 /// What the amount sheet of a food opens with.
@@ -519,6 +526,11 @@ impl From<food::Sheet> for FoodSheet {
 
 impl From<search::Found> for FoundFood {
     fn from(found: search::Found) -> Self {
+        let kcal = found.last_kcal();
+        let last = found.last.zip(kcal).map(|(amount, kcal)| LastAmount {
+            amount: amount.into(),
+            kcal,
+        });
         let food = found.food;
         Self {
             is_own: matches!(food.id, FoodId::Own(_)),
@@ -530,7 +542,7 @@ impl From<search::Found> for FoundFood {
             base: food.base.into(),
             kcal: food.values.kcal,
             shares: food.values.shares().into(),
-            last: found.last.map(Into::into),
+            last,
         }
     }
 }

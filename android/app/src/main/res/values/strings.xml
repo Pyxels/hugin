@@ -168,7 +168,7 @@
     <string name="food_none_recent">Foods you log are listed here. Search for the first one.</string>
     <string name="food_none_found">No food found. Try another word, or enter it as an own food.</string>
     <string name="food_source">%1$s \u00b7 per %2$s</string>
-    <string name="food_source_last">%1$s \u00b7 per %2$s \u00b7 last %3$s</string>
+    <string name="food_source_last">%1$s \u00b7 last %2$s</string>
     <string name="food_source_bls">BLS</string>
     <string name="food_source_products">Open Food Facts</string>
     <string name="food_source_estimate">Estimated by Claude</string>

@@ -20,6 +20,14 @@ pub struct Found {
     pub last: Option<Amount>,
 }
 
+impl Found {
+    /// What the last amount holds with the values of the food as they are now.
+    pub fn last_kcal(&self) -> Option<f64> {
+        let last = self.last.as_ref()?;
+        Some(self.food.values_of(last).kcal)
+    }
+}
+
 /// The foods that match `text`, the best first; without a text, the ones logged last.
 pub fn search(store: &Store, text: &str) -> Result<Vec<Found>, FoodError> {
     find(store, text, recipe::all(store.conn())?)
