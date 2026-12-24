@@ -14,7 +14,7 @@ Personal dashboard for one person on one Android phone: Garmin health data, calo
 ## Rules
 
 - Tooling comes from the flake dev shell (direnv, or `nix develop -c <command>`). A missing tool goes into `nix/devshell.nix`, never installed globally.
-- `just check` is the gate before every commit and in CI. While working, run `cargo` and `gradle` directly for the part you touch.
+- `just check` is the gate before every commit and in CI. Never run it in the middle of a rebase: it adds files to the index. While working, run `cargo` and `gradle` directly for the part you touch.
 - Commits are Conventional Commits with a scope and a body: `type(scope): summary`, a blank line, then a short body saying what changed and why. No one-liners, whatever a global rule says.
 - Commit messages and PR descriptions never mention a Claude session: no session link, no `Claude-Session:` trailer, no `Co-Authored-By`.
 - One change per branch, landed by a squashed PR. Never commit to `master`. Push to `master` only when the user asks for exactly that; one request covers one push, and subagents never do it. The PR title is the Conventional Commit that lands, its description the body; release-please turns them into versions and `CHANGELOG.md`.
