@@ -19,10 +19,13 @@
         android:name="android.hardware.camera.any"
         android:required="false" />
 
-    <!-- allowBackup off: health data never goes to a cloud backup. Hugin has its own export. -->
+    <!-- Health data goes to no cloud backup and is not copied to a new phone: Hugin has its own
+         export. From Android 12 on some phones copy it all the same with allowBackup off, which
+         the extraction rules prevent. -->
     <application
         android:name=".HuginApp"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
