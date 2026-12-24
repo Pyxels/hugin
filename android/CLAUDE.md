@@ -5,6 +5,8 @@
 - The bindings (`de.hugin.bridge`) are generated on every build. Never edit or commit them.
 - Every UI string is a string resource; one with a counted word is a plural, or lint fails. It takes any `%d` before a word for one: shorten units ("h", "min") or use `%.0f`, and `%s` in "2 of 7 days". Colours, type and spacing come from `ui/theme`, never raw values in a screen.
 - Look in `ui/components` before writing a helper: `askingBack` for input that Back would lose, `AskingSheet` for a sheet with input (compose a dialog after the sheet it lies over), `Appearing` and `MovingRows` for what comes and goes, `CardsBelow` against taps on what moved.
+- A write that may ask a question back has written nothing yet: guard the input until it is done.
+- `gradle lintDebug` in `android/` shows what fails in `just check` beyond the compiler.
 - Screens follow `docs/design/`. A screen without a design is derived from the designed ones.
 - A receiver reads `intent.action`, or lint fails.
 - No DI framework, no Google Play Services.
