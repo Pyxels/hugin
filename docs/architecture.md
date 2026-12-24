@@ -4,7 +4,7 @@
 
 - `crates/store`: the SQLite connection, the migration runner, the end of an evening (4:00) and the tables modules publish to.
 - `crates/garmin`, `crates/nutrition`, `crates/habits`, `crates/checkins`, `crates/training`: one crate per module with its tables, logic and, where needed, network client.
-- `crates/coach`: the conversations with the coach, what goes with a question, its instructions (`instructions.txt`) and the page about the user.
+- `crates/coach`: the conversations with the coach, what goes with a question, its instructions (`instructions.txt`), the page about the user and the cards with proposed changes.
 - `crates/backup`: export, import, undo and the reminder, for the whole database whatever modules it has.
 - `crates/bridge`: the UniFFI bridge (`Hugin` object), the only crate Kotlin sees.
 - `crates/bindgen`: generates the Kotlin bindings. Not part of the app.
@@ -68,6 +68,8 @@ A request carries the photo or text and Hugin's question, or what the coach send
 The client is in `nutrition`. `coach` depends on no other module: `bridge` turns what they return into its facts (`coach_facts.rs`) and passes it functions that send a request and look up a period.
 
 A conversation is stored exactly as it was sent and answered, and only grows, with the instructions, tools and schema it began with: Claude rejects its own thinking after any other history. New instructions are for new conversations. A question is stored first, then `answer_coach_question` puts the data together, asks without locking the store and stores the whole answer. All that the user sees of it comes in one structured message; a proposal that does not fit is sent back once. Cancelling holds from the start, also while the data is put together: then nothing is sent. A request that is already running ends by itself and is paid, only its answer is dropped. `Coach` in the app knows only which questions are under way, for the chat to be left meanwhile.
+
+A card holds Claude's changes as it worded them. `training::propose` and `nutrition::aim` read, check and make them with the functions that the user's own changes go through; `coach_cards.rs` in `bridge` picks the module. They are tried in a transaction that is undone, for the answer and each time the card is shown, so it always says what would change now. `basis` is what it changes as it was: once that differs, the card is outdated. Accepting makes the changes only if they still are what the user saw, and stores the rows before and after as `undo`; taking back needs them unchanged since. `Store::transaction` nests, so functions that have one of their own can be tried and combined.
 
 ## A new module
 

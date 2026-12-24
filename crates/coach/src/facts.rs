@@ -2,7 +2,7 @@
 //! names a place or a food. Times are in minutes, distances and climbing in metres.
 
 use hugin_store::{Store, metric};
-use jiff::civil::{Date, DateTime};
+use jiff::civil::{Date, DateTime, Weekday};
 
 use crate::CoachError;
 
@@ -14,6 +14,8 @@ pub struct Facts {
     /// today.
     pub past: Past,
     pub dates: Vec<KeyDate>,
+    /// Those that weeks can be filled from.
+    pub typical_weeks: Vec<TypicalWeek>,
     /// None if the plan does not have this week.
     pub adapting: Option<Adapting>,
     pub load: Option<Load>,
@@ -37,6 +39,8 @@ pub struct WeekFacts {
     pub note: Option<String>,
     pub is_key: bool,
     pub is_lighter: bool,
+    /// The name of the one it is filled from.
+    pub typical_week: Option<String>,
     /// None outside the plan.
     pub totals: Option<Totals>,
     /// None if nothing is known of the week.
@@ -155,8 +159,28 @@ pub struct Workout {
     pub note: Option<String>,
     /// Hard and the sizes as it was planned, if it was adapted or made easier since.
     pub planned: Option<(bool, Sizes)>,
+    /// Whether filling its week leaves it as it is.
+    pub is_by_hand: bool,
     /// None for a rest.
     pub outcome: Option<Outcome>,
+}
+
+#[derive(Debug, Clone)]
+pub struct TypicalWeek {
+    pub name: String,
+    /// In order.
+    pub workouts: Vec<TypicalWorkout>,
+}
+
+#[derive(Debug, Clone)]
+pub struct TypicalWorkout {
+    pub weekday: Weekday,
+    pub kind: Kind,
+    pub is_hard: bool,
+    /// It takes the longest day of the week.
+    pub is_long: bool,
+    pub sizes: Sizes,
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone)]

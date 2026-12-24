@@ -626,6 +626,7 @@
     <string name="coach_question_empty">Write a question first.</string>
     <string name="coach_conversation_deleted">This conversation was deleted.</string>
     <string name="coach_about_too_long">The page about you is too long. Characters allowed: %1$,d.</string>
+    <string name="coach_card_outdated">What this card changes is different by now. Nothing was changed.</string>
     <string name="coach_proposal_outdated">The page about you has changed, so this line no longer fits.</string>
 
     <string name="photo_take">Take the photo</string>

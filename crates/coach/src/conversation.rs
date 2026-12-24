@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::about::{self, Proposal};
 use crate::ask::{Answer, Asked, INSTRUCTIONS};
+use crate::card::{self, Card};
 use crate::tool::{self, Period};
 use crate::{CoachError, answer, moment};
 
@@ -51,6 +52,7 @@ pub enum State {
         /// The older days Claude looked at.
         looked_up: Vec<Period>,
         proposals: Vec<Proposal>,
+        cards: Vec<Card>,
     },
 }
 
@@ -119,6 +121,7 @@ pub fn conversation(store: &Store, id: &str) -> Result<Option<Conversation>, Coa
                     .map(|(from, to)| Period { from, to })
                     .collect(),
                 proposals: about::of_question(store, &exchange.id)?,
+                cards: card::of_question(store, &exchange.id)?,
             };
         }
         exchanges.push(exchange);
@@ -389,6 +392,7 @@ pub fn finish(
         return Ok(());
     };
     about::add(store, new_id, now, &asked.attempt.question, &answer.lines)?;
+    card::add(store, new_id, now, &asked.attempt.question, &answer.cards)?;
     if let Some(week) = review {
         moment::settle(store, week)?;
     }

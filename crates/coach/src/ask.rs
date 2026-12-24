@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::about::{self, Line};
 use crate::answer::{self, Reply};
+use crate::card::{self, Change, Checked, Draft, MOST_CARDS, New, Verdict};
 use crate::facts::{Facts, Past, Watch};
 use crate::text::{self, Section};
 use crate::tool::{self, Period};
@@ -62,6 +63,7 @@ pub struct Answer {
     pub(crate) messages: Vec<Value>,
     pub(crate) looked_up: Vec<Period>,
     pub(crate) lines: Vec<Line>,
+    pub(crate) cards: Vec<New>,
 }
 
 /// Why there is no answer. `Other` is what a parameter of [`ask`] failed with.
@@ -75,11 +77,13 @@ pub enum Failure<E> {
     Other(E),
 }
 
-/// Puts together what is sent for the question of `attempt`. None if nobody waits for it any more.
+/// Puts together what is sent for the question of `attempt`. `outdated` are the ids of open cards
+/// that no longer fit. None if nobody waits for it any more.
 pub fn prepare(
     store: &Store,
     attempt: &Attempt,
     facts: &Facts,
+    outdated: &[String],
 ) -> Result<Option<Asked>, CoachError> {
     let Some(open) = conversation::open(store, attempt)? else {
         return Ok(None);
@@ -87,7 +91,9 @@ pub fn prepare(
     let about = about::about(store)?;
     let watch = Watch::of(store, &facts.past.days)?;
     let mut sections = text::sections(facts, &about, &watch);
-    sections.extend(decided(store, &attempt.conversation)?);
+    let answered = conversation::answered(store, &attempt.conversation)?;
+    sections.extend(decided_lines(store, &answered)?);
+    sections.extend(decided_cards(store, &answered, outdated)?);
     let history = open.history;
     let is_new = |section: &&Section| latest(&history, section.heading) != Some(section.text());
     let changed = sections.iter().filter(is_new).map(Section::text);
@@ -126,10 +132,10 @@ fn latest(history: &[Value], heading: &str) -> Option<String> {
 }
 
 /// What became of the lines proposed in this conversation.
-fn decided(store: &Store, conversation: &str) -> Result<Option<Section>, CoachError> {
+fn decided_lines(store: &Store, answered: &[String]) -> Result<Option<Section>, CoachError> {
     let mut lines = Vec::new();
-    for question in conversation::answered(store, conversation)? {
-        for proposal in about::of_question(store, &question)? {
+    for question in answered {
+        for proposal in about::of_question(store, question)? {
             let decision = match proposal.decision {
                 about::Decision::Accepted => "accepted",
                 about::Decision::Declined => "declined, do not propose it again",
@@ -140,6 +146,36 @@ fn decided(store: &Store, conversation: &str) -> Result<Option<Section>, CoachEr
     }
     let section = Section::new("Your proposals for the page about the person", lines);
     Ok((!section.is_empty()).then_some(section))
+}
+
+/// What became of the cards of this conversation.
+fn decided_cards(
+    store: &Store,
+    answered: &[String],
+    outdated: &[String],
+) -> Result<Option<Section>, CoachError> {
+    let mut lines = Vec::new();
+    for question in answered {
+        for card in card::of_question(store, question)? {
+            let verdict = match card.verdict {
+                Verdict::Accepted { .. } => "accepted, the changes are made",
+                Verdict::Declined => "declined, do not propose it again",
+                Verdict::TakenBack => {
+                    "accepted and then taken back, the plan is as before; do not propose it again"
+                }
+                Verdict::Open if outdated.contains(&card.id) => {
+                    "not decided, and no longer possible, for something was changed since"
+                }
+                Verdict::Open => "not decided, the person can still accept it",
+            };
+            lines.push(format!("- \"{}\": {verdict}", card.reason));
+        }
+    }
+    if lines.is_empty() {
+        return Ok(None);
+    }
+    lines.push("The person never saw any other card.".to_owned());
+    Ok(Some(Section::new("Your cards, by their reason", lines)))
 }
 
 impl Asked {
@@ -184,18 +220,58 @@ impl Asked {
     }
 }
 
+/// The cards that keep the rules, and what is wrong with the others.
+fn checked_cards<E>(
+    drafts: Vec<Draft>,
+    check: &mut impl FnMut(&[Change]) -> Result<Result<Checked, String>, E>,
+) -> Result<(Vec<New>, Vec<String>), E> {
+    let (mut cards, mut wrong) = (Vec::new(), Vec::new());
+    for draft in drafts {
+        let result = match draft.problem() {
+            Some(problem) => Err(problem),
+            None if cards.len() == MOST_CARDS => {
+                Err(format!("an answer has at most {MOST_CARDS} cards"))
+            }
+            None => check(&draft.changes)?,
+        };
+        match result {
+            Ok(checked) => cards.push(New { draft, checked }),
+            Err(problem) => wrong.push(format!("- \"{}\": {problem}", draft.reason.trim())),
+        }
+    }
+    Ok((cards, wrong))
+}
+
+/// Sent back for the parts of an answer that do not fit.
+fn correction(wrong_lines: &[String], wrong_cards: &[String]) -> String {
+    let mut parts = Vec::new();
+    for (name, wrong) in [("page_lines", wrong_lines), ("cards", wrong_cards)] {
+        if !wrong.is_empty() {
+            parts.push(format!("These {name} are wrong:\n{}", wrong.join("\n")));
+        }
+    }
+    format!(
+        "Hugin has not shown this answer.\n{}\nSend the whole answer again with everything that was \
+         right, and the wrong ones corrected or left out. Its text has to fit the cards it then has. \
+         The person sees only that one, so do not mention this.",
+        parts.join("\n")
+    )
+}
+
 /// Asks until there is an answer. `send` returns Claude's message to a request, `look_up` what
-/// Hugin has of a period in words, as [`look_up`] makes them, and `is_wanted` whether to go on.
+/// Hugin has of a period in words, as [`look_up`] makes them, `check` what the changes of a card lead
+/// to or what is wrong with them, and `is_wanted` whether to go on.
 pub fn ask<E>(
     asked: &Asked,
     mut send: impl FnMut(Value) -> Result<Value, E>,
     mut look_up: impl FnMut(Period) -> Result<String, E>,
+    mut check: impl FnMut(&[Change]) -> Result<Result<Checked, String>, E>,
     mut is_wanted: impl FnMut() -> Result<bool, E>,
 ) -> Result<Answer, Failure<E>> {
     let mut messages = vec![asked.turn.clone()];
     let mut looked_up = Vec::new();
     let mut was_malformed = false;
-    // A good answer with a wrong line, which holds if Claude cannot correct it.
+    // A good answer with a wrong part, which holds if Claude cannot correct it.
     let mut fallback: Option<Answer> = None;
     for _ in 0..MOST_REQUESTS {
         if !is_wanted().map_err(Failure::Other)? {
@@ -209,25 +285,24 @@ pub fn ask<E>(
         // Unchanged: a thinking block is only valid as it came.
         let turn = json!({"role": "assistant", "content": message["content"]});
         let failure = match reply {
-            Reply::Whole { text, lines } => {
+            Reply::Whole { text, lines, cards } => {
                 messages.push(turn);
-                let (lines, wrong) = asked.checked(lines);
+                let (lines, wrong_lines) = asked.checked(lines);
+                let (cards, wrong_cards) =
+                    checked_cards(cards, &mut check).map_err(Failure::Other)?;
                 let answer = Answer {
                     text,
                     messages: messages.clone(),
                     looked_up: looked_up.clone(),
                     lines,
+                    cards,
                 };
-                if wrong.is_empty() || fallback.is_some() {
+                let is_right = wrong_lines.is_empty() && wrong_cards.is_empty();
+                if is_right || fallback.is_some() {
                     return Ok(answer);
                 }
                 fallback = Some(answer);
-                let problem = format!(
-                    "Hugin has not shown this answer, for these page_lines are wrong:\n{}\nSend the \
-                     whole answer again, with right lines or none. The person sees only that one, so \
-                     do not mention this.",
-                    wrong.join("\n")
-                );
+                let problem = correction(&wrong_lines, &wrong_cards);
                 messages.push(json!({
                     "role": "user",
                     "content": [{"type": "text", "text": problem}],

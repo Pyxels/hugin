@@ -20,6 +20,7 @@ pub(crate) fn facts(hugin: &Hugin, now: DateTime) -> Result<coach::Facts, Bridge
     let today = now.date();
     let from = coach::first_day(today);
     let adapting = adapting(&hugin.store(), today)?;
+    let typical = training::typical_weeks(&hugin.store())?;
     let plan = training::overview(&hugin.store(), today)?.items;
     let last_week = plan.iter().rev().find_map(|item| match item {
         training::Item::Week(week) => Some(week.monday),
@@ -36,6 +37,7 @@ pub(crate) fn facts(hugin: &Hugin, now: DateTime) -> Result<coach::Facts, Bridge
         now,
         past,
         dates: dates.collect(),
+        typical_weeks: typical.into_iter().map(typical_week).collect(),
         adapting,
         load: load.map(self::load),
         goal: goal.map(|screen| coach::Goal {
@@ -63,10 +65,11 @@ pub(crate) fn past(
     drop(hugin.adapted(today)?);
     let weeks_to = last_week.map_or(to, |last| last.max(to));
     let monday = i32::from(from.weekday().to_monday_zero_offset());
+    let by_hand = training::set_by_hand(&hugin.store())?;
     let mondays = from.saturating_sub(monday.days()).series(7.days());
     let weeks = mondays
         .take_while(|monday| *monday <= weeks_to)
-        .map(|monday| week(&hugin.store(), monday, today));
+        .map(|monday| week(&hugin.store(), monday, today, &by_hand));
     let weeks = weeks.collect::<Result<_, _>>()?;
     let habits = habits::records(&hugin.store(), from..=to, today)?;
     let days = habits
@@ -141,12 +144,19 @@ fn hold_back(reason: training::HoldBack) -> coach::HoldBack {
     }
 }
 
-fn week(store: &Store, monday: Date, today: Date) -> Result<coach::WeekFacts, BridgeError> {
+fn week(
+    store: &Store,
+    monday: Date,
+    today: Date,
+    by_hand: &[String],
+) -> Result<coach::WeekFacts, BridgeError> {
     let page = training::week(store, monday, today)?;
     let actual = training::week_actual(store, monday, today)?;
-    let draft = match page.state {
-        training::WeekState::InPlan { week, .. } => week,
-        _ => training::WeekDraft::default(),
+    let (draft, typical_week) = match page.state {
+        training::WeekState::InPlan {
+            week, filled_from, ..
+        } => (week, filled_from),
+        _ => Default::default(),
     };
     let (workouts, extra): (Vec<_>, Vec<_>) = actual
         .days
@@ -159,6 +169,7 @@ fn week(store: &Store, monday: Date, today: Date) -> Result<coach::WeekFacts, Br
         note: draft.note,
         is_key: draft.is_key,
         is_lighter: draft.is_lighter,
+        typical_week,
         totals: actual.totals.map(|totals| coach::Totals {
             is_known: totals.is_known,
             minutes: progress(totals.minutes),
@@ -177,7 +188,11 @@ fn week(store: &Store, monday: Date, today: Date) -> Result<coach::WeekFacts, Br
             hard: share.hard.share * 100.0,
         }),
         hints: page.hints.into_iter().map(hint).collect(),
-        workouts: workouts.into_iter().flatten().map(workout).collect(),
+        workouts: workouts
+            .into_iter()
+            .flatten()
+            .map(|actual| workout(actual, by_hand))
+            .collect(),
         extra: extra.into_iter().flatten().map(activity).collect(),
     })
 }
@@ -266,6 +281,27 @@ fn key_date(date: training::DateDraft) -> coach::KeyDate {
     }
 }
 
+fn typical_week(week: training::TypicalWeek) -> coach::TypicalWeek {
+    let workouts = week.draft.workouts.into_iter();
+    coach::TypicalWeek {
+        name: week.draft.name,
+        workouts: workouts
+            .map(|workout| coach::TypicalWorkout {
+                weekday: workout.weekday,
+                kind: kind(workout.kind),
+                is_hard: workout.is_hard,
+                is_long: workout.is_long,
+                sizes: coach::Sizes {
+                    minutes: workout.minutes,
+                    distance: workout.distance,
+                    climb: workout.climb,
+                },
+                note: workout.note,
+            })
+            .collect(),
+    }
+}
+
 fn progress(progress: training::Progress) -> coach::Progress {
     coach::Progress {
         target: progress.target,
@@ -284,14 +320,17 @@ fn hint(hint: training::Hint) -> coach::Hint {
     }
 }
 
-fn workout(actual: training::WorkoutActual) -> coach::Workout {
-    let training::Workout { draft, planned, .. } = actual.workout;
+fn workout(actual: training::WorkoutActual, by_hand: &[String]) -> coach::Workout {
+    let training::Workout {
+        id, draft, planned, ..
+    } = actual.workout;
     coach::Workout {
         day: draft.day,
         kind: kind(draft.kind),
         is_hard: draft.is_hard,
         sizes: sizes(&draft),
         planned: planned.map(|planned| (planned.is_hard, sizes(&planned))),
+        is_by_hand: by_hand.contains(&id),
         note: draft.note,
         outcome: actual.outcome.map(outcome),
     }

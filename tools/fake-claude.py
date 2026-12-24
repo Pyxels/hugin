@@ -8,6 +8,10 @@ Change how it acts:  curl localhost:8098/mode/<modes joined with +>, until the n
                      ok (a short answer), long (200 words), lookup (asks for last October first),
                      propose (a line to add), replace (the first line of the page about the user),
                      wrong (a line that replaces none, corrected when Hugin sends it back),
+                     week (a card: other hours next week), move (two workouts of the weeks ahead change
+                     places), date (a new race), goal (hold the weight, or lose some if it is held),
+                     many (a card of eight changes, with a new typical week and a workout less),
+                     broken (a card for a week that is over, a good one when Hugin sends it back),
                      grow (an answer after which the conversation is long),
                      refuse, cutoff, schema and empty (an unusable answer, each asked for twice),
                      retention (Opus is not allowed, Sonnet is), reject (401), credit, model (404),
@@ -16,9 +20,10 @@ It prints every request without its key and content. Labels and meals get no usa
 """
 
 import json
+import re
 import sys
 import time
-from datetime import date
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PAGE = "# Page about the person\n"
@@ -55,6 +60,74 @@ def page(request):
     return texts[-1].removeprefix(PAGE).splitlines() if texts else []
 
 
+def is_sent_back(request, part):
+    return f"These {part} are wrong" in request["messages"][-1]["content"][-1].get("text", "")
+
+
+def section(request, heading):
+    """The lines of a section as it was last sent."""
+    texts = [b["text"] for b in blocks(request) if b.get("text", "").startswith(f"# {heading}\n")]
+    return texts[-1].splitlines()[1:] if texts else []
+
+
+def change(item, action, values, day="", name=""):
+    values = [{"field": field, "value": str(value)} for field, value in values.items()]
+    return {"item": item, "action": action, "day": str(day), "name": name, "number": 1, "values": values}
+
+
+def days_ahead(request):
+    """The days with a workout in the weeks ahead."""
+    days = []
+    for line in section(request, "Weeks ahead"):
+        if line.startswith("## Week from"):
+            monday = datetime.strptime(re.search(r"\d+ \w+ \d+", line)[0], "%d %b %Y").date()
+        elif found := re.match(r"- (\w{3}) \d+ \w+ ", line):
+            weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].index(found[1])
+            days.append(monday + timedelta(weekday))
+    return sorted(set(days))
+
+
+def moved(request):
+    """The first two days with a workout change places."""
+    one, other = days_ahead(request)[:2]
+    return [change("workout", "change", {"day": a}, b) for a, b in [(one, other), (other, one)]]
+
+
+def many(request):
+    """A workout goes, one gets a note and one is new, with a key date and a typical week."""
+    gone, noted, fuller = days_ahead(request)[1:4]
+    yield change("workout", "delete", {}, gone)
+    yield change("workout", "change", {"note": "Only if the knee is fine"}, noted)
+    yield change("workout", "add", {"kind": "bike", "minutes": 45}, fuller)
+    yield change("key_date", "add", {"kind": "note"}, date.today() + timedelta(24), "Visit from Ada")
+    yield change("typical_workout", "add", {"kind": "run", "minutes": 30, "km": 5}, "Tuesday", "Short")
+    yield change("typical_workout", "add", {"kind": "strength", "minutes": 30}, "Thursday", "Short")
+    yield change("typical_workout", "add", {"kind": "hike", "long": "true", "minutes": 90, "km": 7}, "Sunday", "Short")
+
+
+def cards(request):
+    """What the answer proposes for the plan and the calorie goal."""
+    monday = date.today() - timedelta(date.today().weekday())
+    shorter = change("week", "change", {"minutes": 200 + int(time.time()) % 100}, monday + timedelta(7))
+    if "week" in modes:
+        yield {"reason": "You said that you have less time next week.", "changes": [shorter]}
+    if "move" in modes:
+        yield {"reason": "Then the hard one comes after a rest.", "changes": moved(request)}
+    if "date" in modes:
+        race = change("key_date", "add", {"kind": "race"}, date.today() + timedelta(24), "Fun Run")
+        yield {"reason": "You want to run this race.", "changes": [race]}
+    if "goal" in modes:
+        is_held = any("hold the weight" in line for line in section(request, "Weight and calorie goal"))
+        goal = change("calorie_goal", "change", {"weekly_percent": -0.25 if is_held else 0})
+        yield {"reason": "Your training needs the energy.", "changes": [goal]}
+    if "many" in modes:
+        yield {"reason": "You asked for easier weeks until the race.", "changes": [shorter, *many(request)]}
+    if "broken" in modes:
+        over = change("week", "change", {"minutes": 60}, monday - timedelta(7))
+        fixed = is_sent_back(request, "cards")
+        yield {"reason": "It was too much.", "changes": [shorter if fixed else over]}
+
+
 def lines(request):
     """What the answer proposes for the page about the user."""
     now = time.strftime("%T")
@@ -63,8 +136,7 @@ def lines(request):
     if "replace" in modes:
         yield {"line": f"The knee is fine again ({now}).", "replaces": page(request)[0]}
     if "wrong" in modes:
-        is_sent_back = "page_lines are wrong" in request["messages"][-1]["content"][-1].get("text", "")
-        replaces = None if is_sent_back else "No such line"
+        replaces = None if is_sent_back(request, "page_lines") else "No such line"
         yield {"line": f"Likes hills ({now}).", "replaces": replaces}
 
 
@@ -83,7 +155,11 @@ def answer(request):
         year = date.today().year - (date.today().month < 11)
         period = {"from": f"{year}-10-01", "to": f"{year}-10-31"}
         return "tool_use", [{"type": "tool_use", "id": "call", "name": "look_up_period", "input": period}]
-    said = {"answer": LONG if "long" in modes else SHORT, "page_lines": list(lines(request))}
+    said = {
+        "answer": LONG if "long" in modes else SHORT,
+        "cards": list(cards(request)),
+        "page_lines": list(lines(request)),
+    }
     return "end_turn", [
         {"type": "thinking", "thinking": "", "signature": "x" * (200_000 if "grow" in modes else 100)},
         {"type": "text", "text": json.dumps(said)},

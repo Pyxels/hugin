@@ -12,6 +12,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::claude::{ClaudeModel, failed};
+use crate::coach_cards::{self, CoachCard};
 use crate::{BridgeError, Hugin, coach_facts, now};
 
 /// How long one request may take in all, for Claude thinks before it answers and sends nothing
@@ -80,6 +81,7 @@ pub enum CoachExchangeState {
         text: String,
         looked_up: Vec<CoachPeriod>,
         proposals: Vec<CoachAboutProposal>,
+        cards: Vec<CoachCard>,
     },
 }
 
@@ -173,9 +175,18 @@ impl Hugin {
         Ok(coach::to_open(&self.store(), crate::now(), review)?)
     }
 
-    /// None once it is deleted.
-    pub fn coach_conversation(&self, id: String) -> Result<Option<CoachConversation>, BridgeError> {
-        Ok(coach::conversation(&self.store(), &id)?.map(Into::into))
+    /// With its cards as they fit the plan at `now`. None once it is deleted.
+    pub fn coach_conversation(
+        &self,
+        id: String,
+        now: DateTime,
+    ) -> Result<Option<CoachConversation>, BridgeError> {
+        let today = now.date();
+        let store = self.adapted(today)?;
+        let conversation = coach::conversation(&store, &id)?;
+        conversation
+            .map(|conversation| of_conversation(&store, today, conversation))
+            .transpose()
     }
 
     pub fn delete_coach_conversation(&self, id: String) -> Result<(), BridgeError> {
@@ -281,8 +292,9 @@ impl Hugin {
         let today = now.date();
         let facts = coach_facts::facts(self, now)?;
         let (model, asked) = {
-            let store = self.store();
-            let asked = coach::prepare(&store, attempt, &facts)?;
+            let store = self.adapted(today)?;
+            let outdated = coach_cards::outdated(&store, today, conversation)?;
+            let asked = coach::prepare(&store, attempt, &facts, &outdated)?;
             (ClaudeModel::from(coach::model(&store)?), asked)
         };
         let Some(asked) = asked else {
@@ -304,6 +316,7 @@ impl Hugin {
                 let past = coach_facts::past(self, period.from, period.to, None, today)?;
                 Ok(coach::look_up(&self.store(), &past, today)?)
             },
+            |changes| coach_cards::check(&*self.adapted(today)?, today, changes),
             || Ok(attempt.is_wanted(&self.store())?),
         );
         match answer {
@@ -349,54 +362,64 @@ same_variants!(coach::Decision => CoachDecision: Open Outdated Accepted Declined
 same_variants!(coach::Ready => CoachReady: ReviewWeek Pain BadMorning HardTomorrow TooMuch LessTime
     NextRace Start Progress);
 
-impl From<coach::Conversation> for CoachConversation {
-    fn from(conversation: coach::Conversation) -> Self {
-        let exchanges = conversation.exchanges.into_iter();
-        Self {
-            id: conversation.id,
-            cost: conversation.dollars,
-            is_long: conversation.is_long,
-            exchanges: exchanges
-                .map(|exchange| CoachExchange {
-                    id: exchange.id,
-                    question: exchange.question,
-                    at: exchange.at,
-                    state: exchange.state.into(),
-                })
-                .collect(),
-        }
-    }
+fn of_conversation(
+    store: &Store,
+    today: Date,
+    conversation: coach::Conversation,
+) -> Result<CoachConversation, BridgeError> {
+    let exchanges = conversation.exchanges.into_iter();
+    let exchanges = exchanges.map(|exchange| {
+        Ok(CoachExchange {
+            id: exchange.id,
+            question: exchange.question,
+            at: exchange.at,
+            state: state(store, today, exchange.state)?,
+        })
+    });
+    Ok(CoachConversation {
+        id: conversation.id,
+        cost: conversation.dollars,
+        is_long: conversation.is_long,
+        exchanges: exchanges.collect::<Result<_, BridgeError>>()?,
+    })
 }
 
-impl From<coach::State> for CoachExchangeState {
-    fn from(state: coach::State) -> Self {
-        match state {
-            coach::State::Open { is_asked } => Self::Open { is_asked },
-            coach::State::Answered {
-                text,
-                looked_up,
-                proposals,
-            } => Self::Answered {
-                text,
-                looked_up: looked_up
-                    .into_iter()
-                    .map(|period| CoachPeriod {
-                        from: period.from,
-                        to: period.to,
-                    })
-                    .collect(),
-                proposals: proposals
-                    .into_iter()
-                    .map(|proposal| CoachAboutProposal {
-                        id: proposal.id,
-                        line: proposal.line,
-                        replaces: proposal.replaces,
-                        decision: proposal.decision.into(),
-                    })
-                    .collect(),
-            },
-        }
-    }
+fn state(
+    store: &Store,
+    today: Date,
+    state: coach::State,
+) -> Result<CoachExchangeState, BridgeError> {
+    Ok(match state {
+        coach::State::Open { is_asked } => CoachExchangeState::Open { is_asked },
+        coach::State::Answered {
+            text,
+            looked_up,
+            proposals,
+            cards,
+        } => CoachExchangeState::Answered {
+            text,
+            looked_up: looked_up
+                .into_iter()
+                .map(|period| CoachPeriod {
+                    from: period.from,
+                    to: period.to,
+                })
+                .collect(),
+            proposals: proposals
+                .into_iter()
+                .map(|proposal| CoachAboutProposal {
+                    id: proposal.id,
+                    line: proposal.line,
+                    replaces: proposal.replaces,
+                    decision: proposal.decision.into(),
+                })
+                .collect(),
+            cards: cards
+                .into_iter()
+                .map(|card| coach_cards::card(store, today, card))
+                .collect::<Result<_, _>>()?,
+        },
+    })
 }
 
 #[cfg(test)]
@@ -404,7 +427,34 @@ mod tests {
     use super::*;
     use crate::settings::default_settings;
 
-    /// For `just ask`: shows each message of Claude, with everything it proposes.
+    /// Decides the cards of the last conversation, and returns it to go on with.
+    fn last(hugin: &Hugin, after: &str, now: DateTime) -> String {
+        let last = hugin.coach_conversations().unwrap().swap_remove(0).id;
+        for card in cards(hugin, &last, now) {
+            let done = match after {
+                "accept" => hugin.accept_coach_card(card.id, card.seen, now),
+                "decline" => hugin.decline_coach_card(card.id),
+                "take-back" => hugin.take_back_coach_card(card.id, now),
+                "go-on" => continue,
+                other => panic!("cannot go on with {other}"),
+            };
+            println!("{after}: {} {done:?}", card.reason);
+        }
+        last
+    }
+
+    fn cards(hugin: &Hugin, conversation: &str, now: DateTime) -> Vec<CoachCard> {
+        let conversation = hugin.coach_conversation(conversation.to_owned(), now);
+        let exchanges = conversation.unwrap().unwrap().exchanges.into_iter();
+        let cards = exchanges.flat_map(|exchange| match exchange.state {
+            CoachExchangeState::Answered { cards, .. } => cards,
+            CoachExchangeState::Open { .. } => Vec::new(),
+        });
+        cards.collect()
+    }
+
+    /// For `just ask`: shows each message of Claude, with everything it proposes, and then what
+    /// became of all cards.
     #[test]
     #[ignore = "asks Claude, which costs money"]
     fn ask_claude() {
@@ -420,8 +470,10 @@ mod tests {
             })
             .unwrap();
         let key = std::fs::read_to_string(env("HUGIN_CLAUDE_KEY")).unwrap();
+        let after = env("HUGIN_AFTER");
+        let go_on = (!after.is_empty()).then(|| last(&hugin, &after, now));
         let conversation = hugin
-            .start_coach_question(None, env("HUGIN_QUESTION"), false, now)
+            .start_coach_question(go_on, env("HUGIN_QUESTION"), false, now)
             .unwrap();
         let answer = hugin.answer(&key, &conversation, now, |message| {
             for block in message["content"].as_array().into_iter().flatten() {
@@ -434,7 +486,11 @@ mod tests {
             }
             println!("{} {}\n", message["stop_reason"], message["usage"]);
         });
-        let conversation = hugin.coach_conversation(conversation).unwrap().unwrap();
+        for card in cards(&hugin, &conversation, now) {
+            println!("{:?}: {}\n{}\n", card.state, card.reason, card.seen);
+        }
+        let conversation = hugin.coach_conversation(conversation, now);
+        let conversation = conversation.unwrap().unwrap();
         println!("{answer:?}, ${:.4}", conversation.cost);
     }
 

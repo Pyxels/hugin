@@ -337,13 +337,18 @@ impl From<plan::Day> for DayTarget {
     }
 }
 
+/// With its weekly percent, 0 to hold.
+pub(crate) fn goal(goal: Goal) -> (TargetGoal, f64) {
+    match goal {
+        Goal::Lose(percent) => (TargetGoal::Lose, percent),
+        Goal::Hold => (TargetGoal::Hold, 0.0),
+        Goal::Gain(percent) => (TargetGoal::Gain, percent),
+    }
+}
+
 impl From<Choice> for TargetChoice {
     fn from(choice: Choice) -> Self {
-        let (goal, weekly_percent) = match choice.goal {
-            Goal::Lose(percent) => (TargetGoal::Lose, percent),
-            Goal::Hold => (TargetGoal::Hold, 0.0),
-            Goal::Gain(percent) => (TargetGoal::Gain, percent),
-        };
+        let (goal, weekly_percent) = goal(choice.goal);
         Self {
             goal,
             weekly_percent,

@@ -182,10 +182,10 @@ try-seed:
     sqlite3 -bail target/seed.db < tools/seed-year.sql
     sqlite3 target/seed.db "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name" | while read -r table; do echo "$table $(sqlite3 target/seed.db "SELECT count(*) FROM \"$table\"")"; done | column -t
 
-# Asks the coach a question about the data of `just try-seed` with the key in the file $HUGIN_CLAUDE_KEY, and shows what it looks up, answers, proposes and costs: `just ask <question> sonnet`. $HUGIN_NOW, such as 2026-12-23T18:30:00, is the time it is asked at, else now
-ask question model="opus":
+# Asks the coach a question about the data of `just try-seed` with the key in the file $HUGIN_CLAUDE_KEY, and shows what it looks up, answers, proposes and costs: `just ask <question> sonnet`. $HUGIN_NOW, such as 2026-12-23T18:30:00, is the time it is asked at, else now. `after` goes on with the last conversation: `go-on`, or `accept`, `decline` or `take-back` for its cards first
+ask question model="opus" after="":
     @test -f target/seed.db || { echo "First: just try-seed" >&2; exit 1; }
-    @HUGIN_DB="$PWD/target/seed.db" HUGIN_NOW="${HUGIN_NOW:-$(date +%FT%T)}" HUGIN_MODEL={{ quote(model) }} HUGIN_QUESTION={{ quote(question) }} HUGIN_CLAUDE_KEY="${HUGIN_CLAUDE_KEY:-$HOME/.config/hugin/claude-key}" cargo test --quiet -p hugin-bridge --lib -- --ignored --nocapture ask_claude
+    @HUGIN_DB="$PWD/target/seed.db" HUGIN_NOW="${HUGIN_NOW:-$(date +%FT%T)}" HUGIN_MODEL={{ quote(model) }} HUGIN_AFTER={{ quote(after) }} HUGIN_QUESTION={{ quote(question) }} HUGIN_CLAUDE_KEY="${HUGIN_CLAUDE_KEY:-$HOME/.config/hugin/claude-key}" cargo test --quiet -p hugin-bridge --lib -- --ignored --nocapture ask_claude
 
 # Deletes all data of the debug app on the emulator with its exports and stops it, for a clean start
 reset:

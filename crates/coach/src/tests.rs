@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 
 use hugin_store::{Store, metric, setting};
-use jiff::civil::{Date, DateTime, date};
+use jiff::civil::{Date, DateTime, Weekday, date};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -49,6 +49,7 @@ fn week(monday: Date) -> WeekFacts {
         note: None,
         is_key: false,
         is_lighter: false,
+        typical_week: None,
         totals: None,
         done: None,
         easy_share: None,
@@ -81,6 +82,7 @@ fn bare(now: DateTime) -> Facts {
             weight: None,
         },
         dates: Vec::new(),
+        typical_weeks: Vec::new(),
         adapting: None,
         load: None,
         goal: None,
@@ -100,7 +102,9 @@ fn ask_about(store: &Store, conversation: Option<&str>, text: &str) -> String {
 
 fn prepared(store: &Store, conversation: &str, facts: &Facts) -> Asked {
     let attempt = begin(store, Uuid::now_v7(), 2, conversation).unwrap();
-    prepare(store, &attempt.unwrap(), facts).unwrap().unwrap()
+    prepare(store, &attempt.unwrap(), facts, &[])
+        .unwrap()
+        .unwrap()
 }
 
 /// Asks with `replies` as what Claude sends, and returns the requests too.
@@ -114,6 +118,15 @@ fn exchange(asked: &Asked, replies: Vec<Value>) -> (Result<Answer, Failure<&str>
             replies.pop_front().ok_or("offline")
         },
         |period| Ok(format!("{} to {}", period.from, period.to)),
+        // Only weeks can change.
+        |changes| {
+            let is_week = changes.iter().all(|change| change.item == "week");
+            let checked = Checked {
+                shown: "shown".to_owned(),
+                basis: "basis".to_owned(),
+            };
+            Ok(is_week.then_some(checked).ok_or("no week".to_owned()))
+        },
         || Ok(true),
     );
     (answer, requests)
@@ -211,6 +224,7 @@ fn a_question_comes_with_the_data_and_its_sums() {
                 ..Sizes::default()
             },
             planned: None,
+            is_by_hand: true,
             note: Some("6 x \"4\" min\nuphill".to_owned()),
             outcome: Some(Outcome::Done {
                 activity: Some(run(date(2026, 12, 15), 100, 15_000, Some(300))),
@@ -230,12 +244,35 @@ fn a_question_comes_with_the_data_and_its_sums() {
                     ..Sizes::default()
                 },
             )),
+            is_by_hand: false,
             note: None,
             outcome: Some(Outcome::NotDone),
         },
     ];
+    second.typical_week = Some("Build".to_owned());
+    let mut third = week(date(2026, 12, 21));
+    third.typical_week = second.typical_week.clone();
+    third.workouts = vec![Workout {
+        day: date(2026, 12, 24),
+        outcome: Some(Outcome::Ahead),
+        ..second.workouts[0].clone()
+    }];
+    facts.typical_weeks = vec![TypicalWeek {
+        name: "Build".to_owned(),
+        workouts: vec![TypicalWorkout {
+            weekday: Weekday::Sunday,
+            kind: Kind::Run,
+            is_hard: false,
+            is_long: true,
+            sizes: Sizes {
+                minutes: Some(90),
+                ..Sizes::default()
+            },
+            note: None,
+        }],
+    }];
     let unknown = week(date(2026, 11, 30));
-    facts.past.weeks = vec![unknown, first, second, week(date(2026, 12, 21))];
+    facts.past.weeks = vec![unknown, first, second, third];
     for (day, minutes) in [(19, 480.0), (20, 420.0)] {
         let day = date(2026, 12, day);
         metric::publish(store.conn(), day, metric::SLEEP_MINUTES, Some(minutes)).unwrap();
@@ -296,6 +333,10 @@ fn a_question_comes_with_the_data_and_its_sums() {
         "The 3 past weeks together, each value of the weeks in which it is known: on foot 2 h 40, \
          on average 1 h 20 a week (2 weeks); distance on foot 25 km, on average 12.5 km a week (2 \
          weeks).",
+        "# Typical weeks\n## \"Build\"\n- Sunday: easy run, the long one, 1 h 30",
+        "## Week from Mon 21 Dec 2026, this week, not over yet, not in the plan, filled from the \
+         typical week \"Build\"",
+        "- Thu 24 Dec hard run, 1 h 45, \"6 x '4' min uphill\", set by hand",
         "Missing of easy workouts: 40 min, 50 m of climbing on Sun 20 Dec.",
         "Nothing more is added for now, because of the last morning signal and noticeable pain in \
          the last morning check-in.\nLast morning signal: red, of Mon 21 Dec.",
@@ -428,6 +469,7 @@ fn older_days_are_looked_up() {
             text: "More.".to_owned(),
             looked_up,
             proposals: Vec::new(),
+            cards: Vec::new(),
         }
     );
 
@@ -554,7 +596,11 @@ fn an_answer_nobody_waits_for_is_dropped() {
     // While its facts are gathered.
     let attempt = begin(&store, Uuid::now_v7(), 2, &id).unwrap().unwrap();
     cancel(&store, &id).unwrap();
-    assert!(prepare(&store, &attempt, &bare(NOW)).unwrap().is_none());
+    assert!(
+        prepare(&store, &attempt, &bare(NOW), &[])
+            .unwrap()
+            .is_none()
+    );
 
     let cancelled = prepared(&store, &id, &bare(NOW));
     cancel(&store, &id).unwrap();
@@ -562,6 +608,7 @@ fn an_answer_nobody_waits_for_is_dropped() {
     let answer: Result<Answer, Failure<&str>> = ask(
         &cancelled,
         |_| panic!("nothing is sent"),
+        |_| Err(""),
         |_| Err(""),
         || Ok(false),
     );
@@ -654,4 +701,117 @@ fn a_line_for_the_page_waits_for_the_user() {
     set_about(&store, &fits).unwrap();
     let too_long = set_about(&store, &(fits + "x"));
     assert!(matches!(too_long, Err(CoachError::AboutTooLong { .. })));
+}
+
+fn offers(text: &str, cards: &[Value]) -> Value {
+    let answer = json!({"answer": text, "cards": cards, "page_lines": []});
+    json!({"stop_reason": "end_turn", "content": [{"type": "text", "text": answer.to_string()}]})
+}
+
+fn a_card(reason: &str, item: &str) -> Value {
+    json!({"reason": reason, "changes": [{
+        "item": item, "action": "change", "day": "2026-12-28", "name": "", "number": 1,
+        "values": [{"field": "minutes", "value": "360"}],
+    }]})
+}
+
+fn cards(store: &Store, id: &str) -> Vec<Card> {
+    match state(store, id) {
+        State::Answered { cards, .. } => cards,
+        State::Open { .. } => panic!("it is answered"),
+    }
+}
+
+#[test]
+fn a_wrong_card_is_corrected_once() {
+    let store = store();
+    let id = ask_about(&store, None, "Less time.");
+    let asked = prepared(&store, &id, &bare(NOW));
+    let reasons = |answer: Answer| -> Vec<_> {
+        let cards = answer.cards.into_iter();
+        cards.map(|card| card.draft.reason).collect()
+    };
+    let many: Vec<_> = ["A", "B", "C", "D"].map(|r| a_card(r, "week")).into();
+    let first = offers("So.", &[a_card("Good", "week"), a_card("Bad", "habit")]);
+    let (answer, requests) = exchange(&asked, vec![first.clone(), offers("Now.", &many)]);
+    let sent_back = last_texts(&requests[1])[0];
+    assert!(sent_back.contains("These cards are wrong:\n- \"Bad\": no week\n"));
+    assert!(!sent_back.contains("page_lines"));
+    // Too many are wrong too, but it is not sent back again.
+    assert_eq!(reasons(answer.unwrap()), ["A", "B", "C"]);
+    let (answer, _) = exchange(&asked, vec![first]);
+    assert_eq!(reasons(answer.unwrap()), ["Good"]);
+
+    let nothing = json!({"reason": "Nothing", "changes": []});
+    let mut mixed = a_card("Both", "week");
+    let goal = a_card("", "calorie_goal")["changes"][0].clone();
+    mixed["changes"].as_array_mut().unwrap().push(goal);
+    for wrong in [
+        mixed,
+        nothing,
+        a_card(" ", "week"),
+        a_card("Two\nlines", "week"),
+    ] {
+        let (answer, requests) = exchange(&asked, vec![offers("So.", &[wrong])]);
+        assert_eq!((reasons(answer.unwrap()).len(), requests.len()), (0, 2));
+    }
+}
+
+#[test]
+fn claude_learns_what_became_of_its_cards() {
+    let store = store();
+    let id = ask_about(&store, None, "Less time.");
+    let asked = prepared(&store, &id, &bare(NOW));
+    let three = ["Shorter", "Easier", "Earlier"].map(|reason| a_card(reason, "week"));
+    answered(&store, &asked, offers("So.", &three));
+    let all = cards(&store, &id);
+    assert_eq!(all[0].changes[0].values[0].1, "360");
+    assert_eq!(
+        (&*all[0].reason, &all[0].verdict),
+        ("Shorter", &Verdict::Open)
+    );
+
+    let told = |outdated: &[String]| {
+        ask_about(&store, Some(&id), "And now?");
+        let attempt = begin(&store, Uuid::now_v7(), 4, &id).unwrap().unwrap();
+        let asked = prepare(&store, &attempt, &bare(NOW), outdated);
+        let (_, requests) = exchange(&asked.unwrap().unwrap(), Vec::new());
+        assert_eq!(
+            requests[0]["messages"][1]["content"],
+            offers("So.", &three)["content"]
+        );
+        last_texts(&requests[0]).join("\n")
+    };
+    take_back_card(&store, 4, &all[0].id).unwrap();
+    accept_card(&store, 4, &all[0].id, "now", "undo").unwrap();
+    decline_card(&store, 4, &all[1].id).unwrap();
+    // What is decided stays so.
+    decline_card(&store, 5, &all[0].id).unwrap();
+    accept_card(&store, 5, &all[1].id, "later", "undo").unwrap();
+    let accepted = card(&store, &all[0].id).unwrap().unwrap();
+    assert_eq!(accepted.checked.shown, "now");
+    let undo = "undo".to_owned();
+    assert_eq!(accepted.verdict, Verdict::Accepted { undo });
+    let text = told(&[all[2].id.clone()]);
+    for part in [
+        "- \"Shorter\": accepted, the",
+        "- \"Easier\": declined",
+        "- \"Earlier\": not decided, and no longer possible",
+    ] {
+        assert!(text.contains(part), "{part}\n\nis not in\n\n{text}");
+    }
+    take_back_card(&store, 6, &all[0].id).unwrap();
+    accept_card(&store, 7, &all[0].id, "again", "undo").unwrap();
+    let text = told(&[]);
+    assert!(
+        text.contains("- \"Shorter\": accepted and then taken back"),
+        "{text}"
+    );
+    assert!(
+        text.contains("- \"Earlier\": not decided, the person can"),
+        "{text}"
+    );
+
+    delete(&store, 8, &id).unwrap();
+    assert_eq!(card(&store, &all[0].id).unwrap(), None);
 }

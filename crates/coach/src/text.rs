@@ -4,8 +4,8 @@ use jiff::civil::{Date, DateTime};
 
 use crate::facts::{
     Activity, Adapting, Aim, Amount, CheckIn, Day, Done, Facts, Growth, Hint, HoldBack, KeyDate,
-    Kind, Level, Load, Outcome, Pain, Past, Progress, Sizes, Watch, WeekFacts, WeightTrend,
-    Workout,
+    Kind, Level, Load, Outcome, Pain, Past, Progress, Sizes, TypicalWeek, TypicalWorkout, Watch,
+    WeekFacts, WeightTrend, Workout,
 };
 
 /// One part of what goes with a question. It is sent again only when it changed.
@@ -59,6 +59,7 @@ pub(crate) fn sections(facts: &Facts, about: &str, watch: &[Watch]) -> Vec<Secti
             vec![or(about.trim().to_owned(), "It is empty.")],
         ),
         Section::new("Key dates", dates_text(&facts.dates, today)),
+        Section::new("Typical weeks", typical_text(&facts.typical_weeks)),
         Section::new("Weeks until now", training),
         Section::new(
             "How this week adapts",
@@ -207,6 +208,11 @@ fn week_text(week: &WeekFacts, today: Date) -> Vec<String> {
     if week.totals.is_none() {
         title.push("not in the plan".to_owned());
     }
+    title.extend(
+        week.typical_week
+            .as_ref()
+            .map(|name| format!("filled from the typical week {}", quoted(name))),
+    );
     let mut lines = vec![format!("## {}", title.join(", "))];
 
     if days_ago >= 0 && week.done.is_none() {
@@ -274,7 +280,10 @@ fn week_text(week: &WeekFacts, today: Date) -> Vec<String> {
     let mut days: Vec<_> = week
         .workouts
         .iter()
-        .map(|workout| (workout.day, workout_text(workout, today)))
+        .map(|workout| {
+            let is_filled = week.typical_week.is_some();
+            (workout.day, workout_text(workout, is_filled, today))
+        })
         .chain(week.extra.iter().map(|activity| {
             let text = format!(
                 "- {} not planned: {}",
@@ -405,16 +414,20 @@ fn kind_name(kind: Kind) -> &'static str {
     }
 }
 
-fn workout_text(workout: &Workout, today: Date) -> String {
-    let kind = kind_name(workout.kind);
-    let kind = match workout.kind {
-        Kind::Run | Kind::Hike | Kind::Touring | Kind::Bike if workout.is_hard => {
-            format!("hard {kind}")
+fn effort_name(kind: Kind, is_hard: bool) -> String {
+    let name = kind_name(kind);
+    match kind {
+        Kind::Run | Kind::Hike | Kind::Touring | Kind::Bike if is_hard => {
+            format!("hard {name}")
         }
-        Kind::Run | Kind::Hike | Kind::Touring | Kind::Bike => format!("easy {kind}"),
-        _ => kind.to_owned(),
-    };
-    let mut planned = vec![kind];
+        Kind::Run | Kind::Hike | Kind::Touring | Kind::Bike => format!("easy {name}"),
+        _ => name.to_owned(),
+    }
+}
+
+/// `is_filled` is whether its week is filled from a typical one.
+fn workout_text(workout: &Workout, is_filled: bool, today: Date) -> String {
+    let mut planned = vec![effort_name(workout.kind, workout.is_hard)];
     planned.extend(sizes(workout.sizes));
     planned.extend(workout.note.as_ref().map(|note| quoted(note)));
     if let Some((was_hard, was)) = workout.planned {
@@ -423,6 +436,9 @@ fn workout_text(workout: &Workout, today: Date) -> String {
             before.insert(0, "hard".to_owned());
         }
         planned.push(format!("changed, first planned: {}", before.join(", ")));
+    }
+    if is_filled && workout.is_by_hand && workout.day >= today {
+        planned.push("set by hand".to_owned());
     }
     let mut text = format!("- {} {}", day_name(workout.day), planned.join(", "));
     let outcome = workout.outcome.as_ref().and_then(|outcome| match outcome {
@@ -455,6 +471,26 @@ fn workout_text(workout: &Workout, today: Date) -> String {
         text.push_str(&outcome);
     }
     text
+}
+
+fn typical_text(weeks: &[TypicalWeek]) -> Vec<String> {
+    let mut lines = Vec::new();
+    for week in weeks {
+        lines.push(format!("## {}", quoted(&week.name)));
+        let workouts = week.workouts.iter().map(typical_workout_text);
+        lines.extend(or_nothing(workouts.collect(), "It has no workouts."));
+    }
+    or_nothing(lines, "None.")
+}
+
+fn typical_workout_text(workout: &TypicalWorkout) -> String {
+    let mut parts = vec![effort_name(workout.kind, workout.is_hard)];
+    if workout.is_long {
+        parts.push("the long one".to_owned());
+    }
+    parts.extend(sizes(workout.sizes));
+    parts.extend(workout.note.as_ref().map(|note| quoted(note)));
+    format!("- {:?}: {}", workout.weekday, parts.join(", "))
 }
 
 fn activity_text(activity: &Activity, names_sport: bool) -> String {

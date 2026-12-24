@@ -499,7 +499,7 @@ impl Hugin {
     }
 }
 
-fn edit(today: Date, answer: Option<PlanOwnChanges>) -> training::Edit {
+pub(crate) fn edit(today: Date, answer: Option<PlanOwnChanges>) -> training::Edit {
     training::Edit {
         new_id: Uuid::now_v7,
         now: now(),
@@ -589,13 +589,18 @@ impl From<training::Hint> for PlanHint {
 
 impl From<training::TypicalWeek> for PlanTypicalWeek {
     fn from(week: training::TypicalWeek) -> Self {
-        let workouts = week.draft.workouts.into_iter();
         Self {
             id: week.id,
-            draft: PlanTypicalWeekDraft {
-                name: week.draft.name,
-                workouts: workouts.map(Into::into).collect(),
-            },
+            draft: week.draft.into(),
+        }
+    }
+}
+
+impl From<training::TypicalWeekDraft> for PlanTypicalWeekDraft {
+    fn from(draft: training::TypicalWeekDraft) -> Self {
+        Self {
+            name: draft.name,
+            workouts: draft.workouts.into_iter().map(Into::into).collect(),
         }
     }
 }

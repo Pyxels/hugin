@@ -46,6 +46,7 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 
 - A chat with Claude about the training, with the user's own key. It knows the plan, what was done, recovery, weight, calories, habits and a page the user writes about themselves.
 - Nothing is sent before a question. Ready questions fit the moment, and at the end of a week the plan card offers to review it.
+- It proposes changes to the plan and the calorie goal as cards that show now and afterwards. Nothing changes until one is accepted, and it can be taken back.
 
 ### Data
 

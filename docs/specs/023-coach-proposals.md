@@ -1,5 +1,5 @@
 ---
-status: ready
+status: in-progress
 ---
 
 # Changes proposed by the coach

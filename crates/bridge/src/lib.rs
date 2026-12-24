@@ -21,6 +21,7 @@ mod backup;
 mod checkins;
 mod claude;
 mod coach;
+mod coach_cards;
 mod coach_facts;
 mod describe;
 mod food;
@@ -203,6 +204,8 @@ pub enum BridgeError {
     CoachAboutTooLong { high: u32 },
     #[error("the page no longer has the line")]
     CoachProposalOutdated,
+    #[error("what the card changes is different now")]
+    CoachCardOutdated,
     #[error("no week of the plan has the day")]
     PlanDayOutside,
     #[error("the workout, key date or typical week was deleted")]

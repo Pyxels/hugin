@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 
 use crate::about::Line;
+use crate::card::{ACTIONS, Change, Draft, FIELDS, ITEMS};
 
 /// The JSON of an answer. What the user sees comes in one piece, for what Claude writes before it
 /// calls a tool can get lost. An answer that lacks a part of it is read all the same: a
@@ -25,11 +26,50 @@ pub(crate) fn schema() -> Value {
             "description": "The line of the page it replaces, word for word. null to add the line.",
         },
     }));
+    let value = object(json!({
+        "field": {"type": "string", "enum": FIELDS},
+        "value": {"type": "string", "description": "The new value. Empty to take the old one away."},
+    }));
+    let change = object(json!({
+        "item": {"type": "string", "enum": ITEMS},
+        "action": {"type": "string", "enum": ACTIONS},
+        "day": {
+            "type": "string",
+            "description": "Which week, workout or key date, or the weekday of a typical_workout. \
+                            Empty for a calorie_goal.",
+        },
+        "name": {
+            "type": "string",
+            "description": "Of the typical week of a typical_workout, or of a key_date. Else empty.",
+        },
+        "number": {
+            "type": "integer",
+            "description": "Which workout of the day, from 1 on in the order of the plan. Mostly 1.",
+        },
+        "values": {
+            "type": "array",
+            "description": "Only the fields that change. None to delete.",
+            "items": value,
+        },
+    }));
+    let card = object(json!({
+        "reason": {
+            "type": "string",
+            "description": "Why, in one short sentence. The card itself shows what changes.",
+        },
+        "changes": {"type": "array", "items": change},
+    }));
     // Sent and answered in the order of the alphabet, so that the answer comes first.
     object(json!({
         "answer": {
             "type": "string",
             "description": "What the person reads: the whole answer to their question.",
+        },
+        "cards": {
+            "type": "array",
+            "description": "Changes to the plan or the calorie goal, for the person to accept. \
+                            Mostly none.",
+            "items": card,
         },
         "page_lines": {
             "type": "array",
@@ -46,6 +86,7 @@ pub(crate) enum Reply {
     Whole {
         text: String,
         lines: Vec<Line>,
+        cards: Vec<Draft>,
     },
     /// It wants to know something first.
     Calls(Vec<ToolCall>),
@@ -102,9 +143,20 @@ fn whole(json: &str) -> Option<Reply> {
         line: line["line"].as_str().unwrap_or_default().to_owned(),
         replaces: line["replaces"].as_str().map(str::to_owned),
     });
+    let cards = answer["cards"].as_array().into_iter().flatten();
+    let cards = cards.map(|card| Draft {
+        reason: card["reason"].as_str().unwrap_or_default().to_owned(),
+        changes: card["changes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(Change::read)
+            .collect(),
+    });
     (!text.is_empty()).then(|| Reply::Whole {
         text: text.to_owned(),
         lines: lines.collect(),
+        cards: cards.collect(),
     })
 }
 
@@ -135,13 +187,28 @@ mod tests {
             Reply::Whole {
                 text: "Rest today.".to_owned(),
                 lines: vec![line],
+                cards: Vec::new(),
             }
         );
         // As from a conversation of an older version.
         assert!(matches!(
             read("end_turn", says(r#"{"answer": "Rest."}"#)),
-            Reply::Whole { lines, .. } if lines.is_empty()
+            Reply::Whole { lines, cards, .. } if lines.is_empty() && cards.is_empty()
         ));
+        let card = r#"{"answer": "Yes.", "cards": [{"reason": "Rest.", "changes": [
+            {"item": "week", "action": "change", "day": "2026-12-21", "name": "", "number": -1,
+             "values": [{"field": "minutes", "value": "360"}]}, 7]}]}"#;
+        let Reply::Whole { cards, .. } = read("end_turn", says(card)) else {
+            panic!("it is whole");
+        };
+        let change = Change {
+            item: "week".to_owned(),
+            action: "change".to_owned(),
+            day: "2026-12-21".to_owned(),
+            values: vec![("minutes".to_owned(), "360".to_owned())],
+            ..Change::default()
+        };
+        assert_eq!(cards[0].changes, [change, Change::default()]);
         for malformed in [
             json!([thinking]),
             says("Rest today."),

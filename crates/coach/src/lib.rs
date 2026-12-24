@@ -7,6 +7,7 @@ use hugin_store::{Holding, Migrations, Store, StoreError};
 mod about;
 mod answer;
 mod ask;
+mod card;
 mod conversation;
 mod facts;
 mod model;
@@ -18,6 +19,7 @@ mod tool;
 
 pub use about::{Decision, MOST_ABOUT, Proposal, about, about_length, accept, decline, set_about};
 pub use ask::{Answer, Asked, Failure, ask, first_day, look_up, prepare};
+pub use card::{Card, Change, Checked, Verdict, accept_card, card, decline_card, take_back_card};
 pub use conversation::{
     Attempt, Conversation, Exchange, New, Row, State, add_cost, begin, cancel, conversation,
     conversations, delete, finish, give_up, start, to_open,
@@ -25,7 +27,7 @@ pub use conversation::{
 pub use facts::{
     Activity, Adapting, Aim, Amount, CheckIn, Day, Done, EasyShare, Facts, Goal, Growth, Habit,
     Hint, HoldBack, KeyDate, Kind, Level, Load, Outcome, Pain, Past, Progress, Sizes, Totals,
-    TrainingCalories, WeekFacts, WeightTrend, Workout,
+    TrainingCalories, TypicalWeek, TypicalWorkout, WeekFacts, WeightTrend, Workout,
 };
 pub use model::{Model, model, set_model};
 pub use moment::{Moment, Ready, dismiss_review, is_review_due, ready};
@@ -38,10 +40,13 @@ pub use tool::Period;
 /// Claude's thinking included, and is sent again unchanged. Without an answer a question is still
 /// open, and there is only one, the last. `attempt` names the request that may answer it.
 /// `review_week` is the Monday of the week the question looks back at.
+/// Of a card `changes` is what Claude proposed as JSON; `shown`, `basis` and `undo` belong to the
+/// caller.
 /// Deleting a conversation deletes its questions for good, for they hold health data.
 pub const MIGRATIONS: Migrations = Migrations {
     module: "coach",
-    steps: &["CREATE TABLE coach_conversation (
+    steps: &[
+        "CREATE TABLE coach_conversation (
             id TEXT PRIMARY KEY,
             instructions TEXT NOT NULL DEFAULT '',
             tools TEXT NOT NULL DEFAULT '',
@@ -74,7 +79,20 @@ pub const MIGRATIONS: Migrations = Migrations {
             decision TEXT,
             updated_at INTEGER NOT NULL
         ) STRICT;
-        CREATE INDEX coach_about_proposal_question ON coach_about_proposal (question)"],
+        CREATE INDEX coach_about_proposal_question ON coach_about_proposal (question)",
+        "CREATE TABLE coach_card (
+            id TEXT PRIMARY KEY,
+            question TEXT NOT NULL REFERENCES coach_question (id) ON DELETE CASCADE,
+            reason TEXT NOT NULL,
+            changes TEXT NOT NULL,
+            shown TEXT NOT NULL,
+            basis TEXT NOT NULL,
+            decision TEXT,
+            undo TEXT,
+            updated_at INTEGER NOT NULL
+        ) STRICT;
+        CREATE INDEX coach_card_question ON coach_card (question)",
+    ],
 };
 
 /// The conversations.

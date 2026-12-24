@@ -110,7 +110,13 @@ fun Chat(
         core
             .query(id, today, isUnderWay) {
                 if (id == null) Shown(null, null, it.coachReady(LocalDateTime.now()), false)
-                else Shown(id, it.coachConversation(id), emptyList(), isUnderWay)
+                else
+                    Shown(
+                        id,
+                        it.coachConversation(id, LocalDateTime.now()),
+                        emptyList(),
+                        isUnderWay,
+                    )
             }
             ?.value
     val focus = LocalFocusManager.current
