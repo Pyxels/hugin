@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -107,7 +106,7 @@ private fun Header(
         RoundButton(R.drawable.ic_close, stringResource(R.string.food_close), onClose)
         Box {
             Row(
-                Modifier.clip(CircleShape)
+                Modifier.clip(MaterialTheme.shapes.small)
                     .clickable(onClickLabel = stringResource(R.string.food_change_meal)) {
                         choosing = true
                     }
@@ -116,7 +115,7 @@ private fun Header(
                 horizontalArrangement = Arrangement.spacedBy(Space.tight),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                Column(Modifier.weight(1f, fill = false)) {
                     Text(
                         stringResource(R.string.food_add_to, stringResource(meal.meal.label)),
                         Modifier.semantics { heading() },

@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -274,21 +275,19 @@ class Way(
     val onClick: (missing: String) -> Unit,
 )
 
-private const val WAYS = 4
-
-/** The least width of the screen, in dp at normal font size, for all [WAYS] in one row. */
-private const val WAYS_WIDTH = 360
+/** The least width of the screen for each way in a row, in dp at normal font size. */
+private const val WAY_WIDTH = 90
 
 @Composable
 private fun Ways(ways: List<Way>, missing: String) {
     val density = LocalDensity.current
     val width = LocalWindowInfo.current.containerSize.width / density.density / density.fontScale
-    val isTight = ways.size == WAYS && width < WAYS_WIDTH
+    val perRow = if (width < WAY_WIDTH * ways.size) 2 else ways.size
     Column(
         Modifier.padding(bottom = Space.gap),
         verticalArrangement = Arrangement.spacedBy(Space.gap),
     ) {
-        ways.chunked(if (isTight) WAYS / 2 else WAYS).forEach { row ->
+        ways.chunked(perRow).forEach { row ->
             Row(
                 Modifier.height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(Space.gap),
@@ -334,15 +333,15 @@ fun NoFoods(text: String) {
 
 @Composable
 fun ListTitle(text: String) {
-    Row(
+    FlowRow(
         Modifier.fillMaxWidth()
             .cardRow(isFirst = true, isLast = false)
             .padding(start = Space.card, top = Space.card, end = Space.card),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text,
-            Modifier.weight(1f),
             color = Palette.muted,
             style = MaterialTheme.typography.bodyMedium,
         )

@@ -45,6 +45,7 @@ import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.MovingRows
 import de.hugin.app.ui.components.RoundButton
+import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.shortWithWeekday
 import de.hugin.app.ui.targets.DoubtCard
 import de.hugin.app.ui.targets.MarkCard
@@ -179,24 +180,31 @@ private fun MealCard(
                 Modifier.size(IconSize.small),
                 tint = Palette.muted,
             )
-            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(R.string.food_kcal, log.kcal),
-                color = Palette.muted,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            IconButton(
-                onAdd,
-                // The plus lines up with the numbers, not its touch target.
-                Modifier.offset(x = (Space.touchTarget - IconSize.large) / 2)
-                    .size(Space.touchTarget),
+            StartAndEnd(
+                Modifier.weight(1f),
+                end = {
+                    Text(
+                        stringResource(R.string.food_kcal, log.kcal),
+                        Modifier.padding(horizontal = Space.gap),
+                        color = Palette.muted,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    IconButton(
+                        onAdd,
+                        // The plus lines up with the numbers, not its touch target.
+                        Modifier.offset(x = (Space.touchTarget - IconSize.large) / 2)
+                            .size(Space.touchTarget),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_plus),
+                            stringResource(R.string.food_add_to, name),
+                            Modifier.size(IconSize.large),
+                            tint = Palette.accent,
+                        )
+                    }
+                },
             ) {
-                Icon(
-                    painterResource(R.drawable.ic_plus),
-                    stringResource(R.string.food_add_to, name),
-                    Modifier.size(IconSize.large),
-                    tint = Palette.accent,
-                )
+                Text(name, style = MaterialTheme.typography.titleMedium)
             }
         }
         val isEmpty = log.entries.isEmpty()

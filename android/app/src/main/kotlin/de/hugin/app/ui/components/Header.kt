@@ -2,6 +2,7 @@ package de.hugin.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,17 +41,7 @@ fun MainHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Feather()
-        StartAndEnd(
-            Modifier.weight(1f),
-            end = {
-                Row(
-                    Modifier.padding(start = Space.gap),
-                    horizontalArrangement = Arrangement.spacedBy(Space.gap),
-                    verticalAlignment = Alignment.CenterVertically,
-                    content = action,
-                )
-            },
-        ) {
+        TitleAndAction(action) {
             Text(
                 title,
                 Modifier.semantics { heading() },
@@ -67,7 +58,7 @@ fun MainHeader(
     }
 }
 
-/** The header of a screen that opens over a main one. [action] sits at the end. */
+/** The header of a screen that opens over a main one. [action] sits at the end or below. */
 @Composable
 fun SubHeader(title: String, onBack: () -> Unit, action: @Composable RowScope.() -> Unit = {}) {
     Row(
@@ -76,13 +67,33 @@ fun SubHeader(title: String, onBack: () -> Unit, action: @Composable RowScope.()
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RoundButton(R.drawable.ic_back, stringResource(R.string.back), onBack)
-        Text(
-            title,
-            Modifier.weight(1f).semantics { heading() },
-            style = MaterialTheme.typography.titleLarge,
-        )
-        action()
+        TitleAndAction(action) {
+            Text(
+                title,
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleLarge,
+            )
+        }
     }
+}
+
+@Composable
+private fun RowScope.TitleAndAction(
+    action: @Composable RowScope.() -> Unit,
+    title: @Composable ColumnScope.() -> Unit,
+) {
+    StartAndEnd(
+        Modifier.weight(1f),
+        end = {
+            Row(
+                Modifier.padding(start = Space.gap),
+                horizontalArrangement = Arrangement.spacedBy(Space.gap),
+                verticalAlignment = Alignment.CenterVertically,
+                content = action,
+            )
+        },
+        start = title,
+    )
 }
 
 /** The mark fills the middle 56 of the launcher foreground's 108 units. */
