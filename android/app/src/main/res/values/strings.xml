@@ -190,8 +190,6 @@
     <string name="food_source_bls">BLS</string>
     <string name="food_source_products">Open Food Facts</string>
     <string name="food_source_estimate">Estimated by Claude</string>
-    <string name="food_log_one">Log %1$s</string>
-    <string name="food_logged">Logged %1$s, %2$s</string>
     <string name="undo">Undo</string>
     <string name="food_unit_g">g</string>
     <string name="food_unit_ml">ml</string>
@@ -214,6 +212,39 @@
     <string name="food_portion_size">Amount in one (%1$s)</string>
     <string name="food_portion_delete_question">Delete the portion \u201c%1$s\u201d? Past days and recipes keep it.</string>
     <string name="food_log">Log</string>
+    <string name="plate">Plate</string>
+    <string name="plate_none">Nothing on the plate</string>
+    <string name="plate_log_to">Log to %1$s</string>
+    <string name="plate_open">Open the plate</string>
+    <string name="plate_add">Add to plate</string>
+    <string name="plate_add_one">Add %1$s to the plate</string>
+    <string name="plate_added">Added %1$s, %2$s</string>
+    <plurals name="plate_added_foods">
+        <item quantity="one">Added %1$d food to the plate</item>
+        <item quantity="other">Added %1$d foods to the plate</item>
+    </plurals>
+    <string name="plate_changed">Changed %1$s to %2$s</string>
+    <string name="plate_taken_off">Took %1$s off the plate</string>
+    <plurals name="plate_foods">
+        <item quantity="one">%1$d food on the plate</item>
+        <item quantity="other">%1$d foods on the plate</item>
+    </plurals>
+    <plurals name="plate_has">
+        <item quantity="one">On the plate</item>
+        <item quantity="other">%1$d on the plate</item>
+    </plurals>
+    <plurals name="plate_not_logged">
+        <item quantity="one">%1$d food on the plate, not logged yet</item>
+        <item quantity="other">%1$d foods on the plate, not logged yet</item>
+    </plurals>
+    <plurals name="plate_logged">
+        <item quantity="one">Logged %1$d food to %2$s</item>
+        <item quantity="other">Logged %1$d foods to %2$s</item>
+    </plurals>
+    <string name="plate_left">Leaves %1$,.0f kcal of the day\u2019s target</string>
+    <string name="plate_over">%1$,.0f kcal over the day\u2019s target</string>
+    <string name="plate_clear">Clear</string>
+    <string name="plate_clear_question">Take all foods off the plate? None of them is logged.</string>
     <string name="food_entry_delete_question">Delete \u201c%1$s\u201d from this day?</string>
     <string name="food_own">Own food</string>
     <string name="food_own_new">New own food</string>
@@ -236,7 +267,7 @@
     <string name="food_portion_name_taken">Grams come from the weight of the recipe. Choose another name.</string>
     <string name="recipe">Recipe</string>
     <string name="recipes">Recipes</string>
-    <string name="recipes_none">No recipes yet. Save a dish or a usual meal once and log it in one tap.</string>
+    <string name="recipes_none">No recipes yet. Save a dish or a usual meal once and add it in one tap.</string>
     <string name="recipe_new">New recipe</string>
     <string name="recipe_edit">Edit recipe</string>
     <string name="recipe_save_meal">Save as recipe</string>
@@ -265,9 +296,9 @@
     <string name="adjust_update_recipe">Update recipe too</string>
     <string name="adjust_update_recipe_about">The recipe gets all changes made to this entry</string>
     <string name="adjust_update_recipe_weight">The recipe gets all changes made to this entry. Its finished weight stays %1$s g.</string>
-    <string name="adjust_recipe_kept">The entry is saved, but the recipe was not changed. It would have lost its last ingredient or got more of one than it can hold.</string>
-    <string name="adjust_logged_and_updated">Logged %1$s, %2$s, and updated the recipe</string>
-    <string name="adjust_undo">Undo log</string>
+    <string name="adjust_recipe_kept">This entry has the changes, but the recipe does not. It would have lost its last ingredient or got more of one than it can hold.</string>
+    <string name="adjust_added_and_updated">Added %1$s, %2$s, and updated the recipe</string>
+    <string name="adjust_undo">Take off plate</string>
     <string name="barcode">Barcode</string>
     <string name="barcode_scan">Scan a barcode</string>
     <string name="barcode_hint">Hold the barcode into the frame</string>
@@ -487,6 +518,7 @@
     <string name="your_data_about">An export saves everything in Hugin to one file. An import brings it back, on this phone or a new one.</string>
     <string name="content_weight_days">Days of weight</string>
     <string name="content_food_entries">Food entries</string>
+    <string name="content_plate_foods">Foods on the plate</string>
     <string name="no_space">There is not enough free space for this. Nothing has changed.</string>
     <string name="export_action">Export</string>
     <string name="export_last">Last export: %1$s</string>
@@ -741,9 +773,9 @@
     <string name="describe_interrupted">Hugin was closed, and the photo is gone. Photograph the meal again, or describe it.</string>
     <string name="describe_answer_lost">Hugin was closed before Claude answered. Ask again.</string>
     <string name="describe_nothing_found">Claude finds no food in this. Describe the meal in other words, or photograph it closer and in good light.</string>
-    <string name="describe_check">Claude can be wrong. Check the foods and amounts before you log them.</string>
+    <string name="describe_check">Claude can be wrong. Check the foods and amounts before you add them.</string>
     <string name="describe_foods">Foods</string>
-    <string name="describe_none">Add a food to log this meal</string>
+    <string name="describe_none">Add a food to this meal</string>
     <string name="describe_called">Claude said \u201c%1$s\u201d</string>
     <string name="describe_doubtful">Claude\u2019s calories do not fit its protein, carbs and fat. Check this food.</string>
     <string name="describe_add">Add a food</string>
@@ -752,11 +784,7 @@
     <string name="describe_use_estimate">Use Claude\u2019s estimate</string>
     <string name="describe_total">In this meal</string>
     <string name="describe_cost">Cost of the request: %1$s</string>
-    <string name="describe_discard_question">Discard this meal without logging it?</string>
-    <plurals name="describe_logged">
-        <item quantity="one">Logged %1$d food to %2$s</item>
-        <item quantity="other">Logged %1$d foods to %2$s</item>
-    </plurals>
+    <string name="describe_discard_question">Discard this meal without adding it to the plate?</string>
 
     <string name="health">Health</string>
     <string name="health_connect">Connect Garmin to see your health</string>

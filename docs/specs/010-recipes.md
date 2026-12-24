@@ -4,15 +4,15 @@ status: done
 
 # Recipes
 
-Save a dish or a usual meal once and log it in one tap.
+Save a dish or a usual meal once and add it to the plate in one tap.
 
 ## Behaviour
 
 - A recipe has a name, ingredients (any food except recipes, with amounts) and a number of portions. The weight of the finished dish is optional; with it, grams can be logged as well.
 - Its values are the sum of its ingredients, per portion and, with a weight, per 100 g. They follow when an ingredient or the recipe changes. Days already logged do not.
 - A value that an ingredient lacks: the sum of the others is shown and marked as incomplete, also in the day's totals.
-- "Recipe" on the Add food screen lists the recipes and creates new ones. Recipes also appear in the search and under recent foods, and Plus logs the last amount.
-- The amount sheet of a recipe has "Adjust ingredients": change amounts, remove or add a food for this entry only. "Update recipe too" makes only the same change in the recipe: a halved amount is halved there, a removed or added food is removed or added, all else stays.
+- "Recipe" on the Add food screen lists the recipes and creates new ones. Recipes also appear in the search and under recent foods, and Plus adds the last amount to the plate.
+- The amount sheet of a recipe has "Adjust ingredients": change amounts, remove or add a food for this entry only. "Update recipe too" makes only the same change in the recipe, when it is tapped and not when the plate is logged: a halved amount is halved there, a removed or added food is removed or added, all else stays.
 - While ingredients are chosen, the portions of a food can only be used, not added or changed: that would change recipes at once, but not the open list.
 - A recipe entry can be opened in the log to see and adjust its ingredients later, also with "Update recipe too". The change is measured from what the recipe gave when it was logged, or from the last such update. If the recipe cannot take it, only the entry is saved.
 - A meal with at least two foods offers "Save as recipe", with one portion, and once saved to open the recipe. The entries stay as they are; a recipe among them is added as its ingredients.

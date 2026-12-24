@@ -212,8 +212,13 @@ impl Total {
 
 /// What one portion of an entry held before the changes that its recipe did not get. None if
 /// there are no such changes.
-pub(crate) fn original(conn: &Connection, entry: &str) -> Result<Option<Vec<Total>>, FoodError> {
-    let mut stmt = conn.prepare_cached("SELECT * FROM entry_original WHERE owner = ?1")?;
+pub(crate) fn original(
+    conn: &Connection,
+    table: &str,
+    entry: &str,
+) -> Result<Option<Vec<Total>>, FoodError> {
+    let sql = format!("SELECT * FROM {table} WHERE owner = ?1");
+    let mut stmt = conn.prepare_cached(&sql)?;
     let totals = stmt.query_map([entry], |row| {
         Ok(Total {
             food: row.get("food")?,
@@ -228,13 +233,14 @@ pub(crate) fn original(conn: &Connection, entry: &str) -> Result<Option<Vec<Tota
 /// Keeps what [`original`] returns, nothing once the recipe has the changes.
 pub(crate) fn set_original(
     conn: &Connection,
+    table: &str,
     entry: &str,
     totals: &[Total],
 ) -> Result<(), FoodError> {
-    conn.execute("DELETE FROM entry_original WHERE owner = ?1", [entry])?;
+    conn.execute(&format!("DELETE FROM {table} WHERE owner = ?1"), [entry])?;
     for total in totals {
         conn.execute(
-            "INSERT INTO entry_original (owner, food, base, amount) VALUES (?1, ?2, ?3, ?4)",
+            &format!("INSERT INTO {table} (owner, food, base, amount) VALUES (?1, ?2, ?3, ?4)"),
             (entry, &total.food, total.base, total.amount),
         )?;
     }
@@ -339,7 +345,7 @@ pub fn from_meal(store: &Store, day: Date, meal: Meal) -> Result<Draft, FoodErro
     })
 }
 
-/// Every recipe by name, with the amount that Plus logs.
+/// Every recipe by name, with the amount that Plus puts on the plate.
 pub fn list(store: &Store) -> Result<Vec<Found>, FoodError> {
     let conn = store.conn();
     let portions = Portions::all(conn)?;
@@ -420,9 +426,8 @@ fn without_ingredients(
     Ok(recipes.collect::<Result<_, _>>()?)
 }
 
-/// The tables of ingredients.
-pub(crate) const IN_RECIPE: &str = "recipe_ingredient";
-pub(crate) const IN_ENTRY: &str = "entry_ingredient";
+/// The table of the ingredients of recipes, beside those of [`crate::kept`].
+const IN_RECIPE: &str = "recipe_ingredient";
 
 pub(crate) fn ingredients_of(
     conn: &Connection,
@@ -501,6 +506,7 @@ pub(crate) fn follow(conn: &Connection, food: &FoodId) -> Result<(), FoodError> 
 mod tests {
     use super::*;
     use crate::log::{Adjusted, Adjustment, New};
+    use crate::plate;
     use jiff::civil::date;
 
     const TODAY: Date = date(2026, 3, 1);
@@ -594,6 +600,19 @@ mod tests {
         let id = Uuid::now_v7();
         log::add(store, id, 1, TODAY, &new(food, amount)).unwrap();
         id.to_string()
+    }
+
+    /// Logs a recipe with other ingredients, as the app does.
+    fn add_adjusted(
+        store: &Store,
+        id: Uuid,
+        new: &New,
+        adjustment: &Adjustment,
+    ) -> Result<Adjusted, RecipeError> {
+        let on_plate = Uuid::now_v7();
+        let adjusted = plate::add_adjusted(store, on_plate, 1, &new.food, &new.amount, adjustment)?;
+        plate::log(store, || id, 1, TODAY, new.day, new.meal)?;
+        Ok(adjusted)
     }
 
     fn entry(store: &Store, id: &str) -> log::Sheet {
@@ -782,7 +801,7 @@ mod tests {
         let id = Uuid::now_v7();
         let first = adjustment(&eaten_now, false);
         let new = new(&pasta, half.clone());
-        log::add_adjusted(&store, id, 1, TODAY, &new, &first).unwrap();
+        add_adjusted(&store, id, &new, &first).unwrap();
         let id = id.to_string();
         assert_eq!(eaten(&store, &id), 400.0);
         assert_eq!(kcal(&store, &pasta), 1000.0);
@@ -841,7 +860,7 @@ mod tests {
         let apple = own(&store, "Apple", 60.0, None);
         eaten.push(ingredient(&store, &apple, plain(10.0)));
         let (id, new) = (Uuid::now_v7(), new(&pasta, half));
-        let done = log::add_adjusted(&store, id, 1, TODAY, &new, &adjustment(&eaten, true));
+        let done = add_adjusted(&store, id, &new, &adjustment(&eaten, true));
         assert_eq!(done.unwrap(), Adjusted::Done);
         // Half the cheese, and 20 g apple for each of the 2 portions.
         assert_eq!(in_recipe(&store, &pasta), [400.0, 100.0, 40.0]);
@@ -862,7 +881,7 @@ mod tests {
         save_portion(&store, &egg, "medium", 100.0);
         eaten_now[1].amount.quantity = 50.0;
         let (id, new) = (Uuid::now_v7(), new(&snack, plain(1.0)));
-        log::add_adjusted(&store, id, 1, TODAY, &new, &adjustment(&eaten_now, true)).unwrap();
+        add_adjusted(&store, id, &new, &adjustment(&eaten_now, true)).unwrap();
         assert_eq!(in_recipe(&store, &snack), [2.0, 50.0]);
         // 200 g egg and 50 g apple.
         assert_eq!(eaten(&store, &id.to_string()), 330.0);
@@ -1023,7 +1042,7 @@ mod tests {
         let add = |quantity| {
             let much = vec![ingredient(&store, &noodles, plain(quantity))];
             let id = Uuid::now_v7();
-            log::add_adjusted(&store, id, 1, TODAY, &new, &adjustment(&much, false))
+            add_adjusted(&store, id, &new, &adjustment(&much, false))
         };
         assert_eq!(add(250.0).unwrap(), Adjusted::Done);
         let kcal = log::summary(&store, TODAY).unwrap().unwrap().kcal;
@@ -1074,7 +1093,7 @@ mod tests {
         assert!(matches!(nested, Err(RecipeError::RecipeInside)));
         let adjustment = adjustment(&inside, false);
         let new = new(&pasta, plain(1.0));
-        let nested = log::add_adjusted(&store, Uuid::now_v7(), 1, TODAY, &new, &adjustment);
+        let nested = add_adjusted(&store, Uuid::now_v7(), &new, &adjustment);
         assert!(matches!(nested, Err(RecipeError::RecipeInside)));
 
         let noodles = vec![ingredient(&store, &noodles, plain(1.0))];

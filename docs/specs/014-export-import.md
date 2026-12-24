@@ -19,7 +19,7 @@ Export
 - The file is read back and checked before the export counts as done.
 
 Import
-- Picks a file, asks for the password if it has one, checks it, then shows its date and what it holds (days of weight, habits, food entries, Garmin data) beside what the app holds now.
+- Picks a file, asks for the password if it has one, checks it, then shows its date and what it holds (days of weight, habits, food entries, foods on the plate, Garmin data) beside what the app holds now.
 - After a confirmation it replaces everything. The settings of the file apply at once; without any, those of the app stay. If reminders are then on without the permission for notifications, it asks for it, also after an undo. A file from an older version is upgraded; one from a newer version is refused with a hint to update Hugin.
 - The data from before is kept on the phone for 30 days, and "Undo import" brings it back with its settings.
 - An import that fails at any point changes nothing.

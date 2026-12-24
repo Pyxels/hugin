@@ -14,7 +14,7 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 
 ### Nutrition
 
-- A food log per day with energy and macros.
+- A food log per day with energy and macros. Foods are collected on a plate first and logged together.
 - Foods come from a barcode scan or name search in Open Food Facts (kept on the phone), the bundled BLS 4.0 generic foods (German names), own foods and recipes, and AI logging: a photo or text sent to the Claude API with the user's own key.
 - Body weight is entered by hand. Hugin shows a smoothed trend weight.
 - Adaptive expenditure: estimated from logged intake and the weight trend; the calorie target follows it weekly.

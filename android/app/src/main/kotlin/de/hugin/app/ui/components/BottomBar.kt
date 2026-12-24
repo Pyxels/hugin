@@ -43,6 +43,9 @@ enum class Tab(@param:DrawableRes val icon: Int, @param:StringRes val label: Int
 /** Larger labels would not fit beside each other. */
 private const val MAX_LABEL_SCALE = 1.3f
 
+/** Above what the system shows at the bottom. */
+val BottomBarHeight = Space.addButton + Space.tight * 2
+
 /** The tabs around the centre "+". */
 @Composable
 fun BottomBar(current: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit) {

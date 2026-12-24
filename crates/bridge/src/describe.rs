@@ -1,15 +1,15 @@
-//! Meals from a photo or a text: the list that Claude makes of one, and logging it.
+//! Meals from a photo or a text: the list that Claude makes of one.
 
 use hugin_nutrition::food::{self, FoodId};
-use hugin_nutrition::{describe, log, recipe};
+use hugin_nutrition::{describe, recipe};
 use jiff::civil::Date;
 use uuid::Uuid;
 
-use crate::food::{FoodSheet, Meal};
+use crate::food::FoodSheet;
 use crate::recipe::{Ingredient, into_all};
-use crate::{BridgeError, Hugin, now};
+use crate::{BridgeError, Hugin};
 
-/// What Claude made of a meal. Nothing of it is logged yet.
+/// What Claude made of a meal. Nothing of it is on the plate yet.
 #[derive(uniffi::Record)]
 pub struct DescribedMeal {
     pub foods: Vec<DescribedFood>,
@@ -19,7 +19,7 @@ pub struct DescribedMeal {
 
 #[derive(uniffi::Record)]
 pub struct DescribedFood {
-    /// What to log: the food that matches, else the estimate.
+    /// What to eat: the food that matches, else the estimate.
     pub ingredient: Ingredient,
     /// What Claude called it, with its own values.
     pub estimate: Ingredient,
@@ -66,32 +66,6 @@ impl Hugin {
         };
         sheet.amount = describe::swap(&store, &old.into(), &id)?.amount;
         Ok(Some(sheet.into()))
-    }
-
-    /// Logs all foods or none. Returns the ids of the entries, by which `delete_food_entries`
-    /// undoes it.
-    pub fn log_meal(
-        &self,
-        day: Date,
-        meal: Meal,
-        foods: Vec<Ingredient>,
-        today: Date,
-    ) -> Result<Vec<String>, BridgeError> {
-        let (store, foods) = (self.store(), into_all(foods));
-        let meal = meal.into();
-        Ok(log::add_all(
-            &store,
-            Uuid::now_v7,
-            now(),
-            today,
-            day,
-            meal,
-            &foods,
-        )?)
-    }
-
-    pub fn delete_food_entries(&self, ids: Vec<String>) -> Result<(), BridgeError> {
-        Ok(log::delete_all(&self.store(), now(), &ids)?)
     }
 }
 

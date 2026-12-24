@@ -31,6 +31,7 @@ import de.hugin.app.LabelReader
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.SubHeader
@@ -53,23 +54,22 @@ import java.io.Serializable
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
-/** What is adjusted: the entry [id] if it [isLogged], else a recipe that is about to be. */
+/**
+ * What is adjusted: the entry [id] of a [meal] in the log, else a recipe on its way to the plate.
+ */
 data class ToAdjust(
     val id: String,
-    val isLogged: Boolean,
-    val meal: MealOnDay,
+    val meal: MealOnDay?,
     private val quantity: Double,
     private val portionName: String?,
     private val portionSize: Double?,
 ) : Serializable {
     constructor(
         id: String,
-        isLogged: Boolean,
-        meal: MealOnDay,
+        meal: MealOnDay?,
         amount: FoodAmount,
     ) : this(
         id,
-        isLogged,
         meal,
         amount.quantity,
         amount.portion?.name,
@@ -106,7 +106,7 @@ fun AdjustScreen(
 ) {
     val loaded =
         core.query(target) {
-            if (target.isLogged) it.adjustEntry(target.id, target.amount)
+            if (target.meal != null) it.adjustEntry(target.id, target.amount)
             else it.adjustRecipe(target.id, target.amount)
         }
     val start = (loaded ?: return).value ?: return
@@ -123,7 +123,7 @@ fun AdjustScreen(
         val adjustment = Adjustment(ingredients.list, updates && start.hasRecipe)
         scope.launch {
             try {
-                onSaved(core.write { it.save(target, start, adjustment, today) })
+                onSaved(core.write { it.save(target, start, adjustment) })
             } catch (e: BridgeException) {
                 error = e
                 saving = false
@@ -145,20 +145,23 @@ fun AdjustScreen(
                 SubHeader(stringResource(R.string.adjust), back)
                 Column(Modifier.padding(horizontal = Space.tight)) {
                     Text(start.name, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(
-                            R.string.food_meal_and_amount,
-                            stringResource(target.meal.meal.label),
-                            LocalResources.current.amount(
-                                start.recipe,
-                                FoodBase.PORTION,
-                                target.amount,
-                            ),
-                        ),
-                        color = Palette.muted,
-                        style = MaterialTheme.typography.bodySmall,
+                    val meal = target.meal
+                    val amount =
+                        LocalResources.current.amount(
+                            start.recipe,
+                            FoodBase.PORTION,
+                            target.amount,
+                        )
+                    Caption(
+                        if (meal == null) amount
+                        else
+                            stringResource(
+                                R.string.food_meal_and_amount,
+                                stringResource(meal.meal.label),
+                                amount,
+                            )
                     )
-                    if (target.meal.day != today) OtherDay(target.meal.day)
+                    if (meal != null && meal.day != today) OtherDay(meal.day)
                 }
                 IngredientsCard(ingredients, stringResource(R.string.adjust_none))
                 TotalsCard(remember(ingredients.list) { ingredientTotals(ingredients.list) }) {
@@ -178,7 +181,11 @@ fun AdjustScreen(
                     ErrorText(it.text(), Modifier.padding(horizontal = Space.tight))
                 }
                 Button(::save, Modifier.fillMaxWidth().heightIn(min = Space.touchTarget)) {
-                    Text(stringResource(if (target.isLogged) R.string.save else R.string.food_log))
+                    Text(
+                        stringResource(
+                            if (target.meal != null) R.string.save else R.string.plate_add
+                        )
+                    )
                 }
             }
         }
@@ -189,16 +196,15 @@ private fun Hugin.save(
     target: ToAdjust,
     start: AdjustStart,
     adjustment: Adjustment,
-    today: LocalDate,
 ): AdjustedEntry {
     val meal = target.meal
     val updates = adjustment.updatesRecipe
-    if (target.isLogged) {
+    if (meal != null) {
         val adjusted = saveAdjusted(target.id, meal.meal, target.amount, adjustment)
         return AdjustedEntry(start.recipe, start.name, target.id, adjusted, updates)
     }
-    val log = logAdjusted(meal.day, meal.meal, target.id, target.amount, adjustment, today)
-    return AdjustedEntry(start.recipe, start.name, log.entryId, log.adjusted, updates)
+    val added = addAdjustedToPlate(target.id, target.amount, adjustment)
+    return AdjustedEntry(start.recipe, start.name, added.entryId, added.adjusted, updates)
 }
 
 /** The finished [weight] of the recipe does not follow a change, so it is named. */

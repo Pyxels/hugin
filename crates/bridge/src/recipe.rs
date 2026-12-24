@@ -58,14 +58,6 @@ pub struct Adjustment {
     pub updates_recipe: bool,
 }
 
-/// An adjusted entry was logged.
-#[derive(uniffi::Record)]
-pub struct AdjustedLog {
-    /// By which `delete_food_entry` undoes it.
-    pub entry_id: String,
-    pub adjusted: Adjusted,
-}
-
 #[derive(uniffi::Enum)]
 pub enum Adjusted {
     Done,
@@ -134,7 +126,7 @@ impl Hugin {
         Ok(recipe::delete(&self.store(), now(), &id)?)
     }
 
-    /// For an amount of a recipe that is about to be logged. None once the recipe is deleted.
+    /// For an amount of a recipe that is about to be put on the plate. None once the recipe is deleted.
     pub fn adjust_recipe(
         &self,
         id: FoodId,
@@ -163,31 +155,6 @@ impl Hugin {
         let recipe = recipe::draft(&store, &sheet.entry.food.id)?;
         let ingredients = recipe::for_amount(&sheet.ingredients, &amount.into());
         Ok(Some(start(sheet.entry.food, ingredients, recipe)))
-    }
-
-    /// Like `log_food`, with other ingredients than the recipe has.
-    pub fn log_adjusted(
-        &self,
-        day: Date,
-        meal: Meal,
-        recipe: FoodId,
-        amount: FoodAmount,
-        adjustment: Adjustment,
-        today: Date,
-    ) -> Result<AdjustedLog, BridgeError> {
-        let id = Uuid::now_v7();
-        let new = log::New {
-            day,
-            meal: meal.into(),
-            food: recipe,
-            amount: amount.into(),
-        };
-        let adjustment = adjustment.into();
-        let adjusted = log::add_adjusted(&self.store(), id, now(), today, &new, &adjustment)?;
-        Ok(AdjustedLog {
-            entry_id: id.to_string(),
-            adjusted: adjusted.into(),
-        })
     }
 
     /// Like `update_food_entry`, also with other ingredients.

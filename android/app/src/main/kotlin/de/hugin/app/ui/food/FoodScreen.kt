@@ -71,6 +71,7 @@ fun FoodScreen(
     onAdd: (LocalDate, Meal) -> Unit,
     onOpen: (entryId: String, LocalDate) -> Unit,
     onOpenTargets: () -> Unit,
+    onOpenPlate: () -> Unit,
     onSaveAsRecipe: (LocalDate, Meal) -> Unit,
     isRecipeSaved: Boolean,
     onOpenRecipe: () -> Unit,
@@ -105,10 +106,14 @@ fun FoodScreen(
             }
             val proposal = log.proposal?.takeIf { shownDay == today }
             val training = log.trainingSuggestion?.takeIf { shownDay == today }
-            CardsBelow(listOf(proposal, training, log.doubt)) {
+            val onPlate = log.onPlate.toInt()
+            CardsBelow(listOf(onPlate > 0, proposal, training, log.doubt)) {
                 // Another day is just there: nothing moves from one to the other.
                 key(shownDay) {
                     Column {
+                        Appearing(onPlate.takeIf { it > 0 }, below = Space.gap) {
+                            PlateNote(it, onOpenPlate)
+                        }
                         Appearing(proposal, below = Space.gap, id = { it.day }) {
                             ProposalCard(core, it)
                         }
@@ -235,8 +240,9 @@ private fun MealCard(
     }
 }
 
+/** A food in a meal or on the plate. */
 @Composable
-private fun EntryRow(entry: FoodEntry, onClick: () -> Unit) {
+fun EntryRow(entry: FoodEntry, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .clickable(onClick = onClick)

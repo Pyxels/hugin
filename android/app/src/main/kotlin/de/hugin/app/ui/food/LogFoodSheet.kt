@@ -37,22 +37,19 @@ import de.hugin.bridge.FoodAmount
 import de.hugin.bridge.FoodPortion
 import de.hugin.bridge.isGram
 import de.hugin.bridge.startAmount
-import java.time.LocalDate
 
 /**
- * Asks how much of a food to log. Its portions are added and changed here too. Leads to its form
- * and to adjusting a recipe.
+ * Asks how much of a food to put on the plate. Its portions are added and changed here too. Leads
+ * to its form and to adjusting a recipe.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogFoodSheet(
     core: Core,
     id: String,
-    meal: MealOnDay,
-    today: LocalDate,
     onEditFood: (isRecipe: Boolean) -> Unit,
     onAdjust: (FoodAmount) -> Unit,
-    onLogged: (Food, FoodAmount, entryId: String) -> Unit,
+    onAdded: (Food, FoodAmount, entryId: String) -> Unit,
     onClose: () -> Unit,
 ) {
     val sheet = (core.query(id) { it.foodSheet(id) } ?: return).value ?: return
@@ -63,11 +60,9 @@ fun LogFoodSheet(
     var editedPortion by remember { mutableStateOf<FoodPortion?>(null) }
 
     val amount = input.amount
-    fun log() {
+    fun add() {
         if (amount == null) return
-        writer.writeAndClose({ onLogged(food, amount, it) }) {
-            it.logFood(meal.day, meal.meal, id, amount, today)
-        }
+        writer.writeAndClose({ onAdded(food, amount, it) }) { it.addToPlate(id, amount) }
     }
     fun startFrom(portion: FoodPortion?) {
         input.set(startAmount(food.base, portion))
@@ -79,19 +74,11 @@ fun LogFoodSheet(
             horizontalArrangement = Arrangement.spacedBy(Space.gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    food.name,
-                    Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Text(
-                    stringResource(R.string.food_add_to, stringResource(meal.meal.label)),
-                    color = Palette.muted,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                if (meal.day != today) OtherDay(meal.day)
-            }
+            Text(
+                food.name,
+                Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleLarge,
+            )
             if (food.isOwn || food.isProduct || food.isRecipe) {
                 RoundButton(
                     R.drawable.ic_pencil,
@@ -116,7 +103,7 @@ fun LogFoodSheet(
             writer.error,
             onChange = { writer.error = null },
             onUnit = { startFrom(it) },
-            onDone = ::log,
+            onDone = ::add,
         ) {
             input.portion
                 ?.takeUnless { isGram(food.id, it) }
@@ -131,11 +118,11 @@ fun LogFoodSheet(
         }
         if (food.isRecipe) AdjustButton(amount, writer, onAdjust)
         Button(
-            ::log,
+            ::add,
             Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
             enabled = amount != null,
         ) {
-            Text(stringResource(R.string.food_log))
+            Text(stringResource(R.string.plate_add))
         }
     }
     if (creatingPortion || editedPortion != null) {
@@ -153,7 +140,7 @@ fun LogFoodSheet(
     }
 }
 
-/** Leads from the [amount] in a sheet to the ingredients in it, if it can be logged. */
+/** Leads from the [amount] in a sheet to the ingredients in it, if there can be that much. */
 @Composable
 fun AdjustButton(amount: FoodAmount?, writer: SheetWriter, onAdjust: (FoodAmount) -> Unit) {
     TextButton(

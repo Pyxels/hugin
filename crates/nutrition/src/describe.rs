@@ -50,7 +50,7 @@ pub struct Item {
     /// Whether the kcal of the estimate clearly contradict its macros, for a warning while it is
     /// the food of the item.
     pub is_doubtful: bool,
-    /// What [`crate::log::add_all`] takes: the food that matches, else the estimate.
+    /// What [`crate::plate::add_all`] takes: the food that matches, else the estimate.
     pub ingredient: Ingredient,
 }
 
@@ -211,6 +211,7 @@ mod tests {
     use crate::claude::answered;
     use crate::food::{Draft, Portion};
     use crate::log::{self, Meal};
+    use crate::plate;
     use crate::recipe;
     use crate::search::search;
     use jiff::civil::{Date, date};
@@ -423,6 +424,12 @@ mod tests {
         food::create(store, Uuid::now_v7(), 1, &draft).unwrap()
     }
 
+    /// Logs a checked list as the app does.
+    fn log_all(store: &Store, day: Date, foods: &[Ingredient]) -> Result<Vec<String>, FoodError> {
+        plate::add_all(store, Uuid::now_v7, 1, foods)?;
+        plate::log(store, Uuid::now_v7, 1, TODAY, day, Meal::Lunch)
+    }
+
     fn is_estimate(food: &Food) -> bool {
         matches!(food.id, FoodId::Estimate(_))
     }
@@ -569,7 +576,7 @@ mod tests {
                 portion: None,
             };
             let foods = [Ingredient { food, amount }];
-            log::add_all(&store, Uuid::now_v7, 1, TODAY, TODAY, Meal::Lunch, &foods).unwrap();
+            log_all(&store, TODAY, &foods).unwrap();
             let found = matched(&store, name, how, values);
             assert_eq!(is_estimate(&found), expected.is_empty(), "{}", found.name);
             assert!(
@@ -665,9 +672,7 @@ mod tests {
         let items = list(&store, &foods).unwrap();
         let mut meal: Vec<_> = items.into_iter().map(|item| item.ingredient).collect();
         meal[1].amount.quantity = 50.0;
-        let log = |day, foods: &[Ingredient]| {
-            log::add_all(&store, Uuid::now_v7, 1, TODAY, day, Meal::Lunch, foods)
-        };
+        let log = |day, foods: &[Ingredient]| log_all(&store, day, foods);
         let entries = log(TODAY, &meal).unwrap();
         assert_eq!(entries.len(), 2);
         let kcal = || log::day(&store, TODAY).unwrap().totals.kcal;
@@ -694,6 +699,7 @@ mod tests {
         assert!(log(TODAY, &invalid).is_err());
         assert!(log(date(2026, 3, 2), &meal).is_err());
         assert_eq!(kcal(), before);
+        plate::clear(&store, 3).unwrap();
 
         // The same estimate of another meal is listed once, and the meal is undone as a whole.
         let bar = food("Proteinriegel", "", [370.0, 33.0, 35.0, 11.0]);
@@ -705,7 +711,7 @@ mod tests {
             names.filter(|name| name == "Proteinriegel").count()
         };
         assert_eq!((names(""), names("Protein")), (1, 1));
-        log::delete_all(&store, 3, &entries).unwrap();
+        plate::undo_log(&store, Uuid::now_v7, 3, &entries).unwrap();
         assert_eq!(kcal(), before);
     }
 
@@ -715,7 +721,7 @@ mod tests {
         let bar = [370.0, 33.0, 35.0, 11.0];
         let first = list(&store, &[food("Proteinriegel", "", bar)]).unwrap();
         let foods = [first[0].ingredient.clone()];
-        log::add_all(&store, Uuid::now_v7, 1, TODAY, TODAY, Meal::Lunch, &foods).unwrap();
+        log_all(&store, TODAY, &foods).unwrap();
         assert_ne!(
             matched(&store, "Proteinriegel", "", bar).id,
             first[0].estimate.id

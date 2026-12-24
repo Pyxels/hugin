@@ -4,7 +4,7 @@ status: done
 
 # Barcode and Open Food Facts
 
-Scan a packaged product, or look it up by name, and log it with the values from Open Food Facts.
+Scan a packaged product, or look it up by name, and add it to the plate with the values from Open Food Facts.
 
 ## Behaviour
 

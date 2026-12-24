@@ -3,11 +3,15 @@
 use hugin_store::{Holding, Store, day};
 use jiff::civil::{Date, DateTime, Time, time};
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
-use rusqlite::{Connection, Params, Row, params};
+use rusqlite::{Connection, Params, Row};
+#[cfg(test)]
 use uuid::Uuid;
 
-use crate::food::{self, Amount, Food, FoodError, FoodId, GRAM, Portion, Values};
-use crate::recipe::{self, IN_ENTRY, Ingredient, RecipeError};
+use crate::food::{self, Amount, Food, FoodError, FoodId, Portion, Values};
+use crate::kept::LOG;
+#[cfg(test)]
+use crate::plate;
+use crate::recipe::{self, Ingredient, RecipeError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Meal {
@@ -207,14 +211,7 @@ pub fn day(store: &Store, day: Date) -> Result<Day, FoodError> {
 
 /// What was eaten with an entry: its food, or as much of the ingredients of a recipe.
 pub(crate) fn foods(conn: &Connection, entry: &Entry) -> Result<Vec<Ingredient>, FoodError> {
-    if matches!(entry.food.id, FoodId::Recipe(_)) {
-        let portion = recipe::ingredients_of(conn, IN_ENTRY, &entry.id)?;
-        return Ok(recipe::for_amount(&portion, &entry.amount));
-    }
-    Ok(vec![Ingredient {
-        food: entry.food.clone(),
-        amount: entry.amount.clone(),
-    }])
+    LOG.foods(conn, &entry.id, &entry.food, &entry.amount)
 }
 
 /// The card on Today, None without entries.
@@ -224,57 +221,6 @@ pub fn summary(store: &Store, today: Date) -> Result<Option<Totals>, FoodError> 
         eaten.extend(foods(store.conn(), &entry)?);
     }
     Ok((!eaten.is_empty()).then(|| Totals::of(&eaten)))
-}
-
-/// What is about to be logged.
-#[derive(Debug, Clone, PartialEq)]
-pub struct New {
-    pub day: Date,
-    pub meal: Meal,
-    pub food: FoodId,
-    pub amount: Amount,
-}
-
-/// Logs a food with the values it has now. [`delete`] undoes it by the same id.
-pub fn add(store: &Store, id: Uuid, now: i64, today: Date, new: &New) -> Result<(), FoodError> {
-    let tx = store.conn().unchecked_transaction()?;
-    insert(&tx, id, now, today, new)?;
-    tx.commit()?;
-    Ok(())
-}
-
-/// Logs several foods at once, all or none, and returns their entries, for [`delete_all`]. Like
-/// [`add`], but one that Claude estimated has the values it comes with.
-pub fn add_all(
-    store: &Store,
-    mut new_id: impl FnMut() -> Uuid,
-    now: i64,
-    today: Date,
-    day: Date,
-    meal: Meal,
-    foods: &[Ingredient],
-) -> Result<Vec<String>, FoodError> {
-    let tx = store.conn().unchecked_transaction()?;
-    let mut entries = Vec::new();
-    for Ingredient { food, amount } in foods {
-        let id = new_id();
-        let new = New {
-            day,
-            meal,
-            food: food.id.clone(),
-            amount: amount.clone(),
-        };
-        if matches!(food.id, FoodId::Estimate(_)) {
-            food::name(&food.name)?;
-            food.values.check(food.base)?;
-            insert_food(&tx, id, now, today, &new, food)?;
-        } else {
-            insert(&tx, id, now, today, &new)?;
-        }
-        entries.push(id.to_string());
-    }
-    tx.commit()?;
-    Ok(entries)
 }
 
 /// Other ingredients for an entry of a recipe.
@@ -294,80 +240,6 @@ pub enum Adjusted {
     /// The recipe should have changed too, but would have lost its last ingredient or got more of
     /// one than fits.
     RecipeKept,
-}
-
-/// Logs a recipe with other ingredients. Their foods and portions count as they are now, so that
-/// one that changed since they were read is not taken for an adjustment.
-pub fn add_adjusted(
-    store: &Store,
-    id: Uuid,
-    now: i64,
-    today: Date,
-    new: &New,
-    adjustment: &Adjustment,
-) -> Result<Adjusted, RecipeError> {
-    let tx = store.conn().unchecked_transaction()?;
-    insert(&tx, id, now, today, new)?;
-    let given = adjustment.ingredients.iter().cloned();
-    let adjustment = Adjustment {
-        ingredients: given.map(|i| i.current(&tx)).collect::<Result<_, _>>()?,
-        ..*adjustment
-    };
-    let adjusted = replace(&tx, now, &id.to_string(), &adjustment)?;
-    tx.commit()?;
-    Ok(adjusted)
-}
-
-fn insert(conn: &Connection, id: Uuid, now: i64, today: Date, new: &New) -> Result<(), FoodError> {
-    let food = food::find(conn, &new.food)?.ok_or(FoodError::UnknownFood)?;
-    insert_food(conn, id, now, today, new, &food)
-}
-
-fn insert_food(
-    conn: &Connection,
-    id: Uuid,
-    now: i64,
-    today: Date,
-    new: &New,
-    food: &Food,
-) -> Result<(), FoodError> {
-    if new.day > today {
-        return Err(FoodError::FutureDay);
-    }
-    new.amount.check()?;
-    let recipe = recipe::find(conn, &new.food)?;
-    let values = &food.values;
-    let (portion, size) = portion_columns(&new.amount);
-    conn.execute(
-        "INSERT INTO food_entry
-            (id, day, meal, food, name, base, kcal, protein, carbs, fat, fibre, sugar, salt,
-             quantity, portion_name, portion_size, updated_at, gram)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
-        params![
-            id.to_string(),
-            new.day,
-            new.meal,
-            food.id,
-            food.name,
-            food.base,
-            values.kcal,
-            values.protein,
-            values.carbs,
-            values.fat,
-            values.fibre,
-            values.sugar,
-            values.salt,
-            new.amount.quantity,
-            portion,
-            size,
-            now,
-            recipe.as_ref().and_then(|r| r.gram()).map(|gram| gram.size),
-        ],
-    )?;
-    if let Some(recipe) = recipe {
-        recipe::replace_ingredients(conn, IN_ENTRY, &id.to_string(), &recipe.portion())?;
-    }
-    Ok(())
 }
 
 fn portion_columns(amount: &Amount) -> (Option<&str>, Option<f64>) {
@@ -390,21 +262,9 @@ pub fn sheet(store: &Store, id: &str) -> Result<Option<Sheet>, FoodError> {
     let Some(entry) = one(store.conn(), id)? else {
         return Ok(None);
     };
-    let used = entry.amount.portion.as_ref();
-    let mut portions = food::portions(store, &entry.food, used)?;
-    if matches!(entry.food.id, FoodId::Recipe(_)) {
-        // The weight the recipe has now is not that of what was eaten.
-        let sql = "SELECT gram FROM food_entry WHERE id = ?1";
-        let gram: Option<f64> = store.conn().query_row(sql, [id], |row| row.get(0))?;
-        portions.retain(|portion| portion.name != GRAM || Some(portion) == used);
-        let gram = gram.map(|size| Portion {
-            name: GRAM.to_owned(),
-            size,
-        });
-        portions.extend(gram.filter(|gram| Some(gram) != used));
-    }
+    let portions = LOG.portions(store, id, &entry.food, entry.amount.portion.as_ref())?;
     Ok(Some(Sheet {
-        ingredients: recipe::ingredients_of(store.conn(), IN_ENTRY, id)?,
+        ingredients: recipe::ingredients_of(store.conn(), LOG.ingredient, id)?,
         entry,
         portions,
     }))
@@ -433,53 +293,9 @@ pub fn adjust(
 ) -> Result<Adjusted, RecipeError> {
     let tx = store.conn().unchecked_transaction()?;
     save(&tx, now, id, meal, amount)?;
-    let adjusted = replace(&tx, now, id, adjustment)?;
+    let adjusted = LOG.adjust(&tx, now, id, adjustment)?;
     tx.commit()?;
     Ok(adjusted)
-}
-
-/// Gives a saved entry of a recipe other ingredients.
-fn replace(
-    conn: &Connection,
-    now: i64,
-    id: &str,
-    adjustment: &Adjustment,
-) -> Result<Adjusted, RecipeError> {
-    recipe::check(&adjustment.ingredients)?;
-    let entry = one(conn, id)?.ok_or(FoodError::UnknownFood)?;
-    if !matches!(entry.food.id, FoodId::Recipe(_)) {
-        return Err(FoodError::UnknownFood.into());
-    }
-    let before = match recipe::original(conn, id)? {
-        Some(original) => original,
-        None => recipe::food_totals(&recipe::ingredients_of(conn, IN_ENTRY, id)?),
-    };
-    let after = recipe::for_portion(&adjustment.ingredients, &entry.amount);
-    let values = Totals::of(&after).values();
-    conn.execute(
-        "UPDATE food_entry SET kcal = ?1, protein = ?2, carbs = ?3, fat = ?4, fibre = ?5,
-            sugar = ?6, salt = ?7
-         WHERE id = ?8",
-        (
-            values.kcal,
-            values.protein,
-            values.carbs,
-            values.fat,
-            values.fibre,
-            values.sugar,
-            values.salt,
-            id,
-        ),
-    )?;
-    recipe::replace_ingredients(conn, IN_ENTRY, id, &after)?;
-    let is_repeated = adjustment.updates_recipe
-        && recipe::repeat_change(conn, now, &entry.food.id, &before, &after)?;
-    recipe::set_original(conn, id, if is_repeated { &[] } else { &before })?;
-    Ok(if adjustment.updates_recipe && !is_repeated {
-        Adjusted::RecipeKept
-    } else {
-        Adjusted::Done
-    })
 }
 
 fn save(
@@ -504,22 +320,7 @@ fn save(
 }
 
 pub fn delete(store: &Store, now: i64, id: &str) -> Result<(), FoodError> {
-    store.conn().execute(
-        "UPDATE food_entry SET updated_at = ?1, deleted_at = ?1
-         WHERE id = ?2 AND deleted_at IS NULL",
-        (now, id),
-    )?;
-    Ok(())
-}
-
-/// Takes back what [`add_all`] logged, all or none.
-pub fn delete_all(store: &Store, now: i64, ids: &[String]) -> Result<(), FoodError> {
-    let tx = store.conn().unchecked_transaction()?;
-    for id in ids {
-        delete(store, now, id)?;
-    }
-    tx.commit()?;
-    Ok(())
+    LOG.delete(store.conn(), now, id)
 }
 
 /// The entries of the food log.
@@ -572,6 +373,24 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Entry> {
         food,
         amount,
     })
+}
+
+/// What a test logs.
+#[cfg(test)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct New {
+    pub day: Date,
+    pub meal: Meal,
+    pub food: FoodId,
+    pub amount: Amount,
+}
+
+/// Logs a food as the app does: by an empty plate.
+#[cfg(test)]
+pub fn add(store: &Store, id: Uuid, now: i64, today: Date, new: &New) -> Result<(), FoodError> {
+    plate::add(store, Uuid::now_v7(), now, &new.food, &new.amount)?;
+    plate::log(store, || id, now, today, new.day, new.meal)?;
+    Ok(())
 }
 
 #[cfg(test)]

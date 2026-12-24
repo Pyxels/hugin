@@ -16,7 +16,7 @@ const RESULTS: usize = 50;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Found {
     pub food: Food,
-    /// What Plus logs. None if it has to ask for the amount.
+    /// What Plus puts on the plate. None if it has to ask for the amount.
     pub last: Option<Amount>,
 }
 

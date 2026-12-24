@@ -167,6 +167,7 @@ private fun Content.label(): String =
         when (this) {
             Content.WEIGHT_DAYS -> R.string.content_weight_days
             Content.FOOD_ENTRIES -> R.string.content_food_entries
+            Content.PLATE_FOODS -> R.string.content_plate_foods
             Content.HABITS -> R.string.habits
             Content.CHECK_IN_DAYS -> R.string.content_check_in_days
             Content.GARMIN_DAYS -> R.string.content_garmin_days

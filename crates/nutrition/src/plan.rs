@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::expenditure::{self, Expenditure, Hold, KCAL, Origin};
 use crate::food::FoodError;
-use crate::log;
+use crate::log::{self, Totals};
 use crate::target::{Basis, Choice, Goal, Limit, Target, weekly_kg};
 use crate::training;
 use crate::weight::{self, Trend, WeightError};
@@ -160,14 +160,24 @@ pub struct Day {
 
 /// None before the first goal.
 pub fn day(store: &Store, day: Date) -> Result<Option<Day>, TargetError> {
+    day_with(store, day, None)
+}
+
+/// The day as if `plate` were logged to it.
+pub fn day_after(store: &Store, day: Date, plate: &Totals) -> Result<Option<Day>, TargetError> {
+    day_with(store, day, Some(*plate))
+}
+
+fn day_with(store: &Store, day: Date, more: Option<Totals>) -> Result<Option<Day>, TargetError> {
     let Some(basis) = basis(store.conn(), day)? else {
         return Ok(None);
     };
     let training = training::kcal(store.conn(), day)?;
     let target = basis.with_training(day.weekday(), training);
-    let totals = log::summary(store, day)?;
-    let [kcal, protein, carbs, fat] =
-        totals.map_or([0.0; 4], |t| [t.kcal, t.protein, t.carbs, t.fat]);
+    let eaten = [log::summary(store, day)?, more];
+    let sum = |value: fn(&Totals) -> f64| eaten.iter().flatten().map(value).fold(0.0, |a, b| a + b);
+    let (kcal, protein) = (sum(|t| t.kcal), sum(|t| t.protein));
+    let (carbs, fat) = (sum(|t| t.carbs), sum(|t| t.fat));
     Ok(Some(Day {
         target,
         left: target.kcal as i32 - kcal.round() as i32,

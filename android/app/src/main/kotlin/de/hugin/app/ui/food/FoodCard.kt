@@ -143,11 +143,15 @@ fun DayTotalsCard(
 }
 
 /**
- * The totals of a recipe or an entry of one. A tap shows fibre, sugar and salt too. [header] says
- * what they are for.
+ * The totals of a recipe, an entry of one or several foods. A tap shows fibre, sugar and salt too.
+ * [header] says what they are for.
  */
 @Composable
-fun TotalsCard(totals: FoodTotals, header: @Composable () -> Unit = {}) {
+fun TotalsCard(
+    totals: FoodTotals,
+    footer: @Composable () -> Unit = {},
+    header: @Composable () -> Unit = {},
+) {
     var showsAll by rememberSaveable { mutableStateOf(false) }
     HuginCard(onClick = { showsAll = !showsAll }) {
         header()
@@ -161,6 +165,7 @@ fun TotalsCard(totals: FoodTotals, header: @Composable () -> Unit = {}) {
         }
         MacroBar(totals.shares, height = ChartMark.barLarge)
         GramsAndMore(totals, showsAll)
+        footer()
     }
 }
 

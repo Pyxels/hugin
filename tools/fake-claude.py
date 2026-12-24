@@ -1,4 +1,5 @@
-"""A fake Claude API with made-up answers, to operate the coach without a key or costs.
+"""A fake Claude API with made-up answers, to operate the coach, meals and labels without a key or
+costs.
 
 Run it:              nix run nixpkgs#python3 -- tools/fake-claude.py [port]
 Point the app at it: HUGIN_CLAUDE_HOST=http://10.0.2.2:8098/v1 just run, and `just run` to go back.
@@ -16,7 +17,8 @@ Change how it acts:  curl localhost:8098/mode/<modes joined with +>, until the n
                      refuse, cutoff, schema and empty (an unusable answer, each asked for twice),
                      retention (Opus is not allowed, Sonnet is), reject (401), credit, model (404),
                      429, 500, slow (20 s for each answer)
-It prints every request without its key and content. Labels and meals get no usable answer.
+                     none (no food or table on the photo)
+It prints every request without its key and content. A meal is always spaghetti, a label muesli.
 """
 
 import json
@@ -45,6 +47,19 @@ ERRORS = {
     "500": (500, "api_error", "Internal server error"),
 }
 RETENTION = "In order to access this model, your organization or workspace must have data retention enabled."
+# What is asked for is told by a name in its schema. The last food is in no table.
+MEAL = [
+    ("Spaghetti", "gekocht", 280, [155, 5.5, 31, 0.9, 1.8, 0.6, 0.01]),
+    ("Tomatensauce", None, 150, [55, 1.5, 7, 2.2, 1.5, 5, 0.8]),
+    ("Parmesan", None, 20, [390, 35, 0.1, 28, 0, 0.1, 1.6]),
+    ("Dinkelwaffel mit Mohn", None, 40, [380, 11, 60, 10, None, None, None]),
+]
+VALUES = ["kcal", "protein", "carbs", "fat", "fibre", "sugar", "salt"]
+LABEL = {
+    "is_table": True, "name": "Nussmüsli", "brand": "Nordhof", "per": "100 g", "serving": "60 g",
+    "kj": "1750 kJ", "kcal": "418 kcal", "fat": "15 g", "carbs": "54 g", "sugar": "11 g",
+    "fibre": "9,2 g", "protein": "12 g", "salt": "0,05 g", "has_alcohol": False, "has_polyols": False,
+}  # fmt: skip
 modes = {"ok"}
 
 
@@ -140,6 +155,22 @@ def lines(request):
         yield {"line": f"Likes hills ({now}).", "replaces": replaces}
 
 
+def photo_answer(request):
+    """The foods of a meal or the values of a label, None for the coach."""
+    schema = json.dumps(request)
+    if '"per_100_g"' in schema:
+        foods = [] if "none" in modes else MEAL
+        return {
+            "foods": [
+                {"food": food, "how": how, "grams": grams, "per_100_g": dict(zip(VALUES, values)), "has_alcohol": False}
+                for food, how, grams, values in foods
+            ]
+        }
+    if '"is_table"' in schema:
+        return LABEL | {"is_table": "none" not in modes}
+    return None
+
+
 def answer(request):
     """How the message ends, and its content."""
     if "refuse" in modes:
@@ -148,6 +179,8 @@ def answer(request):
         return "max_tokens", [{"type": "text", "text": "This is cut o"}]
     if "schema" in modes:
         return "schema_enforcement_failed", []
+    if "empty" not in modes and (read := photo_answer(request)):
+        return "end_turn", [{"type": "text", "text": json.dumps(read)}]
     if "empty" in modes or "tools" not in request:
         return "end_turn", []
     is_looked_up = request["messages"][-1]["content"][0]["type"] == "tool_result"

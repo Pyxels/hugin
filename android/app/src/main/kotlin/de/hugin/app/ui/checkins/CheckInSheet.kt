@@ -66,7 +66,8 @@ private const val SETTLE_MILLIS = 200L
 
 /**
  * Asks one question at a time. An answer is saved with its tap, then the core names the next step,
- * which goes to [onStep]; without one the sheet closes.
+ * which goes to [onStep]; without one the sheet closes. A [message] shows at the top, where it
+ * moves no answers.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,6 +77,7 @@ fun CheckInSheet(
     timer: TimerControls,
     checkIn: CheckInOnDay,
     now: LocalDateTime,
+    message: @Composable () -> Unit,
     onStep: (CheckInStep) -> Unit,
     onAddFood: (Meal) -> Unit,
     onClose: () -> Unit,
@@ -178,28 +180,31 @@ fun CheckInSheet(
             Modifier.ignoringTapsAfter(step, SETTLE_MILLIS),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Space.gap),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(Space.touchTarget)) {
-                    if (previous != null) {
-                        RoundButton(
-                            R.drawable.ic_back,
-                            stringResource(R.string.back),
-                            ::goBack,
-                            color = Palette.track,
-                        )
+            Column {
+                message()
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Space.gap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(Space.touchTarget)) {
+                        if (previous != null) {
+                            RoundButton(
+                                R.drawable.ic_back,
+                                stringResource(R.string.back),
+                                ::goBack,
+                                color = Palette.track,
+                            )
+                        }
                     }
+                    Progress(position, questions.size, Modifier.weight(1f))
+                    RoundButton(
+                        R.drawable.ic_close,
+                        stringResource(R.string.check_in_close),
+                        ::close,
+                        color = Palette.track,
+                    )
                 }
-                Progress(position, questions.size, Modifier.weight(1f))
-                RoundButton(
-                    R.drawable.ic_close,
-                    stringResource(R.string.check_in_close),
-                    ::close,
-                    color = Palette.track,
-                )
             }
             if (day != today) {
                 Text(

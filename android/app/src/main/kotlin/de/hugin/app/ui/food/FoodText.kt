@@ -18,9 +18,11 @@ import de.hugin.bridge.FoodBase
 import de.hugin.bridge.FoodPortion
 import de.hugin.bridge.Meal
 import de.hugin.bridge.amountTotal
+import de.hugin.bridge.foodPlaces
 import de.hugin.bridge.isGram
 import java.io.Serializable
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 @get:StringRes
 val Meal.label: Int
@@ -70,6 +72,10 @@ val FoodBase.label: Int
 
 /** Where a food is logged to. */
 data class MealOnDay(val day: LocalDate, val meal: Meal) : Serializable
+
+/** The days and meals to log to while none is picked, the one to start with first. */
+fun placesAt(now: LocalDateTime): List<MealOnDay> =
+    foodPlaces(now).map { MealOnDay(it.day, it.meal) }
 
 /** Says that something is not logged to today. */
 @Composable

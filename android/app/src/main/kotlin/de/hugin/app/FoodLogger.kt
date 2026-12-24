@@ -8,6 +8,7 @@ import de.hugin.bridge.FoodAmount
 import de.hugin.bridge.FoodBase
 import de.hugin.bridge.Hugin
 import de.hugin.bridge.Meal
+import java.time.LocalDate
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
@@ -16,73 +17,108 @@ import kotlinx.coroutines.launch
 /** Long enough for a double tap. */
 private val SettleTime = 600.milliseconds
 
-/** What the Add food screen says about the last log. */
+/** What the screens say about the last change of the plate. */
 sealed interface LogMessage {
-    class Logged(
+    class Added(
         val food: String,
         val name: String,
         val base: FoodBase,
         val amount: FoodAmount,
-        val entryId: String,
+        entryId: String,
         val updatedRecipe: Boolean = false,
-    ) : Undoable
+    ) : Undoable({ it.takeOffPlate(listOf(entryId)) })
 
     /** Several foods at once. */
-    class LoggedMeal(val meal: Meal, val entryIds: List<String>) : Undoable
+    class AddedMeal(val entryIds: List<String>) : Undoable({ it.takeOffPlate(entryIds) })
+
+    class Changed(
+        val food: String,
+        val name: String,
+        val base: FoodBase,
+        val amount: FoodAmount,
+        before: FoodAmount,
+        entryId: String,
+    ) : Undoable({ it.updatePlateEntry(entryId, before) })
+
+    class TakenOff(val name: String, entryId: String) : Undoable({ it.putBackOnPlate(entryId) })
+
+    /** The whole plate. The only one that is said after Add food closed. */
+    class Logged(val meal: Meal, val entryIds: List<String>) :
+        Undoable({ it.undoPlateLog(entryIds) })
 
     class Refused(val error: BridgeException) : LogMessage
 }
 
-sealed interface Undoable : LogMessage
+sealed class Undoable(val undo: (Hugin) -> Unit) : LogMessage
 
-/** Logs foods with one tap and undoes it. Outlives the activity, so no tap is lost with it. */
+/**
+ * Puts foods on the plate with one tap, logs the plate and undoes both. Outlives the activity, so
+ * no tap is lost with it.
+ */
 class FoodLogger(private val core: Core) {
     private val scope = MainScope()
 
     var message by mutableStateOf<LogMessage?>(null)
         private set
 
-    /** Whether a tap may still be meant for what was just logged. */
+    /** Whether a tap may still be meant for what was just added. */
     var isSettling = false
         private set
 
-    /** Logs with [call], which returns the id of the entry. */
-    fun log(
-        food: String,
-        name: String,
-        base: FoodBase,
-        amount: FoodAmount,
-        call: (Hugin) -> String,
-    ) {
+    var isLogging by mutableStateOf(false)
+        private set
+
+    fun add(food: String, name: String, base: FoodBase, amount: FoodAmount) {
         if (isSettling) return
         isSettling = true
+        write {
+            val id = core.write { it.addToPlate(food, amount) }
+            message = LogMessage.Added(food, name, base, amount, id)
+        }
         scope.launch {
-            message =
-                try {
-                    LogMessage.Logged(food, name, base, amount, core.write(call))
-                } catch (e: BridgeException) {
-                    LogMessage.Refused(e)
-                }
             delay(SettleTime)
             isSettling = false
         }
     }
 
-    /** Offers to undo what a sheet or another screen logged. */
-    fun offerUndo(logged: Undoable) {
-        message = logged
+    /** Logs the plate. A second tap finds it empty and says nothing. */
+    fun logPlate(day: LocalDate, meal: Meal, today: LocalDate) {
+        if (isLogging) return
+        isLogging = true
+        write {
+            try {
+                val ids = core.write { it.logPlate(day, meal, today) }
+                if (ids.isNotEmpty()) message = LogMessage.Logged(meal, ids)
+            } finally {
+                isLogging = false
+            }
+        }
     }
 
-    fun undo(logged: Undoable) {
-        when (logged) {
-            is LogMessage.Logged -> core.send { it.deleteFoodEntry(logged.entryId) }
-            is LogMessage.LoggedMeal -> core.send { it.deleteFoodEntries(logged.entryIds) }
-        }
-        clear(logged)
+    /**
+     * Offers to undo what a sheet or another screen did, or what still has to be said elsewhere.
+     */
+    fun offerUndo(done: Undoable) {
+        message = done
+    }
+
+    fun undo(done: Undoable) {
+        clear(done)
+        write { core.write(done.undo) }
     }
 
     /** Clears [ended], not a message that came after it. */
     fun clear(ended: LogMessage? = message) {
         if (message === ended) message = null
+    }
+
+    private fun write(call: suspend () -> Unit) {
+        scope.launch {
+            try {
+                call()
+            } catch (e: BridgeException) {
+                message = LogMessage.Refused(e)
+            }
+        }
     }
 }

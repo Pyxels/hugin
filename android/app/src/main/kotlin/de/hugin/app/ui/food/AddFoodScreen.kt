@@ -32,6 +32,7 @@ import de.hugin.app.Core
 import de.hugin.app.FoodLogger
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
+import de.hugin.app.query
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.health.named
@@ -42,14 +43,14 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.FoodLookup
 import de.hugin.bridge.Hugin
 import de.hugin.bridge.Meal
-import de.hugin.bridge.foodPlaces
 import java.time.LocalDateTime
 
 /**
- * Finds a food to log. Plus logs its last amount; the row, or Plus on a food without one, opens the
- * amount sheet with [onOpen]. Stays open for the next food. Without an [initialMeal], day and meal
- * follow the clock until one is picked. After midnight there is a choice of two days, unless the
- * [initialMeal] is on another day than today. Without [onDescribe] there is no key for it.
+ * Collects foods on the plate and logs it to the day and meal in the title. Plus adds the last
+ * amount of a food; the row, or Plus on a food without one, opens the amount sheet with [onOpen].
+ * [onPlate] gets what is picked. Without an [initialMeal], day and meal follow the clock until one
+ * is picked. After midnight there is a choice of two days, unless the [initialMeal] is on another
+ * day than today. Without [onDescribe] there is no key for it.
  */
 @Composable
 fun AddFoodScreen(
@@ -59,36 +60,49 @@ fun AddFoodScreen(
     initialMeal: MealOnDay?,
     now: LocalDateTime,
     onClose: () -> Unit,
-    onOpen: (id: String, MealOnDay) -> Unit,
-    onFound: (FoodLookup, MealOnDay) -> Unit,
-    onBarcode: (MealOnDay) -> Unit,
-    onDescribe: ((MealOnDay) -> Unit)?,
-    onNewFood: (MealOnDay, name: String) -> Unit,
-    onRecipes: (MealOnDay) -> Unit,
+    onOpen: (id: String) -> Unit,
+    onFound: (FoodLookup) -> Unit,
+    onBarcode: () -> Unit,
+    onDescribe: (() -> Unit)?,
+    onNewFood: (name: String) -> Unit,
+    onRecipes: () -> Unit,
+    onPlate: (MealOnDay?) -> Unit,
 ) {
     val today = now.toLocalDate()
     var picked by rememberSaveable { mutableStateOf(initialMeal) }
     var isMealPicked by rememberSaveable { mutableStateOf(initialMeal != null) }
-    val places = remember(now) { foodPlaces(now).map { MealOnDay(it.day, it.meal) } }
+    val places = remember(now) { placesAt(now) }
     val meal = picked ?: places.first()
+    val plate = core.query { it.plateBar() }
     val snackbar = remember { SnackbarHostState() }
     LogMessages(logger, snackbar)
-    finder.OnFound { onFound(it, meal) }
+    finder.OnFound(onFound)
     FoodSearch(
         core,
         finder,
         search = Hugin::searchFoods,
-        onAdd = { logger.add(it, meal, today, onAsk = { onOpen(it.id, meal) }) },
-        onOpen = { onOpen(it.id, meal) },
+        onAdd = { logger.add(it, onAsk = { onOpen(it.id) }) },
+        onOpen = { onOpen(it.id) },
+        plate = plate?.value,
         snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            if (plate != null) {
+                PlateBar(
+                    plate.value,
+                    logger.isLogging,
+                    onOpen = { onPlate(picked) },
+                    onLog = { logger.logPlate(meal.day, meal.meal, today) },
+                )
+            }
+        },
         ways =
             listOfNotNull(
-                Way(R.drawable.ic_barcode, R.string.barcode) { onBarcode(meal) },
+                Way(R.drawable.ic_barcode, R.string.barcode) { onBarcode() },
                 onDescribe?.let { describe ->
-                    Way(R.drawable.ic_camera, R.string.describe) { describe(meal) }
+                    Way(R.drawable.ic_camera, R.string.describe) { describe() }
                 },
-                Way(R.drawable.ic_own_food, R.string.food_own) { onNewFood(meal, it) },
-                Way(R.drawable.ic_recipe, R.string.recipe) { onRecipes(meal) },
+                Way(R.drawable.ic_own_food, R.string.food_own) { onNewFood(it) },
+                Way(R.drawable.ic_recipe, R.string.recipe) { onRecipes() },
             ),
         header = {
             val isForToday = initialMeal == null || initialMeal.day == today

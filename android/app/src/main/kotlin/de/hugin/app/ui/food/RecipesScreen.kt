@@ -32,20 +32,18 @@ import de.hugin.app.ui.components.movingRow
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
-import java.time.LocalDate
 
-/** Every recipe, to log like on the Add food screen, and the way to a new one. */
+/** Every recipe, to add to the plate like on the Add food screen, and the way to a new one. */
 @Composable
 fun RecipesScreen(
     core: Core,
     logger: FoodLogger,
-    meal: MealOnDay,
-    today: LocalDate,
     onBack: () -> Unit,
     onOpen: (id: String) -> Unit,
     onNew: () -> Unit,
 ) {
     val recipes = core.query { it.recipes() }?.value
+    val plate = core.query { it.plateBar() }?.value
     val snackbar = remember { SnackbarHostState() }
     LogMessages(logger, snackbar)
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
@@ -59,19 +57,7 @@ fun RecipesScreen(
                     Modifier.padding(bottom = Space.gap),
                     verticalArrangement = Arrangement.spacedBy(Space.gap),
                 ) {
-                    SubHeader(stringResource(R.string.recipes), onBack) {
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                stringResource(
-                                    R.string.food_add_to,
-                                    stringResource(meal.meal.label),
-                                ),
-                                color = Palette.muted,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            if (meal.day != today) OtherDay(meal.day)
-                        }
-                    }
+                    SubHeader(stringResource(R.string.recipes), onBack)
                     NewRecipe(onNew)
                 }
             }
@@ -83,9 +69,10 @@ fun RecipesScreen(
                 FoodRow(
                     recipe,
                     isLast = index == recipes.lastIndex,
-                    onAdd = { logger.add(recipe, meal, today, onAsk = { onOpen(recipe.id) }) },
+                    onAdd = { logger.add(recipe, onAsk = { onOpen(recipe.id) }) },
                     onClick = { onOpen(recipe.id) },
                     Modifier.movingRow(this),
+                    onPlate = plate.count(recipe),
                 )
             }
         }

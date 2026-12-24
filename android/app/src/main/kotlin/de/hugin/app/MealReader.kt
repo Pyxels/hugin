@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.DescribedMeal
 import de.hugin.bridge.Ingredient
-import de.hugin.bridge.Meal
 import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -20,8 +19,8 @@ class MealRequest(val answer: DescribedMeal? = null, val error: Exception? = nul
 }
 
 /**
- * Has Claude list the foods of the meal that is being described, and logs them. Outlives the
- * activity, so that turning the phone neither sends nor logs twice.
+ * Has Claude list the foods of the meal that is being described, and puts them on the plate.
+ * Outlives the activity, so that turning the phone neither sends nor adds twice.
  */
 class MealReader(val claude: Claude, private val core: Core) {
     private val scope = MainScope()
@@ -33,11 +32,11 @@ class MealReader(val claude: Claude, private val core: Core) {
     var request by mutableStateOf<MealRequest?>(null)
         private set
 
-    var isLogging by mutableStateOf(false)
+    var isAdding by mutableStateOf(false)
         private set
 
-    /** How logging ended. */
-    var logged by mutableStateOf<LogMessage?>(null)
+    /** How adding ended. */
+    var added by mutableStateOf<LogMessage?>(null)
         private set
 
     fun send(text: String) {
@@ -76,22 +75,21 @@ class MealReader(val claude: Claude, private val core: Core) {
     /** Gets ready for another meal. */
     fun start() {
         clear()
-        logged = null
+        added = null
     }
 
-    /** Logs all [foods] or none, and once: after that only [start] allows it again. */
-    fun log(foods: List<Ingredient>, day: LocalDate, meal: Meal, today: LocalDate) {
-        if (isLogging || logged is LogMessage.LoggedMeal) return
-        isLogging = true
+    /** Adds all [foods] or none, and once: after that only [start] allows it again. */
+    fun add(foods: List<Ingredient>) {
+        if (isAdding || added is LogMessage.AddedMeal) return
+        isAdding = true
         scope.launch {
-            logged =
+            added =
                 try {
-                    val ids = core.write { it.logMeal(day, meal, foods, today) }
-                    LogMessage.LoggedMeal(meal, ids)
+                    LogMessage.AddedMeal(core.write { it.addMealToPlate(foods) })
                 } catch (e: BridgeException) {
                     LogMessage.Refused(e)
                 }
-            isLogging = false
+            isAdding = false
         }
     }
 }

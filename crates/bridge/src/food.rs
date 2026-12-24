@@ -1,8 +1,8 @@
-//! The food log on Today and the Food screen, adding to it, and own foods.
+//! The food log on Today and the Food screen, finding foods for it, and own foods.
 
 use hugin_nutrition::code::Code;
 use hugin_nutrition::food::{self, FoodError, FoodId};
-use hugin_nutrition::{days, log, plan, search};
+use hugin_nutrition::{days, log, plan, plate, search};
 use jiff::civil::{Date, DateTime};
 use uuid::Uuid;
 
@@ -114,7 +114,7 @@ pub struct FoundFood {
     /// For 100 g, 100 ml or one portion.
     pub kcal: f64,
     pub shares: MacroShares,
-    /// What Plus logs. None if it has to ask for the amount.
+    /// What Plus puts on the plate. None if it has to ask for the amount.
     pub last: Option<LastAmount>,
 }
 
@@ -162,6 +162,8 @@ pub struct FoodCard {
     pub proposal: Option<TargetProposal>,
     /// Beside the proposal and answered on its own.
     pub training_suggestion: Option<TrainingSuggestion>,
+    /// How many foods are on the plate, not logged yet.
+    pub on_plate: u32,
 }
 
 #[derive(uniffi::Record)]
@@ -177,6 +179,8 @@ pub struct FoodDay {
     /// The day to ask about here.
     pub doubt: Option<DayDoubt>,
     pub mark: Option<DayMark>,
+    /// How many foods are on the plate, not logged yet, whatever day this is.
+    pub on_plate: u32,
     /// All four, also without entries.
     pub meals: Vec<MealLog>,
 }
@@ -191,6 +195,7 @@ pub struct MealLog {
     pub entries: Vec<FoodEntry>,
 }
 
+/// A food in a meal or on the plate.
 #[derive(uniffi::Record)]
 pub struct FoodEntry {
     pub id: String,
@@ -277,6 +282,7 @@ impl Hugin {
             target: plan::day(&store, today)?.map(Into::into),
             proposal: target::proposal(&store, today)?,
             training_suggestion: training_calories::suggestion(&store, today)?,
+            on_plate: plate::count(&store)?,
         })
     }
 
@@ -291,6 +297,7 @@ impl Hugin {
             training_suggestion: training_calories::suggestion(&store, today)?,
             doubt: days::question(&store, today, day)?.map(Into::into),
             mark: days::marked(&store, day)?.map(Into::into),
+            on_plate: plate::count(&store)?,
             meals: log.meals.into_iter().map(Into::into).collect(),
         })
     }
@@ -305,26 +312,6 @@ impl Hugin {
     pub fn food_sheet(&self, id: FoodId) -> Result<Option<FoodSheet>, BridgeError> {
         let sheet = food::sheet(&self.store(), &id)?;
         Ok(sheet.map(Into::into))
-    }
-
-    /// Returns the id of the entry, by which `delete_food_entry` undoes it.
-    pub fn log_food(
-        &self,
-        day: Date,
-        meal: Meal,
-        food: FoodId,
-        amount: FoodAmount,
-        today: Date,
-    ) -> Result<String, BridgeError> {
-        let id = Uuid::now_v7();
-        let new = log::New {
-            day,
-            meal: meal.into(),
-            food,
-            amount: amount.into(),
-        };
-        log::add(&self.store(), id, now(), today, &new)?;
-        Ok(id.to_string())
     }
 
     /// None once the entry is deleted.
@@ -566,17 +553,24 @@ impl From<log::MealLog> for MealLog {
     }
 }
 
+impl FoodEntry {
+    pub(crate) fn new(id: String, food: food::Food, amount: food::Amount, kcal: f64) -> Self {
+        Self {
+            id,
+            is_recipe: matches!(food.id, FoodId::Recipe(_)),
+            name: food.name,
+            food: food.id,
+            base: food.base.into(),
+            amount: amount.into(),
+            kcal,
+        }
+    }
+}
+
 impl From<log::Entry> for FoodEntry {
     fn from(entry: log::Entry) -> Self {
-        Self {
-            kcal: entry.values().kcal,
-            id: entry.id,
-            is_recipe: matches!(entry.food.id, FoodId::Recipe(_)),
-            name: entry.food.name,
-            food: entry.food.id,
-            base: entry.food.base.into(),
-            amount: entry.amount.into(),
-        }
+        let kcal = entry.values().kcal;
+        Self::new(entry.id, entry.food, entry.amount, kcal)
     }
 }
 

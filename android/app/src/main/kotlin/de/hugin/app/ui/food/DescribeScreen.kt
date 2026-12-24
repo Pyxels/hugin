@@ -61,19 +61,16 @@ import de.hugin.app.ui.theme.CameraView
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.ingredientTotals
-import java.time.LocalDate
 
-/** Has Claude list the foods of a [meal] from a text, a photo or both, to be checked and logged. */
+/** Has Claude list the foods of a meal from a text, a photo or both, to be checked and added. */
 @Composable
 fun DescribeScreen(
     core: Core,
     finder: ProductFinder,
     labels: LabelReader,
     reader: MealReader,
-    meal: MealOnDay,
-    today: LocalDate,
     onBack: () -> Unit,
-    onLogged: (Undoable) -> Unit,
+    onAdded: (Undoable) -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
     // The photo is gone when Android ends the app, so the screen has to know that there was one.
@@ -102,15 +99,13 @@ fun DescribeScreen(
         hasPhoto = false
         reader.clear()
     }
-    LaunchedEffect(reader.logged) {
-        (reader.logged as? LogMessage.LoggedMeal)?.let(onLogged)
-    }
+    LaunchedEffect(reader.added) { (reader.added as? LogMessage.AddedMeal)?.let(onAdded) }
 
     val hasInput =
         if (cost == null) text.isNotBlank() || reader.photo != null else foods.foods.isNotEmpty()
     val back = askingBack(hasInput, onBack, stringResource(R.string.describe_discard_question))
-    val leave = { if (!reader.isLogging) back() }
-    BackHandler(reader.isLogging) {}
+    val leave = { if (!reader.isAdding) back() }
+    BackHandler(reader.isAdding) {}
     ScreenOver(
         isPhotographing,
         onClose = { isPhotographing = false },
@@ -128,13 +123,13 @@ fun DescribeScreen(
         },
     ) {
         IngredientsEditor(core, finder, labels, foods) {
-            Page(meal, today, if (cost == null) inputScroll else listScroll, onBack = leave) {
+            Page(if (cost == null) inputScroll else listScroll, onBack = leave) {
                 cost?.let {
                     MealList(
                         foods,
                         it,
                         reader,
-                        onLog = { reader.log(foods.list, meal.day, meal.meal, today) },
+                        onAdd = { reader.add(foods.list) },
                     )
                 }
                     ?: MealInput(
@@ -164,8 +159,6 @@ fun DescribeScreen(
 
 @Composable
 private fun Page(
-    meal: MealOnDay,
-    today: LocalDate,
     scroll: ScrollState,
     onBack: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
@@ -181,13 +174,6 @@ private fun Page(
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
             SubHeader(stringResource(R.string.describe_title), onBack)
-            Column(Modifier.padding(horizontal = Space.tight)) {
-                Text(
-                    stringResource(R.string.food_add_to, stringResource(meal.meal.label)),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                if (meal.day != today) OtherDay(meal.day)
-            }
             content()
         }
     }
@@ -311,7 +297,7 @@ private fun MealList(
     foods: IngredientsInput,
     cost: Double,
     reader: MealReader,
-    onLog: () -> Unit,
+    onAdd: () -> Unit,
 ) {
     HuginCard {
         Line(stringResource(R.string.describe_check))
@@ -321,14 +307,14 @@ private fun MealList(
     TotalsCard(remember(foods.foods) { ingredientTotals(foods.list) }) {
         Label(stringResource(R.string.describe_total))
     }
-    (reader.logged as? LogMessage.Refused)?.let {
+    (reader.added as? LogMessage.Refused)?.let {
         ErrorText(it.error.text(), Modifier.padding(horizontal = Space.tight))
     }
     Button(
-        onLog,
+        onAdd,
         Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
-        enabled = foods.foods.isNotEmpty() && !reader.isLogging,
+        enabled = foods.foods.isNotEmpty() && !reader.isAdding,
     ) {
-        Text(stringResource(R.string.food_log))
+        Text(stringResource(R.string.plate_add))
     }
 }

@@ -12,12 +12,14 @@ pub mod expenditure;
 #[cfg(test)]
 mod fixture;
 pub mod food;
+mod kept;
 pub mod label;
 pub mod log;
 mod matching;
 mod net;
 pub mod off;
 pub mod plan;
+pub mod plate;
 pub mod product;
 pub mod recipe;
 mod record;
@@ -35,6 +37,8 @@ pub mod weight;
 /// them. `gram` is how much of a portion 1 g of the recipe was when it was logged.
 /// `entry_original` holds the amounts of one portion that an adjusted entry had before, until the
 /// recipe gets the same change.
+/// `plate_entry`, `plate_ingredient` and `plate_original` hold the same for what is on the plate and
+/// not logged yet. Logging and undoing it copies the rows from one to the other.
 /// `expenditure` is its course: a row holds from its day on and is never calculated again. `kg` is
 /// the trend weight a weekly check proposes a target with, `is_kept` that the old target stayed.
 /// `target` holds what a target follows from; its day and the ones after it get that target.
@@ -223,6 +227,50 @@ pub const MIGRATIONS: Migrations = Migrations {
         CREATE TABLE training_day (
             day TEXT PRIMARY KEY,
             kcal INTEGER NOT NULL
+        ) STRICT, WITHOUT ROWID",
+        "CREATE TABLE plate_entry (
+            id TEXT PRIMARY KEY,
+            food TEXT NOT NULL,
+            name TEXT NOT NULL,
+            base TEXT NOT NULL,
+            kcal REAL NOT NULL,
+            protein REAL NOT NULL,
+            carbs REAL NOT NULL,
+            fat REAL NOT NULL,
+            fibre REAL,
+            sugar REAL,
+            salt REAL,
+            quantity REAL NOT NULL,
+            portion_name TEXT,
+            portion_size REAL,
+            gram REAL,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER
+        ) STRICT;
+        CREATE TABLE plate_ingredient (
+            owner TEXT NOT NULL REFERENCES plate_entry (id),
+            position INTEGER NOT NULL,
+            food TEXT NOT NULL,
+            name TEXT NOT NULL,
+            base TEXT NOT NULL,
+            kcal REAL NOT NULL,
+            protein REAL NOT NULL,
+            carbs REAL NOT NULL,
+            fat REAL NOT NULL,
+            fibre REAL,
+            sugar REAL,
+            salt REAL,
+            quantity REAL NOT NULL,
+            portion_name TEXT,
+            portion_size REAL,
+            PRIMARY KEY (owner, position)
+        ) STRICT, WITHOUT ROWID;
+        CREATE TABLE plate_original (
+            owner TEXT NOT NULL REFERENCES plate_entry (id),
+            food TEXT NOT NULL,
+            base TEXT NOT NULL,
+            amount REAL NOT NULL,
+            PRIMARY KEY (owner, food, base)
         ) STRICT, WITHOUT ROWID",
     ],
 };

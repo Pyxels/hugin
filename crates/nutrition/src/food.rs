@@ -418,7 +418,7 @@ pub fn sheet(store: &Store, id: &FoodId) -> Result<Option<Sheet>, FoodError> {
     }))
 }
 
-/// What Plus logs. None if it has to ask for the amount.
+/// What Plus puts on the plate. None if it has to ask for the amount.
 pub(crate) fn last_amount(
     conn: &Connection,
     food: &Food,

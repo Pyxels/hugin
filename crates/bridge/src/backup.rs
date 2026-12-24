@@ -1,7 +1,7 @@
 //! Export, import and undo in the settings, and the reminder on Today.
 
 use hugin_backup::{self as backup, BackupError};
-use hugin_nutrition::{log, weight};
+use hugin_nutrition::{log, plate, weight};
 use hugin_store::{Holding, Store};
 use jiff::civil::Date;
 use uuid::Uuid;
@@ -46,6 +46,7 @@ pub struct ImportRow {
 pub enum Content {
     WeightDays,
     FoodEntries,
+    PlateFoods,
     Habits,
     CheckInDays,
     GarminDays,
@@ -58,6 +59,7 @@ fn holdings(store: &Store) -> Result<Vec<(Content, Holding)>, BridgeError> {
     Ok(vec![
         (Content::WeightDays, weight::holding(store)?),
         (Content::FoodEntries, log::holding(store)?),
+        (Content::PlateFoods, plate::holding(store)?),
         (Content::Habits, hugin_habits::holding(store)?),
         (Content::CheckInDays, hugin_checkins::holding(store)?),
         (Content::GarminDays, hugin_garmin::holding(store)?),

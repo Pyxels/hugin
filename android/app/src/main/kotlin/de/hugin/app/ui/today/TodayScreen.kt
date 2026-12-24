@@ -35,6 +35,7 @@ import de.hugin.app.ui.components.CardsBelow
 import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.food.FoodCard
+import de.hugin.app.ui.food.PlateNote
 import de.hugin.app.ui.habits.HabitsCard
 import de.hugin.app.ui.habits.TimerControls
 import de.hugin.app.ui.health.NumbersCard
@@ -58,6 +59,7 @@ fun TodayScreen(
     now: LocalDateTime,
     bottomBar: @Composable () -> Unit,
     onOpenFood: () -> Unit,
+    onOpenPlate: () -> Unit,
     onOpenHealth: () -> Unit,
     onOpenTargets: () -> Unit,
     onOpenWeight: () -> Unit,
@@ -115,7 +117,10 @@ fun TodayScreen(
                     onOpenSettings,
                 )
             }
-            CardsBelow(listOf(checkInCard, foodCard.proposal, foodCard.trainingSuggestion)) {
+            val onPlate = foodCard.onPlate.toInt()
+            CardsBelow(
+                listOf(checkInCard, foodCard.proposal, foodCard.trainingSuggestion, onPlate > 0)
+            ) {
                 Column {
                     key(hintFor) {
                         Appearing(hint, below = Space.gap) {
@@ -144,6 +149,9 @@ fun TodayScreen(
                         }
                     }
                     key(foodDay) {
+                        Appearing(onPlate.takeIf { it > 0 }, below = Space.gap) {
+                            PlateNote(it, onOpenPlate)
+                        }
                         Appearing(foodCard.proposal, below = Space.gap, id = { it.day }) {
                             ProposalCard(core, it)
                         }
