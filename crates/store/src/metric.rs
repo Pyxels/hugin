@@ -25,6 +25,7 @@ pub const MIGRATIONS: Migrations = Migrations {
             from_day TEXT NOT NULL,
             until_day TEXT NOT NULL
         ) STRICT, WITHOUT ROWID",
+        "CREATE INDEX daily_metric_key ON daily_metric (key, day)",
     ],
 };
 
