@@ -36,26 +36,36 @@ import de.hugin.bridge.ClaudeCosts
 import de.hugin.bridge.ClaudeModel
 import java.time.LocalDate
 
-/** The key of the Claude API, the model and what it cost. */
+/** The key of the Claude API, the models, the page about the user and what Claude cost. */
 @Composable
-fun ClaudeScreen(core: Core, claude: Claude, today: LocalDate, onBack: () -> Unit) {
+fun ClaudeScreen(
+    core: Core,
+    claude: Claude,
+    today: LocalDate,
+    onBack: () -> Unit,
+    onOpenAbout: () -> Unit,
+) {
     val costs = core.query(today) { it.claudeCosts(today) }?.value
-    val model = core.query { it.claudeModel() }?.value
+    val models = core.query { Models(it.claudeModel(), it.coachModel()) }?.value
     val state by claude.state.collectAsStateWithLifecycle()
     GroupScreen(
         stringResource(R.string.claude),
         onBack,
-        isLoaded = costs != null && model != null && state != null,
+        isLoaded = costs != null && models != null && state != null,
     ) {
         Cards(
             core,
             claude,
             state ?: return@GroupScreen,
-            model ?: return@GroupScreen,
+            models ?: return@GroupScreen,
             costs ?: return@GroupScreen,
+            onOpenAbout,
         )
     }
 }
+
+/** Who reads labels and meals, and who is the coach. */
+private class Models(val reading: ClaudeModel, val coach: ClaudeModel)
 
 /** The model, or what is wrong with the key, for the list of the settings. */
 @Composable
@@ -72,8 +82,9 @@ private fun Cards(
     core: Core,
     claude: Claude,
     state: ClaudeState,
-    model: ClaudeModel,
+    models: Models,
     costs: ClaudeCosts,
+    onOpenAbout: () -> Unit,
 ) {
     // Not saved: the typed key is not either.
     var entering by remember { mutableStateOf(false) }
@@ -82,7 +93,19 @@ private fun Cards(
         entering = true
     }
     KeyCard(state, onEnter, onRemove = claude::removeKey)
-    if (state.hasKey) ModelCard(model) { core.send { hugin -> hugin.setClaudeModel(it) } }
+    if (state.hasKey) {
+        ModelCard(R.string.claude_model, models.reading, { it.about }) { model ->
+            core.send { it.setClaudeModel(model) }
+        }
+        ModelCard(R.string.coach_model, models.coach, { it.coachAbout }) { model ->
+            core.send { it.setCoachModel(model) }
+        }
+    }
+    GroupRow(
+        stringResource(R.string.coach_page),
+        stringResource(R.string.coach_page_line),
+        onOpenAbout,
+    )
     if (state.hasKey || costs.total > 0) CostCard(costs)
     if (entering && state.newKey == NewKey.Saved) entering = false
     if (entering) {
@@ -142,11 +165,16 @@ private fun KeyCard(state: ClaudeState, onEnter: () -> Unit, onRemove: () -> Uni
 }
 
 @Composable
-private fun ModelCard(model: ClaudeModel, onPick: (ClaudeModel) -> Unit) {
+private fun ModelCard(
+    @StringRes title: Int,
+    model: ClaudeModel,
+    about: (ClaudeModel) -> Int,
+    onPick: (ClaudeModel) -> Unit,
+) {
     HuginCard {
-        Text(stringResource(R.string.claude_model), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
         PillFlow(ClaudeModel.entries, model, { stringResource(it.label) }, onPick)
-        About(stringResource(model.about))
+        About(stringResource(about(model)))
     }
 }
 
@@ -182,4 +210,13 @@ private val ClaudeModel.about: Int
             ClaudeModel.SONNET -> R.string.claude_sonnet_about
             ClaudeModel.OPUS -> R.string.claude_opus_about
             ClaudeModel.HAIKU -> R.string.claude_haiku_about
+        }
+
+@get:StringRes
+private val ClaudeModel.coachAbout: Int
+    get() =
+        when (this) {
+            ClaudeModel.SONNET -> R.string.coach_sonnet_about
+            ClaudeModel.OPUS -> R.string.coach_opus_about
+            ClaudeModel.HAIKU -> R.string.coach_haiku_about
         }

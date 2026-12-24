@@ -67,7 +67,7 @@ A request carries the photo or text and Hugin's question, or what the coach send
 
 The client is in `nutrition`. `coach` depends on no other module: `bridge` turns what they return into its facts (`coach_facts.rs`) and passes it functions that send a request and look up a period.
 
-A conversation is stored exactly as it was sent and answered, and only grows, with the instructions, tools and schema it began with: Claude rejects its own thinking after any other history. New instructions are for new conversations. A question is stored first, then `answer_coach_question` puts the data together, asks without locking the store and stores the whole answer. All that the user sees of it comes in one structured message; a proposal that does not fit is sent back once. Cancelling holds from the start, also while the data is put together: then nothing is sent. A request that is already running ends by itself and is paid, only its answer is dropped.
+A conversation is stored exactly as it was sent and answered, and only grows, with the instructions, tools and schema it began with: Claude rejects its own thinking after any other history. New instructions are for new conversations. A question is stored first, then `answer_coach_question` puts the data together, asks without locking the store and stores the whole answer. All that the user sees of it comes in one structured message; a proposal that does not fit is sent back once. Cancelling holds from the start, also while the data is put together: then nothing is sent. A request that is already running ends by itself and is paid, only its answer is dropped. `Coach` in the app knows only which questions are under way, for the chat to be left meanwhile.
 
 ## A new module
 

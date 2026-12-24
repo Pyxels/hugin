@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
                     app.claude,
                     app.labelReader,
                     app.mealReader,
+                    app.coach,
                     app.habitTimer,
                     app.checkInReminders,
                     habitToOpen,

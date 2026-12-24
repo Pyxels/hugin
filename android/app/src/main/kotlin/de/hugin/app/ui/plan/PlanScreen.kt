@@ -116,7 +116,13 @@ private val EmptyWeek =
  * ones.
  */
 @Composable
-fun PlanScreen(core: Core, today: LocalDate, onBack: () -> Unit, onImport: () -> Unit) {
+fun PlanScreen(
+    core: Core,
+    today: LocalDate,
+    onBack: () -> Unit,
+    onImport: () -> Unit,
+    onOpenCoach: () -> Unit,
+) {
     val thisWeek = weekPage(today)
     val pager = rememberPagerState(thisWeek) { weekPage(LastDay) + 1 }
     var lastWeek by rememberSaveable { mutableIntStateOf(thisWeek) }
@@ -170,6 +176,7 @@ fun PlanScreen(core: Core, today: LocalDate, onBack: () -> Unit, onImport: () ->
                         today,
                         onBack,
                         onOpenList = { part = PlanPart.AllWeeks },
+                        onOpenCoach,
                         actions,
                     )
                 }
@@ -206,12 +213,18 @@ private fun Weeks(
     today: LocalDate,
     onBack: () -> Unit,
     onOpenList: () -> Unit,
+    onOpenCoach: () -> Unit,
     actions: PlanActions,
 ) {
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Box(Modifier.padding(Space.screen)) {
                 SubHeader(stringResource(R.string.plan), onBack) {
+                    RoundButton(
+                        R.drawable.ic_coach,
+                        stringResource(R.string.coach_ask),
+                        onOpenCoach,
+                    )
                     Button(
                         onOpenList,
                         Modifier.heightIn(min = Space.touchTarget),

@@ -590,6 +590,26 @@ fn an_answer_nobody_waits_for_is_dropped() {
 }
 
 #[test]
+fn the_chat_opens_where_it_was_left() {
+    let store = store();
+    const HOUR: i64 = 60 * 60 * 1000;
+    let to_open = |now, review| to_open(&store, now, review).unwrap();
+    assert_eq!(to_open(1, None), None);
+    let id = Some(ask_about(&store, None, "How was it?"));
+    // An open question waits however long it takes, also when the review is tapped again.
+    assert_eq!(to_open(HOUR * 24, None), id);
+    assert_eq!(to_open(1, Some(NOW)), id);
+    let next_week = date(2026, 12, 28).at(9, 0, 0, 0);
+    assert_eq!(to_open(1, Some(next_week)), None);
+    let asked = prepared(&store, id.as_deref().unwrap(), &bare(NOW));
+    answered(&store, &asked, says("Fine."));
+    // It was answered at 3.
+    assert_eq!(to_open(HOUR + 2, None), id);
+    assert_eq!(to_open(HOUR + 3, None), None);
+    assert_eq!(to_open(4, Some(NOW)), None);
+}
+
+#[test]
 fn a_line_for_the_page_waits_for_the_user() {
     let store = store();
     set_about(&store, "Likes trails\nKnee hurts").unwrap();

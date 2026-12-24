@@ -1,10 +1,14 @@
 package de.hugin.app.ui
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.R
 import de.hugin.bridge.BridgeException
@@ -33,9 +37,16 @@ val Exception.claudeCost: Double
 fun claudeErrorText(error: Exception): String =
     (error as? BridgeException)?.text() ?: stringResource(R.string.claude_key_unreadable)
 
-/** Says what is sent, before the first photo or description. */
+/**
+ * Says what is sent, before the first photo, description or question to the coach. Without
+ * [onContinue] it is only read.
+ */
 @Composable
-fun ClaudeNote(onContinue: () -> Unit, onClose: () -> Unit) {
+fun ClaudeNote(
+    onContinue: (() -> Unit)?,
+    onClose: () -> Unit,
+    @StringRes text: Int = R.string.claude_note,
+) {
     AlertDialog(
         onDismissRequest = onClose,
         title = {
@@ -46,13 +57,23 @@ fun ClaudeNote(onContinue: () -> Unit, onClose: () -> Unit) {
         },
         text = {
             Text(
-                stringResource(R.string.claude_note),
+                stringResource(text),
+                Modifier.verticalScroll(rememberScrollState()),
                 style = MaterialTheme.typography.bodyLarge,
             )
         },
         confirmButton = {
-            TextButton(onContinue) { Text(stringResource(R.string.claude_note_continue)) }
+            TextButton(onContinue ?: onClose) {
+                Text(
+                    stringResource(
+                        if (onContinue == null) R.string.ok else R.string.claude_note_continue
+                    )
+                )
+            }
         },
-        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+        dismissButton =
+            onContinue?.let {
+                { TextButton(onClose) { Text(stringResource(R.string.cancel)) } }
+            },
     )
 }

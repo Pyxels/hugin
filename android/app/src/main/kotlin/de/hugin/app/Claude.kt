@@ -18,12 +18,15 @@ import kotlinx.coroutines.withContext
 
 private const val KEY = "claude.key"
 private const val NOTE_SEEN = "claude.note_seen"
+private const val COACH_NOTE_SEEN = "claude.coach_note_seen"
 
 data class ClaudeState(
     /** What asks Claude is only shown with one. */
     val hasKey: Boolean,
     /** Whether the user knows what is sent. */
     val isNoteSeen: Boolean,
+    /** The same for the coach, who gets much more. */
+    val isCoachNoteSeen: Boolean,
     /** Whether the phone could not decrypt the stored key. */
     val isKeyUnreadable: Boolean = false,
     val newKey: NewKey? = null,
@@ -58,7 +61,12 @@ class Claude(private val context: Context, private val core: Core) {
             }
         _state.value =
             withContext(Dispatchers.IO) {
-                ClaudeState(hasKey, settings.getBoolean(NOTE_SEEN, false), isUnreadable)
+                ClaudeState(
+                    hasKey,
+                    isNoteSeen = settings.getBoolean(NOTE_SEEN, false),
+                    isCoachNoteSeen = settings.getBoolean(COACH_NOTE_SEEN, false),
+                    isUnreadable,
+                )
             }
     }
 
@@ -125,6 +133,11 @@ class Claude(private val context: Context, private val core: Core) {
     fun noteSeen() {
         change { it.copy(isNoteSeen = true) }
         settings.edit { putBoolean(NOTE_SEEN, true) }
+    }
+
+    fun coachNoteSeen() {
+        change { it.copy(isCoachNoteSeen = true) }
+        settings.edit { putBoolean(COACH_NOTE_SEEN, true) }
     }
 
     private fun change(new: (ClaudeState) -> ClaudeState) = _state.update { it?.let(new) }

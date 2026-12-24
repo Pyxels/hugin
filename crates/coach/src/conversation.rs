@@ -147,6 +147,41 @@ fn is_long(store: &Store, id: &str) -> Result<bool, CoachError> {
     Ok(is_long.unwrap_or(false))
 }
 
+/// How long after its last question or answer a conversation goes on when the chat is opened, in
+/// milliseconds.
+const GOES_ON: i64 = 60 * 60 * 1000;
+
+/// The conversation the chat opens with, the last one, if it has an open question or is fresh. With
+/// `review` only one whose open question already looks back at that week. None is a new one.
+pub fn to_open(
+    store: &Store,
+    now: i64,
+    review: Option<DateTime>,
+) -> Result<Option<String>, CoachError> {
+    let last = store.conn().query_row(
+        "SELECT c.id, c.updated_at, q.answer IS NULL, q.review_week
+         FROM coach_conversation c JOIN coach_question q ON q.conversation = c.id
+         WHERE c.deleted_at IS NULL ORDER BY c.updated_at DESC, c.id DESC, q.position DESC LIMIT 1",
+        (),
+        |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, bool>(2)?,
+                row.get::<_, Option<Date>>(3)?,
+            ))
+        },
+    );
+    let opens =
+        last.optional()?.filter(
+            |(_, at, is_open, week)| match review.map(moment::review_week) {
+                Some(due) => *is_open && week.is_some() && *week == due,
+                None => *is_open || now - at < GOES_ON,
+            },
+        );
+    Ok(opens.map(|(id, ..)| id))
+}
+
 fn periods(looked_up: &Value) -> Vec<(Date, Date)> {
     let pairs = looked_up.as_array().into_iter().flatten();
     let day = |day: &Value| day.as_str()?.parse().ok();

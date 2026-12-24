@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Coach
@@ -11,13 +11,13 @@ Ask Claude about your training and get an answer that knows your plan, your data
 Chat
 - Opens from the plan card on Health and from the plan screen. It needs the key from spec 012; without one it says so and leads to Settings.
 - Above the field are ready questions that fit the moment, such as "Review my week", "Is tomorrow too much?", "I have less time this week". A tap puts the question in the field; nothing is sent without Send.
-- From Sunday 18:00 through Monday the plan card shows "Review the week with the coach", until that week was reviewed or the line is dismissed.
-- The answer appears as a whole, in the language of the question. The question can be cancelled while waiting. Leaving the chat keeps the request running; if Android ends the app, the question stays and can be sent again. Offline and errors as in spec 012.
+- From Sunday 18:00 through Monday the plan card shows "Review the week with the coach", until that week was reviewed or the line is dismissed. It counts as reviewed once a question begun as "Review my week" is answered in that time.
+- The answer appears as a whole, in the language of the question. The question can be cancelled while waiting. Without an answer it stays open, to be asked again or replaced by the next one. Leaving the chat keeps the request running; if Android ends the app, the question stays and can be sent again. Offline and errors as in spec 012.
 
 What Claude gets
 - Only with a question: the plan from four weeks back to its end, what was done (019), how this week adapts (020), sleep, HRV, resting heart rate, load, check-ins with tags and notes, weight trend, calories, goal, the calories for this week's training whether accepted or only suggested (021), and habits of the last four weeks, and the page about you. All as numbers and words from Hugin's own calculations, so Claude does not work out sums itself.
 - For older days it can ask Hugin for a period, which is sent without another tap. The answer names what was looked up.
-- Never sent: keys, name, location, photos, single foods. The first use says what is sent.
+- Never sent: keys, name, location, photos, single foods. The first use says what is sent, and the menu shows it again.
 
 The page about you
 - One text of at most 4,000 characters in Settings and in the chat's menu: injuries, how you like to train, what the races mean. You can edit it at any time.
@@ -33,14 +33,14 @@ How it answers
 
 Model and costs
 - Settings has a model for the coach of its own: Opus 5.6 as default, Sonnet 5.6 or Haiku 5.5. If the workspace does not allow Opus 5.6, the error says so and offers Sonnet.
-- Each conversation shows what it cost, and the costs in Settings include it.
+- Each conversation shows what it cost, and the costs in Settings include it. One that has grown until the next question costs clearly more than a new one suggests to start anew.
 
 ## Acceptance
 
-- [ ] A review of a real week names the right numbers and what stands out.
-- [ ] No plan, no Garmin data, no check-ins, offline and a refused request each give something sensible.
-- [ ] Nothing leaves the phone before Send, and no question or answer appears in a log.
-- [ ] Rust tests cover what is put together for a question, looking up a period, and reading answers: complete, refused, cut off, invalid.
+- [x] A review of a real week names the right numbers and what stands out.
+- [x] No plan, no Garmin data, no check-ins, offline and a refused request each give something sensible.
+- [x] Nothing leaves the phone before Send, and no question or answer appears in a log.
+- [x] Rust tests cover what is put together for a question, looking up a period, and reading answers: complete, refused, cut off, invalid.
 
 ## Out of scope
 

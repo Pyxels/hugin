@@ -1,21 +1,28 @@
 package de.hugin.app.ui.plan
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.ui.components.Caption
@@ -46,9 +53,10 @@ fun PlanCard(
     onOpen: () -> Unit,
     onStart: () -> Unit,
     onImport: () -> Unit,
+    coach: CoachEntry,
 ) {
     if (plan == null) {
-        NoPlanCard(onStart, onImport)
+        NoPlanCard(onStart, onImport, onOpenCoach = { coach.onOpen(false) })
         return
     }
     // The second of a double tap must reach neither another button nor the card.
@@ -79,6 +87,47 @@ fun PlanCard(
         if (easier.isRaceAtRisk) RaceCare()
         plan.race?.let { Race(it, today) }
         plan.tooFast?.let { TooFast(it) }
+        CoachLine(coach)
+    }
+}
+
+/** The way to the coach, and whether it asks to review the week. */
+class CoachEntry(
+    val isReviewDue: Boolean,
+    val onOpen: (isReview: Boolean) -> Unit,
+    val onDismiss: () -> Unit,
+)
+
+@Composable
+private fun CoachLine(coach: CoachEntry) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f)
+                .clip(MaterialTheme.shapes.small)
+                .clickable(role = Role.Button) { coach.onOpen(coach.isReviewDue) }
+                .heightIn(min = Space.touchTarget),
+            horizontalArrangement = Arrangement.spacedBy(Space.gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RowIcon(R.drawable.ic_coach)
+            Text(
+                stringResource(
+                    if (coach.isReviewDue) R.string.coach_review else R.string.coach_ask
+                ),
+                color = Palette.accent,
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+        if (coach.isReviewDue) {
+            IconButton(coach.onDismiss) {
+                Icon(
+                    painterResource(R.drawable.ic_close),
+                    stringResource(R.string.coach_review_dismiss),
+                    Modifier.size(IconSize.small),
+                    tint = Palette.muted,
+                )
+            }
+        }
     }
 }
 

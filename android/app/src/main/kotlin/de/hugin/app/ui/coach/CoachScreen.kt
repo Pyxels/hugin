@@ -1,0 +1,120 @@
+package de.hugin.app.ui.coach
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import de.hugin.app.Coach
+import de.hugin.app.Core
+import de.hugin.app.R
+import de.hugin.app.ui.components.MovingScreens
+import de.hugin.app.ui.components.askingBack
+import de.hugin.bridge.BridgeException
+import de.hugin.bridge.CoachReady
+import java.io.Serializable
+import java.time.LocalDate
+import java.time.LocalDateTime
+import kotlinx.coroutines.ensureActive
+
+private enum class CoachPart {
+    Chat,
+    Conversations,
+}
+
+/** What is typed, and the ready question it began as. */
+data class Draft(val text: String = "", val ready: CoachReady? = null) : Serializable {
+    /** Whether the user wrote or changed it, so that nothing may replace it unasked. */
+    @Composable
+    fun isOwn(): Boolean = text.isNotBlank() && text != ready?.let { stringResource(it.text) }
+}
+
+/**
+ * The chat with the coach, and over it the list of conversations. With [isReview] it opens with the
+ * question to review the week in the field.
+ */
+@Composable
+fun CoachScreen(
+    core: Core,
+    coach: Coach,
+    today: LocalDate,
+    isReview: Boolean,
+    onBack: () -> Unit,
+    onOpenClaude: () -> Unit,
+    onOpenAbout: () -> Unit,
+) {
+    var part by rememberSaveable { mutableStateOf(CoachPart.Chat) }
+    // Null is a new one.
+    var conversation by rememberSaveable { mutableStateOf<String?>(null) }
+    var isChosen by rememberSaveable { mutableStateOf(false) }
+    var draft by rememberSaveable { mutableStateOf(Draft()) }
+    val review = stringResource(CoachReady.REVIEW_WEEK.text)
+    LaunchedEffect(Unit) {
+        if (isChosen) return@LaunchedEffect
+        coach.taken()
+        val open =
+            try {
+                core.read { it.coachConversationToOpen(isReview, LocalDateTime.now()) }
+            } catch (e: BridgeException) {
+                ensureActive()
+                core.fail(e)
+                return@LaunchedEffect
+            }
+        ensureActive()
+        conversation = open
+        if (open == null && isReview) draft = Draft(review, CoachReady.REVIEW_WEEK)
+        isChosen = true
+    }
+    LaunchedEffect(coach.started) {
+        conversation = coach.started ?: return@LaunchedEffect
+        draft = Draft()
+        coach.taken()
+    }
+
+    val back = askingBack(draft.isOwn(), onBack, stringResource(R.string.coach_discard_question))
+    val backToChat = { part = CoachPart.Chat }
+    val states = rememberSaveableStateHolder()
+    MovingScreens(
+        part,
+        previous = CoachPart.Chat.takeIf { part != it },
+        backToChat,
+        id = { it },
+        direction = { _, to -> if (to == CoachPart.Chat) -1 else 1 },
+    ) { shown ->
+        when (shown) {
+            CoachPart.Chat ->
+                states.SaveableStateProvider(shown) {
+                    Chat(
+                        core,
+                        coach,
+                        today,
+                        conversation,
+                        isChosen,
+                        draft,
+                        onDraft = { draft = it },
+                        ChatActions(
+                            onBack = back,
+                            onNew = { conversation = null },
+                            onOpenConversations = { part = CoachPart.Conversations },
+                            onOpenAbout = onOpenAbout,
+                            onOpenClaude = onOpenClaude,
+                        ),
+                    )
+                }
+            CoachPart.Conversations ->
+                Conversations(
+                    core,
+                    coach,
+                    today,
+                    onBack = backToChat,
+                    onOpen = {
+                        conversation = it
+                        backToChat()
+                    },
+                )
+        }
+    }
+}

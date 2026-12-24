@@ -16,11 +16,11 @@ mod tests;
 mod text;
 mod tool;
 
-pub use about::{Decision, MOST_ABOUT, Proposal, about, accept, decline, set_about};
+pub use about::{Decision, MOST_ABOUT, Proposal, about, about_length, accept, decline, set_about};
 pub use ask::{Answer, Asked, Failure, ask, first_day, look_up, prepare};
 pub use conversation::{
     Attempt, Conversation, Exchange, New, Row, State, add_cost, begin, cancel, conversation,
-    conversations, delete, finish, give_up, start,
+    conversations, delete, finish, give_up, start, to_open,
 };
 pub use facts::{
     Activity, Adapting, Aim, Amount, CheckIn, Day, Done, EasyShare, Facts, Goal, Growth, Habit,

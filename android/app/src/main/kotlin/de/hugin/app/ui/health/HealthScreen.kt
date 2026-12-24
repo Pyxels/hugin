@@ -19,6 +19,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.hugin.app.Claude
 import de.hugin.app.Core
 import de.hugin.app.Garmin
 import de.hugin.app.R
@@ -29,6 +30,9 @@ import de.hugin.app.ui.components.CardsBelow
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.RoundButton
+import de.hugin.app.ui.components.SETTLE_MILLIS
+import de.hugin.app.ui.components.ignoringTapsAfter
+import de.hugin.app.ui.plan.CoachEntry
 import de.hugin.app.ui.plan.PlanCard
 import de.hugin.app.ui.plan.rememberAddWeek
 import de.hugin.app.ui.settings.GarminConnectButton
@@ -45,6 +49,7 @@ import de.hugin.bridge.SyncTrigger
 import de.hugin.bridge.WatchData
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 
 /** Last night, the daily numbers, the training plan and the latest activities. */
@@ -52,13 +57,16 @@ import java.time.ZoneId
 fun HealthScreen(
     core: Core,
     garmin: Garmin,
-    today: LocalDate,
+    claude: Claude,
+    now: LocalDateTime,
     bottomBar: @Composable () -> Unit,
     onOpenGarmin: () -> Unit,
     onOpenActivities: () -> Unit,
     onOpenPlan: () -> Unit,
     onImportPlan: () -> Unit,
+    onOpenCoach: (isReview: Boolean) -> Unit,
 ) {
+    val today = now.toLocalDate()
     val loaded =
         core
             .query(today) {
@@ -70,6 +78,8 @@ fun HealthScreen(
     val dailySyncedAt = status?.dailySyncedAt
     val watchData = core.query(dailySyncedAt) { it.oldWatchData(utcOffset(dailySyncedAt)) }
     val garminState by garmin.state.collectAsStateWithLifecycle()
+    val claudeState by claude.state.collectAsStateWithLifecycle()
+    val isReviewDue = core.query(now) { it.isCoachReviewDue(now) }?.value
     val hint = core.garminKeyHint(garminState?.expiresOn, today)
     val startPlan = rememberAddWeek(core, today, onAdded = { onOpenPlan() })
     Scaffold(bottomBar = bottomBar) { padding ->
@@ -77,12 +87,17 @@ fun HealthScreen(
         val state = garminState
         if (loaded == null || status == null || state == null || hint == null || watchData == null)
             return@Scaffold
+        // It needs a key, so it does not nag without one.
+        val asksForReview =
+            isReviewDue?.and(claudeState?.hasKey ?: return@Scaffold) ?: return@Scaffold
         val hasKey = state.expiresOn != null
         val (day, screen, planToday) = loaded
         val (plan, easier) = planToday
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
+                // The button to dismiss it goes, and the line leads elsewhere.
+                .ignoringTapsAfter(asksForReview, SETTLE_MILLIS)
                 .verticalScroll(rememberScrollState())
                 .padding(Space.screen),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
@@ -115,7 +130,20 @@ fun HealthScreen(
                         }
                         AllNumbersCard(screen.cards.numbers, screen.moreNumbers, today)
                     }
-                    PlanCard(core, plan, easier, day, onOpenPlan, onStart = startPlan, onImportPlan)
+                    PlanCard(
+                        core,
+                        plan,
+                        easier,
+                        day,
+                        onOpenPlan,
+                        onStart = startPlan,
+                        onImportPlan,
+                        CoachEntry(
+                            asksForReview,
+                            onOpenCoach,
+                            onDismiss = { core.send { it.dismissCoachReview(now) } },
+                        ),
+                    )
                     if (isShown) {
                         ActivitiesCard(
                             screen.activities,

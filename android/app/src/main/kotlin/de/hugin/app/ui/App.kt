@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Backup
 import de.hugin.app.CheckInReminders
 import de.hugin.app.Claude
+import de.hugin.app.Coach
 import de.hugin.app.Core
 import de.hugin.app.FoodLogger
 import de.hugin.app.Garmin
@@ -40,6 +41,8 @@ import de.hugin.app.ui.checkins.CheckInOnDay
 import de.hugin.app.ui.checkins.CheckInSettingsScreen
 import de.hugin.app.ui.checkins.CheckInSheet
 import de.hugin.app.ui.checkins.CheckInsScreen
+import de.hugin.app.ui.coach.CoachAboutScreen
+import de.hugin.app.ui.coach.CoachScreen
 import de.hugin.app.ui.components.BottomBar
 import de.hugin.app.ui.components.MovingScreens
 import de.hugin.app.ui.components.Tab
@@ -100,6 +103,11 @@ private sealed interface Screen : Serializable {
     data object Activities : Screen
 
     data object Plan : Screen
+
+    /** [isReview] opens it with the question to review the week. */
+    data class Coach(val isReview: Boolean) : Screen
+
+    data object CoachAbout : Screen
 
     /** [meal] is null while the clock decides. */
     data class AddFood(val meal: MealOnDay?) : Screen
@@ -189,6 +197,7 @@ fun App(
     claude: Claude,
     labelReader: LabelReader,
     mealReader: MealReader,
+    coach: Coach,
     habitTimer: HabitTimer,
     reminders: CheckInReminders,
     habitToOpen: HabitOnDay?,
@@ -230,6 +239,7 @@ fun App(
             claude,
             labelReader,
             mealReader,
+            coach,
             habitTimer,
             reminders,
             habitToOpen,
@@ -252,6 +262,7 @@ private fun Screens(
     claude: Claude,
     labelReader: LabelReader,
     mealReader: MealReader,
+    coach: Coach,
     habitTimer: HabitTimer,
     reminders: CheckInReminders,
     habitToOpen: HabitOnDay?,
@@ -546,14 +557,34 @@ private fun Screens(
                     HealthScreen(
                         core = core,
                         garmin = garmin,
-                        today = today,
+                        claude = claude,
+                        now = now,
                         bottomBar = { bottomBar(Tab.Health) },
                         onOpenGarmin = { open(Screen.Garmin) },
                         onOpenActivities = { open(Screen.Activities) },
                         onOpenPlan = { if (isOpen()) open(Screen.Plan) },
                         onImportPlan = openData,
+                        onOpenCoach = { open(Screen.Coach(it)) },
                     )
-                Screen.Plan -> PlanScreen(core, today, onBack = back, onImport = openData)
+                Screen.Plan ->
+                    PlanScreen(
+                        core = core,
+                        today = today,
+                        onBack = back,
+                        onImport = openData,
+                        onOpenCoach = { open(Screen.Coach(isReview = false)) },
+                    )
+                is Screen.Coach ->
+                    CoachScreen(
+                        core = core,
+                        coach = coach,
+                        today = today,
+                        isReview = screen.isReview,
+                        onBack = back,
+                        onOpenClaude = { open(Screen.Claude) },
+                        onOpenAbout = { open(Screen.CoachAbout) },
+                    )
+                Screen.CoachAbout -> CoachAboutScreen(core, onBack = back)
                 Screen.Activities -> ActivitiesScreen(core, onBack = back)
                 Screen.Targets ->
                     TargetsScreen(
@@ -584,7 +615,14 @@ private fun Screens(
                         onOpenCheckIns = { open(Screen.CheckInSettings) },
                     )
                 Screen.Garmin -> GarminScreen(core, garmin, today, onBack = back)
-                Screen.Claude -> ClaudeScreen(core, claude, today, onBack = back)
+                Screen.Claude ->
+                    ClaudeScreen(
+                        core = core,
+                        claude = claude,
+                        today = today,
+                        onBack = back,
+                        onOpenAbout = { open(Screen.CoachAbout) },
+                    )
                 Screen.YourData -> YourDataScreen(core, backup, planImport, today, onBack = back)
                 Screen.FoodData -> FoodDataScreen(onBack = back)
                 Screen.CheckIns ->

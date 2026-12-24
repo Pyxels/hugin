@@ -114,6 +114,12 @@ pub fn most_coach_about() -> u32 {
     coach::MOST_ABOUT
 }
 
+/// How many of them a page takes.
+#[uniffi::export]
+pub fn coach_about_length(text: String) -> u32 {
+    coach::about_length(&text)
+}
+
 /// A question is `start_coach_question`, which stores it, then `answer_coach_question`, which asks
 /// Claude. The second alone asks again.
 #[uniffi::export]
@@ -153,6 +159,17 @@ impl Hugin {
                 cost: row.dollars,
             })
             .collect())
+    }
+
+    /// The conversation to open the chat with, None for a new one. `is_review` says that the plan
+    /// card asked to review the week.
+    pub fn coach_conversation_to_open(
+        &self,
+        is_review: bool,
+        now: DateTime,
+    ) -> Result<Option<String>, BridgeError> {
+        let review = is_review.then_some(now);
+        Ok(coach::to_open(&self.store(), crate::now(), review)?)
     }
 
     /// None once it is deleted.

@@ -42,6 +42,11 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 - Missed easy workouts are spread over the rest of the week, and a bad morning offers an easier day.
 - A JSON file (`docs/plan-format.md`) replaces it.
 
+### Coach
+
+- A chat with Claude about the training, with the user's own key. It knows the plan, what was done, recovery, weight, calories, habits and a page the user writes about themselves.
+- Nothing is sent before a question. Ready questions fit the moment, and at the end of a week the plan card offers to review it.
+
 ### Data
 
 - Export of the whole database with the settings to one file, with an optional password, and import of it, which replaces everything and can be undone for 30 days.
@@ -49,4 +54,4 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 
 ## Later, not now
 
-Finances, training coach, insights across modules, a server with sync and a web client.
+Finances, insights across modules, a server with sync and a web client.

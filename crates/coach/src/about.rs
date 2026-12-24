@@ -87,9 +87,16 @@ impl Line {
             None => lines.push(&self.line),
         }
         let page = lines.join("\n");
-        let fits = page.chars().count() <= MOST_ABOUT as usize;
-        fits.then_some(page).ok_or(Misfit::TooLong)
+        (about_length(&page) <= MOST_ABOUT)
+            .then_some(page)
+            .ok_or(Misfit::TooLong)
     }
+}
+
+/// How many characters of [`MOST_ABOUT`] a page takes.
+pub fn about_length(text: &str) -> u32 {
+    let length = text.trim_end().chars().count();
+    u32::try_from(length).unwrap_or(u32::MAX)
 }
 
 /// Empty until something is entered.
@@ -99,11 +106,10 @@ pub fn about(store: &Store) -> Result<String, CoachError> {
 }
 
 pub fn set_about(store: &Store, text: &str) -> Result<(), CoachError> {
-    let text = text.trim_end();
-    if text.chars().count() > MOST_ABOUT as usize {
+    if about_length(text) > MOST_ABOUT {
         return Err(CoachError::AboutTooLong { high: MOST_ABOUT });
     }
-    Ok(setting::write(store.conn(), ABOUT, text)?)
+    Ok(setting::write(store.conn(), ABOUT, text.trim_end())?)
 }
 
 /// Those made with the answer to `question`, in their order.
