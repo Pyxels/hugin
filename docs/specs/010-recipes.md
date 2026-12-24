@@ -10,7 +10,7 @@ Save a dish or a usual meal once and add it to the plate in one tap.
 
 - A recipe has a name, ingredients (any food except recipes, with amounts) and a number of portions. The weight of the finished dish is optional; with it, grams can be logged as well.
 - Its values are the sum of its ingredients, per portion and, with a weight, per 100 g. They follow when an ingredient or the recipe changes. Days already logged do not.
-- A value that an ingredient lacks: the sum of the others is shown and marked as incomplete, also in the day's totals.
+- A value that an ingredient lacks: the sum of the others is shown as "at least", also in the day's totals.
 - "Recipe" on the Add food screen lists the recipes and creates new ones. Recipes also appear in the search and under recent foods, and Plus adds the last amount to the plate.
 - The amount sheet of a recipe has "Adjust ingredients": change amounts, remove or add a food for this entry only. "Update recipe too" makes only the same change in the recipe, when it is tapped and not when the plate is logged: a halved amount is halved there, a removed or added food is removed or added, all else stays.
 - While ingredients are chosen, the portions of a food can only be used, not added or changed: that would change recipes at once, but not the open list.

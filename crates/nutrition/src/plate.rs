@@ -410,16 +410,16 @@ mod tests {
         };
         put(&store, &juice, cup);
         let sum = |grams, is_complete| Sum { grams, is_complete };
-        assert_eq!(read(&store).unwrap().totals.sugar, sum(51.0, true));
+        assert_eq!(read(&store).unwrap().totals.sugar, sum(Some(51.0), true));
         put(&store, &bun, plain(0.5));
         put(&store, &skyr, plain(50.0));
 
         let plate = read(&store).unwrap();
         // 90, 200, 100 and 30 kcal.
         assert_eq!(plate.totals.kcal, 420.0);
-        assert_eq!(plate.totals.sugar, sum(53.0, false));
-        assert_eq!(plate.totals.fibre, sum(0.0, false));
-        assert_eq!(plate.totals.salt, sum(0.0, true));
+        assert_eq!(plate.totals.sugar, sum(Some(53.0), false));
+        assert_eq!(plate.totals.fibre, sum(None, false));
+        assert_eq!(plate.totals.salt, sum(Some(0.0), true));
         assert_eq!(plate.foods(), [(skyr, 2), (juice, 1), (bun, 1)]);
         assert_eq!(count(&store).unwrap(), 4);
     }

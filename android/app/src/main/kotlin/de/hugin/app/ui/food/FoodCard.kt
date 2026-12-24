@@ -1,17 +1,17 @@
 package de.hugin.app.ui.food
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import de.hugin.app.R
 import de.hugin.app.ui.components.Appearing
@@ -89,8 +90,8 @@ private fun SetGoalButton(onClick: () -> Unit) {
 }
 
 /**
- * The totals of a day on Food, with its target. The card opens the targets, its arrow shows fibre,
- * sugar and salt.
+ * The totals of a day on Food, with its target. A tap shows fibre, sugar and salt too, a row of its
+ * own leads to the targets.
  */
 @Composable
 fun DayTotalsCard(
@@ -101,8 +102,8 @@ fun DayTotalsCard(
 ) {
     val (totals, target) = log
     HuginCard(
-        onClick = onOpenTargets,
-        contentPadding = if (log.hasGoal) PaddingValues(Space.card) else SetGoalPadding,
+        onClick = { onShowAll(!showsAll) },
+        contentPadding = SetGoalPadding,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FlowRow(
@@ -119,14 +120,7 @@ fun DayTotalsCard(
                     )
                 }
             }
-            IconButton(
-                { onShowAll(!showsAll) },
-                // The arrow lines up with the bar, not its touch target.
-                Modifier.offset(x = (Space.touchTarget - IconSize.large) / 2)
-                    .size(Space.touchTarget),
-            ) {
-                MoreArrow(showsAll)
-            }
+            MoreArrow(showsAll)
         }
         if (target == null) MacroBar(totals.shares, height = ChartMark.barLarge)
         else {
@@ -138,7 +132,29 @@ fun DayTotalsCard(
             }
         }
         GramsAndMore(totals, showsAll)
-        if (!log.hasGoal) SetGoalButton(onOpenTargets)
+        if (log.hasGoal) ChangeTargetRow(onOpenTargets) else SetGoalButton(onOpenTargets)
+    }
+}
+
+@Composable
+private fun ChangeTargetRow(onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = Space.touchTarget),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.target_change),
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Icon(
+            painterResource(R.drawable.ic_chevron_right),
+            contentDescription = null,
+            Modifier.size(IconSize.large),
+            tint = Palette.muted,
+        )
     }
 }
 
@@ -197,13 +213,6 @@ private fun MoreValues(totals: FoodTotals) {
             R.string.food_salt to totals.salt,
         )
     sums.forEach { (name, sum) -> SumRow(stringResource(name), sum) }
-    if (sums.any { (_, sum) -> !sum.isComplete }) {
-        Text(
-            stringResource(R.string.food_incomplete_about),
-            color = Palette.muted,
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
 }
 
 @Composable
@@ -235,16 +244,21 @@ private fun SumRow(name: String, sum: FoodSum) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        if (!sum.isComplete) {
+        val grams = sum.grams
+        if (grams == null) {
             Text(
-                stringResource(R.string.food_incomplete),
+                stringResource(R.string.food_value_unknown),
                 color = Palette.muted,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        } else {
+            Text(
+                stringResource(
+                    if (sum.isComplete) R.string.food_grams else R.string.food_grams_at_least,
+                    grams,
+                ),
+                style = MaterialTheme.typography.labelLarge,
             )
         }
-        Text(
-            stringResource(R.string.food_grams, sum.grams),
-            style = MaterialTheme.typography.labelLarge,
-        )
     }
 }

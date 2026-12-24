@@ -222,7 +222,8 @@ pub struct FoodTotals {
 /// A total of a value that some foods do not have.
 #[derive(uniffi::Record)]
 pub struct FoodSum {
-    pub grams: f64,
+    /// None when no food has it.
+    pub grams: Option<f64>,
     pub is_complete: bool,
 }
 

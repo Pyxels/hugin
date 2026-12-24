@@ -115,8 +115,8 @@ pub struct Totals {
 /// A total of a value that some foods do not have, also an ingredient of a recipe.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sum {
-    /// Of the foods that have it.
-    pub grams: f64,
+    /// Of the foods that have it, None if there are some and none has.
+    pub grams: Option<f64>,
     pub is_complete: bool,
 }
 
@@ -128,9 +128,13 @@ impl Totals {
         // From 0, as the sum of no floats is -0.
         let add = |sum, value| sum + value;
         let sum = |value: fn(&Values) -> f64| values.iter().map(value).fold(0.0, add);
-        let sum_known = |value: fn(&Values) -> Option<f64>| Sum {
-            grams: values.iter().filter_map(value).fold(0.0, add),
-            is_complete: values.iter().all(|v| value(v).is_some()),
+        let sum_known = |value: fn(&Values) -> Option<f64>| {
+            let known: Vec<f64> = values.iter().filter_map(value).collect();
+            let is_complete = known.len() == values.len();
+            Sum {
+                grams: (is_complete || !known.is_empty()).then(|| known.into_iter().fold(0.0, add)),
+                is_complete,
+            }
         };
         Self {
             kcal: sum(|v| v.kcal),
@@ -145,7 +149,7 @@ impl Totals {
 
     /// The values of a recipe with this in one portion. An incomplete sum is unknown.
     pub(crate) fn values(&self) -> Values {
-        let known = |sum: Sum| sum.is_complete.then_some(sum.grams);
+        let known = |sum: Sum| sum.grams.filter(|_| sum.is_complete);
         Values {
             kcal: self.kcal,
             protein: self.protein,
@@ -491,17 +495,17 @@ mod tests {
         // 300 g and half a portion.
         assert_eq!((totals.kcal, totals.protein), (280.0, 35.0));
         let sum = |grams, is_complete| Sum { grams, is_complete };
-        assert_eq!(totals.fibre, sum(0.0, true));
-        assert_eq!(totals.sugar, sum(12.0, false));
-        assert_eq!(totals.salt, sum(0.0, false));
+        assert_eq!(totals.fibre, sum(Some(0.0), true));
+        assert_eq!(totals.sugar, sum(Some(12.0), false));
+        assert_eq!(totals.salt, sum(None, false));
         assert_eq!(summary(&store, TODAY).unwrap(), Some(totals));
 
         let meals = day.meals.map(|m| (m.meal, m.totals.kcal, m.totals.sugar));
-        assert_eq!(meals[0], (Meal::Breakfast, 180.0, sum(12.0, true)));
-        assert_eq!(meals[1], (Meal::Lunch, 0.0, sum(0.0, true)));
+        assert_eq!(meals[0], (Meal::Breakfast, 180.0, sum(Some(12.0), true)));
+        assert_eq!(meals[1], (Meal::Lunch, 0.0, sum(Some(0.0), true)));
         // Not -0, which would show.
         assert!(meals[1].1.is_sign_positive());
-        assert_eq!(meals[2], (Meal::Dinner, 100.0, sum(0.0, false)));
+        assert_eq!(meals[2], (Meal::Dinner, 100.0, sum(None, false)));
     }
 
     #[test]

@@ -171,70 +171,67 @@ private fun MealCard(
     onSaveAsRecipe: () -> Unit,
 ) {
     val name = stringResource(log.meal.label)
-    HuginCard(
-        contentPadding =
-            PaddingValues(
-                start = Space.card,
-                top = Space.tight,
-                end = Space.card,
-                bottom = Space.gap,
-            )
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(Space.gap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painterResource(log.meal.icon),
-                contentDescription = null,
-                Modifier.size(IconSize.small),
-                tint = Palette.muted,
-            )
-            StartAndEnd(
-                Modifier.weight(1f),
-                end = {
-                    Text(
-                        stringResource(R.string.food_kcal, log.kcal),
-                        Modifier.padding(horizontal = Space.gap),
-                        color = Palette.muted,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    IconButton(
-                        onAdd,
-                        // The plus lines up with the numbers, not its touch target.
-                        Modifier.offset(x = (Space.touchTarget - IconSize.large) / 2)
-                            .size(Space.touchTarget),
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_plus),
-                            stringResource(R.string.food_add_to, name),
-                            Modifier.size(IconSize.large),
-                            tint = Palette.accent,
-                        )
-                    }
-                },
-            ) {
-                Text(name, style = MaterialTheme.typography.titleMedium)
-            }
-        }
-        val isEmpty = log.entries.isEmpty()
+    val isEmpty = log.entries.isEmpty()
+    // An empty meal is only its name and the plus, so that all four fit below the totals.
+    HuginCard(contentPadding = PaddingValues(horizontal = Space.card)) {
         Column {
-            Appearing(isEmpty) {
-                Text(
-                    stringResource(R.string.food_none_in_meal),
-                    Modifier.padding(bottom = Space.gap),
-                    color = Palette.muted,
-                    style = MaterialTheme.typography.titleSmall,
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Space.gap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painterResource(log.meal.icon),
+                    contentDescription = null,
+                    Modifier.size(IconSize.small),
+                    tint = Palette.muted,
                 )
-            }
-            Appearing(log.shares.takeIf { !isEmpty }, below = Space.tight) { MacroBar(it) }
-            MovingRows(log.entries, { it.id }) { entry ->
-                EntryRow(entry, onClick = { onOpen(entry) })
-            }
-            Appearing(!isEmpty && log.makesRecipe, above = Space.tight) {
-                TextButton(onSaveAsRecipe, contentPadding = PaddingValues()) {
-                    Text(stringResource(R.string.recipe_save_meal))
+                StartAndEnd(
+                    Modifier.weight(1f),
+                    end = {
+                        if (!isEmpty) {
+                            Text(
+                                stringResource(R.string.food_kcal, log.kcal),
+                                Modifier.padding(horizontal = Space.gap),
+                                color = Palette.muted,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        IconButton(
+                            onAdd,
+                            // The plus lines up with the numbers, not its touch target.
+                            Modifier.offset(x = (Space.touchTarget - IconSize.large) / 2)
+                                .size(Space.touchTarget),
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_plus),
+                                stringResource(R.string.food_add_to, name),
+                                Modifier.size(IconSize.large),
+                                tint = Palette.accent,
+                            )
+                        }
+                    },
+                ) {
+                    Text(name, style = MaterialTheme.typography.titleMedium)
                 }
+            }
+            Column {
+                Appearing(
+                    log.shares.takeIf { !isEmpty },
+                    above = Space.tight,
+                    below = Space.tight,
+                ) {
+                    MacroBar(it)
+                }
+                MovingRows(log.entries, { it.id }) { entry ->
+                    EntryRow(entry, onClick = { onOpen(entry) })
+                }
+                Appearing(!isEmpty && log.makesRecipe, above = Space.tight) {
+                    TextButton(onSaveAsRecipe, contentPadding = PaddingValues()) {
+                        Text(stringResource(R.string.recipe_save_meal))
+                    }
+                }
+                // The room below the last entry.
+                Appearing(!isEmpty, above = Space.gap) {}
             }
         }
     }

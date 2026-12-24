@@ -28,7 +28,7 @@ Logging
 
 Food screen
 - The bottom bar gets the Food tab: the day's totals, then the four meals with their entries. Arrows go to other days, not into the future.
-- Tapping an entry changes its amount or meal, or deletes it. The arrow on the totals shows fibre, sugar and salt, marked as incomplete when a food lacks the value.
+- Tapping an entry changes its amount or meal, or deletes it. A tap on the totals shows fibre, sugar and salt: "at least 3.1 g" when a food lacks the value, "not known" when all do. An empty meal is only its name and a plus.
 - Targets are in their own spec.
 
 Today

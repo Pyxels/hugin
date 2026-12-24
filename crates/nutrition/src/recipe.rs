@@ -645,7 +645,7 @@ mod tests {
         assert_eq!(saved.name, "Pasta");
         assert_eq!(saved.totals().kcal, 1000.0);
         // 12 g and 2 g for both portions.
-        assert_eq!(saved.totals().fibre.grams, 7.0);
+        assert_eq!(saved.totals().fibre.grams, Some(7.0));
         assert_eq!(saved.totals_per_100_g().unwrap().kcal, 200.0);
 
         let half = Draft {
@@ -665,7 +665,7 @@ mod tests {
         let ingredients = [&known, &unknown].map(|id| ingredient(&store, id, plain(100.0)));
         let form = draft(ingredients.to_vec(), 1.0, None);
         let is = |sum: log::Sum| (sum.grams, sum.is_complete);
-        assert_eq!(is(form.totals().fibre), (3.0, false));
+        assert_eq!(is(form.totals().fibre), (Some(3.0), false));
         let recipe = save(&store, &form);
         let values = food::sheet(&store, &recipe).unwrap().unwrap().food.values;
         assert_eq!((values.kcal, values.fibre), (350.0, None));
@@ -674,8 +674,11 @@ mod tests {
         log(&store, &recipe, plain(2.0));
         log(&store, &known, plain(100.0));
         let totals = log::summary(&store, TODAY).unwrap().unwrap();
-        assert_eq!((totals.kcal, is(totals.fibre)), (1000.0, (9.0, false)));
-        assert_eq!(is(totals.salt), (0.0, true));
+        assert_eq!(
+            (totals.kcal, is(totals.fibre)),
+            (1000.0, (Some(9.0), false))
+        );
+        assert_eq!(is(totals.salt), (Some(0.0), true));
         let day = log::day(&store, TODAY).unwrap();
         assert_eq!((day.totals, day.meals[1].totals), (totals, totals));
     }

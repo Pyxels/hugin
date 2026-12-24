@@ -45,7 +45,6 @@
     <string name="add">Log food or weight</string>
     <string name="food">Food</string>
     <string name="food_none_today">Nothing logged today</string>
-    <string name="food_none_in_meal">Nothing logged yet</string>
     <string name="food_kcal">%1$,.0f kcal</string>
     <string name="food_kcal_number">%1$,.0f</string>
     <string name="food_kcal_unit">kcal</string>
@@ -63,11 +62,12 @@
     <string name="food_sugar">Sugar</string>
     <string name="food_salt">Salt</string>
     <string name="food_grams">%1$,.1f g</string>
-    <string name="food_incomplete">Incomplete</string>
-    <string name="food_incomplete_about">Incomplete: the value of some of these foods is not known.</string>
+    <string name="food_grams_at_least">at least %1$,.1f g</string>
+    <string name="food_value_unknown">not known</string>
     <string name="food_more_values">Show fibre, sugar and salt</string>
     <string name="food_fewer_values">Hide fibre, sugar and salt</string>
     <string name="target_set_goal">Set a goal</string>
+    <string name="target_change">Change target</string>
     <string name="target_of">of %1$,.0f kcal</string>
     <string name="target_left">%1$,.0f left</string>
     <string name="target_over">%1$,.0f over</string>
