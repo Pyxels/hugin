@@ -3,7 +3,7 @@
 
 use hugin_checkins::{self as checkins, CheckInError, Due, Next, Part, Step, Todo};
 use hugin_habits as habits;
-use hugin_nutrition::{days, weight};
+use hugin_nutrition::{days, log, weight};
 use hugin_store::Store;
 use jiff::ToSpan;
 use jiff::civil::{Date, DateTime, Time};
@@ -267,15 +267,18 @@ impl Hugin {
         let part = part.into();
         let today = at.date();
         let check_in = checkins::check_in(&store, day, part)?;
-        let steps = checkins::steps(part, check_in.as_ref(), todo(&store, day, part, at)?);
-        let form = weight::form(&store, day)?;
+        let weight = weight::form(&store, day)?;
+        let habits = due_habits(&store, day, part, at)?;
+        let open_meals = days::open_meals(&store, day)?;
+        let todo = todo_of(&weight, &habits, &open_meals);
+        let steps = checkins::steps(part, check_in.as_ref(), todo);
         Ok(CheckInSheet {
             steps: steps.into_iter().map(Into::into).collect(),
             check_in: check_in.map(Into::into),
             places: checkins::places(&store)?,
             weight: WeightForm {
-                kg: form.kg,
-                logged: form.logged,
+                kg: weight.kg,
+                logged: weight.logged,
             },
             tags: checkins::choices(&store, day)?
                 .into_iter()
@@ -285,11 +288,8 @@ impl Hugin {
                     chosen: choice.chosen,
                 })
                 .collect(),
-            habits: rows(due_habits(&store, day, part, at)?, day == today),
-            open_meals: days::open_meals(&store, day)?
-                .into_iter()
-                .map(Into::into)
-                .collect(),
+            habits: rows(habits, day == today),
+            open_meals: open_meals.into_iter().map(Into::into).collect(),
             is_food_incomplete: days::incomplete(&store, today, day)?,
             signal: checkins::day(&store, day)?.signal.map(Into::into),
         })
@@ -525,12 +525,18 @@ fn due_habits(
 }
 
 fn todo(store: &Store, day: Date, part: Part, at: DateTime) -> Result<Todo, BridgeError> {
-    let habits = due_habits(store, day, part, at)?;
-    Ok(Todo {
-        weight_missing: !weight::form(store, day)?.logged,
-        anything_open: habits.iter().any(|habit| !habit.done)
-            || !days::open_meals(store, day)?.is_empty(),
-    })
+    Ok(todo_of(
+        &weight::form(store, day)?,
+        &due_habits(store, day, part, at)?,
+        &days::open_meals(store, day)?,
+    ))
+}
+
+fn todo_of(weight: &weight::Form, habits: &[habits::Row], open_meals: &[log::Meal]) -> Todo {
+    Todo {
+        weight_missing: !weight.logged,
+        anything_open: habits.iter().any(|habit| !habit.done) || !open_meals.is_empty(),
+    }
 }
 
 /// What follows `step`, for the sheet.
