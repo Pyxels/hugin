@@ -276,10 +276,7 @@ impl Hugin {
             steps: steps.into_iter().map(Into::into).collect(),
             check_in: check_in.map(Into::into),
             places: checkins::places(&store)?,
-            weight: WeightForm {
-                kg: weight.kg,
-                logged: weight.logged,
-            },
+            weight: weight.into(),
             tags: checkins::choices(&store, day)?
                 .into_iter()
                 .map(|choice| CheckInTag {

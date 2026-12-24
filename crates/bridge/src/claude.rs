@@ -80,22 +80,5 @@ fn failed(failure: Failure, cost: f64) -> BridgeError {
     }
 }
 
-impl From<ClaudeModel> for Model {
-    fn from(model: ClaudeModel) -> Self {
-        match model {
-            ClaudeModel::Sonnet => Self::Sonnet,
-            ClaudeModel::Opus => Self::Opus,
-            ClaudeModel::Haiku => Self::Haiku,
-        }
-    }
-}
-
-impl From<Model> for ClaudeModel {
-    fn from(model: Model) -> Self {
-        match model {
-            Model::Sonnet => Self::Sonnet,
-            Model::Opus => Self::Opus,
-            Model::Haiku => Self::Haiku,
-        }
-    }
-}
+same_variants!(ClaudeModel => Model: Sonnet Opus Haiku);
+same_variants!(Model => ClaudeModel: Sonnet Opus Haiku);

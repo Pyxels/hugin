@@ -281,11 +281,4 @@ impl From<Adjustment> for log::Adjustment {
     }
 }
 
-impl From<log::Adjusted> for Adjusted {
-    fn from(adjusted: log::Adjusted) -> Self {
-        match adjusted {
-            log::Adjusted::Done => Self::Done,
-            log::Adjusted::RecipeKept => Self::RecipeKept,
-        }
-    }
-}
+same_variants!(log::Adjusted => Adjusted: Done RecipeKept);

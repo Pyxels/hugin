@@ -377,47 +377,10 @@ impl From<FoodError> for BridgeError {
     }
 }
 
-impl From<log::Meal> for Meal {
-    fn from(meal: log::Meal) -> Self {
-        match meal {
-            log::Meal::Breakfast => Self::Breakfast,
-            log::Meal::Lunch => Self::Lunch,
-            log::Meal::Dinner => Self::Dinner,
-            log::Meal::Snacks => Self::Snacks,
-        }
-    }
-}
-
-impl From<Meal> for log::Meal {
-    fn from(meal: Meal) -> Self {
-        match meal {
-            Meal::Breakfast => Self::Breakfast,
-            Meal::Lunch => Self::Lunch,
-            Meal::Dinner => Self::Dinner,
-            Meal::Snacks => Self::Snacks,
-        }
-    }
-}
-
-impl From<food::Base> for FoodBase {
-    fn from(base: food::Base) -> Self {
-        match base {
-            food::Base::Gram => Self::Gram,
-            food::Base::Millilitre => Self::Millilitre,
-            food::Base::Portion => Self::Portion,
-        }
-    }
-}
-
-impl From<FoodBase> for food::Base {
-    fn from(base: FoodBase) -> Self {
-        match base {
-            FoodBase::Gram => Self::Gram,
-            FoodBase::Millilitre => Self::Millilitre,
-            FoodBase::Portion => Self::Portion,
-        }
-    }
-}
+same_variants!(log::Meal => Meal: Breakfast Lunch Dinner Snacks);
+same_variants!(Meal => log::Meal: Breakfast Lunch Dinner Snacks);
+same_variants!(food::Base => FoodBase: Gram Millilitre Portion);
+same_variants!(FoodBase => food::Base: Gram Millilitre Portion);
 
 impl From<food::Values> for FoodValues {
     fn from(values: food::Values) -> Self {

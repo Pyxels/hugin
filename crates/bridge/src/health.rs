@@ -263,15 +263,4 @@ impl From<garmin::Activity> for Activity {
     }
 }
 
-impl From<garmin::Sport> for Sport {
-    fn from(sport: garmin::Sport) -> Self {
-        match sport {
-            garmin::Sport::Run => Self::Run,
-            garmin::Sport::Walk => Self::Walk,
-            garmin::Sport::Ride => Self::Ride,
-            garmin::Sport::Swim => Self::Swim,
-            garmin::Sport::Strength => Self::Strength,
-            garmin::Sport::Other => Self::Other,
-        }
-    }
-}
+same_variants!(garmin::Sport => Sport: Run Walk Ride Swim Strength Other);

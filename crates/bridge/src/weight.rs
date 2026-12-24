@@ -100,11 +100,7 @@ impl Hugin {
     }
 
     pub fn weight_form(&self, day: Date) -> Result<WeightForm, BridgeError> {
-        let form = weight::form(&self.store(), day)?;
-        Ok(WeightForm {
-            kg: form.kg,
-            logged: form.logged,
-        })
+        Ok(weight::form(&self.store(), day)?.into())
     }
 
     pub fn save_weight(&self, day: Date, kg: f64, today: Date) -> Result<(), BridgeError> {
@@ -133,13 +129,13 @@ impl From<WeightError> for BridgeError {
     }
 }
 
-impl From<WeightRange> for weight::Range {
-    fn from(range: WeightRange) -> Self {
-        match range {
-            WeightRange::Month => Self::Month,
-            WeightRange::ThreeMonths => Self::ThreeMonths,
-            WeightRange::Year => Self::Year,
-            WeightRange::All => Self::All,
+same_variants!(WeightRange => weight::Range: Month ThreeMonths Year All);
+
+impl From<weight::Form> for WeightForm {
+    fn from(form: weight::Form) -> Self {
+        Self {
+            kg: form.kg,
+            logged: form.logged,
         }
     }
 }

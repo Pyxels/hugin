@@ -242,26 +242,8 @@ impl From<garmin::Token> for GarminToken {
     }
 }
 
-impl From<KeyValidity> for garmin::Validity {
-    fn from(validity: KeyValidity) -> Self {
-        match validity {
-            KeyValidity::Days30 => Self::Days30,
-            KeyValidity::Days90 => Self::Days90,
-            KeyValidity::Days180 => Self::Days180,
-            KeyValidity::Year => Self::Year,
-        }
-    }
-}
-
-impl From<SyncTrigger> for garmin::Trigger {
-    fn from(trigger: SyncTrigger) -> Self {
-        match trigger {
-            SyncTrigger::Button => Self::Button,
-            SyncTrigger::AppOpened => Self::AppOpened,
-            SyncTrigger::Background => Self::Background,
-        }
-    }
-}
+same_variants!(KeyValidity => garmin::Validity: Days30 Days90 Days180 Year);
+same_variants!(SyncTrigger => garmin::Trigger: Button AppOpened Background);
 
 impl From<GarminError> for BridgeError {
     fn from(e: GarminError) -> Self {

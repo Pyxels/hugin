@@ -364,27 +364,9 @@ impl From<TargetChoice> for Choice {
     }
 }
 
-impl From<TargetNumber> for target::Number {
-    fn from(number: TargetNumber) -> Self {
-        match number {
-            TargetNumber::WeeklyPercent => Self::WeeklyPercent,
-            TargetNumber::Floor => Self::Floor,
-            TargetNumber::ProteinPerKg => Self::ProteinPerKg,
-            TargetNumber::FatPercent => Self::FatPercent,
-            TargetNumber::HigherPercent => Self::HigherPercent,
-        }
-    }
-}
-
-impl From<target::Limit> for TargetLimit {
-    fn from(limit: target::Limit) -> Self {
-        match limit {
-            target::Limit::WeeklyLoss => Self::WeeklyLoss,
-            target::Limit::Share => Self::Share,
-            target::Limit::Floor => Self::Floor,
-        }
-    }
-}
+same_variants!(TargetNumber => target::Number:
+    WeeklyPercent Floor ProteinPerKg FatPercent HigherPercent);
+same_variants!(target::Limit => TargetLimit: WeeklyLoss Share Floor);
 
 impl From<plan::Outlook> for TargetOutlook {
     fn from(outlook: plan::Outlook) -> Self {
@@ -457,35 +439,9 @@ impl From<Option<Hold>> for LearningState {
     }
 }
 
-impl From<plan::Reason> for ProposalReason {
-    fn from(reason: plan::Reason) -> Self {
-        match reason {
-            plan::Reason::BurnsLess => Self::BurnsLess,
-            plan::Reason::BurnsMore => Self::BurnsMore,
-            plan::Reason::Weight => Self::Weight,
-        }
-    }
-}
-
-impl From<Mark> for DayMark {
-    fn from(mark: Mark) -> Self {
-        match mark {
-            Mark::Incomplete => Self::Incomplete,
-            Mark::Fasted => Self::Fasted,
-            Mark::Complete => Self::Complete,
-        }
-    }
-}
-
-impl From<DayMark> for Mark {
-    fn from(mark: DayMark) -> Self {
-        match mark {
-            DayMark::Incomplete => Self::Incomplete,
-            DayMark::Fasted => Self::Fasted,
-            DayMark::Complete => Self::Complete,
-        }
-    }
-}
+same_variants!(plan::Reason => ProposalReason: BurnsLess BurnsMore Weight);
+same_variants!(Mark => DayMark: Incomplete Fasted Complete);
+same_variants!(DayMark => Mark: Incomplete Fasted Complete);
 
 impl From<days::Doubt> for DayDoubt {
     fn from(doubt: days::Doubt) -> Self {
