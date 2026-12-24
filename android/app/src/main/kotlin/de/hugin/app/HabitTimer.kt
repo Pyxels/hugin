@@ -108,7 +108,8 @@ class HabitTimer(private val context: Context, private val core: Core) {
     private suspend fun catchUp() {
         val signals =
             try {
-                core.write { it.catchUpTimer() }
+                // Without a timer there is nothing to write, after which every screen reads again.
+                core.read { it.runningTimer() } != null && core.write { it.catchUpTimer() }
             } catch (e: BridgeException) {
                 core.fail(e)
                 false
