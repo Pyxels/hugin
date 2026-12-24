@@ -51,8 +51,8 @@ pub fn create(
     let tx = store.conn().unchecked_transaction()?;
     let id = new_id().to_string();
     tx.execute(
-        "INSERT INTO habit (id, name, icon, created_day, counts_earlier, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO habit (id, name, icon, created_day, counts_earlier, updated_at, position)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, (SELECT coalesce(max(position) + 1, 0) FROM habit))",
         (
             &id,
             name,
@@ -116,6 +116,40 @@ pub fn restore(
     id: &str,
 ) -> Result<(), HabitError> {
     set_archived(store, new_id, now, today, id, false)
+}
+
+/// Puts a habit right behind the one with the id `after`, or first without one. Changes nothing if
+/// either of them is deleted by now.
+pub fn move_after(
+    store: &Store,
+    now: i64,
+    id: &str,
+    after: Option<&str>,
+) -> Result<(), HabitError> {
+    let tx = store.conn().unchecked_transaction()?;
+    let mut ids: Vec<String> = tx
+        .prepare("SELECT id FROM habit WHERE deleted_at IS NULL ORDER BY position, id")?
+        .query_map((), |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    let Some(from) = ids.iter().position(|other| other == id) else {
+        return Ok(());
+    };
+    let moved = ids.remove(from);
+    let to = match after {
+        None => 0,
+        Some(after) => match ids.iter().position(|other| other == after) {
+            Some(before) => before + 1,
+            None => return Ok(()),
+        },
+    };
+    ids.insert(to, moved);
+    for (position, id) in (0_i64..).zip(&ids) {
+        tx.execute(
+            "UPDATE habit SET position = ?1, updated_at = ?2 WHERE id = ?3 AND position <> ?1",
+            (position, now, id),
+        )?;
+    }
+    Ok(tx.commit()?)
 }
 
 /// Deletes a habit with its history.
@@ -458,4 +492,134 @@ fn write_rule(
         ),
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixture::draft;
+    use crate::{day, order};
+    use hugin_store::metric;
+    use jiff::civil::date;
+
+    const TODAY: Date = date(2026, 3, 2);
+
+    fn add(store: &Store, names: &[&str]) {
+        for name in names {
+            let draft = Draft {
+                name: (*name).to_owned(),
+                ..draft(Kind::YesNo, Schedule::Daily)
+            };
+            create(store, Uuid::now_v7, 1, TODAY, draft, false).unwrap();
+        }
+    }
+
+    fn with(names: &[&str]) -> Store {
+        let store = Store::open_in_memory(&[metric::MIGRATIONS, crate::MIGRATIONS]).unwrap();
+        add(&store, names);
+        store
+    }
+
+    /// Archived ones too.
+    fn id(store: &Store, name: &str) -> String {
+        let mut habits = history::all(store.conn()).unwrap().into_iter();
+        habits.find(|habit| habit.name == name).unwrap().id
+    }
+
+    fn put(store: &Store, name: &str, after: Option<&str>) {
+        let after = after.map(|name| id(store, name));
+        move_after(store, 2, &id(store, name), after.as_deref()).unwrap();
+    }
+
+    fn names(store: &Store) -> String {
+        let habits = order(store, TODAY).unwrap();
+        habits.into_iter().map(|habit| habit.name).collect()
+    }
+
+    #[test]
+    fn a_habit_moves_behind_another_or_to_the_top() {
+        let store = with(&["a", "b", "c", "d"]);
+        put(&store, "a", Some("c"));
+        assert_eq!(names(&store), "bcad");
+        put(&store, "d", Some("b"));
+        assert_eq!(names(&store), "bdca");
+        put(&store, "a", None);
+        assert_eq!(names(&store), "abdc");
+        // The same move again, or behind itself.
+        put(&store, "a", None);
+        put(&store, "b", Some("b"));
+        assert_eq!(names(&store), "abdc");
+
+        // Due ones come first on a day, both parts in this order.
+        let spaced = Draft {
+            name: "b".to_owned(),
+            ..draft(Kind::YesNo, Schedule::EveryDays(2))
+        };
+        let b = id(&store, "b");
+        update(&store, Uuid::now_v7, 3, TODAY, &b, spaced).unwrap();
+        complete(&store, Uuid::now_v7, 3, TODAY, &b, TODAY).unwrap();
+        let tomorrow = TODAY.saturating_add(1.day());
+        let shown = day(&store, tomorrow, tomorrow).unwrap();
+        let names = |rows: Vec<crate::Row>| rows.into_iter().map(|r| r.name).collect::<String>();
+        assert_eq!(
+            (names(shown.due), names(shown.not_due)),
+            ("adc".into(), "b".into())
+        );
+    }
+
+    #[test]
+    fn a_new_habit_comes_last_and_a_restored_one_where_it_was() {
+        let store = with(&["a", "b", "c"]);
+        put(&store, "c", None);
+        add(&store, &["d"]);
+        assert_eq!(names(&store), "cabd");
+
+        let a = id(&store, "a");
+        archive(&store, Uuid::now_v7, 3, TODAY, &a).unwrap();
+        assert_eq!(names(&store), "cbd");
+        put(&store, "d", Some("c"));
+        add(&store, &["e"]);
+        restore(&store, Uuid::now_v7, 4, TODAY, &a).unwrap();
+        assert_eq!(names(&store), "cdabe");
+    }
+
+    #[test]
+    fn a_deleted_habit_neither_moves_nor_takes_one_along() {
+        let store = with(&["a", "b", "c"]);
+        let b = id(&store, "b");
+        delete(&store, 2, &b).unwrap();
+        move_after(&store, 3, &b, None).unwrap();
+        move_after(&store, 3, &id(&store, "a"), Some(&b)).unwrap();
+        assert_eq!(names(&store), "ac");
+        put(&store, "c", None);
+        add(&store, &["d"]);
+        assert_eq!(names(&store), "cad");
+    }
+
+    #[test]
+    fn habits_from_before_the_order_keep_that_of_their_creation() {
+        const STEP: usize = 5;
+        let conn = Connection::open_in_memory().unwrap();
+        for step in &crate::MIGRATIONS.steps[..STEP] {
+            conn.execute_batch(step).unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO habit (id, name, icon, created_day, updated_at, deleted_at) VALUES
+                ('3', 'c', 'book', '2026-03-01', 1, NULL),
+                ('1', 'a', 'book', '2026-03-01', 1, NULL),
+                ('4', 'd', 'book', '2026-03-01', 1, NULL),
+                ('2', 'b', 'book', '2026-03-01', 1, 1)",
+        )
+        .unwrap();
+        for step in &crate::MIGRATIONS.steps[STEP..] {
+            conn.execute_batch(step).unwrap();
+        }
+        let mut stmt = conn
+            .prepare("SELECT name, position FROM habit ORDER BY position")
+            .unwrap();
+        let rows = stmt.query_map((), |row| Ok((row.get(0)?, row.get(1)?)));
+        let rows: Vec<(String, i64)> = rows.unwrap().map(Result::unwrap).collect();
+        let expected = [("a", 0), ("b", 1), ("c", 2), ("d", 3)];
+        assert_eq!(rows, expected.map(|(name, n)| (name.to_owned(), n)));
+    }
 }

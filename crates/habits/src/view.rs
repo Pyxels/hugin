@@ -14,14 +14,16 @@ use crate::source::{Origin, Source};
 use crate::streak::{DayState, Dot, Streak, Streaks};
 use crate::timer;
 
-/// The habits of a day, in order of creation.
+/// The habits of a day, in the order of the user.
 #[derive(Debug, PartialEq)]
 pub struct Day {
     /// Due or done.
     pub due: Vec<Row>,
     pub not_due: Vec<Row>,
     /// Archived today, whatever the day.
-    pub archived: Vec<Archived>,
+    pub archived: Vec<Listed>,
+    /// Whether there is more than one in [`order`].
+    pub can_order: bool,
 }
 
 /// The habits of today on their card.
@@ -77,8 +79,9 @@ pub struct Amount {
     pub kind: Kind,
 }
 
+/// A habit where only its name counts.
 #[derive(Debug, PartialEq)]
-pub struct Archived {
+pub struct Listed {
     pub id: String,
     pub name: String,
     pub icon: Icon,
@@ -137,23 +140,35 @@ pub struct Form {
 
 pub fn day(store: &Store, day: Date, today: Date) -> Result<Day, HabitError> {
     let habits = history::all(store.conn())?;
-    let archived = habits.iter().filter(|h| h.rule(today).archived);
+    let (archived, active) = habits
+        .iter()
+        .partition::<Vec<_>, _>(|h| h.rule(today).archived);
     let (due, not_due) = habits
         .iter()
         .filter(|h| !h.rule(day).archived)
         .partition::<Vec<_>, _>(|h| counts(h, day, today));
     let rows = |habits: Vec<&Habit>| habits.into_iter().map(|h| row(h, day, today)).collect();
     Ok(Day {
-        archived: archived
-            .map(|h| Archived {
-                id: h.id.clone(),
-                name: h.name.clone(),
-                icon: h.icon,
-            })
-            .collect(),
+        archived: archived.into_iter().map(listed).collect(),
+        can_order: active.len() > 1,
         due: rows(due),
         not_due: rows(not_due),
     })
+}
+
+/// Every habit that is not archived, in the order all lists keep.
+pub fn order(store: &Store, today: Date) -> Result<Vec<Listed>, HabitError> {
+    let habits = history::all(store.conn())?;
+    let active = habits.iter().filter(|h| !h.rule(today).archived);
+    Ok(active.map(listed).collect())
+}
+
+fn listed(habit: &Habit) -> Listed {
+    Listed {
+        id: habit.id.clone(),
+        name: habit.name.clone(),
+        icon: habit.icon,
+    }
 }
 
 pub fn card(store: &Store, today: Date) -> Result<Card, HabitError> {

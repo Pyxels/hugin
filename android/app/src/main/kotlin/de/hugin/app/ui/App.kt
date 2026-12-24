@@ -64,6 +64,7 @@ import de.hugin.app.ui.food.RecipesScreen
 import de.hugin.app.ui.food.ToAdjust
 import de.hugin.app.ui.habits.DiscardTimerDialog
 import de.hugin.app.ui.habits.HabitFormScreen
+import de.hugin.app.ui.habits.HabitOrderScreen
 import de.hugin.app.ui.habits.HabitSheet
 import de.hugin.app.ui.habits.HabitsScreen
 import de.hugin.app.ui.habits.rememberTimerControls
@@ -159,6 +160,8 @@ private sealed interface Screen : Serializable {
 
     /** [id] is null for a new habit. */
     data class HabitForm(val id: String?) : Screen
+
+    data object HabitOrder : Screen
 }
 
 /** What the habit sheet shows. The day stays when midnight passes. */
@@ -552,6 +555,7 @@ private fun Screens(
                         onOpen = { id, day -> habitSheet = HabitOnDay(id, day) },
                         onEdit = { open(Screen.HabitForm(it)) },
                         onNew = { open(Screen.HabitForm(id = null)) },
+                        onOrder = { open(Screen.HabitOrder) },
                     )
                 Screen.Health ->
                     HealthScreen(
@@ -634,6 +638,7 @@ private fun Screens(
                         onBack = back,
                         onOpenPast = { open(Screen.CheckIns) },
                     )
+                Screen.HabitOrder -> HabitOrderScreen(core, today, onBack = back)
                 is Screen.HabitForm ->
                     HabitFormScreen(
                         core = core,

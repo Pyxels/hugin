@@ -52,9 +52,9 @@ import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
-import de.hugin.bridge.ArchivedHabit
 import de.hugin.bridge.HabitRow
 import de.hugin.bridge.HabitsDay
+import de.hugin.bridge.ListedHabit
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
@@ -68,6 +68,7 @@ fun HabitsScreen(
     onOpen: (id: String, day: LocalDate) -> Unit,
     onEdit: (id: String) -> Unit,
     onNew: () -> Unit,
+    onOrder: () -> Unit,
 ) {
     var picked by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     val selected = picked ?: today
@@ -93,6 +94,19 @@ fun HabitsScreen(
         ) {
             item("header") {
                 MainHeader(stringResource(R.string.habits)) {
+                    if (habits.canOrder) {
+                        TextButton(
+                            onOrder,
+                            Modifier.heightIn(min = Space.touchTarget),
+                            // Narrow, for both buttons to fit beside the title on 360 dp.
+                            contentPadding = PaddingValues(horizontal = Space.gap),
+                        ) {
+                            Text(
+                                stringResource(R.string.habits_order),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
                     Button(
                         onNew,
                         Modifier.heightIn(min = Space.touchTarget),
@@ -311,7 +325,7 @@ private fun StateText(habit: HabitRow) {
 
 @Composable
 private fun ArchivedCard(
-    habit: ArchivedHabit,
+    habit: ListedHabit,
     onOpen: () -> Unit,
     onRestore: () -> Unit,
     modifier: Modifier,
@@ -339,7 +353,7 @@ private fun ArchivedCard(
 }
 
 @Composable
-private fun SmallIcon(drawable: Int) {
+internal fun SmallIcon(drawable: Int) {
     Icon(
         painterResource(drawable),
         contentDescription = null,

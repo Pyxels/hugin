@@ -13,6 +13,7 @@
 - SDK, NDK and ABI versions live in `nix/android.nix`, library versions in `gradle/libs.versions.toml`.
 - Secrets (Garmin key, Claude API key) are stored encrypted with the Android Keystore and handed to the core per call. They are typed in `PasswordField`, which hides them from accessibility services.
 - `onDispose` does not run when the app is removed from recents: save on stop too.
+- `pointerInput` gets no `onDragCancel` when its screen goes away under a finger held still: end the drag in `onDispose` too.
 - A key above a `rememberSaveable` hashes the same in every process: a string, number or enum, not a data class holding an enum.
 - A screen lives on for a moment after it is left: what finishes there checks that it is still open.
 - A document from the file picker may be an existing file of the user: delete it only if the app wrote to it or it is empty.

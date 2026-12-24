@@ -145,7 +145,7 @@ pub(crate) fn week(day: Date) -> RangeInclusive<Date> {
     monday..=monday.saturating_add(6.days())
 }
 
-/// Every habit, in order of creation: the ids are UUIDv7.
+/// Every habit, in the order of the user.
 pub(crate) fn all(conn: &Connection) -> Result<Vec<Habit>, HabitError> {
     read(conn, None)
 }
@@ -195,7 +195,7 @@ fn read(conn: &Connection, only: Option<&str>) -> Result<Vec<Habit>, HabitError>
     let mut timer = timer::current(conn)?;
     let mut stmt = conn.prepare(&format!(
         "SELECT id, name, icon, created_day, counts_earlier FROM habit
-         WHERE deleted_at IS NULL {} ORDER BY id",
+         WHERE deleted_at IS NULL {} ORDER BY position, id",
         and_is("id"),
     ))?;
     let habits = stmt.query_map(params_from_iter(only), |row| {

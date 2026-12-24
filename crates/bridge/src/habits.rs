@@ -28,7 +28,9 @@ pub struct HabitsDay {
     /// Due or done.
     pub due: Vec<HabitRow>,
     pub not_due: Vec<HabitRow>,
-    pub archived: Vec<ArchivedHabit>,
+    pub archived: Vec<ListedHabit>,
+    /// Whether there is more than one habit to order.
+    pub can_order: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -95,8 +97,9 @@ pub enum HabitOrigin {
     Garmin { so_far: bool },
 }
 
+/// A habit where only its name counts.
 #[derive(uniffi::Record)]
-pub struct ArchivedHabit {
+pub struct ListedHabit {
     pub id: String,
     pub name: String,
     pub icon: HabitIcon,
@@ -288,7 +291,14 @@ impl Hugin {
             due: rows(habits.due, day, today),
             not_due: rows(habits.not_due, day, today),
             archived: habits.archived.into_iter().map(Into::into).collect(),
+            can_order: habits.can_order,
         })
+    }
+
+    /// Every habit that is not archived, in the order all lists keep.
+    pub fn habit_order(&self, today: Date) -> Result<Vec<ListedHabit>, BridgeError> {
+        let habits = habits::order(&self.store(), today)?;
+        Ok(habits.into_iter().map(Into::into).collect())
     }
 
     /// The week `day` is in, Monday to Sunday.
@@ -430,6 +440,12 @@ impl Hugin {
         Ok(habits::restore(&store, Uuid::now_v7, now(), today, &id)?)
     }
 
+    /// Puts a habit right behind another one, or first.
+    pub fn move_habit(&self, id: String, after: Option<String>) -> Result<(), BridgeError> {
+        let store = self.store();
+        Ok(habits::move_after(&store, now(), &id, after.as_deref())?)
+    }
+
     pub fn delete_habit(&self, id: String) -> Result<(), BridgeError> {
         Ok(habits::delete(&self.store(), now(), &id)?)
     }
@@ -568,8 +584,8 @@ impl From<habits::Streak> for HabitStreak {
     }
 }
 
-impl From<habits::Archived> for ArchivedHabit {
-    fn from(habit: habits::Archived) -> Self {
+impl From<habits::Listed> for ListedHabit {
+    fn from(habit: habits::Listed) -> Self {
         Self {
             id: habit.id,
             name: habit.name,

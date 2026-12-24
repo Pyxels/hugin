@@ -27,6 +27,7 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 - Schedules: daily, chosen weekdays, n times per week, every n days.
 - A habit can complete itself from imported Garmin data (steps, sleep, a workout).
 - Streaks and a history calendar.
+- One order for all lists, set by dragging.
 
 ### Check-ins
 

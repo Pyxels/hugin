@@ -311,6 +311,11 @@
     <string name="habits_future">This day is still to come, so nothing can be ticked yet.</string>
     <string name="habits_not_due">Not due</string>
     <string name="habits_archived">Archived</string>
+    <string name="habits_order">Order</string>
+    <string name="habits_order_title">Order of habits</string>
+    <string name="habit_place">Place %1$d of %2$d</string>
+    <string name="habit_move_up">Move up</string>
+    <string name="habit_move_down">Move down</string>
     <string name="habits_back_to_today">Back to today</string>
     <string name="habit_new">New habit</string>
     <string name="habit_edit">Edit habit</string>

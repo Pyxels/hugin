@@ -29,7 +29,8 @@ Ticking
 
 Habits screen
 - The strip shows a week, Monday to Sunday. Each day's ring is the share of its due or done habits that are done. Swiping shows earlier weeks, tapping a day shows its habits. The strip names the month, and the list its day unless that is today in the week shown.
-- Due and done habits come first, in order of creation, then the others under "Not due". These can be ticked too.
+- Due and done habits come first, then the others under "Not due". These can be ticked too. Within each they stand in your order.
+- "Order" on the Habits tab lists all habits together, to be dragged by a handle, or moved up and down with TalkBack. Each move is saved at once. The order is the same everywhere: the Habits tab, Today, check-ins. A new habit comes last, a restored one where it was.
 - A row shows the amount or schedule, or that the day is skipped, and a progress bar for counted, timed and weekly habits.
 - "New habit" and edit open the same form. It is a full page with name and icon, then what fills the habit with type and target, then the schedule, and returns to the list. Archived habits are listed at the end of the screen; tapping one opens its form.
 
@@ -45,8 +46,8 @@ Today
 
 ## Out of scope
 
-- Streaks, the seven dots and the calendar; the timer; completion from Garmin data (own specs). Reminders, reordering.
+- Streaks, the seven dots and the calendar; the timer; completion from Garmin data (own specs). Reminders.
 
 ## Design
 
-- `screens/habits` and the card in `screens/today`. Form, habit sheet (as the weight sheet) and archived list: derived.
+- `screens/habits` and the card in `screens/today`. Form, habit sheet (as the weight sheet), archived list and Order: derived.
