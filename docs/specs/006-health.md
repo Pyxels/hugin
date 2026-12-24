@@ -8,7 +8,8 @@ See last night's sleep, today's body metrics and recent activities at a glance.
 
 ## Behaviour
 
-- The bottom bar gets the Health tab. Its header shows the last sync and the sync button, or why the last sync failed. When the watch had sent nothing for more than 3 hours before the last sync, it says until when there is watch data instead.
+- The bottom bar gets the Health tab. Its header shows the last sync and the sync button, or why the last sync failed.
+- When the watch had sent nothing for more than 3 hours before the last sync that got the daily summaries, a notice says until when there is watch data and opens the Garmin Connect app. Without that app it is only text. Back from Garmin Connect, Hugin syncs once by itself, however recent the last sync, but not after a rejected key or while Garmin is not to be asked.
 - Sleep: duration of the night without naps, start to end, score, the four stages as a split bar with times. A nap shows as an extra line ("+ 25 min nap"), but not without a night on its day.
 - The last seven nights are bars, each with its own mark for the sleep Garmin says was needed.
 - Metrics: resting heart rate and HRV with a 7-day line, average stress and latest Body Battery as bars out of 100, steps against that day's Garmin step goal, active calories against their average of the last 30 days, without those the watch was not worn on. Goal and average stand under their bars.

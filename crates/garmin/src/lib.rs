@@ -141,6 +141,8 @@ pub const MIGRATIONS: Migrations = Migrations {
                 UNION ALL SELECT 'hrv', 'hrv_low'
                 UNION ALL SELECT 'hrv', 'hrv_high'
             ) ON of_key = key",
+        // Null until the next sync.
+        "ALTER TABLE garmin_sync ADD COLUMN daily_synced_at INTEGER",
     ],
 };
 

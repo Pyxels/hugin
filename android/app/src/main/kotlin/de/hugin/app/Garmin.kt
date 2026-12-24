@@ -1,6 +1,7 @@
 package de.hugin.app
 
 import android.content.Context
+import androidx.core.content.edit
 import de.hugin.bridge.AcceptedKey
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.GarminClient
@@ -25,6 +26,7 @@ import kotlinx.coroutines.withContext
 private const val KEY = "garmin.key"
 private const val EXPIRES_ON = "garmin.expires_on"
 private const val TOKEN = "garmin.token"
+private const val IS_IN_CONNECT = "is_in_connect"
 
 data class GarminState(
     /** Null without a key. */
@@ -44,6 +46,7 @@ data class GarminState(
 class Garmin(private val context: Context, private val core: Core) {
     private val scope = MainScope()
     private val secrets = Secrets(context)
+    private val stored by lazy { context.getSharedPreferences("garmin", Context.MODE_PRIVATE) }
 
     private val _state = MutableStateFlow<GarminState?>(null)
     /** Null until it is read. */
@@ -84,8 +87,14 @@ class Garmin(private val context: Context, private val core: Core) {
 
     fun onAppShown() {
         isAppVisible = true
-        sync(SyncTrigger.APP_OPENED)
+        // At once, so that nothing gets between the reading and the removing.
+        val isBack = stored.getBoolean(IS_IN_CONNECT, false)
+        if (isBack) stored.edit { remove(IS_IN_CONNECT) }
+        sync(if (isBack) SyncTrigger.BACK_FROM_CONNECT else SyncTrigger.APP_OPENED)
     }
+
+    /** Stored, for Android may end the app while the user is in Garmin Connect. */
+    fun onConnectOpened() = stored.edit { putBoolean(IS_IN_CONNECT, true) }
 
     fun onAppHidden() {
         isAppVisible = false
@@ -101,9 +110,9 @@ class Garmin(private val context: Context, private val core: Core) {
         syncing
             ?.takeIf { it.isActive }
             ?.let {
-                // The button asks in any case, so it wins.
-                if (trigger != SyncTrigger.BACKGROUND && waiting != SyncTrigger.BUTTON) {
-                    waiting = trigger
+                // The one that asks more often wins.
+                if (trigger != SyncTrigger.BACKGROUND) {
+                    waiting = minOf(trigger, waiting ?: trigger)
                 }
                 return it
             }

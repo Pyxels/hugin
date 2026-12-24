@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +31,8 @@ import de.hugin.app.GarminState
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.duration
+import de.hugin.app.ui.settings.GarminConnectButton
+import de.hugin.app.ui.settings.garminConnectOpener
 import de.hugin.app.ui.settings.syncLine
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
@@ -175,7 +179,10 @@ private val SignalLevel.about: Int
             SignalLevel.RED -> R.string.signal_red_about
         }
 
-/** Says that last night has not arrived, with a button to sync, why that failed, and [more]. */
+/**
+ * Says that last night has not arrived, with [more] beside it, buttons to open Garmin Connect and
+ * to sync, and why that failed.
+ */
 @Composable
 fun NightMissing(
     core: Core,
@@ -193,14 +200,21 @@ fun NightMissing(
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
             )
-            TextButton({ garmin.sync(SyncTrigger.BUTTON) }, enabled = !state.isSyncing) {
+            more()
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.card)) {
+            garminConnectOpener(garmin)?.let { GarminConnectButton(it) }
+            TextButton(
+                { garmin.sync(SyncTrigger.BUTTON) },
+                enabled = !state.isSyncing,
+                contentPadding = PaddingValues(),
+            ) {
                 Text(
                     stringResource(
                         if (state.isSyncing) R.string.garmin_syncing else R.string.garmin_sync
                     )
                 )
             }
-            more()
         }
         problem?.let {
             Text(

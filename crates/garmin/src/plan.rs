@@ -84,13 +84,15 @@ impl Range {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Trigger {
     Button,
+    /// The user was in the Garmin Connect app, which may have synced with the watch.
+    BackFromConnect,
     AppOpened,
     /// The schedule, which keeps the chosen interval itself.
     Background,
 }
 
-/// Fails when Garmin did not answer within the last hour, so that opening the app does not ask again,
-/// not even for the import.
+/// Fails when Garmin did not answer within the last hour, so that opening the app or coming back to
+/// it does not ask again, not even for the import.
 pub(crate) fn is_due(status: &Status, trigger: Trigger, now: i64) -> Result<bool, Failure> {
     if trigger == Trigger::Button {
         return Ok(true);
@@ -105,7 +107,7 @@ pub(crate) fn is_due(status: &Status, trigger: Trigger, now: i64) -> Result<bool
     if is_recent(status.unanswered_at, HOUR, now) {
         return Err(Failure::NotAnswering);
     }
-    Ok(!is_recent(status.synced_at, HOUR, now))
+    Ok(trigger == Trigger::BackFromConnect || !is_recent(status.synced_at, HOUR, now))
 }
 
 /// An instant in the future means the phone's clock was changed.

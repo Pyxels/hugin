@@ -32,6 +32,7 @@ import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.NoneText
 import de.hugin.app.ui.components.SplitBar
+import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.duration
 import de.hugin.app.ui.letter
 import de.hugin.app.ui.long
@@ -51,9 +52,8 @@ import java.time.LocalDate
 fun SleepCard(cards: HealthCards, week: List<WeekNight>, today: LocalDate) {
     val night = cards.night
     HuginCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            CardLabel(R.drawable.ic_moon, stringResource(R.string.sleep), Modifier.weight(1f))
-            night?.whenText(today)?.let { Caption(it) }
+        StartAndEnd(end = { night?.whenText(today)?.let { Caption(it) } }) {
+            CardLabel(R.drawable.ic_moon, stringResource(R.string.sleep))
         }
         if (night == null) {
             NoneText(noneText(cards.hasFetchedSleep, R.string.sleep_none))

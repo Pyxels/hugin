@@ -482,9 +482,9 @@
     <string name="key_remove">Remove</string>
     <string name="garmin_key_remove_question">Remove the Garmin key? The imported data stays, but nothing new is fetched.</string>
     <string name="garmin_synced">Last sync: %1$s</string>
-    <string name="garmin_watch_data">Watch data until %1$s</string>
     <string name="garmin_never_synced">Not synced yet</string>
     <string name="garmin_sync">Sync now</string>
+    <string name="garmin_connect_open">Open Garmin Connect</string>
     <string name="garmin_syncing">Syncing\u2026</string>
     <string name="garmin_importing">Importing your history. Back to %1$s so far.</string>
     <string name="garmin_import_paused">Your history is imported back to %1$s. The next sync goes on from there.</string>
@@ -600,6 +600,8 @@
     <string name="health_connect_about">Hugin then shows your sleep, heart, steps and activities here.</string>
     <string name="health_not_connected">Garmin is not connected</string>
     <string name="health_not_connected_about">No new data arrives until you enter a key.</string>
+    <string name="health_watch_old">No watch data since %1$s</string>
+    <string name="health_watch_old_about">New data arrives once Garmin Connect has synced with your watch.</string>
     <string name="health_not_fetched">Not fetched yet</string>
     <string name="health_no_data">No data</string>
     <string name="health_dash">-</string>

@@ -2,6 +2,7 @@ package de.hugin.app.ui.health
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,18 +23,26 @@ import de.hugin.app.Core
 import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.About
+import de.hugin.app.ui.components.Appearing
+import de.hugin.app.ui.components.CardsBelow
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.plan.PlanCard
 import de.hugin.app.ui.plan.rememberAddWeek
+import de.hugin.app.ui.settings.GarminConnectButton
 import de.hugin.app.ui.settings.GarminHintCard
+import de.hugin.app.ui.settings.garminConnectOpener
 import de.hugin.app.ui.settings.garminKeyHint
 import de.hugin.app.ui.settings.syncLine
+import de.hugin.app.ui.short
+import de.hugin.app.ui.shortWithWeekday
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.GarminKeyHint
 import de.hugin.bridge.SyncTrigger
+import de.hugin.bridge.WatchData
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -53,7 +62,8 @@ fun HealthScreen(
     val loaded =
         core.query(today) { Triple(today, it.healthScreen(today), it.planCard(today)) }?.value
     val status = core.query(today) { it.garminStatus(today) }?.value
-    val watchData = core.query(status?.syncedAt) { it.oldWatchData(utcOffset(status?.syncedAt)) }
+    val dailySyncedAt = status?.dailySyncedAt
+    val watchData = core.query(dailySyncedAt) { it.oldWatchData(utcOffset(dailySyncedAt)) }
     val garminState by garmin.state.collectAsStateWithLifecycle()
     val hint = core.garminKeyHint(garminState?.expiresOn, today)
     val startPlan = rememberAddWeek(core, today, onAdded = { onOpenPlan() })
@@ -72,7 +82,7 @@ fun HealthScreen(
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
             val isRejected = hint.value == GarminKeyHint.Rejected
-            val line = syncLine(state, status, today, isRejected, watchData.value)
+            val line = syncLine(state, status, today, isRejected)
             MainHeader(stringResource(R.string.health), line.text, line.isError) {
                 if (hasKey) {
                     RoundButton(
@@ -88,18 +98,26 @@ fun HealthScreen(
             // Another day is just there: nothing moves from one to the other.
             key(day) {
                 val isShown = hasKey || screen.cards.hasData
-                if (isShown) {
-                    SleepCard(screen.cards, screen.week, today)
-                    AllNumbersCard(screen.cards.numbers, screen.moreNumbers, today)
-                }
-                PlanCard(plan, day, onOpenPlan, onStart = startPlan, onImportPlan)
-                if (isShown) {
-                    ActivitiesCard(
-                        screen.activities,
-                        today,
-                        none = noneText(screen.hasFetchedActivities, R.string.activities_none),
-                        onOpenActivities,
-                    )
+                val oldData = watchData.value.takeIf { hasKey }
+                CardsBelow(listOf(oldData)) {
+                    if (isShown) {
+                        Column {
+                            Appearing(oldData, below = Space.gap) {
+                                OldWatchDataCard(it, garmin, today)
+                            }
+                            SleepCard(screen.cards, screen.week, today)
+                        }
+                        AllNumbersCard(screen.cards.numbers, screen.moreNumbers, today)
+                    }
+                    PlanCard(plan, day, onOpenPlan, onStart = startPlan, onImportPlan)
+                    if (isShown) {
+                        ActivitiesCard(
+                            screen.activities,
+                            today,
+                            none = noneText(screen.hasFetchedActivities, R.string.activities_none),
+                            onOpenActivities,
+                        )
+                    }
                 }
             }
         }
@@ -110,6 +128,32 @@ fun HealthScreen(
 private fun utcOffset(millis: Long?): Int {
     val at = millis?.let(Instant::ofEpochMilli) ?: Instant.now()
     return ZoneId.systemDefault().rules.getOffset(at).totalSeconds
+}
+
+/** Says until when there is data of the watch, and offers to open Garmin Connect for more. */
+@Composable
+private fun OldWatchDataCard(until: WatchData, garmin: Garmin, today: LocalDate) {
+    val onOpen = garminConnectOpener(garmin)
+    HuginCard(
+        contentPadding =
+            PaddingValues(
+                start = Space.card,
+                top = Space.card,
+                end = Space.card,
+                bottom = if (onOpen == null) Space.card else Space.tight,
+            )
+    ) {
+        val time = until.time.short()
+        Text(
+            stringResource(
+                R.string.health_watch_old,
+                if (until.day == today) time else "${until.day.shortWithWeekday()}, $time",
+            ),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        About(stringResource(R.string.health_watch_old_about))
+        onOpen?.let { GarminConnectButton(it) }
+    }
 }
 
 /** Says without a key what the screen is for, or with [hasData] that no more arrives. */

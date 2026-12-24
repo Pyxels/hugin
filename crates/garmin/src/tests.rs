@@ -11,7 +11,8 @@ use crate::paging::{Next, Paging};
 use crate::plan::{Kind, Range, is_due, next_import, requests, sync_range};
 use crate::record::{Activity, Day, Hrv, Sleep, list, records};
 use crate::state::{
-    failed, finished, imported, progress, reached, stuck, succeeded, synced, unanswered,
+    daily_synced, failed, finished, imported, progress, reached, stuck, succeeded, synced,
+    unanswered,
 };
 use crate::tables::{delete, missing, oldest_data, save};
 use crate::{
@@ -182,6 +183,7 @@ fn a_sync_is_due_by_trigger_age_and_failure() {
     let due = |synced_at, key_rejected, trigger| {
         let status = Status {
             synced_at,
+            daily_synced_at: synced_at,
             unanswered_at: None,
             failure: None,
             partly: false,
@@ -198,8 +200,10 @@ fn a_sync_is_due_by_trigger_age_and_failure() {
     assert!(!due(Some(now - half_hour), false, Trigger::Background));
     assert!(due(Some(now - half_hour - 1), false, Trigger::Background));
     assert!(due(Some(now), false, Trigger::Button));
+    assert!(due(Some(now), false, Trigger::BackFromConnect));
     // A rejected key is only tried again by hand.
     assert!(!due(None, true, Trigger::Background));
+    assert!(!due(None, true, Trigger::BackFromConnect));
     assert!(due(None, true, Trigger::Button));
 
     let wait = Failure::TooManyRequests { until: now };
@@ -508,10 +512,10 @@ fn watch_data_is_old_3_hours_before_the_last_sync() {
     // 11:39 in UTC+1.
     let at = date(2026, 12, 20).at(10, 39, 0, 0);
     let synced_at = offset(0).to_timestamp(at).unwrap().as_millisecond();
-    finished(conn, true, synced_at).unwrap();
+    daily_synced(conn, synced_at).unwrap();
     assert_eq!(old(1), None);
     assert_eq!(old(2), Some(date(2026, 12, 20).at(8, 39, 0, 0)));
-    finished(conn, true, synced_at + 60_000).unwrap();
+    daily_synced(conn, synced_at + 60_000).unwrap();
     assert_eq!(old(1), Some(date(2026, 12, 20).at(8, 39, 0, 0)));
 
     // Only the latest day counts.
@@ -523,6 +527,31 @@ fn watch_data_is_old_3_hours_before_the_last_sync() {
     )
     .unwrap();
     assert_eq!(old(1), None);
+}
+
+#[test]
+fn watch_data_is_not_old_when_garmin_kept_back_the_daily_summaries() {
+    let store = store();
+    let conn = store.conn();
+    save(
+        conn,
+        Kind::Daily,
+        &[uploaded(TODAY, "2026-12-20T08:39:00.0")],
+    )
+    .unwrap();
+    let at = |hour| {
+        let time = date(2026, 12, 20).at(hour, 0, 0, 0);
+        offset(0).to_timestamp(time).unwrap().as_millisecond()
+    };
+    daily_synced(conn, at(9)).unwrap();
+    finished(conn, true, at(9)).unwrap();
+    stuck(conn, Kind::Daily).unwrap();
+    finished(conn, false, at(13)).unwrap();
+    assert_eq!(status(conn, TODAY).unwrap().synced_at, Some(at(13)));
+    assert_eq!(old_watch_data(conn, offset(0)).unwrap(), None);
+
+    daily_synced(conn, at(13)).unwrap();
+    assert!(old_watch_data(conn, offset(0)).unwrap().is_some());
 }
 
 #[test]
@@ -733,6 +762,8 @@ fn opening_the_app_does_not_ask_again_when_nothing_was_answered() {
     let not_answering = Err(Failure::NotAnswering);
     assert_eq!(due(Trigger::AppOpened, 2 * HOUR), not_answering);
     assert_eq!(due(Trigger::AppOpened, 2 * HOUR + 1), Ok(true));
+    assert_eq!(due(Trigger::BackFromConnect, 2 * HOUR), not_answering);
+    assert_eq!(due(Trigger::BackFromConnect, 2 * HOUR + 1), Ok(true));
     assert_eq!(due(Trigger::Background, HOUR + 1), Ok(true));
     assert_eq!(due(Trigger::Button, HOUR + 1), Ok(true));
     succeeded(conn).unwrap();

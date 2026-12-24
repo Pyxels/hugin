@@ -24,7 +24,7 @@ Morning
 - Flags: slept under 6 h or a sleep score under 60; HRV last night below Garmin's balanced range; resting heart rate at least 5 above the median of the last 28 days; highest Body Battery of the day under 50.
 - A missing value raises no flag and is named. The median needs 14 days.
 - The check-in never waits for Garmin: the watch has often not synced yet. Everything can be answered and finished without it, and yesterday's values never stand in for last night's.
-- Without last night's sleep and HRV there is no signal. After finishing, the card shrinks to a line, "Last night is not here yet", with a sync button. Once the data arrives it shows the signal, until 12:00. After that it is in the history. Without a Garmin key none of this shows.
+- Without last night's sleep and HRV there is no signal. After finishing, the card shrinks to a line, "Last night is not here yet", with a sync button and one that opens Garmin Connect as on Health (006). Once the data arrives it shows the signal, until 12:00. After that it is in the history. Without a Garmin key none of this shows.
 - Noticeable pain shows a line to take it easy, whatever the signal says.
 - Below it the habits due today.
 

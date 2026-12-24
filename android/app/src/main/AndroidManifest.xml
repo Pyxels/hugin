@@ -19,6 +19,11 @@
         android:name="android.hardware.camera.any"
         android:required="false" />
 
+    <!-- Garmin Connect, which Hugin offers to open. -->
+    <queries>
+        <package android:name="com.garmin.android.apps.connectmobile" />
+    </queries>
+
     <!-- Health data goes to no cloud backup and is not copied to a new phone: Hugin has its own
          export. From Android 12 on some phones copy it all the same with allowBackup off, which
          the extraction rules prevent. -->

@@ -32,9 +32,11 @@ pub enum KeyValidity {
     Year,
 }
 
+/// The one that asks more often comes first.
 #[derive(uniffi::Enum)]
 pub enum SyncTrigger {
     Button,
+    BackFromConnect,
     AppOpened,
     Background,
 }
@@ -43,6 +45,8 @@ pub enum SyncTrigger {
 pub struct GarminStatus {
     /// UTC milliseconds.
     pub synced_at: Option<i64>,
+    /// The last sync that got the daily summaries.
+    pub daily_synced_at: Option<i64>,
     /// Why the last sync or import failed.
     pub problem: Option<GarminProblem>,
     pub import: GarminImport,
@@ -127,6 +131,7 @@ impl Hugin {
         let status = self.read_garmin_status(today)?;
         Ok(GarminStatus {
             synced_at: status.synced_at,
+            daily_synced_at: status.daily_synced_at,
             problem: status.failure.map(|failure| match failure {
                 Failure::Offline => GarminProblem::Offline,
                 Failure::KeyRejected => GarminProblem::KeyRejected,
@@ -143,8 +148,8 @@ impl Hugin {
         })
     }
 
-    /// Until when there is data of the watch, if that is long before the last sync.
-    /// `utc_offset` is that of the phone at the last sync, in seconds.
+    /// Until when there is data of the watch, if that is long before the last sync that got the
+    /// daily summaries. `utc_offset` is that of the phone at `daily_synced_at`, in seconds.
     pub fn old_watch_data(&self, utc_offset: i32) -> Result<Option<WatchData>, BridgeError> {
         let offset = Offset::from_seconds(utc_offset).unwrap_or(Offset::UTC);
         let until =
@@ -246,7 +251,7 @@ impl From<garmin::Token> for GarminToken {
 }
 
 same_variants!(KeyValidity => garmin::Validity: Days30 Days90 Days180 Year);
-same_variants!(SyncTrigger => garmin::Trigger: Button AppOpened Background);
+same_variants!(SyncTrigger => garmin::Trigger: Button BackFromConnect AppOpened Background);
 
 impl From<GarminError> for BridgeError {
     fn from(e: GarminError) -> Self {
