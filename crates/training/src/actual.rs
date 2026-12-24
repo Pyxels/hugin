@@ -75,12 +75,28 @@ pub enum Outcome {
 #[derive(Debug, PartialEq)]
 pub struct WeekActual {
     pub monday: Date,
-    /// None outside the plan. The day lists hold what was done all the same.
+    /// None outside the plan.
     pub totals: Option<Totals>,
+    /// In the plan or not. None if neither Garmin nor the user says anything about the week.
+    pub done: Option<Done>,
     /// Of all activities on foot. None without any heart rate.
     pub easy_share: Option<EasyShare>,
     /// From Monday to Sunday.
     pub days: Vec<DayActual>,
+}
+
+/// What was done in a week, workouts marked as done included. Each is None if none of what was done
+/// has a value for it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Done {
+    /// Moving on foot.
+    pub minutes: Option<u32>,
+    /// On foot and touring.
+    pub climb: Option<u32>,
+    /// On foot, in metres.
+    pub distance: Option<u32>,
+    /// Garmin's training load of everything.
+    pub load: Option<f64>,
 }
 
 /// The targets of a week with what is done and still planned.
@@ -187,12 +203,21 @@ pub fn week_actual(store: &Store, day: Date, today: Date) -> Result<WeekActual, 
         .filter(|w| in_week(w.draft.day))
         .collect();
     let no_climb = own_without_climb(store.conn())?;
+    let efforts = actual.efforts(monday, &plan.workouts, &completing, today);
+    let is_known = actual.is_known(monday, &efforts, today);
+    let done = Sums::of(&efforts);
+    let [has_time, has_climb, has_distance] = done.is_measured;
+    let loads = actual.activities.iter().filter(|a| in_week(a.day));
+    let loads: Vec<_> = loads.filter_map(|a| a.load).collect();
     Ok(WeekActual {
         monday,
+        done: is_known.then(|| Done {
+            minutes: has_time.then(|| done.minutes()),
+            climb: has_climb.then(|| done.climb()),
+            distance: has_distance.then(|| done.distances.values().sum::<f64>().round() as u32),
+            load: (!loads.is_empty()).then(|| loads.iter().sum()),
+        }),
         totals: targets.map(|(_, week)| {
-            let efforts = actual.efforts(monday, &plan.workouts, &completing, today);
-            let is_known = actual.is_known(monday, &efforts, today);
-            let done = Sums::of(&efforts);
             let ahead: Vec<_> = workouts
                 .iter()
                 .filter(|workout| {
@@ -221,7 +246,6 @@ pub fn week_actual(store: &Store, day: Date, today: Date) -> Result<WeekActual, 
             let days_ahead = planned.distances.iter();
             let longest = longest(days_ahead.map(|(day, metres)| metres + done.distance_on(*day)));
             let longest_done = self::longest(done.distances.values().copied());
-            let [has_time, has_climb, has_distance] = done.is_measured;
             let known = |done, is_measured: bool| (is_known && is_measured).then_some(done);
             Totals {
                 is_known,
@@ -1243,6 +1267,7 @@ mod tests {
     ///
     /// - On foot: 50 + 40 + 90 + 45 = 225 min done, 160 ahead.
     /// - Climbing: 60 + 300 + 700 + 200 + 100 = 1360 m done, 200 ahead.
+    /// - Distance: 8 + 6 + 7 + 7.5 = 28.5 km done.
     /// - Longest: 8 km done, 19 km ahead.
     /// - Zones on foot: easy 10 + 30 + 60 + 20 = 120, medium 15, hard 5, of 140.
     #[test]
@@ -1312,6 +1337,13 @@ mod tests {
         let climbed = 1360.0 / 1500.0;
         is(totals.climb, 1500, 1360, 200, (climbed, 1.0 - climbed));
         is(totals.longest, 25_000, 8000, 19_000, (0.32, 0.44));
+        let sums = Done {
+            minutes: Some(225),
+            climb: Some(1360),
+            distance: Some(28_500),
+            load: None,
+        };
+        assert_eq!(week.done, Some(sums));
 
         let share = week.easy_share.unwrap();
         let minutes = [share.easy, share.medium, share.hard].map(|part| part.minutes);
@@ -1377,6 +1409,32 @@ mod tests {
         // Once they are missed, it is known what the week lacks.
         upload(&store, day(2));
         assert_eq!(lacks(day(2)), [false, false]);
+    }
+
+    #[test]
+    fn a_week_outside_the_plan_has_its_sums() {
+        let store = store();
+        add_weeks(&store, &[day(7)]);
+        let done = || week_actual(&store, MONDAY, LATER).unwrap().done;
+        assert_eq!(done(), None);
+        let ran = Published {
+            load: Some(80.0),
+            ..crate::fixture::done(1, day(2), "running", 50, 8000)
+        };
+        publish(&store, &ran);
+        let sums = done().unwrap();
+        assert_eq!((sums.minutes, sums.distance), (Some(50), Some(8000)));
+        assert_eq!((sums.climb, sums.load), (None, Some(80.0)));
+        // Garmin has the whole week, in which nothing was done.
+        activity::withdraw(store.conn(), 1).unwrap();
+        upload(&store, day(7));
+        let nothing = Done {
+            minutes: Some(0),
+            climb: Some(0),
+            distance: Some(0),
+            load: None,
+        };
+        assert_eq!(done(), Some(nothing));
     }
 
     #[test]

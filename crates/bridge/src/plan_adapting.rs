@@ -144,13 +144,13 @@ impl Hugin {
 
 /// Works out from the adapted week what it changes about the calories. Follows every
 /// [`training::adapt`].
-fn follow(store: &Store, today: Date) -> Result<(), BridgeError> {
+pub(crate) fn follow(store: &Store, today: Date) -> Result<(), BridgeError> {
     let kg = nutrition::plan::target_kg(store, today)?;
     training::publish_burn(store, today, kg)?;
     Ok(nutrition::training::follow(store, today)?)
 }
 
-fn of_body(condition: checkins::Condition) -> training::Condition {
+pub(crate) fn of_body(condition: checkins::Condition) -> training::Condition {
     training::Condition {
         signal: condition.level.map(|level| match level {
             checkins::Level::Green => training::Signal::Green,

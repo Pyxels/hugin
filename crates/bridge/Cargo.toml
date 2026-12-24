@@ -11,6 +11,7 @@ crate-type = ["cdylib", "lib"]
 [dependencies]
 hugin-backup = { path = "../backup" }
 hugin-checkins = { path = "../checkins" }
+hugin-coach = { path = "../coach" }
 hugin-garmin = { path = "../garmin" }
 hugin-habits = { path = "../habits" }
 hugin-nutrition = { path = "../nutrition" }

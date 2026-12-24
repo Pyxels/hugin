@@ -1,0 +1,349 @@
+//! What the other modules return, in the shape the coach takes it. Each call locks the store for
+//! itself, so that the app does not wait for all of them. What changes in between is in the facts
+//! or not, as if it had changed a moment later.
+
+use hugin_checkins as checkins;
+use hugin_coach as coach;
+use hugin_habits as habits;
+use hugin_nutrition::target::Goal;
+use hugin_nutrition::{days, log, plan as nutrition, training as calories, weight};
+use hugin_store::Store;
+use hugin_training as training;
+use jiff::ToSpan;
+use jiff::civil::{Date, DateTime};
+
+use crate::plan_adapting::{follow, of_body};
+use crate::{BridgeError, Hugin};
+
+/// What goes with a question.
+pub(crate) fn facts(hugin: &Hugin, now: DateTime) -> Result<coach::Facts, BridgeError> {
+    let today = now.date();
+    let from = coach::first_day(today);
+    let adapting = adapting(&hugin.store(), today)?;
+    let plan = training::overview(&hugin.store(), today)?.items;
+    let last_week = plan.iter().rev().find_map(|item| match item {
+        training::Item::Week(week) => Some(week.monday),
+        training::Item::Date(_) => None,
+    });
+    let dates = plan.into_iter().filter_map(|item| match item {
+        training::Item::Date(date) if date.draft.last_day >= from => Some(key_date(date.draft)),
+        _ => None,
+    });
+    let past = past(hugin, from, today, last_week, today)?;
+    let load = training::load(&hugin.store(), today)?;
+    let goal = nutrition::screen(&hugin.store(), today)?;
+    Ok(coach::Facts {
+        now,
+        past,
+        dates: dates.collect(),
+        adapting,
+        load: load.map(self::load),
+        goal: goal.map(|screen| coach::Goal {
+            weekly_percent: match screen.choice.goal {
+                Goal::Lose(percent) => -percent,
+                Goal::Hold => 0.0,
+                Goal::Gain(percent) => percent,
+            },
+            kcal: screen.outlook.mean.kcal,
+            expenditure: screen.expenditure.kcal,
+        }),
+        training_calories: training_calories(&hugin.store(), today)?,
+    })
+}
+
+/// The days from `from` to `to`, and their weeks and those until `last_week`.
+pub(crate) fn past(
+    hugin: &Hugin,
+    from: Date,
+    to: Date,
+    last_week: Option<Date>,
+    today: Date,
+) -> Result<coach::Past, BridgeError> {
+    // Once is enough for all that follows.
+    drop(hugin.adapted(today)?);
+    let weeks_to = last_week.map_or(to, |last| last.max(to));
+    let monday = i32::from(from.weekday().to_monday_zero_offset());
+    let mondays = from.saturating_sub(monday.days()).series(7.days());
+    let weeks = mondays
+        .take_while(|monday| *monday <= weeks_to)
+        .map(|monday| week(&hugin.store(), monday, today));
+    let weeks = weeks.collect::<Result<_, _>>()?;
+    let habits = habits::records(&hugin.store(), from..=to, today)?;
+    let days = habits
+        .into_iter()
+        .map(|(day, habits)| self::day(&hugin.store(), day, habits));
+    let days = days.collect::<Result<_, _>>()?;
+    let weight = weight::history(&hugin.store(), weight::Range::All, today)?;
+    Ok(coach::Past {
+        weeks,
+        days,
+        weight: weight.and_then(|weight| {
+            Some(coach::WeightTrend {
+                start: weight.chart.start,
+                values: weight.chart.trend.values,
+                last_entry: weight.entries.first()?.day,
+                weekly_change: weight.weekly_change_kg,
+            })
+        }),
+    })
+}
+
+fn training_calories(
+    store: &Store,
+    today: Date,
+) -> Result<Option<coach::TrainingCalories>, BridgeError> {
+    if let Some(week) = calories::week(store, today)? {
+        let days = week.monday.series(1.day()).zip(week.days);
+        let days = days.map(|(day, bar)| (day, bar.target.training));
+        return Ok(Some(coach::TrainingCalories {
+            is_accepted: true,
+            days: days.filter(|(_, kcal)| *kcal != 0).collect(),
+        }));
+    }
+    let suggestion = calories::suggestion(store, today)?;
+    Ok(suggestion.map(|mut suggestion| {
+        suggestion.days.sort_by_key(|(day, _)| *day);
+        coach::TrainingCalories {
+            is_accepted: false,
+            days: suggestion.days,
+        }
+    }))
+}
+
+fn adapting(store: &Store, today: Date) -> Result<Option<coach::Adapting>, BridgeError> {
+    let last = checkins::last_condition(store, today)?;
+    let adapting = training::adapt(store, today, of_body(last))?;
+    follow(store, today)?;
+    let amount = |amount: training::Amount| coach::Amount {
+        minutes: amount.minutes,
+        climb: amount.climb,
+    };
+    Ok(adapting.map(|adapting| {
+        let missed = adapting.missed.into_iter();
+        coach::Adapting {
+            missed: missed
+                .map(|missed| (missed.workout.draft.day, amount(missed.amount)))
+                .collect(),
+            added: amount(adapting.added),
+            left_out: amount(adapting.left_out),
+            held_back: adapting.held_back.into_iter().map(hold_back).collect(),
+            is_put_back: adapting.is_put_back,
+            signal: last.level.map(level).zip(last.level_on),
+        }
+    }))
+}
+
+fn hold_back(reason: training::HoldBack) -> coach::HoldBack {
+    match reason {
+        training::HoldBack::Amber | training::HoldBack::Red => coach::HoldBack::Signal,
+        training::HoldBack::Pain => coach::HoldBack::Pain,
+        training::HoldBack::TooFast(_) => coach::HoldBack::LoadTooFast,
+    }
+}
+
+fn week(store: &Store, monday: Date, today: Date) -> Result<coach::WeekFacts, BridgeError> {
+    let page = training::week(store, monday, today)?;
+    let actual = training::week_actual(store, monday, today)?;
+    let draft = match page.state {
+        training::WeekState::InPlan { week, .. } => week,
+        _ => training::WeekDraft::default(),
+    };
+    let (workouts, extra): (Vec<_>, Vec<_>) = actual
+        .days
+        .into_iter()
+        .map(|day| (day.workouts, day.extra))
+        .unzip();
+    Ok(coach::WeekFacts {
+        monday,
+        phase: draft.phase,
+        note: draft.note,
+        is_key: draft.is_key,
+        is_lighter: draft.is_lighter,
+        totals: actual.totals.map(|totals| coach::Totals {
+            is_known: totals.is_known,
+            minutes: progress(totals.minutes),
+            climb: progress(totals.climb),
+            longest: progress(totals.longest),
+        }),
+        done: actual.done.map(|done| coach::Done {
+            minutes: done.minutes,
+            distance: done.distance,
+            climb: done.climb,
+            load: done.load,
+        }),
+        easy_share: actual.easy_share.map(|share| coach::EasyShare {
+            easy: share.easy.share * 100.0,
+            medium: share.medium.share * 100.0,
+            hard: share.hard.share * 100.0,
+        }),
+        hints: page.hints.into_iter().map(hint).collect(),
+        workouts: workouts.into_iter().flatten().map(workout).collect(),
+        extra: extra.into_iter().flatten().map(activity).collect(),
+    })
+}
+
+fn day(store: &Store, day: Date, habits: Vec<habits::Record>) -> Result<coach::Day, BridgeError> {
+    let check_ins = checkins::day(store, day)?;
+    let mark = days::marked(store, day)?;
+    let habits = habits.into_iter().map(|record| coach::Habit {
+        id: record.id,
+        name: record.name,
+        is_done: record.done,
+        times_a_week: record.times_a_week,
+    });
+    Ok(coach::Day {
+        day,
+        morning: check_ins.morning.map(check_in),
+        evening: check_ins.evening.map(check_in),
+        signal: check_ins.signal.map(|signal| level(signal.level)),
+        kcal: log::summary(store, day)?.map(|totals| totals.kcal),
+        kcal_target: nutrition::day(store, day)?.map(|day| day.target.kcal),
+        is_log_incomplete: mark == Some(days::Mark::Incomplete),
+        is_fasted: mark == Some(days::Mark::Fasted),
+        habits: habits.collect(),
+    })
+}
+
+/// What the ready questions depend on.
+pub(crate) fn moment(store: &Store, now: DateTime) -> Result<coach::Moment, BridgeError> {
+    let today = now.date();
+    let card = training::card(store, today)?;
+    let tomorrow = today.saturating_add(1.day());
+    let days = training::week_actual(store, tomorrow, today)?.days;
+    let workouts = days.into_iter().filter(|day| day.day == tomorrow);
+    let workouts = workouts.flat_map(|day| day.workouts);
+    let is_ahead =
+        |w: &training::WorkoutActual| matches!(w.outcome, Some(training::Outcome::Ahead));
+    let check_ins = checkins::day(store, today)?;
+    let pain = check_ins.morning.and_then(|morning| morning.pain);
+    Ok(coach::Moment {
+        now,
+        has_plan: card.is_some(),
+        has_activities: hugin_garmin::has_data(store)?,
+        signal: check_ins.signal.map(|signal| level(signal.level)),
+        pain: pain.map(self::pain),
+        growth: training::load(store, today)?.map(|load| growth(load.growth)),
+        tomorrow: workouts
+            .filter(is_ahead)
+            .map(|w| (kind(w.workout.draft.kind), w.workout.draft.is_hard))
+            .collect(),
+        race: card.and_then(|card| card.race).map(|race| race.first_day),
+    })
+}
+
+/// A function that maps an enum to one with the same plain variants. Neither is of this crate, so
+/// it cannot be a `From`.
+macro_rules! mapping {
+    ($name:ident, $from:ty => $to:ty: $($variant:ident)*) => {
+        fn $name(value: $from) -> $to {
+            match value {
+                $(<$from>::$variant => <$to>::$variant,)*
+            }
+        }
+    };
+}
+
+mapping!(kind, training::Kind => coach::Kind: Run Hike Touring Bike Strength Race Rest Other);
+mapping!(aim, training::DateKind => coach::Aim: Race NoRunning Note);
+mapping!(growth, training::Growth => coach::Growth: Steady Rising TooFast);
+mapping!(pain, checkins::Pain => coach::Pain: None Minor Noticeable);
+mapping!(level, checkins::Level => coach::Level: Green Amber Red);
+
+fn load(load: training::Load) -> coach::Load {
+    coach::Load {
+        ratio: load.ratio,
+        growth: growth(load.growth),
+    }
+}
+
+fn key_date(date: training::DateDraft) -> coach::KeyDate {
+    coach::KeyDate {
+        name: date.name,
+        first_day: date.first_day,
+        last_day: date.last_day,
+        kind: aim(date.kind),
+        note: date.note,
+    }
+}
+
+fn progress(progress: training::Progress) -> coach::Progress {
+    coach::Progress {
+        target: progress.target,
+        done: progress.done,
+        planned: progress.planned,
+        off: progress.off,
+        lacks_some: progress.lacks_some,
+    }
+}
+
+fn hint(hint: training::Hint) -> coach::Hint {
+    match hint {
+        training::Hint::MoreMinutes { percent } => coach::Hint::MoreMinutes { percent },
+        training::Hint::MoreClimb { percent } => coach::Hint::MoreClimb { percent },
+        training::Hint::NoLighterWeek { weeks } => coach::Hint::NoLighterWeek { weeks },
+    }
+}
+
+fn workout(actual: training::WorkoutActual) -> coach::Workout {
+    let training::Workout { draft, planned, .. } = actual.workout;
+    coach::Workout {
+        day: draft.day,
+        kind: kind(draft.kind),
+        is_hard: draft.is_hard,
+        sizes: sizes(&draft),
+        planned: planned.map(|planned| (planned.is_hard, sizes(&planned))),
+        note: draft.note,
+        outcome: actual.outcome.map(outcome),
+    }
+}
+
+fn sizes(draft: &training::WorkoutDraft) -> coach::Sizes {
+    coach::Sizes {
+        minutes: draft.minutes,
+        distance: draft.distance,
+        climb: draft.climb,
+    }
+}
+
+fn outcome(outcome: training::Outcome) -> coach::Outcome {
+    match outcome {
+        training::Outcome::Ahead => coach::Outcome::Ahead,
+        training::Outcome::Waiting => coach::Outcome::Waiting,
+        training::Outcome::Unknown => coach::Outcome::Unknown,
+        training::Outcome::Skipped => coach::Outcome::Skipped,
+        training::Outcome::NotDone => coach::Outcome::NotDone,
+        training::Outcome::Done {
+            activity,
+            is_shorter,
+            is_faster,
+        } => coach::Outcome::Done {
+            activity: activity.map(self::activity),
+            is_shorter,
+            is_faster,
+        },
+    }
+}
+
+fn activity(activity: training::Activity) -> coach::Activity {
+    coach::Activity {
+        day: activity.day,
+        kind: kind(activity.kind),
+        load: activity.load,
+        sizes: coach::Sizes {
+            minutes: activity.minutes(),
+            distance: activity.distance(),
+            climb: activity.climb(),
+        },
+        sport: activity.sport,
+    }
+}
+
+fn check_in(check_in: checkins::CheckIn) -> coach::CheckIn {
+    coach::CheckIn {
+        rating: check_in.rating,
+        pain: check_in.pain.map(pain),
+        place: check_in.place,
+        tags: check_in.tags.into_iter().map(|tag| tag.name).collect(),
+        note: check_in.note,
+    }
+}

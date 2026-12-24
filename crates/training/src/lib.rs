@@ -30,8 +30,8 @@ mod view;
 
 pub use activity::{Activity, Climb, activity, climb_of_incline, set_climb};
 pub use actual::{
-    ByHand, Choice, Correction, DayActual, Outcome, Progress, Totals, WeekActual, WorkoutActual,
-    WorkoutSheet, correct, week_actual, workout_sheet,
+    ByHand, Choice, Correction, DayActual, Done, Outcome, Progress, Totals, WeekActual,
+    WorkoutActual, WorkoutSheet, correct, week_actual, workout_sheet,
 };
 pub use adapt::{
     Adapting, Amount, Change, Condition, HoldBack, Missed, Share, Signal, adapt, put_back,

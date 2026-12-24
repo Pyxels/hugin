@@ -20,6 +20,8 @@ macro_rules! same_variants {
 mod backup;
 mod checkins;
 mod claude;
+mod coach;
+mod coach_facts;
 mod describe;
 mod food;
 mod garmin;
@@ -79,7 +81,7 @@ uniffi::custom_type!(Weekday, i8, {
     try_lift: |day| Ok(Weekday::from_monday_one_offset(day)?),
 });
 
-const MODULES: [Migrations; 9] = [
+const MODULES: [Migrations; 10] = [
     metric::MIGRATIONS,
     activity::MIGRATIONS,
     setting::MIGRATIONS,
@@ -89,6 +91,7 @@ const MODULES: [Migrations; 9] = [
     hugin_habits::MIGRATIONS,
     hugin_checkins::MIGRATIONS,
     hugin_training::MIGRATIONS,
+    hugin_coach::MIGRATIONS,
 ];
 
 /// What went wrong, for the screen to say in its own words.
@@ -179,6 +182,8 @@ pub enum BridgeError {
     ClaudeTooManyRequests,
     #[error("the key cannot use this model")]
     ClaudeModelUnavailable,
+    #[error("the model needs a workspace that lets Anthropic keep data for 30 days")]
+    ClaudeRetentionNeeded,
     #[error("Claude does not answer as expected")]
     ClaudeNotAnswering,
     /// `cost` is in dollars, here and below.
@@ -186,6 +191,18 @@ pub enum BridgeError {
     ClaudeUnusable { cost: f64 },
     #[error("Claude finds nothing")]
     ClaudeNothingFound { cost: f64 },
+    #[error("Claude refuses to answer the question")]
+    CoachRefused,
+    #[error("the answer of Claude was cut off")]
+    CoachCutOff,
+    #[error("the question is empty")]
+    CoachQuestionEmpty,
+    #[error("the conversation was deleted")]
+    CoachConversationDeleted,
+    #[error("the page about you is longer than {high} characters")]
+    CoachAboutTooLong { high: u32 },
+    #[error("the page no longer has the line")]
+    CoachProposalOutdated,
     #[error("no week of the plan has the day")]
     PlanDayOutside,
     #[error("the workout, key date or typical week was deleted")]

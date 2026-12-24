@@ -359,6 +359,48 @@ mod tests {
     }
 
     #[test]
+    fn looking_back_leaves_out_the_days_that_say_nothing() {
+        // `x` done, `o` not done.
+        let looks = |habit: &Fixture, today| {
+            let days = march(1)..=march(9);
+            let days = crate::records(&habit.store, days, march(today)).unwrap();
+            let marks = days.iter().map(|(_, records)| match records.first() {
+                Some(record) if record.done => 'x',
+                Some(_) => 'o',
+                None => '.',
+            });
+            marks.collect::<String>()
+        };
+        for (schedule, expected) in [
+            // Created on the 3rd, skipped on the 5th, up to the 6th on the phone.
+            (Schedule::Daily, "..xo.o..."),
+            (Schedule::TimesAWeek(3), "..xo.o..."),
+            (Schedule::EveryDays(3), "..x..o..."),
+        ] {
+            let habit = Fixture::with(march, 3, from(Source::Steps, 8000, schedule), true);
+            habit.publish(metric::STEPS, &[(1, 9000), (3, 8000), (6, 100), (7, 4000)]);
+            let (store, id) = (&habit.store, &habit.id);
+            crate::skip(store, uuid::Uuid::now_v7, 1, march(9), id, march(5)).unwrap();
+            habit.synced(metric::STEPS, 1, 7);
+            assert_eq!(looks(&habit, 9), expected, "{schedule:?}");
+            // Done is done, also today and before the watch is through with the day.
+            habit.publish(metric::STEPS, &[(7, 8000), (9, 8000)]);
+            let expected = format!("{}x.x", &expected[..6]);
+            assert_eq!(looks(&habit, 9), expected, "{schedule:?}");
+        }
+        let archived = Fixture::new(march, 1, pages(10), Schedule::Daily);
+        crate::archive(
+            &archived.store,
+            uuid::Uuid::now_v7,
+            1,
+            march(4),
+            &archived.id,
+        )
+        .unwrap();
+        assert_eq!(looks(&archived, 9), "ooo......");
+    }
+
+    #[test]
     fn earlier_days_count_under_the_first_rule_or_not_at_all() {
         let days = [(6, 9000), (7, 5000), (8, 8000), (9, 8000), (10, 8000)];
         for (count_earlier, marks, current) in [

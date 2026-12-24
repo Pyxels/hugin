@@ -4,6 +4,7 @@
 
 - `crates/store`: the SQLite connection, the migration runner, the end of an evening (4:00) and the tables modules publish to.
 - `crates/garmin`, `crates/nutrition`, `crates/habits`, `crates/checkins`, `crates/training`: one crate per module with its tables, logic and, where needed, network client.
+- `crates/coach`: the conversations with the coach, what goes with a question, its instructions (`instructions.txt`) and the page about the user.
 - `crates/backup`: export, import, undo and the reminder, for the whole database whatever modules it has.
 - `crates/bridge`: the UniFFI bridge (`Hugin` object), the only crate Kotlin sees.
 - `crates/bindgen`: generates the Kotlin bindings. Not part of the app.
@@ -20,7 +21,7 @@ Screen → `Core.read/write` (off the main thread) → generated bindings → `b
 
 ## Across modules
 
-Modules never call each other. `garmin` publishes its daily numbers (steps, sleep minutes, kcal) to a shared `daily_metric(day, key, value)` table in `store`; `habits`, `checkins` and `nutrition` read from it. `training` publishes what this week's plan and a usual week burn. `hugin_store::metric` holds its keys and units, and its `MIGRATIONS` need an entry in `MODULES` too. `metric_complete` says for which days a key has all its values: only there does a missing one mean that there is none. A day the watch stopped uploading on can still be partial.
+Modules never call each other. `garmin` publishes its daily numbers (steps, sleep minutes, kcal) to a shared `daily_metric(day, key, value)` table in `store`; `habits`, `checkins`, `nutrition` and `coach` read from it. `training` publishes what this week's plan and a usual week burn. `hugin_store::metric` holds its keys and units, and its `MIGRATIONS` need an entry in `MODULES` too. `metric_complete` says for which days a key has all its values: only there does a missing one mean that there is none. A day the watch stopped uploading on can still be partial.
 
 `garmin` publishes its activities too, one row each in `activity` (`hugin_store::activity`, also in `MODULES`); `training` reads them. Here `metric_complete` has only days the watch uploaded to their end. What the user says about an activity stays in `training`, by Garmin's id, so a sync never touches it.
 
@@ -34,7 +35,7 @@ Modules never call each other. `garmin` publishes its daily numbers (steps, slee
 
 ## Settings
 
-What an export carries, the reminders, the sync interval, the Claude model and how the plan shows all its weeks, is in the `setting` table of `store`; a module owns its keys. What belongs to this phone is in Android preferences. `Garmin` and `CheckInReminders` read the settings again after every write, so an import sets the job and the alarms anew.
+What an export carries, the reminders, the sync interval, the Claude models, the page about the user and how the plan shows all its weeks, is in the `setting` table of `store`; a module owns its keys. What belongs to this phone is in Android preferences. `Garmin` and `CheckInReminders` read the settings again after every write, so an import sets the job and the alarms anew.
 
 ## Garmin
 
@@ -60,9 +61,13 @@ The store is not locked meanwhile, and a found product is kept in `product`, the
 ## Claude
 
 Kotlin keeps the key, encrypted, and passes it to each call. It also scales the photo and strips its metadata; the core takes the JPEG and stores neither.
-A request carries the photo or text and Hugin's question, nothing else. The answer is untrusted: Rust checks and calculates every value. The store is not locked meanwhile.
+A request carries the photo or text and Hugin's question, or what the coach sends, nothing else. The answer is untrusted: Rust checks and calculates every value. The store is not locked meanwhile.
 
 `Claude` in the app keeps the key, and every request goes through its `ask`. `LabelReader` sends the photo of the open form, `MealReader` the photo and text of the meal being described and logs the list. Both hold the photo in memory only.
+
+The client is in `nutrition`. `coach` depends on no other module: `bridge` turns what they return into its facts (`coach_facts.rs`) and passes it functions that send a request and look up a period.
+
+A conversation is stored exactly as it was sent and answered, and only grows, with the instructions, tools and schema it began with: Claude rejects its own thinking after any other history. New instructions are for new conversations. A question is stored first, then `answer_coach_question` puts the data together, asks without locking the store and stores the whole answer. All that the user sees of it comes in one structured message; a proposal that does not fit is sent back once. Cancelling holds from the start, also while the data is put together: then nothing is sent. A request that is already running ends by itself and is paid, only its answer is dropped.
 
 ## A new module
 

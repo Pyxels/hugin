@@ -61,9 +61,18 @@ fun BridgeException.text(): String =
             stringResource(R.string.claude_too_many_requests)
         is BridgeException.ClaudeModelUnavailable ->
             stringResource(R.string.claude_model_unavailable)
+        is BridgeException.ClaudeRetentionNeeded -> stringResource(R.string.claude_retention_needed)
         is BridgeException.ClaudeNotAnswering -> stringResource(R.string.claude_not_answering)
         is BridgeException.ClaudeUnusable -> stringResource(R.string.claude_unusable)
         is BridgeException.ClaudeNothingFound -> stringResource(R.string.label_not_found)
+        is BridgeException.CoachRefused -> stringResource(R.string.coach_refused)
+        is BridgeException.CoachCutOff -> stringResource(R.string.coach_cut_off)
+        is BridgeException.CoachQuestionEmpty -> stringResource(R.string.coach_question_empty)
+        is BridgeException.CoachConversationDeleted ->
+            stringResource(R.string.coach_conversation_deleted)
+        is BridgeException.CoachAboutTooLong ->
+            stringResource(R.string.coach_about_too_long, high.toInt())
+        is BridgeException.CoachProposalOutdated -> stringResource(R.string.coach_proposal_outdated)
         is BridgeException.PlanDayOutside -> stringResource(R.string.plan_day_outside)
         is BridgeException.PlanEntryDeleted -> stringResource(R.string.plan_entry_deleted)
         is BridgeException.PlanDateNameMissing -> stringResource(R.string.plan_date_name_missing)

@@ -1,5 +1,6 @@
 //! The HTTP client of the Claude API. A request holds the photo or text of the user and what is
-//! asked about it, nothing else. Neither the key nor the photo is ever stored or part of an error.
+//! asked about it, nothing else, or what the bridge passes on of another module. Neither the key
+//! nor what was sent is ever stored or part of an error.
 
 use std::cell::Cell;
 use std::time::Duration;
@@ -26,6 +27,10 @@ const OWN_LIMIT: [&str; 2] = [
     "You have reached your specified workspace API usage limits",
 ];
 
+/// How a message goes on after its start if the workspace may not use the model, because it does not
+/// let Anthropic keep data for 30 days. Its type is that of any bad request.
+const RETENTION: &str = "must have data retention enabled";
+
 /// Why there is no answer. None of it holds the key, the photo, the text or an answer.
 #[derive(Debug, Clone, Copy, PartialEq, thiserror::Error)]
 pub enum Failure {
@@ -40,6 +45,9 @@ pub enum Failure {
     TooManyRequests,
     #[error("the key cannot use this model")]
     ModelUnavailable,
+    /// The model is only for workspaces that let Anthropic keep data for 30 days.
+    #[error("the workspace keeps no data")]
+    RetentionNeeded,
     #[error("Claude does not answer as expected")]
     NotAnswering,
     /// Claude refused, was cut off, or its answer makes no sense. Asking again can help.
@@ -78,16 +86,35 @@ impl Model {
         }
     }
 
-    /// In dollars for a million tokens, read and written. Haiku costs more from 100,000 tokens in
-    /// a request, which none gets near.
-    fn prices(self) -> (f64, f64) {
-        match self {
-            Self::Sonnet => (2.0, 10.0),
-            Self::Opus => (4.0, 20.0),
-            Self::Haiku => (0.1, 0.5),
+    /// For a request of `tokens`: only Haiku costs more for a long one.
+    fn prices(self, tokens: f64) -> Prices {
+        let (input, cached, output) = match self {
+            Self::Sonnet => (2.0, 0.1, 10.0),
+            Self::Opus => (4.0, 0.2, 20.0),
+            Self::Haiku if tokens > 100_000.0 => (0.5, 0.05, 2.5),
+            Self::Haiku => (0.1, 0.01, 0.5),
+        };
+        Prices {
+            input,
+            cached,
+            output,
         }
     }
 }
+
+/// In dollars for a million tokens.
+struct Prices {
+    input: f64,
+    /// Read from the cache.
+    cached: f64,
+    output: f64,
+}
+
+/// What a token costs that is also kept for the next five minutes.
+const CACHE_WRITE: f64 = 1.25;
+
+/// How long an answer to one photo or text may take.
+pub const READING: Duration = Duration::from_secs(180);
 
 const MODEL: &str = "claude_model";
 
@@ -122,7 +149,8 @@ pub(crate) struct Question<'a> {
 }
 
 impl Client {
-    pub fn new(key: &str, model: Model) -> Self {
+    /// `patience` is how long one request may take in all.
+    pub fn new(key: &str, model: Model, patience: Duration) -> Self {
         let config = Agent::config_builder()
             .https_only(true)
             .http_status_as_error(false)
@@ -131,7 +159,7 @@ impl Client {
             .user_agent("Hugin")
             .timeout_connect(Some(Duration::from_secs(10)))
             .timeout_send_body(Some(Duration::from_secs(60)))
-            .timeout_global(Some(Duration::from_secs(180)));
+            .timeout_global(Some(patience));
         Self {
             agent: config.build().new_agent(),
             key: key.trim().to_owned(),
@@ -152,21 +180,27 @@ impl Client {
 
     /// The answer by the schema of the question.
     pub(crate) fn ask(&self, question: &Question) -> Result<Value, Failure> {
-        let request = self
+        content(&self.send(message(question))?)
+    }
+
+    /// The message that answers `request`, which names no model, however it ended.
+    pub fn send(&self, mut request: Value) -> Result<Value, Failure> {
+        request["model"] = self.model.id().into();
+        let http = self
             .agent
             .post(format!("{HOST}/messages"))
             .header("x-api-key", self.key()?)
             .header("anthropic-version", VERSION)
             .header("Content-Type", "application/json");
-        let (status, body) = read(request.send(message(self.model, question).to_string()))?;
+        let (status, body) = read(http.send(request.to_string()))?;
         let message = answer(status, &body)?;
         self.spent
             .update(|spent| spent + cost(self.model, &message));
-        content(&message)
+        Ok(message)
     }
 
     /// About how many dollars the answers so far cost, by the list prices. Those that failed cost
-    /// too. For [`add_cost`], once for each client.
+    /// too. For [`add_cost`], which takes each dollar once.
     pub fn spent(&self) -> f64 {
         self.spent.get()
     }
@@ -191,7 +225,7 @@ pub(crate) fn object(properties: Value) -> Value {
     })
 }
 
-fn message(model: Model, question: &Question) -> Value {
+fn message(question: &Question) -> Value {
     let photo = question.photo.map(|jpeg| {
         json!({
             "type": "image",
@@ -205,7 +239,6 @@ fn message(model: Model, question: &Question) -> Value {
         .map(|text| json!({"type": "text", "text": text}));
     let content: Vec<_> = photo.into_iter().chain(text).collect();
     json!({
-        "model": model.id(),
         "max_tokens": MOST_TOKENS,
         "system": question.instructions,
         "messages": [{"role": "user", "content": content}],
@@ -237,10 +270,10 @@ fn answer(status: u16, body: &str) -> Result<Value, Failure> {
         return Ok(body);
     }
     let error = &body["error"];
-    // The only failure that its message alone tells apart.
-    let is_over_own_limit = error["message"]
-        .as_str()
-        .is_some_and(|message| OWN_LIMIT.iter().any(|start| message.starts_with(start)));
+    // The only failures that their message alone tells apart.
+    let message = error["message"].as_str().unwrap_or_default();
+    let is_over_own_limit = OWN_LIMIT.iter().any(|start| message.starts_with(start));
+    let needs_retention = message.contains(RETENTION);
     Err(
         match (
             error["type"].as_str(),
@@ -251,6 +284,7 @@ fn answer(status: u16, body: &str) -> Result<Value, Failure> {
                 Failure::NoCredit
             }
             (Some("invalid_request_error"), _) if is_over_own_limit => Failure::NoCredit,
+            (Some("invalid_request_error"), _) if needs_retention => Failure::RetentionNeeded,
             (Some("authentication_error" | "permission_error"), _) => Failure::KeyRejected,
             (Some("not_found_error"), _) => Failure::ModelUnavailable,
             _ if status == 429 => Failure::TooManyRequests,
@@ -278,8 +312,14 @@ fn content(message: &Value) -> Result<Value, Failure> {
 
 fn cost(model: Model, message: &Value) -> f64 {
     let tokens = |name: &str| message["usage"][name].as_f64().unwrap_or_default();
-    let (read, written) = model.prices();
-    (tokens("input_tokens") * read + tokens("output_tokens") * written) / 1e6
+    let (new, kept) = (
+        tokens("input_tokens"),
+        tokens("cache_creation_input_tokens"),
+    );
+    let cached = tokens("cache_read_input_tokens");
+    let prices = model.prices(new + kept + cached);
+    let read = (new + kept * CACHE_WRITE) * prices.input + cached * prices.cached;
+    (read + tokens("output_tokens") * prices.output) / 1e6
 }
 
 /// What Claude cost, in dollars.
@@ -405,6 +445,11 @@ mod tests {
                 "messages: You have reached your specified API usage limits",
                 Failure::NotAnswering,
             ),
+            (
+                "In order to access this model, your organization or workspace must have data \
+                 retention enabled.",
+                Failure::RetentionNeeded,
+            ),
         ] {
             let error = json!({"type": "invalid_request_error", "message": message});
             let answer = answer(400, &json!({"error": error}).to_string());
@@ -424,6 +469,18 @@ mod tests {
         assert_eq!(dollars(Model::Opus), 22_000.0);
         assert_eq!(dollars(Model::Haiku), 550.0);
         assert_eq!(cost(Model::Sonnet, &json!({})), 0.0);
+
+        let message = |cached: u32| {
+            json!({"usage": {
+                "input_tokens": 1000, "cache_creation_input_tokens": 4000,
+                "cache_read_input_tokens": cached, "output_tokens": 500,
+            }})
+        };
+        let dollars = |model, cached| (cost(model, &message(cached)) * 1e6).round();
+        assert_eq!(dollars(Model::Sonnet, 10_000), 18_000.0);
+        assert_eq!(dollars(Model::Opus, 10_000), 36_000.0);
+        assert_eq!(dollars(Model::Haiku, 95_000), 1_800.0);
+        assert_eq!(dollars(Model::Haiku, 96_000), 9_050.0);
 
         let store = Fixture::empty_store().store;
         let (december, january) = (date(2026, 12, 31), date(2027, 1, 1));
@@ -447,7 +504,6 @@ mod tests {
             text: Some("Brot"),
         };
         let expected = json!({
-            "model": "claude-sonnet-5-6",
             "max_tokens": 16000,
             "system": "Read it.",
             "messages": [{"role": "user", "content": [
@@ -461,6 +517,6 @@ mod tests {
                 "format": {"type": "json_schema", "schema": {"type": "object"}},
             },
         });
-        assert_eq!(message(Model::default(), &question), expected);
+        assert_eq!(message(&question), expected);
     }
 }

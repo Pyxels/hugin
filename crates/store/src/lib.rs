@@ -54,6 +54,8 @@ impl Store {
 
     fn migrate(mut conn: Connection, modules: &[Migrations]) -> Result<Self, StoreError> {
         conn.pragma_update(None, "foreign_keys", true)?;
+        // What is deleted leaves the file at once, and with it every copy.
+        conn.pragma_update(None, "secure_delete", true)?;
         let tx = conn.transaction()?;
         tx.execute_batch(
             "CREATE TABLE IF NOT EXISTS schema_step (
@@ -143,6 +145,27 @@ mod tests {
 
     fn module(steps: &'static [&'static str]) -> [Migrations; 1] {
         [Migrations { module: "m", steps }]
+    }
+
+    #[test]
+    fn what_is_deleted_is_in_no_copy() {
+        let dir = std::env::temp_dir().join(format!("hugin-deleted-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::open_in_memory(&module(&["CREATE TABLE a (x TEXT) STRICT"])).unwrap();
+        let has = |name: &str| {
+            store.copy_to(&dir.join(name)).unwrap();
+            let bytes = std::fs::read(dir.join(name)).unwrap();
+            bytes.windows(6).any(|part| part == b"secret")
+        };
+        let long = "secret ".repeat(10_000);
+        store
+            .conn()
+            .execute("INSERT INTO a VALUES (?1)", [long])
+            .unwrap();
+        assert!(has("before.db"));
+        store.conn().execute("DELETE FROM a", ()).unwrap();
+        assert!(!has("after.db"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! What every question to Claude needs: the check of a key, the model, the costs and the failures.
 
-use hugin_nutrition::claude::{self, Client, Failure, Model};
+use hugin_nutrition::claude::{self, Client, Failure, Model, READING};
 use hugin_nutrition::describe::DescribeError;
 use hugin_nutrition::food::FoodError;
 use jiff::civil::Date;
@@ -26,7 +26,7 @@ impl Hugin {
     /// Asks Claude whether the key works and can use the chosen model. Free, and changes nothing.
     pub fn check_claude_key(&self, key: String) -> Result<(), BridgeError> {
         let model = claude::model(&self.store())?;
-        let checked = Client::new(&key, model).check();
+        let checked = Client::new(&key, model, READING).check();
         checked.map_err(|failure| failed(failure, 0.0))
     }
 
@@ -49,7 +49,7 @@ impl Hugin {
         ask: impl FnOnce(&Client) -> Result<T, E>,
     ) -> Result<(T, f64), BridgeError> {
         let model = claude::model(&self.store())?;
-        let client = Client::new(key, model);
+        let client = Client::new(key, model, READING);
         let answer = ask(&client);
         let cost = client.spent();
         claude::add_cost(&self.store(), today, cost).map_err(FoodError::from)?;
@@ -62,13 +62,14 @@ impl Hugin {
 }
 
 /// Only an answer costs something, so the failures without one do not say what it was.
-fn failed(failure: Failure, cost: f64) -> BridgeError {
+pub(crate) fn failed(failure: Failure, cost: f64) -> BridgeError {
     match failure {
         Failure::Offline => BridgeError::ClaudeOffline,
         Failure::KeyRejected => BridgeError::ClaudeKeyRejected,
         Failure::NoCredit => BridgeError::ClaudeNoCredit,
         Failure::TooManyRequests => BridgeError::ClaudeTooManyRequests,
         Failure::ModelUnavailable => BridgeError::ClaudeModelUnavailable,
+        Failure::RetentionNeeded => BridgeError::ClaudeRetentionNeeded,
         Failure::NotAnswering => BridgeError::ClaudeNotAnswering,
         Failure::Unusable => BridgeError::ClaudeUnusable { cost },
         Failure::NothingFound => BridgeError::ClaudeNothingFound { cost },

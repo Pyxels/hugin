@@ -25,7 +25,7 @@ pub struct Activity {
     /// As Garmin names it, such as `trail_running`.
     pub sport: Option<String>,
     /// The planned type it is the same as. Never a race or a rest.
-    pub(crate) kind: Kind,
+    pub kind: Kind,
     /// On foot, touring and on the bike the time moving, else or if Garmin does not say, all of it.
     pub(crate) seconds: Option<f64>,
     pub(crate) metres: Option<f64>,
@@ -35,7 +35,8 @@ pub struct Activity {
     pub entered: Option<Climb>,
     /// With the share the body burns at rest.
     pub(crate) kcal: Option<f64>,
-    pub(crate) load: Option<f64>,
+    /// Garmin's training load.
+    pub load: Option<f64>,
     /// The seconds in each heart rate zone. None without any heart rate.
     pub(crate) zones: Option<[f64; 5]>,
 }

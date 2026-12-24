@@ -1,5 +1,5 @@
 ---
-status: ready
+status: in-progress
 ---
 
 # Coach
@@ -15,7 +15,7 @@ Chat
 - The answer appears as a whole, in the language of the question. The question can be cancelled while waiting. Leaving the chat keeps the request running; if Android ends the app, the question stays and can be sent again. Offline and errors as in spec 012.
 
 What Claude gets
-- Only with a question: the plan from four weeks back to its end, what was done (019), sleep, HRV, resting heart rate, load, check-ins with tags and notes, weight trend, calories, goal and habits of the last four weeks, and the page about you. All as numbers and words from Hugin's own calculations, so Claude does not work out sums itself.
+- Only with a question: the plan from four weeks back to its end, what was done (019), how this week adapts (020), sleep, HRV, resting heart rate, load, check-ins with tags and notes, weight trend, calories, goal, the calories for this week's training whether accepted or only suggested (021), and habits of the last four weeks, and the page about you. All as numbers and words from Hugin's own calculations, so Claude does not work out sums itself.
 - For older days it can ask Hugin for a period, which is sent without another tap. The answer names what was looked up.
 - Never sent: keys, name, location, photos, single foods. The first use says what is sent.
 

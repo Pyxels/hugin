@@ -1,5 +1,7 @@
 //! What the screens show of the habits.
 
+use std::ops::RangeInclusive;
+
 use hugin_store::{Store, metric};
 use jiff::ToSpan;
 use jiff::civil::Date;
@@ -92,6 +94,16 @@ pub struct WeekDay {
     pub share: f64,
 }
 
+/// What a day says about a habit in looking back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Record {
+    pub id: String,
+    pub name: String,
+    pub done: bool,
+    /// How often a week it is due, if any day will do.
+    pub times_a_week: Option<u32>,
+}
+
 /// One habit on one day.
 #[derive(Debug, PartialEq)]
 pub struct Detail {
@@ -180,6 +192,42 @@ pub fn week(store: &Store, day: Date, today: Date) -> Result<Vec<WeekDay>, Habit
                 share: share(done.len() as u32, total.max(1) as u32),
             }
         })
+        .collect())
+}
+
+/// For each day of a period what was done of the habits and what was missed. One due n times a week
+/// is there on each day that counted for it. A day before a habit was created says nothing about it,
+/// nor does one that was skipped, that the watch may still fill, or today until it is done.
+pub fn records(
+    store: &Store,
+    days: RangeInclusive<Date>,
+    today: Date,
+) -> Result<Vec<(Date, Vec<Record>)>, HabitError> {
+    let habits = history::all(store.conn())?;
+    let (first, last) = days.into_inner();
+    let days = first.series(1.day()).take_while(|day| *day <= last);
+    let of = |habit: &Habit, day: Date| {
+        let rule = habit.rule(day);
+        let times_a_week = match rule.schedule {
+            Schedule::TimesAWeek(times) => Some(times),
+            _ => None,
+        };
+        let is_over = day < today && !habit.is_pending(day);
+        let was_asked = match times_a_week {
+            Some(_) => !habit.is_skipped(day),
+            None => habit.is_due(day, today),
+        };
+        let done = habit.is_done(day);
+        let counts = day >= habit.created && !rule.archived && (done || is_over && was_asked);
+        counts.then(|| Record {
+            id: habit.id.clone(),
+            name: habit.name.clone(),
+            done,
+            times_a_week,
+        })
+    };
+    Ok(days
+        .map(|day| (day, habits.iter().filter_map(|h| of(h, day)).collect()))
         .collect())
 }
 

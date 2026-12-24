@@ -50,6 +50,7 @@ pub enum Content {
     CheckInDays,
     GarminDays,
     PlanWeeks,
+    CoachConversations,
 }
 
 /// What the database holds, in the order of the preview. A module adds its line here.
@@ -61,6 +62,7 @@ fn holdings(store: &Store) -> Result<Vec<(Content, Holding)>, BridgeError> {
         (Content::CheckInDays, hugin_checkins::holding(store)?),
         (Content::GarminDays, hugin_garmin::holding(store)?),
         (Content::PlanWeeks, hugin_training::holding(store)?),
+        (Content::CoachConversations, hugin_coach::holding(store)?),
     ])
 }
 

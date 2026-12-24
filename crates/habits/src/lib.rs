@@ -21,8 +21,8 @@ pub use source::{Origin, Source};
 pub use streak::{DayState, Dot, Streak, Streaks};
 pub use timer::{Running, catch_up, discard, forget, pause, resume, running, start, stop};
 pub use view::{
-    Amount, Archived, CalendarDay, Card, Day, Detail, Form, Progress, Row, WeekDay, card, day,
-    detail, form, month, streaks, week, workout_types,
+    Amount, Archived, CalendarDay, Card, Day, Detail, Form, Progress, Record, Row, WeekDay, card,
+    day, detail, form, month, records, streaks, week, workout_types,
 };
 
 /// `habit_rule` keeps what a habit asked for: a rule holds from its day until the next one, and
