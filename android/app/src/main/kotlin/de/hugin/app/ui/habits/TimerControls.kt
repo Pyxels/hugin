@@ -1,7 +1,6 @@
 package de.hugin.app.ui.habits
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -265,7 +264,6 @@ private fun RowScope.PanelButton(@DrawableRes icon: Int, text: String, onClick: 
         onClick,
         Modifier.weight(1f).heightIn(min = Space.touchTarget),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = Palette.text),
-        border = BorderStroke(Space.border, Palette.outline),
         contentPadding = PaddingValues(horizontal = Space.gap),
     ) {
         IconAndText(icon, text)

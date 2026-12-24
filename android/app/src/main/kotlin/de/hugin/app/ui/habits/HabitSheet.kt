@@ -2,7 +2,6 @@ package de.hugin.app.ui.habits
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -272,7 +271,6 @@ private fun QuietButton(@DrawableRes icon: Int?, text: String, onClick: () -> Un
         onClick,
         Modifier.heightIn(min = Space.touchTarget),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = Palette.text),
-        border = BorderStroke(Space.border, Palette.outline),
         contentPadding = PaddingValues(horizontal = Space.card),
     ) {
         if (icon == null) Text(text) else IconAndText(icon, text)

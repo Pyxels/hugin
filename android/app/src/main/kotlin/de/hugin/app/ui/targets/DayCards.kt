@@ -1,6 +1,5 @@
 package de.hugin.app.ui.targets
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -110,13 +109,7 @@ private fun Answers(no: String, onNo: () -> Unit, yes: String, onYes: () -> Unit
         horizontalArrangement = Arrangement.spacedBy(Space.gap),
     ) {
         val half = Modifier.weight(1f).fillMaxHeight().heightIn(min = Space.touchTarget)
-        OutlinedButton(
-            onNo,
-            half,
-            border = BorderStroke(Space.border, Palette.outline),
-        ) {
-            Text(no, textAlign = TextAlign.Center)
-        }
+        OutlinedButton(onNo, half) { Text(no, textAlign = TextAlign.Center) }
         Button(onYes, half) { Text(yes, textAlign = TextAlign.Center) }
     }
 }

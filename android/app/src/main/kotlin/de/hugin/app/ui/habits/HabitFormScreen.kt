@@ -1,6 +1,5 @@
 package de.hugin.app.ui.habits
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -448,7 +447,6 @@ private fun Form(
                 OutlinedButton(
                     { if (input != initial) archiving = true else archive() },
                     Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
-                    border = BorderStroke(Space.border, Palette.outline),
                 ) {
                     Text(
                         stringResource(

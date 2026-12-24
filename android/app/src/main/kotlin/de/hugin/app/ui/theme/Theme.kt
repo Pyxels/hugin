@@ -40,7 +40,8 @@ private val Colors =
         error = Palette.error,
         onError = Palette.onAccent,
         outline = Palette.outline,
-        outlineVariant = Palette.track,
+        // The border of outlined buttons.
+        outlineVariant = Palette.outline,
     )
 
 private val HuginShapes =
