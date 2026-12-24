@@ -29,7 +29,7 @@ pub(crate) struct Week<'a> {
     /// What never had its day in it: gone by before it was filled, or on time off that has begun. As
     /// it was planned, else as usual. The others do not get longer for it.
     pub gone: Vec<WorkoutDraft>,
-    /// What is planned now, by the id of the typical workout.
+    /// What is planned now, or was until time off took it, by the id of the typical workout.
     pub planned: Vec<(&'a str, &'a WorkoutDraft)>,
     /// What the goals were before, if they are what changes.
     pub before: Option<&'a WeekDraft>,

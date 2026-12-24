@@ -1281,6 +1281,50 @@ mod tests {
     }
 
     #[test]
+    fn what_comes_back_from_time_off_has_its_size_from_before() {
+        const SUN: Date = date(2027, 1, 3);
+        // Today, the time off, and what becomes of it: other days, or None once it is deleted.
+        type Case<'a> = (Date, (Date, Date), &'a [Option<(Date, Date)>]);
+        let cases: [Case<'_>; 8] = [
+            (WED, (WED, SAT), &[Some((WED, WED))]),
+            (WED, (TUE, THU), &[Some((TUE, WED))]),
+            (WED, (WED, SAT), &[None]),
+            (WED, (WED, WED), &[Some((SAT, SAT)), None]),
+            (WED, (TUE, SUN), &[Some((TUE, FRI)), Some((WED, WED)), None]),
+            (WED, (SAT, SAT), &[Some((THU, THU)), None]),
+            (THU, (TUE, SAT), &[Some((TUE, WED))]),
+            (THU, (WED, SAT), &[Some((SAT, SAT)), None]),
+        ];
+        for (goal, is_smaller) in [(270, false), (300, false), (270, true), (300, true)] {
+            for (today, (first, last), then) in cases {
+                let store = planned_for(if is_smaller { 340 } else { goal }, today);
+                save_week(&store, &before(), MONDAY, base(goal)).unwrap();
+                let easy = || (on(&store, 4), on(&store, 6));
+                let planned = easy();
+                let now = edit(today);
+                save_date(&store, &now, "flu", ill(first, last)).unwrap();
+                for days in then {
+                    adapted(&store, today);
+                    match days {
+                        Some((first, last)) => {
+                            save_date(&store, &now, "flu", ill(*first, *last)).unwrap();
+                        }
+                        None => delete_date(&store, &now, "flu").unwrap(),
+                    }
+                }
+                let case = (goal, is_smaller, today, first, last, then);
+                let plan = Plan::load(store.conn()).unwrap().workouts;
+                let size = |day| {
+                    let mut on_day = plan.iter().filter(|w| w.draft.day == day);
+                    let sizes = on_day.next().and_then(|w| w.draft.minutes);
+                    sizes.into_iter().collect::<Vec<_>>()
+                };
+                assert_eq!((size(THU), size(SAT)), planned, "{case:?}");
+            }
+        }
+    }
+
+    #[test]
     fn a_week_with_its_goal_back_catches_up_again() {
         let store = planned(WED);
         let save = |goal| save_week(&store, &edit(WED), MONDAY, base(goal)).unwrap();
@@ -1300,6 +1344,18 @@ mod tests {
         save(300);
         save(360);
         assert_eq!(caught_up(), (true, 0));
+        // One without a goal is smaller only while it is marked as easy.
+        let easy = |is_lighter| WeekDraft {
+            minutes: None,
+            is_lighter,
+            ..base(0)
+        };
+        let free = planned(WED);
+        save_week(&free, &before(), MONDAY, easy(false)).unwrap();
+        for is_lighter in [true, false] {
+            save_week(&free, &edit(WED), MONDAY, easy(is_lighter)).unwrap();
+            assert_eq!(adapted(&free, WED).is_put_back, is_lighter);
+        }
         let file = r#"{"weeks": [{"monday": "2026-12-28", "hours": 6}]}"#;
         replace(&store, &edit(WED), &read(file.as_bytes()).unwrap()).unwrap();
         assert!(adapted(&store, WED).is_put_back);

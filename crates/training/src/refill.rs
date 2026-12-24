@@ -355,7 +355,10 @@ impl<'a> Filling<'a> {
             gone: unplaced.iter().filter_map(|w| gone(w)).collect(),
             planned: replaced
                 .iter()
+                .copied()
                 .filter(|entry| entry.state == State::Filled)
+                // What time off took comes back in the size it had.
+                .chain(stock.entries.iter().filter(|e| e.state == State::Off))
                 .filter_map(|entry| Some((entry.stands_for(monday)?.0, &entry.workout.draft)))
                 .collect(),
             before: stock.before.as_ref(),

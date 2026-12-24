@@ -66,7 +66,7 @@ pub fn save_week(
         } else if is_larger {
             tx.execute(
                 "UPDATE plan_week SET full_minutes = NULL
-                 WHERE monday = ?1 AND full_minutes <= ?2",
+                 WHERE monday = ?1 AND full_minutes <= coalesce(?2, 0)",
                 (monday, draft.minutes),
             )?;
         }
