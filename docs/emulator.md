@@ -3,7 +3,8 @@
 Look at every UI change in it. Cloud sessions have none.
 
 - Start: `nix develop -c just emulator` as a background task; it runs until `just emulator-stop`. Then `just run` and read `target/screenshot.png`.
-- Operate: `just tap <text>`, `just type <field> <text>`, `just hide-keyboard`. `just tap <text> 1 stay` is faster when the text is on screen. In the notification shade tap by coordinates.
+- Operate: `just tap <text>`, `just type <field> <text>`, `just hide-keyboard`. `just tap <text> 1 stay` is faster when the text is on screen. In the notification shade tap by coordinates. A tab may share its name with a heading on the screen: tap it by coordinates.
+- Double tap everything that adds, removes or toggles, in both directions, with both taps in one `adb shell "input tap X Y; input tap X Y"`: parallel calls lose taps.
 - What must survive: `just kill`, `just rotate 1`, `just font 1.5`, `just network off` or `slow`. `adb shell wm density 480` is 360 dp wide, 540 is 320 dp, `reset` normal. A layout change is looked at with 360 dp at font 2 and 320 dp at font 1, with one long word as a name and one name of two lines. A font change closes dialogs and some sheets: set the size first.
 - Data: `just reset` for a clean start, `just seed-year` loads a year of made-up data, `just seed <sql>` your own, and restarts the app, so seed before navigating, `just sql <query>` reads; deleted rows stay with `deleted_at`. Garmin values in habits, check-ins and targets come from `daily_metric`, the cards on Today and Health from the `garmin_*` tables.
 - Day: `just clock <time>`.

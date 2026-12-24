@@ -114,7 +114,16 @@ type field text n="": (tap field n)
 
 # Hides the on-screen keyboard; does nothing when there is none, unlike the back key
 hide-keyboard:
-    @if adb shell dumpsys input_method | grep -q mInputShown=true; then adb shell input keyevent BACK; fi
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shown() { adb shell dumpsys input_method | grep mInputShown=true > /dev/null; }
+    shown || exit 0
+    adb shell input keyevent BACK
+    # Still closing it would look open to the next call, whose back key would then leave the screen
+    for _ in {1..20}; do
+        shown || exit 0
+        sleep 0.2
+    done
 
 # Sets the emulator's clock, such as "2026-12-31 23:59:30"; without a time, or after a restart, it follows the real one again
 clock time="":
@@ -142,6 +151,7 @@ seed sql:
     @adb -s emulator-5554 shell am force-stop de.hugin.app.debug
     @adb -s emulator-5554 root > /dev/null
     @adb -s emulator-5554 wait-for-device
+    @adb -s emulator-5554 shell "test -s /data/data/de.hugin.app.debug/files/hugin.db || { {{ open }} > /dev/null; sleep 3; am force-stop de.hugin.app.debug; }" # the app creates its database
     @adb -s emulator-5554 shell "sqlite3 /data/data/de.hugin.app.debug/files/hugin.db" <<< {{ quote("PRAGMA foreign_keys = ON; " + sql) }}
     @adb -s emulator-5554 shell {{ open }} > /dev/null
 
