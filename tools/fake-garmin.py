@@ -119,6 +119,7 @@ SPORTS = [
     ("road_biking", 42300, 5400),
     ("walking", 3100, 2400),
     ("yoga", 0, 1800),
+    ("treadmill_running", 6000, 2400),
 ]
 
 
@@ -126,12 +127,17 @@ def activity(day):
     kind, metres, seconds = SPORTS[day.toordinal() // 2 % len(SPORTS)]
     if "corrected" in modes and day >= today() - timedelta(3):
         seconds = 300
-    return {
+    climb = None if kind in ("treadmill_running", "strength_training", "yoga", "lap_swimming") else metres / 40
+    zones = {f"hrTimeInZone_{n + 1}": seconds * part for n, part in enumerate((0.3, 0.45, 0.15, 0.1, 0))}
+    return zones | {
         "activityId": day.toordinal(),
         "activityName": "Made up",
         "activityType": {"typeKey": kind},
         "startTimeLocal": f"{day} 18:00:00",
         "duration": seconds,
+        "movingDuration": seconds * 0.95,
+        "elevationGain": climb,
+        "activityTrainingLoad": seconds / 40,
         "distance": metres,
         "calories": None if missing(day, 21) else seconds / 6,
     }
