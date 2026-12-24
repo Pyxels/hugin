@@ -16,7 +16,7 @@ check:
     prek run --all-files
     cargo metadata --no-deps --format-version 1 | jq -e -f nix/boundaries.jq > /dev/null
     cargo clippy --workspace --all-targets -- -D warnings
-    cargo test --workspace
+    cargo test --workspace --quiet
     cd android && gradle --console=plain --quiet lintDebug assembleDebug
     @echo "check passed"
 

@@ -5,6 +5,7 @@
 - The bindings (`de.hugin.bridge`) are generated on every build. Never edit or commit them.
 - Every UI string is a string resource; one with a counted word is a plural, or lint fails. It takes any `%d` before a word for one: use `%.0f` for units and `%s` in "2 of 7 days". Colours, type and spacing come from `ui/theme`, never raw values in a screen.
 - Screens follow `docs/design/`. A screen without a design is derived from the designed ones.
+- A receiver with a system action in the manifest reads `intent.action`, or lint fails.
 - No DI framework, no Google Play Services.
 - SDK, NDK and ABI versions live in `nix/android.nix`, library versions in `gradle/libs.versions.toml`.
 - Secrets (Garmin key, Claude API key) are stored encrypted with the Android Keystore and handed to the core per call. They are typed in `PasswordField`, which hides them from accessibility services.
