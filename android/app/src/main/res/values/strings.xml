@@ -591,7 +591,7 @@
     <string name="health_resting_hr">Resting HR</string>
     <string name="health_hrv">HRV</string>
     <string name="health_stress">Stress</string>
-    <string name="health_battery">Battery</string>
+    <string name="health_battery">Body Battery</string>
     <string name="health_steps">Steps</string>
     <string name="health_active">Active</string>
     <string name="health_of">of %1$,d</string>

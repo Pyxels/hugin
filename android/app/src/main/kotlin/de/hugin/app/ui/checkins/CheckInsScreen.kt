@@ -58,7 +58,7 @@ fun CheckInsScreen(
     var selected by rememberSaveable { mutableStateOf(today) }
     var deleting by rememberSaveable { mutableStateOf<CheckInPart?>(null) }
     val day = core.query(selected) { it.checkInDay(selected) }?.value
-    GroupScreen(stringResource(R.string.check_ins), onBack, isLoaded = day != null) {
+    GroupScreen(stringResource(R.string.check_in_past), onBack, isLoaded = day != null) {
         HuginCard {
             MonthCalendar(selected, today, { selected = it }, legend = { Legend() }) { month ->
                 val first = month.atDay(1)
