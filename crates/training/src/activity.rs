@@ -33,6 +33,8 @@ pub struct Activity {
     measured_climb: Option<f64>,
     /// The climbing entered by hand, which counts instead.
     pub entered: Option<Climb>,
+    /// With the share the body burns at rest.
+    pub(crate) kcal: Option<f64>,
     pub(crate) load: Option<f64>,
     /// The seconds in each heart rate zone. None without any heart rate.
     pub(crate) zones: Option<[f64; 5]>,
@@ -54,9 +56,16 @@ impl Activity {
             metres: a.metres.filter(|m| *m > 0.0),
             measured_climb: a.climb,
             entered,
+            kcal: a.kcal.filter(|kcal| *kcal > 0.0),
             load: a.load,
             zones: has_zones.then(|| a.zones.map(|zone| zone.unwrap_or(0.0))),
         }
+    }
+
+    /// Whether it is training also when it was not planned, unlike a walk or yoga.
+    pub(crate) fn is_always_training(&self) -> bool {
+        let is_walk = has_any(self.sport.as_deref().unwrap_or_default(), &["walk"]);
+        self.kind != Kind::Other && !is_walk
     }
 
     /// Whole minutes.

@@ -10,6 +10,7 @@ mod named;
 mod activity;
 mod actual;
 mod adapt;
+mod burn;
 mod easier;
 mod edit;
 mod file;
@@ -34,6 +35,7 @@ pub use actual::{
 pub use adapt::{
     Adapting, Amount, Change, Condition, HoldBack, Missed, Share, Signal, adapt, put_back,
 };
+pub use burn::publish_burn;
 pub use easier::{EasierDay, EasierWorkout, Relief, easier_day, make_easier};
 pub use edit::{
     add_week, delete_date, delete_week, delete_workout, replace, save_date, save_week, save_workout,
