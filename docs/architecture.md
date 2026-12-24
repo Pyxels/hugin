@@ -69,7 +69,7 @@ The store is not locked meanwhile, and a found product is kept in `product`, the
 Kotlin keeps the key, encrypted, and passes it to each call. It also scales the photo and strips its metadata; the core takes the JPEG and stores neither.
 A request carries the photo or text and Hugin's question, or what the coach sends, nothing else. The answer is untrusted: Rust checks and calculates every value. The store is not locked meanwhile.
 
-`Claude` in the app keeps the key, and every request goes through its `ask`. `LabelReader` sends the photo of the open form, `MealReader` the photo and text of the meal being described and puts the list on the plate. Both hold the photo in memory only.
+`Claude` in the app keeps the key, and every request goes through its `ask`. `ClaudeJob`, an expedited job of `JobScheduler`, runs beside each one and sends nothing: without it Android ends the connection seconds after the app is left. `LabelReader` sends the photo of the open form, `MealReader` the photo and text of the meal being described and puts the list on the plate. Both hold the photo in memory only.
 
 The client is in `nutrition`. `coach` depends on no other module: `bridge` turns what they return into its facts (`coach_facts.rs`) and passes it functions that send a request and look up a period.
 

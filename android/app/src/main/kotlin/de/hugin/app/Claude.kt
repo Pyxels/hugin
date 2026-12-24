@@ -92,7 +92,7 @@ class Claude(private val context: Context, private val core: Core) {
         // It may have been unreadable before.
         if (key != null) change { it.copy(key = ClaudeKey.STORED) }
         return try {
-            core.writeOverNetwork { call(it, key.orEmpty()) }
+            ClaudeJob.during(context) { core.writeOverNetwork { call(it, key.orEmpty()) } }
         } catch (e: BridgeException) {
             currentCoroutineContext().ensureActive()
             throw e
