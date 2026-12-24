@@ -89,7 +89,8 @@ phone:
         adb devices -l | grep -v '^emulator-' >&2
         exit 1
     fi
-    (cd android && gradle --console=plain -q assembleDebug)
+    # Never at the fake servers.
+    (cd android && env -u HUGIN_CLAUDE_HOST -u HUGIN_GARMIN_HOST gradle --console=plain -q assembleDebug)
     adb -s "${phones[0]}" install -r android/app/build/outputs/apk/debug/app-debug.apk
     adb -s "${phones[0]}" shell {{ open }} > /dev/null
 
@@ -180,6 +181,11 @@ try-seed:
     HUGIN_DB="$PWD/target/seed.db" cargo test --quiet -p hugin-bridge --lib -- --ignored new_database > /dev/null
     sqlite3 -bail target/seed.db < tools/seed-year.sql
     sqlite3 target/seed.db "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name" | while read -r table; do echo "$table $(sqlite3 target/seed.db "SELECT count(*) FROM \"$table\"")"; done | column -t
+
+# Asks the coach a question about the data of `just try-seed` with the key in the file $HUGIN_CLAUDE_KEY, and shows what it looks up, answers, proposes and costs: `just ask <question> sonnet`. $HUGIN_NOW, such as 2026-12-23T18:30:00, is the time it is asked at, else now
+ask question model="opus":
+    @test -f target/seed.db || { echo "First: just try-seed" >&2; exit 1; }
+    @HUGIN_DB="$PWD/target/seed.db" HUGIN_NOW="${HUGIN_NOW:-$(date +%FT%T)}" HUGIN_MODEL={{ quote(model) }} HUGIN_QUESTION={{ quote(question) }} HUGIN_CLAUDE_KEY="${HUGIN_CLAUDE_KEY:-$HOME/.config/hugin/claude-key}" cargo test --quiet -p hugin-bridge --lib -- --ignored --nocapture ask_claude
 
 # Deletes all data of the debug app on the emulator with its exports and stops it, for a clean start
 reset:

@@ -8,6 +8,7 @@ use hugin_nutrition::claude::{self, Client};
 use hugin_nutrition::food::FoodError;
 use hugin_store::Store;
 use jiff::civil::{Date, DateTime};
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::claude::{ClaudeModel, failed};
@@ -213,24 +214,7 @@ impl Hugin {
         conversation: String,
         now: DateTime,
     ) -> Result<(), BridgeError> {
-        let attempt = {
-            let store = self.store();
-            coach::begin(&store, Uuid::now_v7(), crate::now(), &conversation)?
-        };
-        let Some(attempt) = attempt else {
-            return Ok(());
-        };
-        let result = self.attempt(&key, &conversation, &attempt, now);
-        let store = self.store();
-        match result {
-            Ok(()) => Ok(()),
-            // What became of it no longer matters to anyone.
-            Err(_) if !attempt.is_wanted(&store)? => Ok(()),
-            Err(error) => {
-                coach::give_up(&store, &attempt)?;
-                Err(error)
-            }
-        }
+        self.answer(&key, &conversation, now, |_| ())
     }
 
     /// Gives up waiting for an answer at once. The question stays open, and `answer_coach_question`
@@ -258,12 +242,41 @@ impl Hugin {
 }
 
 impl Hugin {
+    /// `heard` gets each message of Claude as it comes.
+    fn answer(
+        &self,
+        key: &str,
+        conversation: &str,
+        now: DateTime,
+        mut heard: impl FnMut(&Value),
+    ) -> Result<(), BridgeError> {
+        let attempt = {
+            let store = self.store();
+            coach::begin(&store, Uuid::now_v7(), crate::now(), conversation)?
+        };
+        let Some(attempt) = attempt else {
+            return Ok(());
+        };
+        let result = self.attempt(key, conversation, &attempt, now, &mut heard);
+        let store = self.store();
+        match result {
+            Ok(()) => Ok(()),
+            // What became of it no longer matters to anyone.
+            Err(_) if !attempt.is_wanted(&store)? => Ok(()),
+            Err(error) => {
+                coach::give_up(&store, &attempt)?;
+                Err(error)
+            }
+        }
+    }
+
     fn attempt(
         &self,
         key: &str,
         conversation: &str,
         attempt: &coach::Attempt,
         now: DateTime,
+        heard: &mut impl FnMut(&Value),
     ) -> Result<(), BridgeError> {
         let today = now.date();
         let facts = coach_facts::facts(self, now)?;
@@ -283,7 +296,9 @@ impl Hugin {
                 let reply = client.send(request);
                 // At once, for the app can be closed before the next one is answered.
                 note_cost(&self.store(), today, conversation, client.spent() - before)?;
-                reply.map_err(|failure| failed(failure, 0.0))
+                reply
+                    .inspect(&mut *heard)
+                    .map_err(|failure| failed(failure, 0.0))
             },
             |period| {
                 let past = coach_facts::past(self, period.from, period.to, None, today)?;
@@ -381,5 +396,58 @@ impl From<coach::State> for CoachExchangeState {
                     .collect(),
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::default_settings;
+
+    /// For `just ask`: shows each message of Claude, with everything it proposes.
+    #[test]
+    #[ignore = "asks Claude, which costs money"]
+    fn ask_claude() {
+        let env = |name: &str| std::env::var(name).unwrap();
+        let now: DateTime = env("HUGIN_NOW").parse().unwrap();
+        let hugin = Hugin::open(env("HUGIN_DB"), now.date(), default_settings()).unwrap();
+        hugin
+            .set_coach_model(match &*env("HUGIN_MODEL") {
+                "opus" => ClaudeModel::Opus,
+                "sonnet" => ClaudeModel::Sonnet,
+                "haiku" => ClaudeModel::Haiku,
+                other => panic!("no such model: {other}"),
+            })
+            .unwrap();
+        let key = std::fs::read_to_string(env("HUGIN_CLAUDE_KEY")).unwrap();
+        let conversation = hugin
+            .start_coach_question(None, env("HUGIN_QUESTION"), false, now)
+            .unwrap();
+        let answer = hugin.answer(&key, &conversation, now, |message| {
+            for block in message["content"].as_array().into_iter().flatten() {
+                let input = &block["input"];
+                match block["type"].as_str() {
+                    Some("text") => println!("{}", readable(&block["text"])),
+                    Some("tool_use") => println!("{} {input}", block["name"]),
+                    _ => {}
+                }
+            }
+            println!("{} {}\n", message["stop_reason"], message["usage"]);
+        });
+        let conversation = hugin.coach_conversation(conversation).unwrap().unwrap();
+        println!("{answer:?}, ${:.4}", conversation.cost);
+    }
+
+    /// The parts of an answer, whatever its schema has.
+    fn readable(text: &Value) -> String {
+        let text = text.as_str().unwrap_or_default();
+        let Ok(Value::Object(parts)) = serde_json::from_str(text) else {
+            return text.to_owned();
+        };
+        let parts = parts.iter().map(|(name, part)| match part {
+            Value::String(text) => format!("{name}: {text}"),
+            part => format!("{name}: {part:#}"),
+        });
+        parts.collect::<Vec<_>>().join("\n")
     }
 }

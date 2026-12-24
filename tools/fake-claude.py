@@ -1,11 +1,8 @@
 """A fake Claude API with made-up answers, to operate the coach without a key or costs.
 
 Run it:              nix run nixpkgs#python3 -- tools/fake-claude.py [port]
-Point the app at it: sed -i -e 's#https://api.anthropic.com/v1#http://10.0.2.2:8098/v1#' \\
-                         -e 's/https_only(true)/https_only(false)/' crates/nutrition/src/claude.rs
-                     then `just run`. Never commit that. `git checkout` on the file takes it back,
-                     and with it every other change there that is not committed yet.
-                     `just fmt` and `just check` fail while it is in place.
+Point the app at it: HUGIN_CLAUDE_HOST=http://10.0.2.2:8098/v1 just run, and `just run` to go back.
+                     A release build ignores it. `just ask` reaches it at http://localhost:8098/v1.
 Keys:                whatever starts with "good" is accepted.
 Change how it acts:  curl localhost:8098/mode/<modes joined with +>, until the next change:
                      ok (a short answer), long (200 words), lookup (asks for last October first),

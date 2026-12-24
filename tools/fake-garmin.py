@@ -1,11 +1,8 @@
 """A fake Garmin server with made-up records, to operate the sync without Garmin.
 
 Run it:              nix run nixpkgs#python3 -- tools/fake-garmin.py [port]
-Point the app at it: sed -i -e 's#https://personal.connectapi.garmin.com#http://10.0.2.2:8099#' \\
-                         -e 's/https_only(true)/https_only(false)/' crates/garmin/src/client.rs
-                     then `just run`. Never commit that. `git checkout` on the file takes it back,
-                     and with it every other change there that is not committed yet.
-                     `just fmt` and `just check` fail while it is in place.
+Point the app at it: HUGIN_GARMIN_HOST=http://10.0.2.2:8099 just run, and `just run` to go back.
+                     A release build ignores it.
 Keys:                whatever starts with "good" is accepted.
 Change how it acts:  curl localhost:8099/mode/<modes joined with +>, until the next change:
                      ok, reject (401), 429, 500 (empty, as behind a VPN), nosleep (500 for sleep),

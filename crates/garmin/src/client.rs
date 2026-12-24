@@ -12,7 +12,16 @@ use crate::paging::{LIMIT, Next, Paging};
 use crate::plan::{Kind, Range};
 use crate::record::{list, records};
 
-const HOST: &str = "https://personal.connectapi.garmin.com";
+const HOST: &str = match TEST_HOST {
+    Some(host) => host,
+    None => "https://personal.connectapi.garmin.com",
+};
+/// `tools/fake-garmin.py`, for a debug build with `HUGIN_GARMIN_HOST` set. A release build ignores it.
+const TEST_HOST: Option<&str> = if cfg!(debug_assertions) {
+    option_env!("HUGIN_GARMIN_HOST")
+} else {
+    None
+};
 
 /// A token is valid for 24 hours. The hour less covers a sync that takes long.
 const TOKEN_LIFE: i64 = 23 * 3_600_000;
@@ -45,7 +54,7 @@ impl Client {
     /// [`crate::PAUSE`].
     pub fn new(key: &str, token: Option<Token>, now: i64, pause: fn()) -> Self {
         let config = Agent::config_builder()
-            .https_only(true)
+            .https_only(TEST_HOST.is_none())
             .http_status_as_error(false)
             // A redirect would be a sign-in page, not data.
             .max_redirects(0)

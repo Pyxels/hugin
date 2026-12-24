@@ -948,6 +948,7 @@ dependencies = [
  "hugin-store",
  "hugin-training",
  "jiff",
+ "serde_json",
  "thiserror 2.0.23",
  "uniffi",
  "uuid",

@@ -18,6 +18,7 @@ hugin-nutrition = { path = "../nutrition" }
 hugin-store.workspace = true
 hugin-training = { path = "../training" }
 jiff.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 uniffi.workspace = true
 uuid.workspace = true

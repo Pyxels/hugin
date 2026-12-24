@@ -15,7 +15,16 @@ use ureq::{Agent, Body, Error};
 
 use crate::net;
 
-const HOST: &str = "https://api.anthropic.com/v1";
+const HOST: &str = match TEST_HOST {
+    Some(host) => host,
+    None => "https://api.anthropic.com/v1",
+};
+/// `tools/fake-claude.py`, for a debug build with `HUGIN_CLAUDE_HOST` set. A release build ignores it.
+const TEST_HOST: Option<&str> = if cfg!(debug_assertions) {
+    option_env!("HUGIN_CLAUDE_HOST")
+} else {
+    None
+};
 const VERSION: &str = "2026-10-21";
 
 /// Thinking counts too. Only what is used is paid for.
@@ -152,7 +161,7 @@ impl Client {
     /// `patience` is how long one request may take in all.
     pub fn new(key: &str, model: Model, patience: Duration) -> Self {
         let config = Agent::config_builder()
-            .https_only(true)
+            .https_only(TEST_HOST.is_none())
             .http_status_as_error(false)
             .max_redirects(0)
             .max_redirects_will_error(false)

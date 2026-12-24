@@ -46,11 +46,11 @@ INSERT INTO typical_workout(id,typical_week,weekday,is_long,kind,is_hard,minutes
  SELECT printf('01900000-0000-7000-%04x-%012x',0x8500+v.column1,v.column2),printf('01900000-0000-7000-800b-%012x',v.column1),v.column2,v.column3,v.column4,v.column5,v.column6,v.column7,v.column8,v.column9,0
  FROM (VALUES(1,1,0,'rest',0,NULL,NULL,NULL,NULL),(1,2,0,'run',0,50,8000,50,NULL),(1,4,0,'run',1,45,7500,250,'6 x 4 min uphill'),(1,5,0,'strength',0,30,NULL,NULL,NULL),(1,6,1,'run',0,100,15000,200,'Long run'),(1,7,0,'bike',0,75,NULL,NULL,NULL),
  (2,2,0,'run',0,40,6500,50,NULL),(2,4,0,'run',0,40,6500,50,NULL),(2,6,1,'hike',0,90,7000,200,NULL)) v;
--- This week goes by today: an easy run yesterday, which is missed below, a hard one today, and easy ones to come. A Monday misses nothing, and a Sunday has nothing to come.
+-- This week goes by today: an easy run two days ago, one yesterday, which is missed below, a hard one today, and easy ones to come. A Monday misses nothing, and a Sunday has nothing to come.
 INSERT INTO typical_week(id,name,updated_at) VALUES('01900000-0000-7000-800b-000000000003','Even',0);
 INSERT INTO typical_workout(id,typical_week,weekday,is_long,kind,is_hard,minutes,distance,climb,note,updated_at)
  SELECT printf('01900000-0000-7000-8503-%012x',wd),'01900000-0000-7000-800b-000000000003',wd,0,v.column2,v.column3,v.column4,v.column5,v.column6,v.column7,0
- FROM (SELECT v.*,(strftime('%w','now','localtime')+6)%7+1+v.column1 wd FROM (VALUES(-3,'bike',0,60,NULL,NULL,NULL),(-1,'run',0,40,6500,50,NULL),(0,'run',1,45,7500,250,'6 x 4 min uphill'),(1,'run',0,50,8000,60,NULL),(2,'strength',0,30,NULL,NULL,NULL),(3,'hike',0,90,7000,200,NULL)) v) v WHERE wd BETWEEN 1 AND 7;
+ FROM (SELECT v.*,(strftime('%w','now','localtime')+6)%7+1+v.column1 wd FROM (VALUES(-3,'bike',0,60,NULL,NULL,NULL),(-2,'run',0,40,6500,50,NULL),(-1,'run',0,40,6500,50,NULL),(0,'run',1,45,7500,250,'6 x 4 min uphill'),(1,'run',0,50,8000,60,NULL),(2,'strength',0,30,NULL,NULL,NULL),(3,'hike',0,90,7000,200,NULL)) v) v WHERE wd BETWEEN 1 AND 7;
 UPDATE plan_week SET typical_week='01900000-0000-7000-800b-000000000003',(minutes,climb,longest)=(SELECT sum(minutes),sum(climb),max(distance) FROM typical_workout WHERE typical_week='01900000-0000-7000-800b-000000000003' AND kind IN('run','hike')) WHERE monday=(SELECT monday FROM w WHERE i=10);
 -- Weeks as the core fills them: their targets are the sums of their typical week.
 UPDATE plan_week SET typical_week='01900000-0000-7000-800b-000000000001',minutes=195,climb=500,longest=15000 WHERE monday IN(SELECT monday FROM w WHERE i IN(12,16,17,18));
@@ -75,3 +75,4 @@ INSERT INTO activity(id,day,started_local,type,seconds,moving_seconds,metres,cli
  SELECT id,day,day||'T18:00:00',CASE kind WHEN 'run' THEN 'running' WHEN 'race' THEN 'running' WHEN 'hike' THEN 'hiking' WHEN 'walk' THEN 'walking' WHEN 'treadmill' THEN 'treadmill_running' WHEN 'bike' THEN 'road_biking' ELSE 'strength_training' END,
   s*1.05,s,m,c,s/6,s/40,s*0.25,s*(CASE WHEN i=9 AND wd='6' THEN 0.15 ELSE 0.6 END),s*(CASE WHEN i=9 AND wd='6' THEN 0.35 ELSE 0.1 END),s*(CASE WHEN i=9 AND wd='6' THEN 0.25 ELSE 0.05 END),0 FROM a;
 INSERT OR REPLACE INTO metric_complete(key,from_day,until_day) SELECT 'activity',min(monday),date('now','localtime') FROM w;
+INSERT OR REPLACE INTO metric_complete(key,from_day,until_day) SELECT 'steps',min(day),date('now','localtime') FROM d;
