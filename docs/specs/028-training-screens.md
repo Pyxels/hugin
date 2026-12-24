@@ -1,0 +1,53 @@
+---
+status: ready
+---
+
+# Training screens
+
+The plan is seen before it is read: today's training on Today, the week as seven columns, the season as a strip. It replaces the plan screens of 017 to 021 and 024.
+
+## Behaviour
+
+Training card, at the top of Today and on Health
+- Today's training with effort, size and note, or rest, done, race or no plan; the week in small columns and as a bar; the signal of the morning. On a bad morning it has Easier, Rest and Keep. A tap opens Training.
+- The green result of a morning check-in names today's training too.
+
+Training
+- The season strip opens Season. Arrows or swiping change the week.
+- A column chooses its day. An empty day opens Add with that day. The hours and the status open Week details.
+- The day card opens the workout. Its actions stand in a bar at the bottom: to come Easier, Move, Skip; tired Easier, Rest, Keep; missed "I did it", Move, "Undo move"; waiting "I did it", Skip; without a watch "I did it" as well. Rest, done and past days have none. A day with several workouts shows rows instead of the bar.
+- Moved time is drawn from the missed day to where it went.
+- "Coach" opens the coach with the week shown.
+
+Season
+- Weeks: the usual week, then every week as a bar with its hours, grouped by phase, with races and time off between them. It opens at this week; a tap shows the week in Training.
+- Months: sizes, races and time off per day; the chosen day below. The choice of the two is kept.
+
+Add and changes
+- "+" offers workout, race, time off and note on one screen. A change of several days shows before and after with Save, then Undo.
+- The coach's cards use the same picture of before and after.
+
+Calories
+- Once, when 021 first has something to suggest, Today asks "Should calories follow training?". After a yes they follow within the limits of 021 without asking again; after a no it never asks again. The switch is on the targets screen. Today, Food and the day say "+350 kcal".
+- Today shows one question at a time; the bad morning goes first, then a proposal of 011, then this one.
+
+Words
+- Usual week, Race, Time off, Note, Easy, Big, Goal, Undo, Missed, Skipped, Hard. Not: target (for training), key date, filled, own change, typical week.
+
+Large font and TalkBack
+- From a font of 150 % the columns become a list of days. Each column is one button, such as "Thursday, today, hard run, 50 minutes, planned".
+
+## Acceptance
+
+- [ ] Every screen and state in `docs/design/screens/training/` is there, with made-up data.
+- [ ] Today, Health, Training, Season and Food always agree.
+- [ ] The real plan with all its weeks is readable, at 360 dp too, and scrolls without stutter.
+- [ ] The old plan screens, their strings and unused bridge functions are gone.
+
+## Out of scope
+
+- Dragging, a tab of its own, reminders, widgets.
+
+## Design
+
+- `docs/design/screens/training/`. A bar's end is the plan if that is more than the goal, with a line at the goal. A column part under 17 dp has no icon. The purple cap is only for hard. A week's note takes one line, a workout's two; the sheet shows all.

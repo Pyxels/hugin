@@ -19,6 +19,7 @@ Settings is a list of groups: a card each with title, a short state line (`error
 | Add food | `screens/add-food` |
 | Habits | `screens/habits` |
 | Health | `screens/health` |
+| Training: week, season, changes, states | `screens/training/` |
 
 Other screens, such as Settings, Weight and Targets, are derived from these.
 
@@ -30,7 +31,7 @@ Other screens, such as Settings, Weight and Targets, are derived from these.
 - Macros are always protein, carbs, fat in that order and in their own colours, with the name beside the mark.
 - Sleep stages are one blue from dark (deep) to light (REM), awake is grey, always with a legend. A mark across a night's bar is the sleep needed.
 - Effort is one purple from light (easy) to dark (hard), always with a legend. A mark across a bar is the target.
-- In the plan `accent` is done and `accentSoft` still planned, each with its number and its word.
+- In the plan `accent` is done and `accentSoft` still planned, a dashed outline missed, hatched moved time. A purple cap is hard, always with the word.
 - In the bars of the targets `accentSoft` is what training adds, `track` what it takes away.
 - Text is `text` or `muted`, never a chart colour.
 - A line breaks where a day has no value. A value from before today says its day.
