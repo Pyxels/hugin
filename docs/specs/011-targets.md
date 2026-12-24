@@ -24,7 +24,7 @@ Goal and target
 - Lose 0.25 to 1 % of the trend weight per week (default 0.5, at most 1 kg), hold, or gain 0.1 to 0.5 % (default 0.25).
 - `target = E + weekly change in kg * 1100`, rounded to 10. It is at most 25 % below `E` and not below 1,500 kcal, which can be lowered to 1,200. When a limit applies, the resulting rate is shown.
 - Protein 1.8 g per kg trend weight (1.2 to 2.2), fat 30 % of the target but at least 0.6 g per kg, carbs the rest. Protein and fat (20 to 50 %) can be edited. If they do not fit, protein gives way first, down to 1.2, then fat.
-- Workouts do not raise the target.
+- Workouts do not raise the target, except by an accepted suggestion (021).
 
 Higher days
 - Off by default. One to three weekdays can be marked, such as Saturday and Sunday, with 5 to 50 % more (default 20).

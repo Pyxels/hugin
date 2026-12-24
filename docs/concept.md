@@ -18,6 +18,7 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 - Foods come from a barcode scan or name search in Open Food Facts (kept on the phone), the bundled BLS 4.0 generic foods (German names), own foods and recipes, and AI logging: a photo or text sent to the Claude API with the user's own key.
 - Body weight is entered by hand. Hugin shows a smoothed trend weight.
 - Adaptive expenditure: estimated from logged intake and the weight trend; the calorie target follows it weekly.
+- When the planned week is clearly harder or lighter than usual, Hugin suggests more or fewer calories for it.
 - The app credits the Max Rubner-Institut for the BLS data (CC BY 4.0) and Open Food Facts (ODbL).
 
 ### Habits

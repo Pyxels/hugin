@@ -34,6 +34,7 @@ mod product;
 mod recipe;
 mod settings;
 mod target;
+mod training_calories;
 mod weight;
 
 use std::path::Path;

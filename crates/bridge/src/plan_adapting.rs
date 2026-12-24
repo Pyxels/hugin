@@ -4,6 +4,7 @@
 use std::sync::MutexGuard;
 
 use hugin_checkins as checkins;
+use hugin_nutrition as nutrition;
 use hugin_store::Store;
 use hugin_training as training;
 use jiff::civil::Date;
@@ -90,6 +91,7 @@ impl Hugin {
         let store = self.store();
         let last = checkins::last_condition(&store, today)?;
         let adapting = training::adapt(&store, today, of_body(last))?;
+        follow(&store, today)?;
         Ok(adapting.map(|adapting| PlanAdapting::new(adapting, last.level_on.unwrap_or(today))))
     }
 
@@ -129,13 +131,23 @@ impl Hugin {
 }
 
 impl Hugin {
-    /// The store with this week worked out anew. Everything that shows the plan reads from it.
+    /// The store with this week worked out anew. Everything that shows the plan or a target reads
+    /// from it.
     pub(crate) fn adapted(&self, today: Date) -> Result<MutexGuard<'_, Store>, BridgeError> {
         let store = self.store();
         let last = checkins::last_condition(&store, today)?;
         training::adapt(&store, today, of_body(last))?;
+        follow(&store, today)?;
         Ok(store)
     }
+}
+
+/// Works out from the adapted week what it changes about the calories. Follows every
+/// [`training::adapt`].
+fn follow(store: &Store, today: Date) -> Result<(), BridgeError> {
+    let kg = nutrition::plan::target_kg(store, today)?;
+    training::publish_burn(store, today, kg)?;
+    Ok(nutrition::training::follow(store, today)?)
 }
 
 fn of_body(condition: checkins::Condition) -> training::Condition {

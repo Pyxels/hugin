@@ -7,6 +7,7 @@ use jiff::civil::{Date, DateTime};
 use uuid::Uuid;
 
 use crate::target::{self, DayDoubt, DayMark, DayTarget, TargetProposal};
+use crate::training_calories::{self, TrainingSuggestion};
 use crate::{BridgeError, Hugin, now};
 
 // A `String` in Kotlin, such as "bls:C133000".
@@ -159,6 +160,8 @@ pub struct FoodCard {
     /// None without a goal.
     pub target: Option<DayTarget>,
     pub proposal: Option<TargetProposal>,
+    /// Beside the proposal and answered on its own.
+    pub training_suggestion: Option<TrainingSuggestion>,
 }
 
 #[derive(uniffi::Record)]
@@ -169,6 +172,8 @@ pub struct FoodDay {
     pub has_goal: bool,
     /// The one of today, whatever day this is.
     pub proposal: Option<TargetProposal>,
+    /// The same, beside it and answered on its own.
+    pub training_suggestion: Option<TrainingSuggestion>,
     /// The day to ask about here.
     pub doubt: Option<DayDoubt>,
     pub mark: Option<DayMark>,
@@ -266,22 +271,24 @@ pub fn start_amount(base: FoodBase, portion: Option<FoodPortion>) -> FoodAmount 
 #[uniffi::export]
 impl Hugin {
     pub fn food_card(&self, today: Date) -> Result<FoodCard, BridgeError> {
-        let store = self.store();
+        let store = self.adapted(today)?;
         Ok(FoodCard {
             totals: log::summary(&store, today)?.map(Into::into),
             target: plan::day(&store, today)?.map(Into::into),
             proposal: target::proposal(&store, today)?,
+            training_suggestion: training_calories::suggestion(&store, today)?,
         })
     }
 
     pub fn food_day(&self, day: Date, today: Date) -> Result<FoodDay, BridgeError> {
-        let store = self.store();
+        let store = self.adapted(today)?;
         let log = log::day(&store, day)?;
         Ok(FoodDay {
             totals: log.totals.into(),
             target: plan::day(&store, day)?.map(Into::into),
             has_goal: plan::has_goal(&store, today)?,
             proposal: target::proposal(&store, today)?,
+            training_suggestion: training_calories::suggestion(&store, today)?,
             doubt: days::question(&store, today, day)?.map(Into::into),
             mark: days::marked(&store, day)?.map(Into::into),
             meals: log.meals.into_iter().map(Into::into).collect(),

@@ -20,13 +20,17 @@ Screen → `Core.read/write` (off the main thread) → generated bindings → `b
 
 ## Across modules
 
-Modules never call each other. `garmin` publishes its daily numbers (steps, sleep minutes, kcal) to a shared `daily_metric(day, key, value)` table in `store`; `habits`, `checkins` and `nutrition` read from it. It is the only one that publishes so far. `hugin_store::metric` holds its keys and units, and its `MIGRATIONS` need an entry in `MODULES` too. `metric_complete` says for which days a key has all its values: only there does a missing one mean that there is none. A day the watch stopped uploading on can still be partial.
+Modules never call each other. `garmin` publishes its daily numbers (steps, sleep minutes, kcal) to a shared `daily_metric(day, key, value)` table in `store`; `habits`, `checkins` and `nutrition` read from it. `training` publishes what this week's plan and a usual week burn. `hugin_store::metric` holds its keys and units, and its `MIGRATIONS` need an entry in `MODULES` too. `metric_complete` says for which days a key has all its values: only there does a missing one mean that there is none. A day the watch stopped uploading on can still be partial.
 
 `garmin` publishes its activities too, one row each in `activity` (`hugin_store::activity`, also in `MODULES`); `training` reads them. Here `metric_complete` has only days the watch uploaded to their end. What the user says about an activity stays in `training`, by Garmin's id, so a sync never touches it.
 
 ## Adapting the plan
 
 `plan_workout` keeps the planned sizes, `plan_adapted` those that make up for missed workouts. Everything that uses the sizes, also outside the plan screens, takes the store from `Hugin::adapted`, which first works out this week anew, with what the check-ins said as plain values. Its `today` is always the real one. It changes the size only of workouts of days to come, so one keeps the size last shown once its day begins. No event has to start it, and what a read writes is never announced.
+
+## Calories for training
+
+`Hugin::adapted` also has `training` publish the planned burn of this week and `nutrition` work out what it changes, so everything that shows a target takes the store from it too. The body weight a burn needs is that of the target, passed as a plain value. `training_day` keeps the change of each day: today and later days are worked out anew, past ones stay.
 
 ## Settings
 

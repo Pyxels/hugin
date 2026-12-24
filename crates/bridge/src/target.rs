@@ -9,6 +9,7 @@ use jiff::civil::{Date, Weekday};
 use uuid::Uuid;
 
 use crate::food::MacroShares;
+use crate::training_calories::{self, TrainingSuggestion, TrainingWeek};
 use crate::weight::ChartLine;
 use crate::{BridgeError, Hugin, now};
 
@@ -20,6 +21,8 @@ pub struct DayTarget {
     pub left: i32,
     /// How much of the target is eaten, from 0 to 1.
     pub share: f64,
+    /// How many of the kcal are for training: "+600 for training". Below 0 for fewer, 0 for none.
+    pub training: i32,
     pub protein: MacroTarget,
     pub carbs: MacroTarget,
     pub fat: MacroTarget,
@@ -137,7 +140,7 @@ pub enum TargetsScreen {
     },
     Targets {
         choice: TargetChoice,
-        outlook: TargetOutlook,
+        outlook: Box<TargetOutlook>,
         expenditure: TargetStart,
         course: ExpenditureCourse,
         learning: LearningState,
@@ -145,6 +148,9 @@ pub enum TargetsScreen {
         is_goal_new: bool,
         /// The outlook is that of the target before it.
         proposal: Option<TargetProposal>,
+        /// Beside the proposal and answered on its own.
+        training_suggestion: Option<TrainingSuggestion>,
+        training_week: Option<TrainingWeek>,
     },
 }
 
@@ -223,9 +229,9 @@ impl Hugin {
     }
 
     pub fn targets_screen(&self, today: Date) -> Result<TargetsScreen, BridgeError> {
-        let store = self.store();
+        let store = self.adapted(today)?;
         if let Some(screen) = plan::screen(&store, today)? {
-            return Ok(targets(screen, proposal(&store, today)?));
+            return targets(&store, today, screen);
         }
         let setup = plan::setup(&store, today)?;
         Ok(TargetsScreen::Setup {
@@ -323,6 +329,7 @@ impl From<plan::Day> for DayTarget {
             kcal: day.target.kcal,
             left: day.left,
             share: day.share,
+            training: day.target.training,
             protein: of(day.target.protein, protein),
             carbs: of(day.target.carbs, carbs),
             fat: of(day.target.fat, fat),
@@ -392,11 +399,11 @@ impl From<plan::Outlook> for TargetOutlook {
     }
 }
 
-fn targets(screen: plan::Screen, proposal: Option<TargetProposal>) -> TargetsScreen {
+fn targets(store: &Store, today: Date, screen: plan::Screen) -> Result<TargetsScreen, BridgeError> {
     let expenditure = screen.expenditure;
-    TargetsScreen::Targets {
+    Ok(TargetsScreen::Targets {
         choice: screen.choice.into(),
-        outlook: screen.outlook.into(),
+        outlook: Box::new(screen.outlook.into()),
         expenditure: (expenditure.kcal, expenditure.origin).into(),
         course: ExpenditureCourse {
             start: screen.chart.start,
@@ -408,8 +415,10 @@ fn targets(screen: plan::Screen, proposal: Option<TargetProposal>) -> TargetsScr
         },
         learning: screen.hold.into(),
         is_goal_new: screen.is_goal_new,
-        proposal,
-    }
+        proposal: proposal(store, today)?,
+        training_suggestion: training_calories::suggestion(store, today)?,
+        training_week: training_calories::week(store, today)?,
+    })
 }
 
 impl From<(f64, Origin)> for TargetStart {
