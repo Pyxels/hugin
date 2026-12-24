@@ -9,6 +9,7 @@ use crate::Migrations;
 
 /// `metric_complete` keeps for which days a key has all its values, up to but not including
 /// `until_day`: a day in there without a value never gets one, unless the past is corrected.
+/// A value in there can be partial, if the watch stopped uploading during that day.
 /// Frozen steps of other modules write to these tables, so they may only gain columns that are
 /// nullable or have a default.
 pub const MIGRATIONS: Migrations = Migrations {
