@@ -143,6 +143,8 @@ pub enum TargetsScreen {
         learning: LearningState,
         /// Whether water weight can still shift the expenditure.
         is_goal_new: bool,
+        /// The outlook is that of the target before it.
+        proposal: Option<TargetProposal>,
     },
 }
 
@@ -223,7 +225,7 @@ impl Hugin {
     pub fn targets_screen(&self, today: Date) -> Result<TargetsScreen, BridgeError> {
         let store = self.store();
         if let Some(screen) = plan::screen(&store, today)? {
-            return Ok(screen.into());
+            return Ok(targets(screen, proposal(&store, today)?));
         }
         let setup = plan::setup(&store, today)?;
         Ok(TargetsScreen::Setup {
@@ -390,24 +392,23 @@ impl From<plan::Outlook> for TargetOutlook {
     }
 }
 
-impl From<plan::Screen> for TargetsScreen {
-    fn from(screen: plan::Screen) -> Self {
-        let expenditure = screen.expenditure;
-        Self::Targets {
-            choice: screen.choice.into(),
-            outlook: screen.outlook.into(),
-            expenditure: (expenditure.kcal, expenditure.origin).into(),
-            course: ExpenditureCourse {
-                start: screen.chart.start,
-                line: ChartLine {
-                    values: screen.chart.values,
-                    low: screen.chart.low,
-                    high: screen.chart.high,
-                },
+fn targets(screen: plan::Screen, proposal: Option<TargetProposal>) -> TargetsScreen {
+    let expenditure = screen.expenditure;
+    TargetsScreen::Targets {
+        choice: screen.choice.into(),
+        outlook: screen.outlook.into(),
+        expenditure: (expenditure.kcal, expenditure.origin).into(),
+        course: ExpenditureCourse {
+            start: screen.chart.start,
+            line: ChartLine {
+                values: screen.chart.values,
+                low: screen.chart.low,
+                high: screen.chart.high,
             },
-            learning: screen.hold.into(),
-            is_goal_new: screen.is_goal_new,
-        }
+        },
+        learning: screen.hold.into(),
+        is_goal_new: screen.is_goal_new,
+        proposal,
     }
 }
 

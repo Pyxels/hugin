@@ -33,6 +33,8 @@ import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.About
+import de.hugin.app.ui.components.Appearing
+import de.hugin.app.ui.components.CardsBelow
 import de.hugin.app.ui.components.ChartDays
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.LineChart
@@ -76,7 +78,10 @@ fun TargetsScreen(core: Core, today: LocalDate, onBack: () -> Unit, onLogWeight:
             SubHeader(stringResource(R.string.targets), onBack)
             when (screen) {
                 is TargetsScreen.Setup -> Setup(screen, onLogWeight, onOpen = { sheet = it })
-                is TargetsScreen.Targets -> Targets(screen, today, onOpen = { sheet = it })
+                is TargetsScreen.Targets ->
+                    CardsBelow(listOf(screen.proposal)) {
+                        Targets(core, screen, today, onOpen = { sheet = it })
+                    }
             }
         }
     }
@@ -174,13 +179,27 @@ private fun SetupRow(name: String, value: String, isDone: Boolean, onClick: () -
 }
 
 @Composable
-private fun Targets(screen: TargetsScreen.Targets, today: LocalDate, onOpen: (Sheet) -> Unit) {
+private fun Targets(
+    core: Core,
+    screen: TargetsScreen.Targets,
+    today: LocalDate,
+    onOpen: (Sheet) -> Unit,
+) {
     val choice = screen.choice
     val outlook = screen.outlook
-    EditCard(stringResource(R.string.target_goal), onClick = { onOpen(Sheet.Goal) }) {
-        Text(choice.goalText(), style = MaterialTheme.typography.headlineSmall)
-        About(outlook.rateText())
-        outlook.limit?.let { About(stringResource(it.text)) }
+    val proposal = screen.proposal
+    Column {
+        Appearing(proposal, below = Space.gap, id = { it.day }) { ProposalCard(core, it) }
+        EditCard(stringResource(R.string.target_goal), onClick = { onOpen(Sheet.Goal) }) {
+            Text(choice.goalText(), style = MaterialTheme.typography.headlineSmall)
+            Column {
+                About(outlook.rateText())
+                Appearing(proposal != null, above = Space.tight) {
+                    About(stringResource(R.string.target_rate_before_proposal))
+                }
+            }
+            outlook.limit?.let { About(stringResource(it.text)) }
+        }
     }
     EditCard(stringResource(choice.dailyLabel), onClick = { onOpen(Sheet.Macros) }) {
         Text(

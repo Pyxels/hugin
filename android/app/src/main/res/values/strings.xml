@@ -93,6 +93,7 @@
     <string name="target_rate_less">About %1$s kg less a week</string>
     <string name="target_rate_more">About %1$s kg more a week</string>
     <string name="target_rate_same">Your weight stays about the same</string>
+    <string name="target_rate_before_proposal">This is with your current target. A new one is proposed above.</string>
     <string name="target_percent">%1$s %%</string>
     <string name="target_limit_weekly_loss">Your target is a bit higher than your goal needs: Hugin aims for 1 kg a week at most.</string>
     <string name="target_limit_share">Your target is higher than your goal needs: it is never more than a quarter below what you burn.</string>
