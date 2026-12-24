@@ -10,10 +10,10 @@ use serde::{Deserialize, Serialize};
 use crate::TrainingError;
 use crate::actual::{Actual, Completing, Outcome, Progress, own_without_climb};
 use crate::adapt::{Condition, adapt};
-use crate::column::{Column, columns, scale, typical_columns};
+use crate::column::{Column, ColumnPart, PartState, columns, scale, typical_columns};
 use crate::hint::{Hint, hints};
 use crate::plan::{
-    DateDraft, Plan, Source, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
+    DateDraft, Kind, Plan, Source, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
 };
 use crate::typical::{TypicalWeek, TypicalWeekDraft, TypicalWorkout};
 use crate::undo::{Rows, Undo};
@@ -43,6 +43,35 @@ pub struct Picture {
 }
 
 impl Picture {
+    /// The one day that has something before and nothing afterwards.
+    pub fn freed_day(&self) -> Option<Date> {
+        let is_free = |column: &Column| column.parts.iter().all(|part| part.kind == Kind::Rest);
+        let both = self.before.iter().zip(&self.after);
+        let mut freed = both.filter(|(old, new)| !is_free(old) && is_free(new));
+        let day = freed.next()?.0.day;
+        freed.next().is_none().then_some(day)
+    }
+
+    /// What is planned and stays as it is, but for what is called the same as something that does not.
+    pub fn kept(&self) -> Vec<&ColumnPart> {
+        let called = |part: &ColumnPart| (part.kind, part.is_hard, part.is_long && !part.is_hard);
+        let both = self.before.iter().zip(&self.after);
+        let (same, others): (Vec<_>, Vec<_>) = both.partition(|(old, new)| old.parts == new.parts);
+        let others = others
+            .iter()
+            .flat_map(|(old, new)| old.parts.iter().chain(&new.parts));
+        let others: Vec<_> = others.map(called).collect();
+        let mut kept: Vec<&ColumnPart> = Vec::new();
+        for part in same.iter().flat_map(|(_, new)| &new.parts) {
+            let is_new = !kept.iter().any(|other| called(other) == called(part));
+            let is_to_do = part.state == PartState::Planned && part.kind != Kind::Rest;
+            if is_to_do && is_new && !others.contains(&called(part)) {
+                kept.push(part);
+            }
+        }
+        kept
+    }
+
     fn scale(&mut self) {
         let all = self.before.iter_mut().chain(&mut self.after);
         scale(&mut all.collect::<Vec<_>>());

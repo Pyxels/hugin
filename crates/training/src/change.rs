@@ -400,6 +400,44 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_says_what_stays_and_which_day_is_free() {
+        let store = filled();
+        let today = day(2);
+        let try_it = |change| try_change(&store, &edit(today), LAST, change).unwrap();
+        // Friday gets shorter. The easy run of Tuesday stays, but is called the same.
+        let less = |minutes| Change::ResizeWeek {
+            day: MONDAY,
+            size: WeekSize::Less,
+            minutes: Some(minutes),
+        };
+        let preview = try_it(less(240));
+        let picture = &preview.pictures[0];
+        let kept: Vec<_> = picture.kept().iter().map(|p| (p.kind, p.is_hard)).collect();
+        let rest = [
+            (Kind::Strength, false),
+            (Kind::Bike, false),
+            (Kind::Run, false),
+        ];
+        assert_eq!(kept, [&[(Kind::Run, true)][..], &rest].concat());
+        assert!(picture.kept()[3].is_long);
+        assert_eq!(picture.freed_day(), None);
+        assert!(!preview.weeks[0].is_least());
+        assert!(try_it(less(200)).weeks[0].is_least());
+
+        let usual = crate::typical_weeks(&store).unwrap().remove(0).draft;
+        let mut other = usual.clone();
+        let mut changed = |day: usize, minutes, distance| {
+            let workout = &mut other.workouts[day];
+            [workout.minutes, workout.distance] = [minutes, distance];
+            crate::typical_picture(&usual, &other, MONDAY).freed_day()
+        };
+        assert_eq!(changed(0, None, Some(8000)), None);
+        other.workouts.remove(0);
+        let picture = crate::typical_picture(&usual, &other, MONDAY);
+        assert_eq!(picture.freed_day(), Some(day(1)));
+    }
+
+    #[test]
     fn the_picture_does_not_show_what_lies_in_another_week() {
         let store = filled();
         let moved = |day| {

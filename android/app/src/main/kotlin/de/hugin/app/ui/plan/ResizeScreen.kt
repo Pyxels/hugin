@@ -29,10 +29,8 @@ import de.hugin.app.ui.text
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.PlanChange
 import de.hugin.bridge.PlanNumber
-import de.hugin.bridge.PlanPartState
 import de.hugin.bridge.PlanPicture
 import de.hugin.bridge.PlanWeekSize
-import de.hugin.bridge.PlanWorkoutKind
 import de.hugin.bridge.stepPlanNumber
 import java.time.LocalDate
 
@@ -95,7 +93,7 @@ fun ResizeScreen(
             else {
                 WeekPicture(preview, today)
                 if (size != PlanWeekSize.BIG)
-                    preview.pictures.first().kept(today)?.let { FactRow(R.drawable.ic_check, it) }
+                    preview.pictures.first().keptText()?.let { FactRow(R.drawable.ic_check, it) }
             }
         }
         if (goal != null) {
@@ -110,14 +108,8 @@ fun ResizeScreen(
 
 /** Hard run and strength stay as they are. Null when everything to come changes. */
 @Composable
-private fun PlanPicture.kept(today: LocalDate): String? {
-    val parts =
-        before
-            .zip(after)
-            .filter { (old, new) -> old.day >= today && old.parts == new.parts }
-            .flatMap { (_, new) -> new.parts }
-            .filter { it.state == PlanPartState.PLANNED && it.kind != PlanWorkoutKind.REST }
-    val names = parts.map { stringResource(workoutTitle(it.kind, it.isHard, it.isLong)) }.distinct()
+private fun PlanPicture.keptText(): String? {
+    val names = kept.map { stringResource(workoutTitle(it.kind, it.isHard, it.isLong)) }.distinct()
     if (names.isEmpty()) return null
     val text =
         if (names.size == 1) names.first()

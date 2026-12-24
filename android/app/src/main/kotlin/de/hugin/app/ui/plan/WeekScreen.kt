@@ -43,6 +43,7 @@ import de.hugin.app.ui.components.newMark
 import de.hugin.app.ui.components.weekPage
 import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.BridgeException
 import de.hugin.bridge.Hugin
 import de.hugin.bridge.PlanChange
 import de.hugin.bridge.PlanDayAction
@@ -168,7 +169,13 @@ fun Hugin.planDay(day: LocalDate, now: LocalDateTime): DayOfPlan? {
 }
 
 fun Hugin.easier(workout: String, today: LocalDate): PlanWorkoutDraft? {
-    val preview = tryPlanChange(PlanChange.MakeEasier(workout), today)
+    val preview =
+        try {
+            tryPlanChange(PlanChange.MakeEasier(workout), today)
+        } catch (_: BridgeException) {
+            // As on a full phone. The button works without its size.
+            return null
+        }
     return preview.workouts.find { it.isProposed }?.after
 }
 

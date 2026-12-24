@@ -135,15 +135,10 @@ private fun PlanWeekSums.leastText(): String {
 @Composable
 private fun TypicalPicture(change: PlanTypicalChange, today: LocalDate) {
     val picture = planTypicalPicture(change.before, change.after, mondayOf(weekPage(today)))
-    val gone =
-        picture.before
-            .zip(picture.after)
-            .filter { (old, new) -> old.minutes != null && new.minutes == null }
-            .map { (old, _) -> old.day.dayOfWeek.long() }
     HoursChange(
         planTypicalMinutes(change.before),
         planTypicalMinutes(change.after),
-        gone.singleOrNull()?.let { stringResource(R.string.plan_day_off, it) },
+        picture.freedDay?.let { stringResource(R.string.plan_day_off, it.dayOfWeek.long()) },
     )
     Days(picture, today = null, ColumnLook.Tall)
 }

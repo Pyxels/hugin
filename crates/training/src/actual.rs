@@ -277,8 +277,8 @@ pub fn workout_sheet(
     let mut in_week: Vec<_> = in_week
         .filter(|a| monday_of(a.day) == monday_of(day))
         .filter(|a| completing.get(id).is_none_or(|used| used.id != a.id))
-        // Nobody looks for what is not done yet at what another one has.
-        .filter(|a| !matches!(outcome, Outcome::Ahead) || !is_taken(a))
+        // Nobody looks for what is still to come at what another one has.
+        .filter(|a| day <= today || !is_taken(a))
         .collect();
     in_week.sort_by_key(|a| a.day != day);
     let activity = completing.get(id);
@@ -1554,7 +1554,7 @@ mod tests {
         };
         assert!(!ids(&other).any(|id| id == 2));
         assert!(
-            !sheet(&run, day(1))
+            !sheet(&run, day(0))
                 .unwrap()
                 .choices
                 .iter()
@@ -1570,6 +1570,33 @@ mod tests {
         assert_eq!((shown.can_be_marked, shown.by_hand), (true, None));
         assert!(!sheet(&run, day(0)).unwrap().can_be_marked);
         assert_eq!(sheet(&rest, day(4)), None);
+    }
+
+    #[test]
+    fn what_was_given_to_the_wrong_one_of_a_day_is_put_right_today() {
+        let store = store();
+        add_weeks(&store, &[MONDAY]);
+        let hard = WorkoutDraft {
+            is_hard: true,
+            ..planned(1, Kind::Run, 60)
+        };
+        let hard = add_workout(&store, hard);
+        let easy = add_workout(&store, planned(1, Kind::Run, 40));
+        publish(&store, &done(1, day(1), "running", 40, 6000));
+        assert_eq!(matched(&store), (vec![1, 0], vec![]));
+        let sheet = workout_sheet(&store, &easy, day(1)).unwrap().unwrap();
+        assert!(
+            sheet
+                .choices
+                .iter()
+                .any(|c| c.activity.id == 1 && c.is_taken)
+        );
+        // Either way it goes to the easy one.
+        put_right(&store, &easy, Correction::Link(1));
+        assert_eq!(matched(&store), (vec![0, 1], vec![]));
+        put_right(&store, &easy, Correction::Automatic);
+        put_right(&store, &hard, Correction::Unlink(1));
+        assert_eq!(matched(&store), (vec![0, 1], vec![]));
     }
 
     #[test]

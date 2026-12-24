@@ -10,7 +10,7 @@ use crate::plan::{
 };
 use crate::plan_actual::PlanCorrection;
 use crate::plan_adapting::{follow, of_body};
-use crate::plan_column::PlanColumn;
+use crate::plan_column::{PlanColumn, PlanColumnPart};
 use crate::{BridgeError, Hugin, now};
 
 /// An `id` of None is something new. A day names its week. What the user entered stays, and the rest
@@ -124,12 +124,23 @@ pub struct PlanPicture {
     pub monday: Date,
     pub before: Vec<PlanColumn>,
     pub after: Vec<PlanColumn>,
+    /// The one day that then has nothing any more.
+    pub freed_day: Option<Date>,
+    /// One of each workout that is planned and stays as it is.
+    pub kept: Vec<PlanColumnPart>,
 }
 
 impl From<training::Picture> for PlanPicture {
     fn from(picture: training::Picture) -> Self {
         Self {
             monday: picture.monday,
+            freed_day: picture.freed_day(),
+            kept: picture
+                .kept()
+                .into_iter()
+                .cloned()
+                .map(Into::into)
+                .collect(),
             before: picture.before.into_iter().map(Into::into).collect(),
             after: picture.after.into_iter().map(Into::into).collect(),
         }

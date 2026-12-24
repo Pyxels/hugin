@@ -627,7 +627,8 @@ private fun Change(before: PlanColumn, after: PlanColumn) {
     // Another effort for the same time.
     val effort =
         after.drawn.any { it.isHard }.takeIf { isHard -> isHard != before.drawn.any { it.isHard } }
-    val isSame = before.drawn == after.drawn || (old == new && effort == null)
+    val isOther = before.drawn.map { it.kind } != after.drawn.map { it.kind }
+    val isSame = before.drawn == after.drawn || (old == new && effort == null && !isOther)
     Column(
         Modifier.padding(top = ChartMark.line),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -641,6 +642,8 @@ private fun Change(before: PlanColumn, after: PlanColumn) {
             when {
                 isSame && old == null -> ""
                 isSame -> stringResource(R.string.plan_same)
+                isOther && old == new ->
+                    after.drawn.map { stringResource(it.kind.label) }.distinct().joinToString()
                 old == new ->
                     stringResource(if (effort == true) R.string.plan_hard else R.string.plan_easy)
                 else -> old.orEmpty()
