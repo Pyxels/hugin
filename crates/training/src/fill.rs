@@ -146,18 +146,16 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
     };
     let has_place = |workout: &TypicalWorkout| {
         let day = day_of(workout);
-        let is_running = workout.kind.is_on_foot();
         // What the user entered there takes the place of what is alike.
         let mut entered = week.own.iter().filter(|own| own.is_entered);
         let is_taken = entered.any(|own| {
             let other = own.planned;
-            let is_alike = other.kind == workout.kind || (is_running && other.kind.is_on_foot());
-            other.day == day && is_alike
+            other.day == day && other.kind.is_like(workout.kind)
         });
         day > today
             && !is_taken
             && !is_marked(day, DateKind::Race)
-            && !(is_running && is_marked(day, DateKind::TimeOff))
+            && !is_marked(day, DateKind::TimeOff)
     };
     let mut own = week.own.iter();
     let has_long = own.any(|own| week.long.is_like(own.planned, own.is_race));
@@ -538,9 +536,9 @@ mod tests {
         };
         save_date(&store, &edit(BEFORE), "race", race).unwrap();
         save(&store, BEFORE, build(180));
-        // No runs on Tuesday and Wednesday, no bike on Saturday, no long run beside the race. The
-        // one of Saturday has no time.
-        assert_eq!(minutes(&store, MONDAY), [(4, 30), (5, 90), (6, 0), (7, 50)]);
+        // Nothing until Thursday, no bike on Saturday, no long run beside the race. The one of
+        // Saturday has no time.
+        assert_eq!(minutes(&store, MONDAY), [(5, 90), (6, 0), (7, 50)]);
     }
 
     #[test]

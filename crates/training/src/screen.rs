@@ -736,7 +736,7 @@ impl Known {
             .flatten();
         let is_near = |is_it: fn(&Workout) -> bool| near.clone().any(|day| others(day).any(is_it));
         let has = |kind| covering(&self.plan, day).any(|date| date.draft.kind == kind);
-        if on_foot && has(DateKind::TimeOff) {
+        if has(DateKind::TimeOff) {
             Some(Objection::TimeOff)
         } else if has(DateKind::Race) {
             Some(Objection::Race)
@@ -1238,7 +1238,7 @@ mod tests {
                 (None, 1, false),
             ]
         );
-        assert_eq!(objections(&strength)[4], (None, 1, false));
+        assert_eq!(objections(&strength)[4], (off, 1, false));
         // What is skipped is not in the way.
         let skip = crate::Change::SkipWorkout(ride);
         crate::make_change(&store, &edit(day(1)), Condition::default(), skip, "it").unwrap();

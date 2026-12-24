@@ -21,13 +21,18 @@ impl Kind {
         matches!(self, Self::Run | Self::Hike)
     }
 
+    /// Whether one of them takes the place of the other on a day.
+    pub(crate) fn is_like(self, other: Self) -> bool {
+        self == other || (self.is_on_foot() && other.is_on_foot())
+    }
+
     pub(crate) fn climbs(self) -> bool {
         self.is_on_foot() || self == Self::Touring
     }
 }
 
 named!(
-    /// Time off clears the runs and hikes of its days.
+    /// Time off clears what is filled in on its days.
     DateKind: Race "race" TimeOff "no_running" Note "note"
 );
 

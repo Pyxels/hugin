@@ -59,7 +59,7 @@ struct Stock {
     own_changes: OwnChanges,
     /// What the goals of the week that changes were.
     before: Option<WeekDraft>,
-    /// The runs and hikes of today that are not done and on time off.
+    /// What is not done of today and on time off.
     called_off: HashSet<String>,
     /// Those that time off took from today and no longer covers.
     called_on: HashSet<String>,
@@ -85,17 +85,16 @@ impl Stock {
         let is_missed = |workout: &Workout| {
             matches!(outcome(workout), Some(Outcome::NotDone | Outcome::Skipped))
         };
-        let is_open =
-            |w: &&Workout| w.draft.day == today && w.draft.kind.is_on_foot() && !is_done(w);
+        let is_open = |w: &&Workout| w.draft.day == today && !is_done(w);
         let is_off = plan.is_off(today);
         let called_off = shown.iter().filter(is_open).filter(|_| is_off);
-        let is_taken = plan.has_race_on(today)
-            || entries.iter().any(|entry| {
-                let is_alike = entry.workout.draft.kind.is_on_foot();
-                entry.is_there() && entry.day() == today && is_alike
-            });
+        let is_free = !is_off && !plan.has_race_on(today);
+        let is_taken = |off: &Entry| {
+            let mut there = entries.iter().filter(|e| e.is_there() && e.day() == today);
+            there.any(|entry| entry.kind().is_like(off.kind()))
+        };
         let called_on = entries.iter().filter(|entry| {
-            entry.state == State::Off && entry.day() == today && !is_off && !is_taken
+            entry.state == State::Off && entry.day() == today && is_free && !is_taken(entry)
         });
         let is_open = |w: &&Workout| is_open(w) && !is_off;
 
@@ -162,6 +161,10 @@ impl Ahead {
 impl Entry {
     fn day(&self) -> Date {
         self.workout.draft.day
+    }
+
+    fn kind(&self) -> Kind {
+        self.workout.draft.kind
     }
 
     /// Whether it is in the plan, and not deleted.
@@ -332,10 +335,8 @@ impl<'a> Filling<'a> {
             let is_there = stock.entries.iter().any(|entry| {
                 let from = entry.stands_for(monday).map(|(_, day)| day);
                 let is_that_day = stock.is_there(entry) && entry.day() == day;
-                let is_alike = entry.workout.draft.kind == workout.kind
-                    || (entry.workout.draft.kind.is_on_foot() && workout.kind.is_on_foot());
                 let is_here = is_that_day || (from == Some(day) && entry.state != State::Off);
-                is_here && is_alike && !is_called_off(entry)
+                is_here && entry.kind().is_like(workout.kind) && !is_called_off(entry)
             });
             let planned = stock.entries.iter().find(|entry| {
                 let from = entry.stands_for(monday);
@@ -429,7 +430,7 @@ fn write(
             .iter()
             .any(|(typical, _)| old(typical).is_some_and(|old| old.workout.id == entry.workout.id));
         if !stays {
-            let is_filled = entry.state == State::Filled && entry.workout.draft.kind.is_on_foot();
+            let is_filled = entry.state == State::Filled;
             let is_off = is_filled && stock.time_off(entry.day()).next().is_some();
             // One moved here from another week must not come back there unasked.
             conn.execute(

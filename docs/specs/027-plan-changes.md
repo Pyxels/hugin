@@ -10,7 +10,7 @@ One race is one thing, one usual week fills the season, and every change is a ta
 
 Dates
 - A race has a name, first and last day, sport, note and an optional distance, climbing and time. It is entered once and counts as the workout of its first day. Without a time the hours of the week are "up to".
-- Time off has a name, days and a note, and clears runs and hikes that are not done, today's too. A note is only shown.
+- Time off has a name, days and a note, and clears everything filled in on them that is not done, today's too. A note is only shown.
 - What exists is joined once, also on import: a race date and the race workout of its first day become one race. A race workout without a date becomes a race named "Race".
 
 Usual week

@@ -1412,6 +1412,52 @@ mod tests {
         assert_eq!(on(&store, 4), [20]);
     }
 
+    #[test]
+    fn time_off_takes_strength_too_and_gives_it_back() {
+        // Its day is Friday. More hours than usual, and fewer.
+        for goal in [360, 270] {
+            let store = planned_for(goal, FRI);
+            let today = edit(FRI);
+            let save = |id, days| save_date(&store, &today, id, days).unwrap();
+            let end = |id| delete_date(&store, &today, id).unwrap();
+            let all = minutes(&store, MONDAY);
+            let strength = id(&store, 3);
+            // Today and to come, all of it or only a part of the days.
+            save("flu", ill(FRI, SAT));
+            assert!(on(&store, 5).is_empty() && on(&store, 6).is_empty());
+            save("flu", ill(SAT, SAT));
+            assert_eq!(on(&store, 5), [30], "{goal}");
+            end("flu");
+            assert_eq!(minutes(&store, MONDAY), all, "{goal}");
+            assert_eq!(id(&store, 3), strength);
+
+            // What is done stays.
+            let correct = |what| correct(&store, Uuid::now_v7(), 1, &strength, what).unwrap();
+            correct(Correction::Mark);
+            save("cold", ill(FRI, SAT));
+            assert_eq!(on(&store, 5), [30], "{goal}");
+            correct(Correction::Unmark);
+            end("cold");
+
+            // Own strength stays, and what is filled does not come back beside it. A run is no reason.
+            for (id, kind, sizes) in [
+                ("run", Kind::Run, &[30, 20][..]),
+                ("lift", Kind::Strength, &[20]),
+            ] {
+                let own = crate::WorkoutDraft {
+                    minutes: Some(20),
+                    ..workout(FRI, kind)
+                };
+                let own = add_workout(&store, own);
+                save(id, ill(FRI, FRI));
+                assert_eq!(on(&store, 5), [20], "{goal}");
+                end(id);
+                assert_eq!(on(&store, 5), sizes, "{goal} {kind:?}");
+                delete_workout(&store, 1, &own).unwrap();
+            }
+        }
+    }
+
     fn planned_minutes(store: &Store) -> [u32; 3] {
         let plan = Plan::load(store.conn()).unwrap().workouts;
         [0, 2, 4].map(|index: usize| plan[index].draft.minutes.unwrap())
