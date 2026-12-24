@@ -818,6 +818,41 @@
     <string name="plan_phase">Phase</string>
     <string name="plan_week_remove">Remove</string>
     <string name="plan_week_remove_question">Remove this week with its workouts? Key dates stay.</string>
+    <string name="plan_typical_week">Typical week</string>
+    <string name="plan_typical_weeks">Typical weeks</string>
+    <string name="plan_typical_weeks_about">A typical week holds your usual workouts, from which Hugin fills the weeks of the plan to fit their targets.</string>
+    <string name="plan_typical_week_new">New typical week</string>
+    <string name="plan_typical_week_delete_question">Delete %1$s? The weeks filled from it keep their workouts.</string>
+    <!-- The typical week of a week that has none -->
+    <string name="plan_typical_week_none">None</string>
+    <!-- A weekday and a type of workout: Tue Run -->
+    <string name="plan_weekday_workout">%1$s\u00A0%2$s</string>
+    <string name="plan_long">Long workout</string>
+    <string name="plan_long_about">Its distance is the longest day of the week.</string>
+    <string name="plan_filled_from">Filled from %1$s</string>
+    <!-- A time or climbing before it: 1 h 20 less than the target -->
+    <string name="plan_less_than_target">%1$s less than the target</string>
+    <string name="plan_more_than_target">%1$s more than the target</string>
+    <!-- Workouts on foot, below their hours -->
+    <plurals name="plan_untimed">
+        <item quantity="one">%1$d without a time</item>
+        <item quantity="other">%1$d without a time</item>
+    </plurals>
+    <string name="plan_hint_minutes">%1$d\u00A0%% more time than the last week that was not lighter</string>
+    <string name="plan_hint_climb">%1$d\u00A0%% more climbing than the last week that was not lighter</string>
+    <plurals name="plan_hint_no_lighter">
+        <item quantity="one">%1$d week in a row without a lighter one</item>
+        <item quantity="other">%1$d weeks in a row without a lighter one</item>
+    </plurals>
+    <string name="plan_refill">Fill this week anew</string>
+    <string name="plan_refill_question">Fill the days after today anew from %1$s?</string>
+    <string name="plan_own_title">Keep your own workouts?</string>
+    <plurals name="plan_own_question">
+        <item quantity="one">This fills %1$d week. It has workouts you entered, imported or changed. Keep them and fit only the others, or replace them?</item>
+        <item quantity="other">This fills %1$d weeks, %2$d of them with workouts you entered, imported or changed. Keep them and fit only the others, or replace them?</item>
+    </plurals>
+    <string name="plan_own_keep">Keep</string>
+    <string name="plan_own_replace">Replace</string>
     <string name="plan_import_about">A plan from a JSON file replaces the one in Hugin.</string>
     <string name="plan_import_title">Import this plan?</string>
     <string name="plan_import_replaces">It replaces the whole plan in Hugin, past weeks too.</string>

@@ -38,5 +38,17 @@ CREATE TEMP TABLE w AS WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FRO
 INSERT INTO plan_week(id,monday,minutes,climb,longest,phase,note,is_key,is_lighter,created_at,updated_at,deleted_at) SELECT printf('01900000-0000-7000-8008-%012x',i),monday,minutes,300+i*20,12000+i*400,CASE WHEN i<12 THEN 'Base' WHEN i<26 THEN 'Build' ELSE 'Taper' END,CASE i%5 WHEN 0 THEN 'Keep the easy runs easy' END,i%8=6,i%4=3,0,0,NULL FROM w;
 INSERT INTO plan_workout(id,day,kind,is_hard,minutes,distance,climb,note,updated_at,deleted_at) SELECT printf('01900000-0000-7000-%04x-%012x',0x8400+v.column1,i),date(monday,v.column1||' days'),v.column2,v.column3,v.column4,v.column5,v.column6,v.column7,0,NULL
  FROM w JOIN (VALUES(0,'rest',0,NULL,NULL,NULL,NULL),(1,'run',0,50,8000,60,NULL),(3,'run',1,45,7500,250,'6 x 4 min uphill'),(4,'strength',0,30,NULL,NULL,NULL),(5,'run',0,100,15000,200,'Long run'),(6,'bike',0,75,NULL,NULL,NULL)) v WHERE i<>15;
+INSERT INTO typical_week(id,name,updated_at) VALUES('01900000-0000-7000-800b-000000000001','Build',0),('01900000-0000-7000-800b-000000000002','Easy',0);
+INSERT INTO typical_workout(id,typical_week,weekday,is_long,kind,is_hard,minutes,distance,climb,note,updated_at)
+ SELECT printf('01900000-0000-7000-%04x-%012x',0x8500+v.column1,v.column2),printf('01900000-0000-7000-800b-%012x',v.column1),v.column2,v.column3,v.column4,v.column5,v.column6,v.column7,v.column8,v.column9,0
+ FROM (VALUES(1,1,0,'rest',0,NULL,NULL,NULL,NULL),(1,2,0,'run',0,50,8000,50,NULL),(1,4,0,'run',1,45,7500,250,'6 x 4 min uphill'),(1,5,0,'strength',0,30,NULL,NULL,NULL),(1,6,1,'run',0,100,15000,200,'Long run'),(1,7,0,'bike',0,75,NULL,NULL,NULL),
+ (2,2,0,'run',0,40,6500,50,NULL),(2,4,0,'run',0,40,6500,50,NULL),(2,6,1,'hike',0,90,7000,200,NULL)) v;
+-- Weeks as the core fills them: their targets are the sums of their typical week.
+UPDATE plan_week SET typical_week='01900000-0000-7000-800b-000000000001',minutes=195,climb=500,longest=15000 WHERE monday IN(SELECT monday FROM w WHERE i IN(12,16,17,18));
+UPDATE plan_week SET typical_week='01900000-0000-7000-800b-000000000002',minutes=170,climb=300,longest=7000 WHERE monday IN(SELECT monday FROM w WHERE i IN(11,19));
+DELETE FROM plan_workout WHERE EXISTS(SELECT 1 FROM plan_week p WHERE p.typical_week IS NOT NULL AND day BETWEEN p.monday AND date(p.monday,'6 days'));
+INSERT INTO plan_workout(id,day,kind,is_hard,minutes,distance,climb,note,updated_at,typical_workout,filled_day,state)
+ SELECT printf('01900000-0000-7000-%04x-%012x',0x8600+t.weekday,w.i),date(p.monday,(t.weekday-1)||' days'),t.kind,t.is_hard,t.minutes,t.distance,t.climb,t.note,0,t.id,date(p.monday,(t.weekday-1)||' days'),'filled'
+ FROM plan_week p JOIN w ON w.monday=p.monday JOIN typical_workout t ON t.typical_week=p.typical_week;
 INSERT INTO plan_date(id,name,first_day,last_day,kind,note,updated_at) SELECT printf('01900000-0000-7000-800a-%012x',i),v.column2,date(monday,v.column3||' days'),date(monday,v.column4||' days'),v.column5,v.column6,0
  FROM w JOIN (VALUES(10,'Town Run',5,5,'race',NULL),(13,'Holiday by the sea',2,9,'no_running','No running shoes'),(20,'Club evening',3,3,'note',NULL),(28,'Lake Trail',5,5,'race','Start at 9:00')) v ON v.column1=i;

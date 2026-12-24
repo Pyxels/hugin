@@ -10,6 +10,7 @@ use crate::hint::{Hint, hints};
 use crate::plan::{
     DateKind, KeyDate, Kind, Plan, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
 };
+use crate::typical::typical_weeks;
 
 #[derive(Debug, PartialEq)]
 pub struct Card {
@@ -31,6 +32,8 @@ pub struct Race {
 pub struct WeekPage {
     pub monday: Date,
     pub state: WeekState,
+    /// Whether it is in the plan and has days after today, the only ones that are filled.
+    pub can_be_filled: bool,
     /// Empty outside the plan.
     pub hints: Vec<Hint>,
     /// From Monday to Sunday.
@@ -42,6 +45,8 @@ pub enum WeekState {
     InPlan {
         week: WeekDraft,
         targets: Box<Targets>,
+        /// The name of the typical week it is filled from.
+        filled_from: Option<String>,
     },
     /// The plan has no weeks.
     NoPlan,
@@ -64,6 +69,8 @@ pub struct Targets {
     pub climb: Goal,
     /// The distance on foot of the longest day.
     pub longest: Goal,
+    /// How many workouts on foot say no time, so the hours lack them.
+    pub untimed: u32,
 }
 
 #[derive(Debug, PartialEq)]
@@ -154,7 +161,7 @@ pub fn key_date(store: &Store, id: &str) -> Result<Option<KeyDate>, TrainingErro
 }
 
 /// The week of `day`, whether the plan has it or not.
-pub fn week(store: &Store, day: Date) -> Result<WeekPage, TrainingError> {
+pub fn week(store: &Store, day: Date, today: Date) -> Result<WeekPage, TrainingError> {
     let plan = Plan::load(store.conn())?;
     let monday = monday_of(day);
     let state = match (plan.weeks.first(), plan.weeks.last()) {
@@ -168,6 +175,7 @@ pub fn week(store: &Store, day: Date) -> Result<WeekPage, TrainingError> {
         _ => match plan.weeks.iter().find(|(m, _)| *m == monday) {
             Some((_, week)) => WeekState::InPlan {
                 targets: Box::new(targets(&plan, monday, week)),
+                filled_from: typical_week_name(store, week)?,
                 week: week.clone(),
             },
             None => WeekState::Gap,
@@ -180,12 +188,22 @@ pub fn week(store: &Store, day: Date) -> Result<WeekPage, TrainingError> {
     };
     Ok(WeekPage {
         monday,
+        can_be_filled: sunday_of(monday) > today && matches!(state, WeekState::InPlan { .. }),
         state,
         hints: hints(&plan, monday),
         days: (0..7)
             .map(|days| day(monday.saturating_add(days.days())))
             .collect(),
     })
+}
+
+fn typical_week_name(store: &Store, week: &WeekDraft) -> Result<Option<String>, TrainingError> {
+    let Some(id) = &week.typical_week else {
+        return Ok(None);
+    };
+    let mut typical = typical_weeks(store)?.into_iter();
+    let typical = typical.find(|typical| typical.id == *id);
+    Ok(typical.map(|typical| typical.draft.name))
 }
 
 pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
@@ -270,6 +288,7 @@ pub(crate) fn targets(plan: &Plan, monday: Date, week: &WeekDraft) -> Targets {
             week.longest,
             on_foot().map(|w| distance_of(w.day)).max().unwrap_or(0),
         ),
+        untimed: on_foot().filter(|w| w.minutes.is_none()).count() as u32,
     }
 }
 
@@ -330,8 +349,11 @@ mod tests {
         add(5, Kind::Hike, 60, 5, 100);
         add(6, Kind::Run, 80, 14, 0);
         add(7, Kind::Run, 500, 80, 5000);
+        for kind in [Kind::Hike, Kind::Race, Kind::Bike, Kind::Rest] {
+            add_workout(&store, workout(day(1), kind));
+        }
 
-        let page = super::week(&store, day(4)).unwrap();
+        let page = super::week(&store, day(4), MONDAY).unwrap();
         let WeekState::InPlan { targets, .. } = page.state else {
             panic!("{:?}", page.state);
         };
@@ -344,16 +366,20 @@ mod tests {
         assert_eq!(targets.minutes, goal(Some(400), 240, Some(0.6)));
         assert_eq!(targets.climb, goal(Some(1000), 1250, Some(1.0)));
         assert_eq!(targets.longest, goal(None, 15_000, None));
+        // The bike and the rest do not count.
+        assert_eq!(targets.untimed, 2);
         assert_eq!(page.monday, MONDAY);
+        let can_be_filled = |today| super::week(&store, MONDAY, today).unwrap().can_be_filled;
+        assert_eq!([5, 6].map(|today| can_be_filled(day(today))), [true, false]);
         assert_eq!(page.days[6].day, date(2027, 1, 3));
         let counts: Vec<_> = page.days.iter().map(|d| d.workouts.len()).collect();
-        assert_eq!(counts, [1, 1, 1, 1, 0, 2, 1]);
+        assert_eq!(counts, [1, 5, 1, 1, 0, 2, 1]);
     }
 
     #[test]
     fn a_week_outside_the_plan_says_where_it_lies() {
         let store = store();
-        let state = |day| super::week(&store, day).unwrap().state;
+        let state = |day| super::week(&store, day, MONDAY).unwrap().state;
         assert_eq!(state(MONDAY), WeekState::NoPlan);
         add_weeks(&store, &[MONDAY, day(14)]);
         let first_monday = MONDAY;

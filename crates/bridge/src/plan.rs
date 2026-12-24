@@ -29,6 +29,8 @@ pub struct PlanRace {
 pub struct PlanWeek {
     pub monday: Date,
     pub state: PlanWeekState,
+    /// Whether it is in the plan and has days after today, the only ones that are filled.
+    pub can_be_filled: bool,
     /// Empty outside the plan.
     pub hints: Vec<PlanHint>,
     /// From Monday to Sunday, outside the plan too.
@@ -45,6 +47,10 @@ pub enum PlanWeekState {
         climb: PlanGoal,
         /// The distance on foot of the longest day.
         longest: PlanGoal,
+        /// How many workouts on foot say no time, so the hours lack them.
+        untimed: u32,
+        /// The name of the typical week it is filled from.
+        filled_from: Option<String>,
     },
     /// The plan has no weeks.
     NoPlan,
@@ -308,6 +314,21 @@ pub fn move_plan_date(draft: PlanDateDraft, first_day: Date) -> PlanDateDraft {
     }
 }
 
+/// Whether a workout can be the long one of a typical week.
+#[uniffi::export]
+pub fn can_plan_workout_be_long(kind: PlanWorkoutKind, is_hard: bool) -> bool {
+    training::can_be_long(kind.into(), is_hard)
+}
+
+/// The workout of a typical week as it will be saved, or what is wrong with it.
+#[uniffi::export]
+pub fn check_plan_typical_workout(
+    workout: PlanTypicalWorkout,
+) -> Result<PlanTypicalWorkout, BridgeError> {
+    let workout = training::TypicalWorkout::from(workout).checked()?;
+    Ok(workout.into())
+}
+
 /// Checks a plan file without changing anything; `import_plan` with the same bytes then replaces
 /// the plan. Reads no data, so it is called directly.
 #[uniffi::export]
@@ -336,11 +357,12 @@ impl Hugin {
     }
 
     /// The week of `day`, whether the plan has it or not.
-    pub fn plan_week(&self, day: Date) -> Result<PlanWeek, BridgeError> {
-        let week = training::week(&self.store(), day)?;
+    pub fn plan_week(&self, day: Date, today: Date) -> Result<PlanWeek, BridgeError> {
+        let week = training::week(&self.store(), day, today)?;
         Ok(PlanWeek {
             monday: week.monday,
             state: week.state.into(),
+            can_be_filled: week.can_be_filled,
             hints: week.hints.into_iter().map(Into::into).collect(),
             days: week.days.into_iter().map(Into::into).collect(),
         })
@@ -591,11 +613,17 @@ impl From<PlanTypicalWeekDraft> for training::TypicalWeekDraft {
 impl From<training::WeekState> for PlanWeekState {
     fn from(state: training::WeekState) -> Self {
         match state {
-            training::WeekState::InPlan { week, targets } => Self::InPlan {
+            training::WeekState::InPlan {
+                week,
+                targets,
+                filled_from,
+            } => Self::InPlan {
                 draft: Box::new(week.into()),
                 minutes: targets.minutes.into(),
                 climb: targets.climb.into(),
                 longest: targets.longest.into(),
+                untimed: targets.untimed,
+                filled_from,
             },
             training::WeekState::NoPlan => Self::NoPlan,
             training::WeekState::BeforePlan { first_monday } => Self::BeforePlan { first_monday },

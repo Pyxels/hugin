@@ -89,7 +89,7 @@ mod tests {
     }
 
     fn hints(store: &Store, index: i32) -> Vec<Hint> {
-        week(store, monday(index)).unwrap().hints
+        week(store, monday(index), MONDAY).unwrap().hints
     }
 
     #[test]

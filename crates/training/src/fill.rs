@@ -165,7 +165,7 @@ mod tests {
 
     /// How far the hours and the climbing are off.
     fn off(store: &Store) -> (Option<i32>, Option<i32>) {
-        match week(store, MONDAY).unwrap().state {
+        match week(store, MONDAY, MONDAY).unwrap().state {
             WeekState::InPlan { targets, .. } => (targets.minutes.off, targets.climb.off),
             other => panic!("{other:?}"),
         }

@@ -79,7 +79,18 @@ class SheetWriter(
     var isWriting by mutableStateOf(false)
         private set
 
-    fun <T> writeAndClose(onWritten: (T) -> Unit = {}, call: (Hugin) -> T) {
+    /** Whether it is written and the sheet closes. */
+    var isDone by mutableStateOf(false)
+        private set
+
+    fun <T> writeAndClose(onWritten: (T) -> Unit = {}, call: (Hugin) -> T) =
+        write(call) {
+            onWritten(it)
+            true
+        }
+
+    /** Like [writeAndClose], but the sheet stays open unless [closes] accepts the result. */
+    fun <T> write(call: (Hugin) -> T, closes: (T) -> Boolean) {
         if (isWriting) return
         isWriting = true
         scope.launch {
@@ -91,7 +102,11 @@ class SheetWriter(
                     isWriting = false
                     return@launch
                 }
-            onWritten(result)
+            if (!closes(result)) {
+                isWriting = false
+                return@launch
+            }
+            isDone = true
             // A drag can interrupt the animation; the sheet closes all the same.
             try {
                 state.hide()

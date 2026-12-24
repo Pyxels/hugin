@@ -39,9 +39,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import de.hugin.app.Core
 import de.hugin.app.R
+import de.hugin.app.ui.components.MovingScreens
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SETTLE_MILLIS
-import de.hugin.app.ui.components.ScreenOver
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.ignoringTapsAfter
 import de.hugin.app.ui.components.mondayOf
@@ -63,6 +63,9 @@ sealed interface PlanSheet : Serializable {
     data class Workout(val id: String?, override val day: LocalDate) : PlanSheet
 
     data class Date(val id: String?, override val day: LocalDate) : PlanSheet
+
+    /** The question before the week is filled anew from [typicalWeek]. */
+    data class Refill(override val day: LocalDate, val typicalWeek: String) : PlanSheet
 }
 
 /** What the cards of the plan lead to. */
@@ -73,6 +76,7 @@ class PlanActions(
     val onAddWeek: () -> Unit,
     /** The week of the day, which was removed from the middle of the plan. */
     val onPutBack: (LocalDate) -> Unit,
+    val onOpenTypicalWeeks: () -> Unit,
     val onImport: () -> Unit,
 )
 
@@ -81,7 +85,12 @@ private val LastDay = LocalDate.of(2100, 12, 31)
 /** One across a year change, whose title has two years. */
 private val LongestWeek = LocalDate.of(2026, 12, 28)
 
-private const val WEEK = "week"
+/** What the plan shows, the weeks to turn first. */
+private enum class PlanPart {
+    Week,
+    AllWeeks,
+    TypicalWeeks,
+}
 
 private val EmptyWeek =
     PlanWeekDraft(
@@ -95,7 +104,10 @@ private val EmptyWeek =
         typicalWeek = null,
     )
 
-/** The weeks of the plan to turn, opened at this one, and over them the list of all. */
+/**
+ * The weeks of the plan to turn, opened at this one, and over them the list of all or the typical
+ * ones.
+ */
 @Composable
 fun PlanScreen(core: Core, today: LocalDate, onBack: () -> Unit, onImport: () -> Unit) {
     val thisWeek = weekPage(today)
@@ -108,7 +120,7 @@ fun PlanScreen(core: Core, today: LocalDate, onBack: () -> Unit, onImport: () ->
         }
         lastWeek = thisWeek
     }
-    var isListOpen by rememberSaveable { mutableStateOf(false) }
+    var part by rememberSaveable { mutableStateOf(PlanPart.Week) }
     var sheet by rememberSaveable { mutableStateOf<PlanSheet?>(null) }
     val states = rememberSaveableStateHolder()
 
@@ -116,7 +128,7 @@ fun PlanScreen(core: Core, today: LocalDate, onBack: () -> Unit, onImport: () ->
     fun showWeek(day: LocalDate) {
         shownByTap = day
         pager.requestScrollToPage(weekPage(day))
-        isListOpen = false
+        part = PlanPart.Week
     }
     val addWeek = rememberAddWeek(core, today, onAdded = ::showWeek)
     val actions =
@@ -127,27 +139,34 @@ fun PlanScreen(core: Core, today: LocalDate, onBack: () -> Unit, onImport: () ->
             onPutBack = { day ->
                 core.send { it.savePlanWeek(day, EmptyWeek, today, answer = null) }
             },
+            onOpenTypicalWeeks = { part = PlanPart.TypicalWeeks },
             onImport = onImport,
         )
 
-    ScreenOver(
-        isListOpen,
-        onClose = { isListOpen = false },
-        screen = {
-            PlanWeeks(core, today, onBack = { isListOpen = false }, actions)
-        },
+    val backToWeek = { part = PlanPart.Week }
+    MovingScreens(
+        part,
+        previous = PlanPart.Week.takeIf { part != it },
+        backToWeek,
+        id = { it },
+        direction = { _, to -> if (to == PlanPart.Week) -1 else 1 },
     ) {
-        // Keeps how far each week was scrolled while the list is open.
-        states.SaveableStateProvider(WEEK) {
-            Weeks(
-                core,
-                pager,
-                shownByTap,
-                today,
-                onBack,
-                onOpenList = { isListOpen = true },
-                actions,
-            )
+        when (it) {
+            // Keeps how far each week was scrolled while another part is open.
+            PlanPart.Week ->
+                states.SaveableStateProvider(it) {
+                    Weeks(
+                        core,
+                        pager,
+                        shownByTap,
+                        today,
+                        onBack,
+                        onOpenList = { part = PlanPart.AllWeeks },
+                        actions,
+                    )
+                }
+            PlanPart.AllWeeks -> PlanWeeks(core, today, backToWeek, actions)
+            PlanPart.TypicalWeeks -> TypicalWeeksScreen(core, backToWeek)
         }
     }
 
@@ -155,6 +174,7 @@ fun PlanScreen(core: Core, today: LocalDate, onBack: () -> Unit, onImport: () ->
     when (val open = sheet) {
         null -> {}
         is PlanSheet.Week -> WeekSheet(core, open.day, close)
+        is PlanSheet.Refill -> RefillDialog(core, open.day, open.typicalWeek, close)
         is PlanSheet.Workout ->
             key(open.id.orEmpty()) { WorkoutSheet(core, open.id, open.day, close) }
         is PlanSheet.Date -> key(open.id.orEmpty()) { DateSheet(core, open.id, open.day, close) }

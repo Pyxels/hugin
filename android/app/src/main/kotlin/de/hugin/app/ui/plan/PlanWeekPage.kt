@@ -19,11 +19,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.About
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MovingRows
@@ -38,6 +40,7 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
 import de.hugin.bridge.PlanDay
 import de.hugin.bridge.PlanGoal
+import de.hugin.bridge.PlanHint
 import de.hugin.bridge.PlanNumber
 import de.hugin.bridge.PlanWeekState
 import java.time.LocalDate
@@ -46,7 +49,7 @@ import java.time.LocalDate
 @Composable
 fun PlanWeekPage(core: Core, monday: LocalDate, today: LocalDate, actions: PlanActions) {
     // Composed with its cards only: an empty column would forget how far it was scrolled.
-    val week = core.query(monday) { it.planWeek(monday) }?.value ?: return
+    val week = core.query(monday, today) { it.planWeek(monday, today) }?.value ?: return
     val state = week.state
     Column(
         Modifier.fillMaxSize()
@@ -57,7 +60,10 @@ fun PlanWeekPage(core: Core, monday: LocalDate, today: LocalDate, actions: PlanA
         verticalArrangement = Arrangement.spacedBy(Space.gap),
     ) {
         when (state) {
-            is PlanWeekState.InPlan -> TargetsCard(state) { actions.onOpen(PlanSheet.Week(monday)) }
+            is PlanWeekState.InPlan ->
+                TargetsCard(state, week.canBeFilled, week.hints) {
+                    actions.onOpen(PlanSheet.Week(monday))
+                }
             is PlanWeekState.NoPlan -> NoPlanCard(actions.onAddWeek, actions.onImport)
             is PlanWeekState.BeforePlan ->
                 OutsideCard(
@@ -93,11 +99,33 @@ fun PlanWeekPage(core: Core, monday: LocalDate, today: LocalDate, actions: PlanA
         ) {
             Text(stringResource(R.string.plan_date_new))
         }
+        val filledFrom = (state as? PlanWeekState.InPlan)?.filledFrom
+        if (filledFrom != null && week.canBeFilled) {
+            OutlinedButton(
+                { actions.onOpen(PlanSheet.Refill(monday, filledFrom)) },
+                Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
+            ) {
+                Text(stringResource(R.string.plan_refill))
+            }
+        }
+        if (state !is PlanWeekState.NoPlan) {
+            OutlinedButton(
+                actions.onOpenTypicalWeeks,
+                Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
+            ) {
+                Text(stringResource(R.string.plan_typical_weeks))
+            }
+        }
     }
 }
 
 @Composable
-private fun TargetsCard(week: PlanWeekState.InPlan, onOpen: () -> Unit) {
+private fun TargetsCard(
+    week: PlanWeekState.InPlan,
+    canBeFilled: Boolean,
+    hints: List<PlanHint>,
+    onOpen: () -> Unit,
+) {
     HuginCard(onClick = onOpen) {
         val draft = week.draft
         Text(
@@ -105,9 +133,27 @@ private fun TargetsCard(week: PlanWeekState.InPlan, onOpen: () -> Unit) {
             style = MaterialTheme.typography.titleMedium,
         )
         WeekMarks(draft.isKey, draft.isLighter)
-        Goal(PlanNumber.WEEK_MINUTES, week.minutes)
+        week.filledFrom
+            ?.takeIf { canBeFilled }
+            ?.let { Caption(stringResource(R.string.plan_filled_from, it)) }
+        val untimed = week.untimed.toInt()
+        Goal(
+            PlanNumber.WEEK_MINUTES,
+            week.minutes,
+            remark =
+                if (untimed == 0) null
+                else pluralStringResource(R.plurals.plan_untimed, untimed, untimed),
+        )
         Goal(PlanNumber.WEEK_CLIMB, week.climb)
         Goal(PlanNumber.WEEK_LONGEST, week.longest)
+        if (hints.isNotEmpty()) {
+            Column(
+                Modifier.padding(top = Space.tight),
+                verticalArrangement = Arrangement.spacedBy(Space.tight),
+            ) {
+                hints.forEach { Caption(it.text()) }
+            }
+        }
         draft.note?.let { About(it) }
     }
 }
@@ -124,9 +170,12 @@ fun WeekMarks(isKey: Boolean, isLighter: Boolean) {
     }
 }
 
-/** What is planned against its target, with a bar if there is one. */
+/**
+ * What is planned against its target, with a bar if there is one, and below it what does not fit
+ * and the [remark].
+ */
 @Composable
-private fun Goal(number: PlanNumber, goal: PlanGoal) {
+private fun Goal(number: PlanNumber, goal: PlanGoal, remark: String? = null) {
     val planned = number.valueText(goal.planned)
     Column(
         Modifier.padding(top = Space.tight),
@@ -150,6 +199,8 @@ private fun Goal(number: PlanNumber, goal: PlanGoal) {
             )
         }
         goal.share?.let { ProgressBar(it) }
+        goal.off?.let { Caption(number.offText(it)) }
+        remark?.let { Caption(it) }
     }
 }
 
@@ -169,6 +220,28 @@ private fun OutsideCard(text: String, action: String, onAction: () -> Unit) {
 @Composable
 private fun DayCard(day: PlanDay, canAdd: Boolean, today: LocalDate, actions: PlanActions) {
     val name = day.day.shortWithWeekday()
+    WorkoutsCard(
+        if (day.day == today) stringResource(R.string.plan_today, name) else name,
+        stringResource(R.string.plan_workout_add, name),
+        onAdd = if (canAdd) ({ actions.onOpen(PlanSheet.Workout(null, day.day)) }) else null,
+    ) {
+        MovingRows(day.dates, { it.id }) {
+            DateRow(it.draft, today) { actions.onOpen(PlanSheet.Date(it.id, day.day)) }
+        }
+        MovingRows(day.workouts, { it.id }) {
+            WorkoutRow(it.draft) { actions.onOpen(PlanSheet.Workout(it.id, day.day)) }
+        }
+    }
+}
+
+/** A day with its [title], the button to add a workout, and the rows below. */
+@Composable
+fun WorkoutsCard(
+    title: String,
+    addLabel: String,
+    onAdd: (() -> Unit)?,
+    rows: @Composable () -> Unit,
+) {
     HuginCard(
         contentPadding =
             PaddingValues(
@@ -183,26 +256,12 @@ private fun DayCard(day: PlanDay, canAdd: Boolean, today: LocalDate, actions: Pl
                 Modifier.heightIn(min = Space.touchTarget),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    if (day.day == today) stringResource(R.string.plan_today, name) else name,
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                if (canAdd) {
-                    RoundButton(
-                        R.drawable.ic_plus,
-                        stringResource(R.string.plan_workout_add, name),
-                        { actions.onOpen(PlanSheet.Workout(null, day.day)) },
-                        color = Palette.track,
-                    )
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                onAdd?.let {
+                    RoundButton(R.drawable.ic_plus, addLabel, it, color = Palette.track)
                 }
             }
-            MovingRows(day.dates, { it.id }) {
-                DateRow(it.draft, today) { actions.onOpen(PlanSheet.Date(it.id, day.day)) }
-            }
-            MovingRows(day.workouts, { it.id }) {
-                WorkoutRow(it.draft) { actions.onOpen(PlanSheet.Workout(it.id, day.day)) }
-            }
+            rows()
         }
     }
 }

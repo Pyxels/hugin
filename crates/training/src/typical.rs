@@ -37,6 +37,11 @@ pub struct TypicalWorkout {
     pub note: Option<String>,
 }
 
+/// Whether a workout can take the longest day of the week.
+pub fn can_be_long(kind: Kind, is_hard: bool) -> bool {
+    !is_hard && matches!(kind, Kind::Run | Kind::Hike)
+}
+
 impl TypicalWorkout {
     pub(crate) fn on(&self, day: Date) -> WorkoutDraft {
         WorkoutDraft {
@@ -50,16 +55,17 @@ impl TypicalWorkout {
         }
     }
 
-    fn checked(self) -> Result<Self, TrainingError> {
+    /// Without what a rest cannot have, and without the mark of the long one on a workout that cannot
+    /// be it.
+    pub fn checked(self) -> Result<Self, TrainingError> {
         if self.kind == Kind::Race {
             return Err(TrainingError::TypicalRace);
         }
         let workout = self.on(Date::ZERO).checked()?;
-        let can_be_long = !workout.is_hard && matches!(workout.kind, Kind::Run | Kind::Hike);
         Ok(Self {
             id: self.id,
             weekday: self.weekday,
-            is_long: self.is_long && can_be_long,
+            is_long: self.is_long && can_be_long(workout.kind, workout.is_hard),
             kind: workout.kind,
             is_hard: workout.is_hard,
             minutes: workout.minutes,

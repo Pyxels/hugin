@@ -23,6 +23,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import de.hugin.app.R
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
@@ -31,13 +32,21 @@ import de.hugin.bridge.PlanDateDraft
 import de.hugin.bridge.PlanWorkoutDraft
 import java.time.LocalDate
 
-/** A planned workout. Without [onClick] the card around it is the button. */
+/**
+ * A planned workout, or one of a typical week, where one can be the long one. Without [onClick] the
+ * card around it is the button.
+ */
 @Composable
-fun WorkoutRow(workout: PlanWorkoutDraft, onClick: (() -> Unit)? = null) {
+fun WorkoutRow(
+    workout: PlanWorkoutDraft,
+    isLong: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    val long = if (isLong) listOf(stringResource(R.string.plan_long)) else listOf()
     PlanRow(
         workout.kind.icon,
         stringResource(workout.kind.label),
-        workout.details(),
+        long + workout.details(),
         workout.note,
         onClick,
     )

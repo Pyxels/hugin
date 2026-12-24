@@ -30,8 +30,8 @@ pub use number::Number;
 pub use plan::{DateDraft, DateKind, KeyDate, Kind, WeekDraft, Workout, WorkoutDraft};
 pub use refill::{Edit, OwnChanges, Saved, refill_week};
 pub use typical::{
-    TypicalWeek, TypicalWeekDraft, TypicalWorkout, delete_typical_week, save_typical_week,
-    typical_weeks,
+    TypicalWeek, TypicalWeekDraft, TypicalWorkout, can_be_long, delete_typical_week,
+    save_typical_week, typical_weeks,
 };
 pub use view::{
     Card, Day, Goal, Item, Overview, Race, Targets, WeekPage, WeekRow, WeekState, card, key_date,

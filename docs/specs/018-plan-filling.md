@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Filling plan weeks
@@ -17,6 +17,7 @@ Filling
 - The long workout takes the longest day of the week as its distance; its time grows with it.
 - Hard workouts, strength, bike and races keep their size. The hours still missing are spread over the other easy runs and hikes in proportion to their usual time, and the climbing over the easy workouts that usually have some, the long one included.
 - The distance of an easy run or hike changes with its time. Times are rounded to 5 minutes, climbing to 50 m, distances to 100 m. No workout but the long one gets less than half or more than one and a half times its usual size. What then does not fit is said in the week: "1 h 20 less than the target".
+- The week says how many workouts on foot have no time, for its hours lack them.
 
 Own changes
 - A workout that was added, changed, moved or deleted by hand in days to come is an own change. If a week with own changes is to be filled again, Hugin asks each time: keep them, and fit only the others, or fill the whole week anew. Imported workouts count as own changes.
@@ -29,9 +30,9 @@ Hints
 
 ## Acceptance
 
-- [ ] Every week of the real plan with a typical week is filled, and its sums are near the targets or say what is missing.
-- [ ] Changing a target, a typical week or a key date refits the week; own changes are kept or replaced as answered, and past days and today never change.
-- [ ] Rust tests cover spreading, rounding, limits, races, days without running, own changes and both hints.
+- [x] Every week of the real plan with a typical week is filled, and its sums are near the targets or say what is missing.
+- [x] Changing a target, a typical week or a key date refits the week; own changes are kept or replaced as answered, and past days and today never change.
+- [x] Rust tests cover spreading, rounding, limits, races, days without running, own changes and both hints.
 
 ## Out of scope
 

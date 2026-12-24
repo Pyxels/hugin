@@ -18,7 +18,8 @@ import kotlinx.coroutines.launch
 
 /**
  * A [HuginSheet] that asks before it closes while it [hasInput], and comes back when that is kept.
- * The question comes after the sheet, or it would lie behind it once both are restored.
+ * It cannot be closed while it [isBusy]. The question comes after the sheet, or it would lie behind
+ * it once both are restored.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,14 +28,22 @@ fun AskingSheet(
     onClose: () -> Unit,
     state: SheetState,
     footer: @Composable () -> Unit,
+    isBusy: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var isAsking by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // A swipe calls what the sheet was given first.
     val asks by rememberUpdatedState(hasInput)
+    val stays by rememberUpdatedState(isBusy)
     HuginSheet(
-        { if (asks) isAsking = true else onClose() },
+        {
+            when {
+                stays -> scope.launch { state.show() }
+                asks -> isAsking = true
+                else -> onClose()
+            }
+        },
         state,
         footer = footer,
         content = content,

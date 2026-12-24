@@ -20,7 +20,6 @@ import de.hugin.app.R
 import de.hugin.app.ui.asInput
 import de.hugin.app.ui.components.DecimalField
 import de.hugin.app.ui.components.Label
-import de.hugin.app.ui.components.SheetWriter
 import de.hugin.app.ui.components.StepButton
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
@@ -87,12 +86,12 @@ fun rememberPlanNumber(number: PlanNumber, start: UInt?): PlanNumberInput =
 /** The first that is typed wrong. */
 fun List<PlanNumberInput>.problem(): BridgeException? = firstNotNullOfOrNull { it.problem }
 
-/** The number to type or to step, marked when the [writer] was refused because of it. */
+/** The number to type or to step, marked when it is what the [error] is about. */
 @Composable
-fun PlanNumberField(input: PlanNumberInput, writer: SheetWriter) {
+fun PlanNumberField(input: PlanNumberInput, error: BridgeException?, onEdited: () -> Unit) {
     val label = stringResource(input.number.label)
     val wrong =
-        when (val error = writer.error) {
+        when (error) {
             is BridgeException.PlanNumberInvalid -> error.number
             is BridgeException.PlanNumberOutOfRange -> error.number
             else -> null
@@ -103,33 +102,33 @@ fun PlanNumberField(input: PlanNumberInput, writer: SheetWriter) {
             horizontalArrangement = Arrangement.spacedBy(Space.gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Step(input, writer, up = false, stringResource(R.string.step_less, label))
+            Step(input, onEdited, up = false, stringResource(R.string.step_less, label))
             DecimalField(
                 input.typed,
                 label = null,
                 stringResource(input.number.unit),
                 onChange = {
                     input.typed = it
-                    writer.error = null
+                    onEdited()
                 },
                 Modifier.weight(1f).semantics { contentDescription = label },
                 isError = wrong == input.number,
                 imeAction = ImeAction.Done,
             )
-            Step(input, writer, up = true, stringResource(R.string.step_more, label))
+            Step(input, onEdited, up = true, stringResource(R.string.step_more, label))
         }
     }
 }
 
 @Composable
-private fun Step(input: PlanNumberInput, writer: SheetWriter, up: Boolean, description: String) {
+private fun Step(input: PlanNumberInput, onEdited: () -> Unit, up: Boolean, description: String) {
     StepButton(
         if (up) R.drawable.ic_plus else R.drawable.ic_minus,
         description,
         enabled = input.next(up) != null,
         onStep = {
             input.next(up)?.let(input::set)
-            writer.error = null
+            onEdited()
         },
     )
 }

@@ -115,7 +115,7 @@ pub fn build(minutes: u32) -> WeekDraft {
 }
 
 pub fn workouts(store: &Store, day: Date) -> Vec<Workout> {
-    let days = crate::week(store, day).unwrap().days.into_iter();
+    let days = crate::week(store, day, day).unwrap().days.into_iter();
     days.flat_map(|day| day.workouts).collect()
 }
 

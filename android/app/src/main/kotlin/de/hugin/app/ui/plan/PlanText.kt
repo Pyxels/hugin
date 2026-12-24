@@ -3,6 +3,7 @@ package de.hugin.app.ui.plan
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.R
 import de.hugin.app.ui.dayAndMonth
@@ -12,6 +13,7 @@ import de.hugin.app.ui.shortWithWeekday
 import de.hugin.app.ui.withWeekday
 import de.hugin.bridge.PlanDateDraft
 import de.hugin.bridge.PlanDateKind
+import de.hugin.bridge.PlanHint
 import de.hugin.bridge.PlanNumber
 import de.hugin.bridge.PlanWorkoutDraft
 import de.hugin.bridge.PlanWorkoutKind
@@ -101,6 +103,21 @@ fun PlanNumber.valueText(value: UInt): String =
         PlanNumber.WEEK_CLIMB,
         PlanNumber.WORKOUT_CLIMB ->
             stringResource(R.string.plan_metres, showPlanNumber(this, value).short())
+    }
+
+/** How far the plan is from the target: 1 h 20 less than the target */
+@Composable
+fun PlanNumber.offText(off: Int): String =
+    if (off < 0) stringResource(R.string.plan_less_than_target, valueText((-off).toUInt()))
+    else stringResource(R.string.plan_more_than_target, valueText(off.toUInt()))
+
+@Composable
+fun PlanHint.text(): String =
+    when (this) {
+        is PlanHint.MoreMinutes -> stringResource(R.string.plan_hint_minutes, percent.toInt())
+        is PlanHint.MoreClimb -> stringResource(R.string.plan_hint_climb, percent.toInt())
+        is PlanHint.NoLighterWeek ->
+            pluralStringResource(R.plurals.plan_hint_no_lighter, weeks.toInt(), weeks.toInt())
     }
 
 /** Hard, 50 min, 8.4 km, 120 m up */
