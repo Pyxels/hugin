@@ -626,6 +626,34 @@
     <string name="coach_question_empty">Write a question first.</string>
     <string name="coach_conversation_deleted">This conversation was deleted.</string>
     <string name="coach_about_too_long">The page about you is too long. Characters allowed: %1$,d.</string>
+    <string name="coach_card_plan">Proposed for your plan</string>
+    <string name="coach_card_goal">Proposed for your calorie goal</string>
+    <string name="coach_card_new">New</string>
+    <string name="coach_card_removed">Removed</string>
+    <!-- 28 Dec to 3 Jan -->
+    <string name="coach_card_week">Week %1$s</string>
+    <!-- Before what is done and planned in a week, such as 28 Dec to 3 Jan, adds up to -->
+    <string name="coach_card_sums">Workouts on foot %1$s</string>
+    <string name="coach_card_in_typical">In the typical week %1$s</string>
+    <string name="coach_card_in_new_typical">In the new typical week %1$s</string>
+    <string name="coach_card_follows">What follows from it</string>
+    <plurals name="coach_card_more">
+        <item quantity="one">Show %1$d more change</item>
+        <item quantity="other">Show %1$d more changes</item>
+    </plurals>
+    <!-- Read aloud: 28 km instead of 24 km -->
+    <string name="coach_card_instead">%1$s instead of %2$s</string>
+    <!-- Read aloud: something that was not there before -->
+    <string name="coach_card_now">now %1$s</string>
+    <string name="coach_card_no_longer">no longer %1$s</string>
+    <string name="coach_card_accepted">Accepted.</string>
+    <string name="coach_card_stays">It cannot be taken back any more, because something it changed was changed again, is done or is over.</string>
+    <string name="coach_card_taken_back">Accepted, then taken back.</string>
+    <string name="coach_card_take_back">Take back</string>
+    <string name="coach_card_take_back_question">Take back what you accepted here? Everything it changed is then as before.</string>
+    <string name="coach_card_no_longer_fits">This no longer fits: something it would change is different by now, done or over.</string>
+    <string name="coach_card_unreadable">This version of Hugin cannot show what this card changed.</string>
+    <string name="coach_card_changed">Nothing was changed yet, because the plan or your data are different by now. This is what the card would do now.</string>
     <string name="coach_card_outdated">What this card changes is different by now. Nothing was changed.</string>
     <string name="coach_proposal_outdated">The page about you has changed, so this line no longer fits.</string>
 

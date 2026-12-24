@@ -19,7 +19,9 @@ mod tool;
 
 pub use about::{Decision, MOST_ABOUT, Proposal, about, about_length, accept, decline, set_about};
 pub use ask::{Answer, Asked, Failure, ask, first_day, look_up, prepare};
-pub use card::{Card, Change, Checked, Verdict, accept_card, card, decline_card, take_back_card};
+pub use card::{
+    Card, Change, Checked, Fit, Verdict, accept_card, card, decline_card, take_back_card,
+};
 pub use conversation::{
     Attempt, Conversation, Exchange, New, Row, State, add_cost, begin, cancel, conversation,
     conversations, delete, finish, give_up, start, to_open,

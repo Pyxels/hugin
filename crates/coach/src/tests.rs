@@ -758,6 +758,26 @@ fn a_wrong_card_is_corrected_once() {
 }
 
 #[test]
+fn only_what_the_user_saw_is_accepted() {
+    let store = store();
+    let id = ask_about(&store, None, "Less time.");
+    let asked = prepared(&store, &id, &bare(NOW));
+    answered(&store, &asked, offers("So.", &[a_card("Shorter", "week")]));
+    let card = cards(&store, &id).remove(0);
+    let now = |shown: &str, basis: &str| Checked {
+        shown: shown.to_owned(),
+        basis: basis.to_owned(),
+    };
+    let basis = card.checked.basis.clone();
+    assert_eq!(card.fit(Some(&now("6 h", &basis)), "6 h"), Fit::Yes);
+    // What follows from it is different by now.
+    assert_eq!(card.fit(Some(&now("5 h", &basis)), "6 h"), Fit::Changed);
+    // What it changes is, though it would do the same.
+    assert_eq!(card.fit(Some(&now("6 h", "other")), "6 h"), Fit::Outdated);
+    assert_eq!(card.fit(None, "6 h"), Fit::Outdated);
+}
+
+#[test]
 fn claude_learns_what_became_of_its_cards() {
     let store = store();
     let id = ask_about(&store, None, "Less time.");

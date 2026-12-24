@@ -6,7 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.ClaudeModel
+import de.hugin.bridge.Hugin
 import java.time.LocalDateTime
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -24,6 +26,9 @@ class Coach(val claude: Claude, private val core: Core) {
     private val asking = mutableStateMapOf<String, Job>()
     private val errors = mutableStateMapOf<String, Exception>()
 
+    /** By card or proposal. */
+    private val decisions = mutableMapOf<String, Decisions>()
+
     /** Whether a question is being stored. */
     var isStarting by mutableStateOf(false)
         private set
@@ -40,6 +45,13 @@ class Coach(val claude: Claude, private val core: Core) {
 
     /** Why the open question of the conversation has no answer, if that is known. */
     fun error(conversation: String): Exception? = errors[conversation]
+
+    fun decisions(id: String): Decisions = decisions.getOrPut(id) { Decisions(core, scope) }
+
+    /** The card or proposal is no longer shown. An error yet to come waits until it is again. */
+    fun left(id: String) {
+        if (decisions[id]?.isWriting == false) decisions -= id
+    }
 
     /** Stores a question and asks it. Null begins a conversation. */
     fun send(conversation: String?, text: String, isReview: Boolean) {
@@ -121,5 +133,28 @@ class Coach(val claude: Claude, private val core: Core) {
         asking.remove(conversation)?.cancel()
         errors -= conversation
         core.send { it.deleteCoachConversation(conversation) }
+    }
+}
+
+/** Writes one decision after the other in [scope], and keeps why the last one failed. */
+class Decisions(private val core: Core, private val scope: CoroutineScope) {
+    var isWriting by mutableStateOf(false)
+        private set
+
+    var error by mutableStateOf<BridgeException?>(null)
+        private set
+
+    fun decide(call: (Hugin) -> Unit) {
+        if (isWriting) return
+        isWriting = true
+        error = null
+        scope.launch {
+            try {
+                core.write(call)
+            } catch (e: BridgeException) {
+                error = e
+            }
+            isWriting = false
+        }
     }
 }

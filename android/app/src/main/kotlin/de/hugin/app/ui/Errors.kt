@@ -74,6 +74,7 @@ fun BridgeException.text(): String =
             stringResource(R.string.coach_about_too_long, high.toInt())
         is BridgeException.CoachProposalOutdated -> stringResource(R.string.coach_proposal_outdated)
         is BridgeException.CoachCardOutdated -> stringResource(R.string.coach_card_outdated)
+        is BridgeException.CoachCardChanged -> stringResource(R.string.coach_card_changed)
         is BridgeException.PlanDayOutside -> stringResource(R.string.plan_day_outside)
         is BridgeException.PlanEntryDeleted -> stringResource(R.string.plan_entry_deleted)
         is BridgeException.PlanDateNameMissing -> stringResource(R.string.plan_date_name_missing)

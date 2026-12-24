@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Changes proposed by the coach
@@ -14,11 +14,11 @@ What it can propose
 - Everything else, such as habits, it can only talk about.
 
 Cards
-- A card shows what is now and what would be, such as "Sat 8 May: 24 km, now 28 km", with the reason in one sentence. The sums of the week and the hints of 018 are shown as they would be afterwards.
+- A card shows what is now and what would be, such as "Sat 8 May: 24 km, now 28 km", with the reason in one sentence. What the coach proposes comes first. Below it is what follows, such as workouts that are filled anew, with the sums of the week and the hints of 018 as they would be afterwards. A long card opens for the rest and says how many more changes that is.
 - Accept and decline are per card. Cards that only make sense together, such as moving two workouts, are one card.
 - Hugin checks each proposal like something typed by hand. One that breaks a rule is not shown as a card; Claude is told why and can correct it once.
 - If what it changes was changed meanwhile, the card says that it no longer fits and cannot be accepted.
-- An accepted card can be taken back until what it changed is changed again. Cards of old conversations keep saying what was decided.
+- An accepted card can be taken back, after a question, until what it changed is changed again. Cards of old conversations keep saying what was decided.
 
 Afterwards
 - An accepted workout counts as changed by hand (018). Accepted targets, typical weeks and dates fill the week by the rules of 018, and adapting (020) and calories for training (021) follow as with any change.
@@ -26,10 +26,10 @@ Afterwards
 
 ## Acceptance
 
-- [ ] "I only have six hours this week" leads to cards that fit the week to it, and accepting them changes the plan as shown.
-- [ ] Accepting, declining and taking back work for each kind of change, also after the app was closed.
-- [ ] A proposal for a past day, beyond a limit, or for something changed meanwhile never changes anything.
-- [ ] Rust tests cover reading and checking each kind of proposal, the outdated ones and taking back.
+- [x] "I only have six hours this week" leads to cards that fit the week to it, and accepting them changes the plan as shown.
+- [x] Accepting, declining and taking back work for each kind of change, also after the app was closed.
+- [x] A proposal for a past day, beyond a limit, or for something changed meanwhile never changes anything.
+- [x] Rust tests cover reading and checking each kind of proposal, the outdated ones and taking back.
 
 ## Out of scope
 

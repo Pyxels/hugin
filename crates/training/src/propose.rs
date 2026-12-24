@@ -17,7 +17,9 @@ use crate::plan::{
     DateDraft, KeyDate, Plan, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
 };
 use crate::refill::{Edit, OwnChanges};
-use crate::typical::{TypicalWeek, TypicalWeekDraft, save_typical_week, typical_weeks};
+use crate::typical::{
+    TypicalWeek, TypicalWeekDraft, TypicalWorkout, save_typical_week, typical_weeks,
+};
 use crate::undo;
 use crate::wish::{Action, Item, TypicalChange, Wish, list};
 
@@ -73,8 +75,7 @@ pub struct Preview {
     /// By day. Their sizes are those the screens show.
     pub workouts: Vec<Changed<WorkoutDraft>>,
     pub dates: Vec<Changed<DateDraft>>,
-    /// The workouts have no ids.
-    pub typical_weeks: Vec<Changed<TypicalWeekDraft>>,
+    pub typical_weeks: Vec<TypicalWeekPreview>,
 }
 
 /// At least one of the two is there.
@@ -84,6 +85,15 @@ pub struct Changed<T> {
     pub after: Option<T>,
     /// Whether it was proposed itself, and does not only follow from that.
     pub is_proposed: bool,
+}
+
+/// All that changes in it was proposed itself.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TypicalWeekPreview {
+    pub name: String,
+    pub is_new: bool,
+    /// Without ids.
+    pub workouts: Vec<Changed<TypicalWorkout>>,
 }
 
 /// A week that changes, or that has other hints or workouts afterwards.
@@ -535,22 +545,46 @@ impl Known {
             let dates = known.planned.dates.iter();
             dates.map(|d| (d.id.clone(), d.draft.clone())).collect()
         };
-        let typical = |known: &Self| -> Vec<_> {
-            let weeks = known.typical.iter().map(|week| {
-                let mut draft = week.draft.clone();
-                for workout in &mut draft.workouts {
-                    workout.id = None;
-                }
-                (week.id.clone(), draft)
-            });
-            weeks.collect()
-        };
         Preview {
             weeks: self.weeks_compared(after, &workouts),
             workouts,
             dates: changed(dates(self), dates(after), proposed),
-            typical_weeks: changed(typical(self), typical(after), proposed),
+            typical_weeks: self.typical_compared(after),
         }
+    }
+
+    fn typical_compared(&self, after: &Self) -> Vec<TypicalWeekPreview> {
+        let drafts = |week: &TypicalWeek| -> Vec<_> {
+            let workouts = week.draft.workouts.iter().map(|workout| {
+                let id = workout.id.clone().unwrap_or_default();
+                (
+                    id,
+                    TypicalWorkout {
+                        id: None,
+                        ..workout.clone()
+                    },
+                )
+            });
+            workouts.collect()
+        };
+        let weeks = after.typical.iter().map(|week| {
+            let old = self.typical.iter().find(|old| old.id == week.id);
+            let workouts = changed(old.map(drafts).unwrap_or_default(), drafts(week), &[]);
+            TypicalWeekPreview {
+                name: week.draft.name.clone(),
+                is_new: old.is_none(),
+                workouts: workouts
+                    .into_iter()
+                    .map(|workout| Changed {
+                        is_proposed: true,
+                        ..workout
+                    })
+                    .collect(),
+            }
+        });
+        weeks
+            .filter(|week| week.is_new || !week.workouts.is_empty())
+            .collect()
     }
 
     fn weeks_compared(&self, after: &Self, workouts: &[Changed<WorkoutDraft>]) -> Vec<WeekPreview> {
@@ -846,6 +880,40 @@ mod tests {
             assert!(take_back(&store, 2, day(-1), &proposal.undo).unwrap());
             assert_eq!(all(&store), before, "taking back {expected}");
         }
+    }
+
+    #[test]
+    fn a_preview_pairs_the_workouts_of_a_typical_week() {
+        let store = filled();
+        let wishes = [
+            wish(
+                "typical_workout",
+                "change",
+                "Tuesday",
+                "Build",
+                &[("weekday", "Monday")],
+            ),
+            wish("typical_workout", "delete", "Saturday", "Build", &[]),
+        ];
+        let preview = tried(&store, &wishes).unwrap().preview;
+        let [week] = preview.typical_weeks.as_slice() else {
+            panic!("{:?}", preview.typical_weeks);
+        };
+        let days = week.workouts.iter().map(|workout| {
+            let day = |workout: &Option<TypicalWorkout>| workout.as_ref().map(|w| w.weekday);
+            (day(&workout.before), day(&workout.after))
+        });
+        assert_eq!(
+            (week.name.as_str(), week.is_new, days.collect::<Vec<_>>()),
+            (
+                "Build",
+                false,
+                vec![
+                    (Some(Weekday::Tuesday), Some(Weekday::Monday)),
+                    (Some(Weekday::Saturday), None),
+                ]
+            )
+        );
     }
 
     #[test]

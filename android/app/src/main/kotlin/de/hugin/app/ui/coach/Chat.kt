@@ -190,7 +190,6 @@ fun Chat(
                     }
                 } else {
                     exchanges(
-                        core,
                         coach,
                         shown.conversation,
                         isAsking,

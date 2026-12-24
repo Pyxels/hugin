@@ -206,6 +206,8 @@ pub enum BridgeError {
     CoachProposalOutdated,
     #[error("what the card changes is different now")]
     CoachCardOutdated,
+    #[error("the card would do something else by now")]
+    CoachCardChanged,
     #[error("no week of the plan has the day")]
     PlanDayOutside,
     #[error("the workout, key date or typical week was deleted")]

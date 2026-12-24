@@ -144,6 +144,27 @@ pub struct Card {
     pub verdict: Verdict,
 }
 
+/// Whether an open card can be accepted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fit {
+    Yes,
+    /// It would do something else than the user saw.
+    Changed,
+    /// What it changes is different by now, or it breaks a rule.
+    Outdated,
+}
+
+impl Card {
+    /// `now` is what it leads to by now, None if it breaks a rule. `seen` is what the user saw.
+    pub fn fit(&self, now: Option<&Checked>, seen: &str) -> Fit {
+        match now.filter(|now| now.basis == self.checked.basis) {
+            None => Fit::Outdated,
+            Some(now) if now.shown != seen => Fit::Changed,
+            Some(_) => Fit::Yes,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
     /// Not decided. Whether it still fits the caller has to check.

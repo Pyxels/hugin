@@ -209,9 +209,12 @@ private fun Targets(
             TrainingCard(core, it, today)
         }
         EditCard(stringResource(R.string.target_goal), onClick = { onOpen(Sheet.Goal) }) {
-            Text(choice.goalText(), style = MaterialTheme.typography.headlineSmall)
+            Text(
+                goalText(choice.goal, choice.weeklyPercent),
+                style = MaterialTheme.typography.headlineSmall,
+            )
             Column {
-                About(outlook.rateText())
+                About(rateText(outlook.weeklyKg))
                 Appearing(proposal != null, above = Space.tight) {
                     About(stringResource(R.string.target_rate_before_proposal))
                 }

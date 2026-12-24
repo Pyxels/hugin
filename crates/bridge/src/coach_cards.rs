@@ -2,7 +2,7 @@
 //! change leads to and make it.
 
 use hugin_checkins as checkins;
-use hugin_coach::{self as coach, Change, Checked, Verdict};
+use hugin_coach::{self as coach, Change, Checked, Fit, Verdict};
 use hugin_nutrition::aim::{self, Aim, Aimed};
 use hugin_nutrition::plan::TargetError;
 use hugin_store::{Store, StoreError};
@@ -11,9 +11,9 @@ use jiff::civil::{Date, DateTime};
 use uuid::Uuid;
 
 use crate::plan::{
-    PlanDateDraft, PlanHint, PlanTypicalWeekDraft, PlanWeekDraft, PlanWorkoutDraft, edit,
+    PlanDateDraft, PlanHint, PlanTypicalWorkout, PlanWeekDraft, PlanWorkoutDraft, edit,
 };
-use crate::plan_adapting::of_body;
+use crate::plan_adapting::{follow, of_body};
 use crate::target::{TargetGoal, TargetLimit, goal};
 use crate::{BridgeError, Hugin, now};
 
@@ -63,6 +63,8 @@ pub enum CoachChange {
         /// Why `after` has other kcal than the goal asks for.
         limit: Option<TargetLimit>,
     },
+    /// Decided in another version of Hugin, which showed it in a way this one does not know.
+    Unreadable,
 }
 
 /// Here and below None before is something new, and None afterwards something deleted.
@@ -99,11 +101,18 @@ pub struct CoachDateChange {
     pub after: Option<PlanDateDraft>,
 }
 
-/// The workouts have no ids.
 #[derive(uniffi::Record)]
 pub struct CoachTypicalWeekChange {
-    pub before: Option<PlanTypicalWeekDraft>,
-    pub after: Option<PlanTypicalWeekDraft>,
+    pub name: String,
+    pub is_new: bool,
+    /// Those that change, without ids.
+    pub workouts: Vec<CoachTypicalWorkoutChange>,
+}
+
+#[derive(uniffi::Record)]
+pub struct CoachTypicalWorkoutChange {
+    pub before: Option<PlanTypicalWorkout>,
+    pub after: Option<PlanTypicalWorkout>,
 }
 
 #[derive(uniffi::Record)]
@@ -120,8 +129,8 @@ pub struct CoachGoal {
 #[uniffi::export]
 impl Hugin {
     /// Makes the changes of an open card. `seen` is that of the card the user looked at: if it would
-    /// do anything else by now, nothing is changed and the error is `CoachCardOutdated`. Does nothing
-    /// once the card is decided.
+    /// do anything else by now, nothing is changed and the error is `CoachCardChanged`, or
+    /// `CoachCardOutdated` if it no longer fits at all. Does nothing once the card is decided.
     pub fn accept_coach_card(
         &self,
         id: String,
@@ -134,13 +143,16 @@ impl Hugin {
         let Some(card) = open_card(&store, &id)? else {
             return Ok(());
         };
-        let made = make(&store, today, &card.changes)?;
-        let (checked, undo) = made.map_err(|_| BridgeError::CoachCardOutdated)?;
-        if checked.basis != card.checked.basis || checked.shown != seen {
-            return Err(BridgeError::CoachCardOutdated);
+        let made = make(&store, today, &card.changes)?.ok();
+        match card.fit(made.as_ref().map(|(checked, _)| checked), &seen) {
+            Fit::Yes => {}
+            Fit::Changed => return Err(BridgeError::CoachCardChanged),
+            Fit::Outdated => return Err(BridgeError::CoachCardOutdated),
         }
-        coach::accept_card(&store, crate::now(), &id, &checked.shown, &undo)?;
-        Ok(tx.commit().map_err(StoreError::from)?)
+        let undo = made.map(|(_, undo)| undo).unwrap_or_default();
+        coach::accept_card(&store, crate::now(), &id, &seen, &undo)?;
+        tx.commit().map_err(StoreError::from)?;
+        follow(&store, today)
     }
 
     pub fn decline_coach_card(&self, id: String) -> Result<(), BridgeError> {
@@ -169,7 +181,8 @@ impl Hugin {
             return Err(BridgeError::CoachCardOutdated);
         }
         coach::take_back_card(&store, at, &id)?;
-        Ok(tx.commit().map_err(StoreError::from)?)
+        tx.commit().map_err(StoreError::from)?;
+        follow(&store, today)
     }
 }
 
@@ -275,7 +288,7 @@ pub(crate) fn outdated(
 /// What an open card leads to by now. None if it no longer fits.
 fn fitting(store: &Store, today: Date, card: &coach::Card) -> Result<Option<Checked>, BridgeError> {
     let checked = check(store, today, &card.changes)?.ok();
-    Ok(checked.filter(|checked| checked.basis == card.checked.basis))
+    Ok(checked.filter(|checked| card.fit(Some(checked), &checked.shown) == Fit::Yes))
 }
 
 pub(crate) fn card(
@@ -309,7 +322,7 @@ pub(crate) fn card(
     Ok(CoachCard {
         id: card.id,
         reason: card.reason,
-        change: change.ok_or(BridgeError::DataDamaged)?,
+        change: change.unwrap_or(CoachChange::Unreadable),
         state,
         seen: shown,
     })
@@ -333,9 +346,17 @@ impl From<training::Preview> for CoachChange {
             after: date.after.map(Into::into),
         });
         let typical = preview.typical_weeks.into_iter();
-        let typical = typical.map(|week| CoachTypicalWeekChange {
-            before: week.before.map(Into::into),
-            after: week.after.map(Into::into),
+        let typical = typical.map(|week| {
+            let workouts = week.workouts.into_iter();
+            let workouts = workouts.map(|workout| CoachTypicalWorkoutChange {
+                before: workout.before.map(Into::into),
+                after: workout.after.map(Into::into),
+            });
+            CoachTypicalWeekChange {
+                name: week.name,
+                is_new: week.is_new,
+                workouts: workouts.collect(),
+            }
         });
         Self::Plan {
             weeks: weeks.collect(),

@@ -30,7 +30,7 @@ val TargetGoal.label: Int
         }
 
 @Composable
-fun TargetChoice.goalText(): String =
+fun goalText(goal: TargetGoal, weeklyPercent: Double): String =
     when (goal) {
         TargetGoal.LOSE -> stringResource(R.string.target_goal_lose, weeklyPercent.short())
         TargetGoal.HOLD -> stringResource(R.string.target_goal_hold)
@@ -39,7 +39,7 @@ fun TargetChoice.goalText(): String =
 
 /** What the scale will say, also when a limit keeps it from the goal. */
 @Composable
-fun TargetOutlook.rateText(): String {
+fun rateText(weeklyKg: Double): String {
     val text =
         when {
             weeklyKg < 0 -> R.string.target_rate_less

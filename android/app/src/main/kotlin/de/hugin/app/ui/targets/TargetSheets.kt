@@ -118,7 +118,7 @@ fun GoalSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () ->
                 stringResource(R.string.food_kcal, outlook.kcal.toDouble()),
                 style = MaterialTheme.typography.headlineSmall,
             )
-            About(outlook.rateText())
+            About(rateText(outlook.weeklyKg))
             outlook.limit?.let { About(stringResource(it.text)) }
         },
     )
