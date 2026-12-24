@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,6 +78,12 @@ import java.time.LocalDate
 /** The foods found by [text]. */
 private class Results(val text: String, val foods: List<FoundFood>)
 
+/** In the order of [ids]; what is not among them joins at the end, so no food moves once shown. */
+private fun List<FoundFood>.inOrder(ids: MutableList<String>): List<FoundFood> {
+    ids += map { it.id } - ids.toSet()
+    return sortedBy { ids.indexOf(it.id) }
+}
+
 /**
  * Lists what [search] finds on the phone, then at Open Food Facts. A food opens with [onOpen]; Plus
  * is only there with [onAdd].
@@ -108,6 +115,8 @@ fun FoodSearch(
             // The results of another text start at the top.
             val list =
                 rememberSaveable(results.text, saver = LazyListState.Saver) { LazyListState() }
+            val order = rememberSaveable(results.text) { ArrayList<String>() }
+            val foods = remember(results) { results.foods.inOrder(order) }
             LazyColumn(
                 state = list,
                 contentPadding =
@@ -120,7 +129,7 @@ fun FoodSearch(
                 item { Ways(ways) }
                 val isSearch = results.text.isNotBlank()
                 item {
-                    if (results.foods.isEmpty()) {
+                    if (foods.isEmpty()) {
                         NoFoods(
                             stringResource(
                                 if (isSearch) R.string.food_none_found
@@ -135,10 +144,10 @@ fun FoodSearch(
                         )
                     }
                 }
-                itemsIndexed(results.foods, key = { _, food -> food.id }) { index, food ->
+                itemsIndexed(foods, key = { _, food -> food.id }) { index, food ->
                     FoodRow(
                         food,
-                        isLast = index == results.foods.lastIndex,
+                        isLast = index == foods.lastIndex,
                         onAdd = onAdd?.let { { it(food) } },
                         onClick = { onOpen(food) },
                         Modifier.movingRow(this),

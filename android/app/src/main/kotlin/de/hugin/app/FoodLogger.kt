@@ -13,7 +13,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Long enough for a double tap, and for the list to settle after the food moved in it. */
+/** Long enough for a double tap. */
 private val SettleTime = 600.milliseconds
 
 /** What the Add food screen says about the last log. */
