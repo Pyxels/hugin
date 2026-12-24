@@ -76,6 +76,8 @@ class MainActivity : ComponentActivity() {
             } catch (_: DateTimeParseException) {
                 return
             }
+        // Tomorrow is left, for the clock may have been set back since.
+        if (day !in EARLIEST..LocalDate.now().plusDays(1)) return
         intent.getStringExtra(HABIT_ID)?.let { habitToOpen = HabitOnDay(it, day) }
         val checkIn = intent.getStringExtra(CHECK_IN)
         CheckInPart.entries
@@ -87,6 +89,7 @@ class MainActivity : ComponentActivity() {
         private const val HABIT_ID = "habit_id"
         private const val CHECK_IN = "check_in"
         private const val DAY = "day"
+        private val EARLIEST = LocalDate.of(2000, 1, 1)
 
         /** Opens the sheet of a habit over whatever is shown. */
         fun openHabit(context: Context, id: String, day: LocalDate): Intent =
