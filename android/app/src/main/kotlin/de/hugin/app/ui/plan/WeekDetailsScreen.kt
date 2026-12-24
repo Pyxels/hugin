@@ -111,11 +111,12 @@ fun WeekDetailsScreen(
         )
         lastChange?.let {
             LineButton(
-                stringResource(R.string.plan_undo_last),
-                { actions.changes.undoLast(it) },
+                it.name?.let { name -> stringResource(R.string.plan_undo_named, name) }
+                    ?: stringResource(R.string.plan_undo_last),
+                { actions.changes.undoLast(it.id) },
                 // The next tap would undo the one before it.
                 Modifier.fillMaxWidth()
-                    .ignoringTapsAfter(it to actions.changes.isWriting, SETTLE_MILLIS),
+                    .ignoringTapsAfter(it.id to actions.changes.isWriting, SETTLE_MILLIS),
                 enabled = !actions.changes.isWriting,
             )
         }
@@ -285,7 +286,7 @@ private fun MissedCard(week: PlanTrainingWeek, actions: TrainingActions) {
                 end = {
                     if (index == 0 && week.moves.isNotEmpty()) {
                         LineButton(
-                            stringResource(R.string.undo),
+                            stringResource(R.string.plan_undo_move),
                             {
                                 actions.changes.act(PlanDayAction.STOP_MAKING_UP, missed.workout)
                             },

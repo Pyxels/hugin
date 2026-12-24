@@ -181,6 +181,7 @@ fun ProposedScreen(proposed: ProposedChange, changes: PlanChanges, today: LocalD
                 {
                     changes.save(
                         proposed.change,
+                        proposed.name,
                         proposed.preview,
                         onError = { error = it },
                         onDone = {

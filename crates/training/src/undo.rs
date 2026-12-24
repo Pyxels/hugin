@@ -55,6 +55,9 @@ pub(crate) struct Undo {
     /// What was chosen for the changed workouts before.
     #[serde(default)]
     choices: Vec<ChosenRow>,
+    /// What the change was, in the words of the app. Old ones do not say.
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -168,6 +171,7 @@ impl Rows {
             adapted,
             done,
             choices,
+            name: None,
         })
     }
 }
@@ -178,6 +182,11 @@ impl Undo {
         let is_empty = self.changed.is_empty() && self.adapted.is_empty();
         (!is_empty).then(|| serde_json::to_value(self).unwrap_or_default().to_string())
     }
+}
+
+/// The name of the change that `undo` takes back.
+pub(crate) fn name(undo: &str) -> Option<String> {
+    serde_json::from_str::<Undo>(undo).ok()?.name
 }
 
 /// Puts the rows back, if nothing of them has changed since, or got done or over. To be undone if it

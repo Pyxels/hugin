@@ -62,6 +62,9 @@ fun ResizeScreen(
                 PlanWeekSize.BIG -> R.string.plan_big_week
             }
         )
+    val goal = preview?.weeks?.find { it.monday == monday }?.after?.draft?.minutes
+    val name =
+        listOfNotNull(title, goal?.let { PlanNumber.WEEK_MINUTES.valueText(it) }).joinToString()
     PlanPage(
         title,
         actions.onBack,
@@ -75,6 +78,7 @@ fun ResizeScreen(
                     preview?.let {
                         actions.changes.save(
                             change,
+                            name,
                             it,
                             onError = { e -> error = e },
                             onDone = { actions.onShowDay(dayToShow(monday, today)) },
@@ -86,7 +90,6 @@ fun ResizeScreen(
         },
     ) {
         if (preview == null) return@PlanPage
-        val goal = preview.weeks.find { it.monday == monday }?.after?.draft?.minutes
         HuginCard {
             if (preview.pictures.isEmpty()) NoneText(stringResource(R.string.plan_nothing_changes))
             else {

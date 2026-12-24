@@ -941,7 +941,7 @@ mod tests {
                 Some(StatusAction::FillUsualWeek)
             );
             let fill = crate::Change::FillWeek(MONDAY);
-            crate::make_change(&filled, &edit(MONDAY), Condition::default(), fill).unwrap();
+            crate::make_change(&filled, &edit(MONDAY), Condition::default(), fill, "it").unwrap();
             assert_ne!(crate::fixture::minutes(&filled, MONDAY), []);
         }
         let run = WorkoutDraft {
@@ -997,7 +997,7 @@ mod tests {
         let use_usual = Some(StatusAction::FillUsualWeek);
         assert_eq!([action(0), action(7)], [use_usual.clone(), use_usual]);
         let fill = crate::Change::FillWeek(MONDAY);
-        crate::make_change(&store, &edit(today), Condition::default(), fill).unwrap();
+        crate::make_change(&store, &edit(today), Condition::default(), fill, "it").unwrap();
         let week = crate::fixture::workouts(&store, MONDAY);
         let kept = week.iter().find(|w| w.id == own).unwrap();
         assert_eq!(kept.draft.note.as_deref(), Some("Moving house"));
@@ -1103,7 +1103,7 @@ mod tests {
         assert_eq!(longest(), Some(hard.clone()));
         let skip = |id| {
             let skip = crate::Change::SkipWorkout(id);
-            crate::make_change(&store, &edit(MONDAY), Condition::default(), skip).unwrap();
+            crate::make_change(&store, &edit(MONDAY), Condition::default(), skip, "it").unwrap();
         };
         skip(hard);
         assert_eq!(longest(), Some(strength.clone()));
@@ -1167,7 +1167,7 @@ mod tests {
         assert_eq!(objections(&strength)[4], (None, 1, false));
         // What is skipped is not in the way.
         let skip = crate::Change::SkipWorkout(ride);
-        crate::make_change(&store, &edit(day(1)), Condition::default(), skip).unwrap();
+        crate::make_change(&store, &edit(day(1)), Condition::default(), skip, "it").unwrap();
         assert_eq!(objections(&hard)[..2], [(None, 2, true), (None, 1, false)]);
         publish(&store, &done(1, day(1), "running", 50, 8000));
         assert_eq!(objections(&hard), []);

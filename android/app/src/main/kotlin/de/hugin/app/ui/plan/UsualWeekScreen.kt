@@ -188,7 +188,7 @@ private fun Form(
     val title =
         if (isUsual) stringResource(R.string.plan_your_usual_week)
         else startName.ifEmpty { stringResource(R.string.plan_other_week_new) }
-    val saved = stringResource(R.string.plan_saved)
+    val saved = stringResource(R.string.plan_week_saved)
     val changeTitle =
         stringResource(
             if (isFirst) R.string.plan_set_up

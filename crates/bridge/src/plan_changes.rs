@@ -197,6 +197,13 @@ pub struct PlanTypicalWorkoutChange {
     pub after: Option<PlanTypicalWorkout>,
 }
 
+#[derive(uniffi::Record)]
+pub struct PlanLastChange {
+    pub id: String,
+    /// What it was. None for one of an old version.
+    pub name: Option<String>,
+}
+
 #[uniffi::export]
 impl Hugin {
     /// What a change would lead to. Nothing is changed.
@@ -211,15 +218,16 @@ impl Hugin {
         Ok(preview.into())
     }
 
-    /// Makes a change. Returns the id for `undo_plan_change`, None if nothing is another by it.
+    /// Makes a change, which `last_plan_change` calls `name`. Returns the id for `undo_plan_change`, None if nothing is another by it.
     pub fn change_plan(
         &self,
         change: PlanChange,
+        name: String,
         today: Date,
     ) -> Result<Option<String>, BridgeError> {
         let store = self.store();
         let last = of_body(checkins::last_condition(&store, today)?);
-        let id = training::make_change(&store, &edit(today), last, change.into())?;
+        let id = training::make_change(&store, &edit(today), last, change.into(), &name)?;
         follow(&store, today)?;
         Ok(id)
     }
@@ -232,9 +240,10 @@ impl Hugin {
         Ok(is_undone)
     }
 
-    /// The id of the last change, if it can still be undone, also after a restart.
-    pub fn last_plan_change(&self, today: Date) -> Result<Option<String>, BridgeError> {
-        Ok(training::last_change(&*self.adapted(today)?, today)?)
+    /// The last change, if it can still be undone, also after a restart.
+    pub fn last_plan_change(&self, today: Date) -> Result<Option<PlanLastChange>, BridgeError> {
+        let last = training::last_change(&*self.adapted(today)?, today)?;
+        Ok(last.map(|training::LastChange { id, name }| PlanLastChange { id, name }))
     }
 }
 

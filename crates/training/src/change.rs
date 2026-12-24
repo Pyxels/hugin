@@ -18,7 +18,7 @@ use crate::propose::take_back;
 use crate::refill::{Edit, replace_own};
 use crate::resize::{WeekSize, resized};
 use crate::typical::{TypicalWeekDraft, delete_typical_week, save_typical_week, set_usual_week};
-use crate::undo;
+use crate::undo::{self, Undo};
 
 /// An `id` of None is something new. Days name their week.
 #[derive(Debug, Clone, PartialEq)]
@@ -87,16 +87,19 @@ pub fn try_change(
     Ok(carry_out(store, edit, last, change)?.0)
 }
 
-/// Makes a change. Returns the id for [`undo_change`], None if nothing is another by it.
+/// Makes a change, which [`last_change`] calls `name`. Returns the id for [`undo_change`], None if
+/// nothing is another by it.
 pub fn make_change(
     store: &Store,
     edit: &Edit,
     last: Condition,
     change: Change,
+    name: &str,
 ) -> Result<Option<String>, TrainingError> {
     let tx = store.transaction()?;
-    let (_, undo) = carry_out(store, edit, last, change)?;
-    let id = undo.map(|undo| {
+    let (_, mut undo) = carry_out(store, edit, last, change)?;
+    undo.name = Some(name.to_owned());
+    let id = undo.json().map(|undo| {
         let id = (edit.new_id)().to_string();
         tx.execute(
             "INSERT INTO plan_change (id, undo) VALUES (?1, ?2)",
@@ -119,7 +122,7 @@ fn carry_out(
     edit: &Edit,
     last: Condition,
     change: Change,
-) -> Result<(Preview, Option<String>), TrainingError> {
+) -> Result<(Preview, Undo), TrainingError> {
     let new = |id: Option<String>| id.unwrap_or_else(|| (edit.new_id)().to_string());
     // Something new has its id from now on.
     let change = match change {
@@ -135,10 +138,9 @@ fn carry_out(
         other => other,
     };
     let proposed: Vec<_> = change.id().map(str::to_owned).into_iter().collect();
-    let (preview, undo) = compared(store, edit.today, last, &proposed, || {
+    compared(store, edit.today, last, &proposed, || {
         make(store, edit, change)
-    })?;
-    Ok((preview, undo.json()))
+    })
 }
 
 impl Change {
@@ -228,8 +230,15 @@ pub fn undo_change(store: &Store, now: i64, today: Date, id: &str) -> Result<boo
     Ok(is_possible)
 }
 
-/// The id of the last change, if it can be taken back.
-pub fn last_change(store: &Store, today: Date) -> Result<Option<String>, TrainingError> {
+#[derive(Debug, Clone, PartialEq)]
+pub struct LastChange {
+    pub id: String,
+    /// What it was. None for one of an old version.
+    pub name: Option<String>,
+}
+
+/// The last change, if it can be taken back.
+pub fn last_change(store: &Store, today: Date) -> Result<Option<LastChange>, TrainingError> {
     let _undone = store.transaction()?;
     let last: Option<String> =
         store
@@ -237,7 +246,8 @@ pub fn last_change(store: &Store, today: Date) -> Result<Option<String>, Trainin
             .query_row("SELECT max(id) FROM plan_change", (), |row| row.get(0))?;
     let Some(id) = last else { return Ok(None) };
     let undo = undo_of(store.conn(), &id)?.unwrap_or_default();
-    Ok(undo::restore(store, 0, today, &undo)?.then_some(id))
+    let name = undo::name(&undo);
+    Ok(undo::restore(store, 0, today, &undo)?.then_some(LastChange { id, name }))
 }
 
 fn undo_of(conn: &Connection, id: &str) -> rusqlite::Result<Option<String>> {
@@ -283,6 +293,10 @@ mod tests {
         on_day.remove(0)
     }
 
+    fn last_id(store: &Store, today: Date) -> Option<String> {
+        last_change(store, today).unwrap().map(|last| last.id)
+    }
+
     fn columns(store: &Store, day: Date, today: Date) -> Vec<crate::Column> {
         let moment = crate::Moment {
             now: today.at(8, 0, 0, 0),
@@ -311,7 +325,7 @@ mod tests {
         let before = all();
         let preview = try_change(store, &edit(today), LAST, change.clone()).unwrap();
         assert_eq!(all(), before, "trying {change:?}");
-        let id = make_change(store, &edit(today), LAST, change.clone()).unwrap();
+        let id = make_change(store, &edit(today), LAST, change.clone(), "it").unwrap();
         for picture in &preview.pictures {
             let shown = columns(store, picture.monday, today);
             assert_eq!(picture.after.len(), 7);
@@ -323,7 +337,7 @@ mod tests {
                 assert_eq!(sizes(after), sizes(&shown), "{change:?}");
             }
         }
-        assert_eq!(last_change(store, today).unwrap(), id);
+        assert_eq!(last_id(store, today), id);
         assert!(undo_change(store, 2, today, &id.unwrap()).unwrap());
         assert_eq!(all(), before, "taking back {change:?}");
         preview.changed_days
@@ -418,7 +432,7 @@ mod tests {
             minutes: Some(120),
         };
         let before = both(&store);
-        make_change(&store, &edit(today), LAST, less).unwrap();
+        make_change(&store, &edit(today), LAST, less, "it").unwrap();
         let after = both(&store);
         // Tuesday and today, and the next week.
         assert_eq!(after[..2], before[..2]);
@@ -446,7 +460,7 @@ mod tests {
             id: on(&store, day(1)).id,
             correction: Correction::Mark,
         };
-        let id = make_change(&store, &edit(day(3)), LAST, mark)
+        let id = make_change(&store, &edit(day(3)), LAST, mark, "it")
             .unwrap()
             .unwrap();
         assert!(matches!(outcome(), Outcome::Done { .. }));
@@ -460,7 +474,7 @@ mod tests {
         let store = filled();
         let today = day(-1);
         let make = |change| {
-            make_change(&store, &edit(today), LAST, change)
+            make_change(&store, &edit(today), LAST, change, "it")
                 .unwrap()
                 .unwrap()
         };
@@ -498,16 +512,16 @@ mod tests {
         for change in [Change::MakeEasier, Change::SkipWorkout] {
             let store = filled();
             let id = on(&store, day(2)).id;
-            let undo = make_change(&store, &edit(day(2)), LAST, change(id))
+            let undo = make_change(&store, &edit(day(2)), LAST, change(id), "it")
                 .unwrap()
                 .unwrap();
             assert!(!undo_change(&store, 2, day(3), &undo).unwrap());
-            assert_eq!(last_change(&store, day(3)).unwrap(), None);
-            assert_eq!(last_change(&store, day(2)).unwrap(), Some(undo.clone()));
+            assert_eq!(last_id(&store, day(3)), None);
+            assert_eq!(last_id(&store, day(2)), Some(undo.clone()));
         }
         let store = filled();
         let eased = Change::MakeEasier(on(&store, day(2)).id);
-        let undo = make_change(&store, &edit(day(2)), LAST, eased)
+        let undo = make_change(&store, &edit(day(2)), LAST, eased, "it")
             .unwrap()
             .unwrap();
         publish(&store, &done(1, day(2), "running", 60, 9000));
@@ -515,7 +529,7 @@ mod tests {
         // A run in spite of the skip then counts for it.
         let store = filled();
         let hard = on(&store, day(2)).id;
-        let undo = make_change(&store, &edit(day(2)), LAST, Change::SkipWorkout(hard))
+        let undo = make_change(&store, &edit(day(2)), LAST, Change::SkipWorkout(hard), "it")
             .unwrap()
             .unwrap();
         publish(&store, &done(1, day(2), "running", 60, 9000));
@@ -550,7 +564,7 @@ mod tests {
             id: on(&store, day(1)).id,
             correction: Correction::Mark,
         };
-        let id = make_change(&store, &edit(day(2)), LAST, mark)
+        let id = make_change(&store, &edit(day(2)), LAST, mark, "it")
             .unwrap()
             .unwrap();
         assert_eq!(friday(), Some(60));
@@ -564,7 +578,7 @@ mod tests {
         let mut usual = crate::typical_weeks(&store).unwrap().remove(0);
         let today = day(-1);
         let delete = Change::DeleteTypicalWeek(usual.id);
-        let deleted = make_change(&store, &edit(today), LAST, delete)
+        let deleted = make_change(&store, &edit(today), LAST, delete, "it")
             .unwrap()
             .unwrap();
         usual
@@ -576,7 +590,7 @@ mod tests {
             id: None,
             draft: usual.draft,
         };
-        make_change(&store, &edit(today), LAST, new).unwrap();
+        make_change(&store, &edit(today), LAST, new, "it").unwrap();
         assert!(!undo_change(&store, 2, today, &deleted).unwrap());
     }
 
@@ -584,11 +598,11 @@ mod tests {
     fn a_change_can_be_undone_until_what_it_touched_changes_again() {
         let store = filled();
         let today = day(-1);
-        let make = |change| make_change(&store, &edit(today), LAST, change).unwrap();
+        let make = |change| make_change(&store, &edit(today), LAST, change, "it").unwrap();
         let easy = on(&store, day(1)).id;
         let first = make(Change::MakeEasier(easy.clone())).unwrap();
         let elsewhere = make(Change::SkipWorkout(on(&store, day(9)).id)).unwrap();
-        assert_eq!(last_change(&store, today).unwrap(), Some(elsewhere.clone()));
+        assert_eq!(last_id(&store, today), Some(elsewhere.clone()));
         assert!(undo_change(&store, 2, today, &first).unwrap());
         let first = make(Change::MakeEasier(easy.clone())).unwrap();
         let second = make(Change::MakeEasier(easy.clone())).unwrap();

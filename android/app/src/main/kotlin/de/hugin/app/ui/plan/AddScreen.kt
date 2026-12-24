@@ -249,7 +249,11 @@ private fun WorkoutForm(
     var isPicking by rememberSaveable { mutableStateOf(false) }
     val draft = input.draft(day)
     val isSameKind = draft.kind == start.kind && draft.isHard == start.isHard
-    val saved = stringResource(R.string.plan_made_saved, if (isSameKind) name else draft.title())
+    val saved =
+        stringResource(
+            if (id == null) R.string.plan_made_added else R.string.plan_made_saved,
+            if (isSameKind) name else draft.title(),
+        )
     val deleted = stringResource(R.string.plan_made_deleted, name)
     PlanForm(
         title,
@@ -351,7 +355,7 @@ private fun PlanForm(
                         error = problem()
                         if (error != null) return@MainButton
                         val onError = { e: BridgeException -> error = e }
-                        if (isShown) changes.make(change, message, onError, done)
+                        if (isShown) changes.make(change, message, onError, onDone = done)
                         else changes.propose(change, title, message, onError, onDone = done)
                     },
                     Modifier.weight(1f),
@@ -369,7 +373,7 @@ private fun PlanForm(
         DeleteDialog(
             delete.question,
             onDelete = {
-                changes.make(delete.change, delete.message, { error = it }, done)
+                changes.make(delete.change, delete.message, { error = it }, onDone = done)
             },
             onClose = { isDeleting = false },
         )
@@ -441,7 +445,11 @@ private fun DateForm(
         hasInput = draft != start || numbers.problem() != null,
         problem = { numbers.problem() },
         change,
-        message = stringResource(R.string.plan_made_saved, name),
+        message =
+            stringResource(
+                if (id == null) R.string.plan_made_added else R.string.plan_made_saved,
+                draft.name,
+            ),
         day = firstDay,
         actions,
         tab,
@@ -639,7 +647,7 @@ private fun WeekNoteForm(
         // Another week would come into the plan by it.
         problem = { if (old == null) BridgeException.PlanDayOutside() else null },
         change = PlanChange.SaveWeek(monday, (old ?: EmptyWeek).copy(note = note.ifEmpty { null })),
-        message = stringResource(R.string.plan_saved),
+        message = stringResource(R.string.plan_note_saved),
         day = dayToShow(monday, today),
         actions,
         tab,

@@ -44,7 +44,7 @@ pub use actual::{
 };
 pub use adapt::{Adapting, Amount, Condition, HoldBack, MadeUp, Missed, Share, Signal, adapt};
 pub use burn::publish_burn;
-pub use change::{Change, last_change, make_change, try_change, undo_change};
+pub use change::{Change, LastChange, last_change, make_change, try_change, undo_change};
 pub use column::{Column, ColumnPart, PartState, typical_columns};
 pub use edit::replace;
 pub use file::{FileError, PlanFile, Problem, read};

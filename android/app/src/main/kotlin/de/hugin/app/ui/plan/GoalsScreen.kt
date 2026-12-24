@@ -103,7 +103,7 @@ private fun GoalsForm(
     val hasInput = draft != start || numbers.problem() != null
     val back = askingBack(hasInput, actions.onBack)
     val title = stringResource(R.string.plan_goals)
-    val saved = stringResource(R.string.plan_saved)
+    val saved = stringResource(R.string.plan_goals_saved)
     val done = { actions.onShowDay(dayToShow(monday, today)) }
     PlanPage(
         title,

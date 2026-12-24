@@ -36,6 +36,8 @@ class PlanTypicalChange(val before: PlanTypicalWeekDraft, val after: PlanTypical
 class ProposedChange(
     val change: PlanChange,
     val title: String,
+    /** What was done once it is made. */
+    val name: String,
     val preview: PlanPreview,
     /** The usual week, when it is that what changes. */
     val typical: PlanTypicalChange?,
@@ -56,15 +58,16 @@ class PlanChanges(
     var isWriting by mutableStateOf(false)
         private set
 
-    /** Makes it at once. The [message] says what is different now. */
+    /** Makes it at once. The [message] says what is different now, and [name] what was done. */
     fun make(
         change: PlanChange,
         message: String,
         onError: (BridgeException) -> Unit = core::fail,
+        name: String = message,
         onDone: () -> Unit = {},
     ) =
         whileWriting(onError) {
-            val undo = core.write { it.changePlan(change, LocalDate.now()) }
+            val undo = core.write { it.changePlan(change, name, LocalDate.now()) }
             coroutineContext.ensureActive()
             onDone()
             undo?.let { offer(it, message) }
@@ -118,22 +121,23 @@ class PlanChanges(
             val preview = core.read { it.tryPlanChange(change, LocalDate.now()) }
             coroutineContext.ensureActive()
             if (preview.changedDays > 1u || about != null) {
-                proposed = ProposedChange(change, title, preview, typical, about, onDone)
+                proposed = ProposedChange(change, title, message, preview, typical, about, onDone)
                 return@whileWriting
             }
-            val undo = core.write { it.changePlan(change, LocalDate.now()) }
+            val undo = core.write { it.changePlan(change, message, LocalDate.now()) }
             coroutineContext.ensureActive()
             onDone()
             undo?.let { offer(it, message) }
         }
 
-    /** Makes the change of a [preview] that was shown. */
+    /** Makes the change of a [preview] that was shown, which [name] says in a few words. */
     fun save(
         change: PlanChange,
+        name: String,
         preview: PlanPreview,
         onError: (BridgeException) -> Unit,
         onDone: () -> Unit,
-    ) = make(change, texts.summary(preview, LocalDate.now()), onError, onDone)
+    ) = make(change, texts.summary(preview, LocalDate.now()), onError, name, onDone)
 
     /** Offers what was changed last again, also after a restart. */
     fun undoLast(id: String) = whileWriting(core::fail) { undo(id) }

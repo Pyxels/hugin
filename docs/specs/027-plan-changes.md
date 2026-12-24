@@ -32,7 +32,7 @@ Changing a workout, today or later
 
 Before and after
 - A change of more than one day can be tried first: the days before and after, how many change, and the sums.
-- Every change is one step with one Undo, however many days it touched, until something it touched is changed again, done or over. The last 20 are kept. The Undo of moved time stops catching up until Sunday.
+- Every change is one step with one Undo, however many days it touched, until something it touched is changed again, done or over. The last 20 are kept, and the last one is offered by its name, such as "Undo: Spring Run added". The Undo of moved time stops catching up until Sunday.
 
 Status
 - One per week, the first that applies, or that the workouts have no time yet: pain or a red or amber signal, until "Keep"; load above 1.5; waiting for the watch, for today from 18:00 on; no workouts, or no goal; more than a tenth short of the goal, because of what was missed or without that; on track. A past week says whether it was within that tenth. Each has one sentence, one reason and at most one action.
