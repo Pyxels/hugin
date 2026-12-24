@@ -50,9 +50,10 @@ fun HabitKind.amountText(amount: UInt): String? =
             else stringResource(R.string.habit_amount_of, duration(amount), duration(minutes))
     }
 
-/** The amount, or the schedule where that says more; from Garmin it says so. */
+/** Skipped, the amount, or the schedule where that says more; from Garmin it says so. */
 @Composable
 fun HabitRow.stateText(): String {
+    if (skipped) return stringResource(R.string.habit_state_skipped)
     val garmin = origin as? HabitOrigin.Garmin
     val shown = amount
     if (garmin == null) return shown?.run { kind.amountText(amount) } ?: schedule.text()

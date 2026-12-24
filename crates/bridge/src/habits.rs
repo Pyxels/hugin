@@ -37,6 +37,7 @@ pub struct HabitRow {
     pub name: String,
     pub icon: HabitIcon,
     pub done: bool,
+    pub skipped: bool,
     pub schedule: HabitSchedule,
     /// Shown in place of the schedule.
     pub amount: Option<HabitAmount>,
@@ -500,6 +501,7 @@ fn row(row: habits::Row, is_today: bool) -> HabitRow {
         name: row.name,
         icon: row.icon.into(),
         done: row.done,
+        skipped: row.skipped,
         schedule: row.schedule.into(),
         amount: row.amount.map(|a| HabitAmount {
             amount: a.amount,

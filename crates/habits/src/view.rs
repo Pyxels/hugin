@@ -40,6 +40,7 @@ pub struct Row {
     pub name: String,
     pub icon: Icon,
     pub done: bool,
+    pub skipped: bool,
     pub schedule: Schedule,
     /// Counted and timed habits, where it says more than the schedule.
     pub amount: Option<Amount>,
@@ -190,8 +191,7 @@ pub fn detail(store: &Store, id: &str, day: Date) -> Result<Option<Detail>, Habi
             amount: habit.amount(day),
             number: rule.amount_number(),
             done: habit.is_done(day),
-            // A timer can make a skipped day done, and takes the skip back when it is logged.
-            skipped: habit.skips.contains(&day) && !habit.is_done(day),
+            skipped: habit.is_skipped(day),
             origin: habit.origin(day),
             can_be_timed: rule.can_be_timed(),
             share: share(habit.amount(day), rule.kind.target()),
@@ -283,6 +283,7 @@ fn row(habit: &Habit, day: Date, today: Date) -> Row {
         name: habit.name.clone(),
         icon: habit.icon,
         done,
+        skipped: habit.is_skipped(day),
         schedule: rule.schedule,
         amount: shows_amount.then(|| Amount {
             amount,

@@ -49,6 +49,11 @@ impl Habit {
         self.done.contains(&day)
     }
 
+    /// A timer can make a skipped day done, and takes the skip back when it is logged.
+    pub fn is_skipped(&self, day: Date) -> bool {
+        self.skips.contains(&day) && !self.is_done(day)
+    }
+
     /// What fills `day` unless it is entered by hand.
     pub fn source(&self, day: Date) -> Option<&Source> {
         let rule = self.rule(day);
