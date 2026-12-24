@@ -47,6 +47,7 @@ import de.hugin.bridge.PlanWeekDraft
 import de.hugin.bridge.PlanWeekState
 import de.hugin.bridge.PlanWorkoutDraft
 import de.hugin.bridge.PlanWorkoutKind
+import de.hugin.bridge.PlanWorkoutLinks
 import de.hugin.bridge.movePlanDate
 import java.time.LocalDate
 
@@ -55,7 +56,7 @@ import java.time.LocalDate
  * that is gone closes it.
  */
 @Composable
-private fun <T : Any> Loaded<T?>?.start(onClose: () -> Unit): T? {
+fun <T : Any> Loaded<T?>?.start(onClose: () -> Unit): T? {
     var start by remember { mutableStateOf<T?>(null) }
     if (start == null) start = this?.value
     val isGone = this != null && start == null
@@ -180,6 +181,12 @@ private fun WeekFields(
 /** Changes, moves or deletes the workout [id], or adds one on [day]. */
 @Composable
 fun WorkoutSheet(core: Core, id: String?, day: LocalDate, onClose: () -> Unit) {
+    val loaded =
+        if (id == null) null
+        else
+            core.query(id) { hugin ->
+                hugin.planWorkout(id)?.let { it to hugin.planWorkoutLinks(id, LocalDate.now()) }
+            }
     val start =
         if (id == null) {
             PlanWorkoutDraft(
@@ -192,17 +199,19 @@ fun WorkoutSheet(core: Core, id: String?, day: LocalDate, onClose: () -> Unit) {
                 note = null,
             )
         } else {
-            core.query(id) { it.planWorkout(id) }.start(onClose) ?: return
+            loaded.start(onClose)?.first ?: return
         }
-    WorkoutFields(core, id, start, onClose)
+    WorkoutFields(core, id, start, loaded?.value?.second, onClose)
 }
 
+/** The [links] are those of the workout as it was saved. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WorkoutFields(
     core: Core,
     id: String?,
     start: PlanWorkoutDraft,
+    links: PlanWorkoutLinks?,
     onClose: () -> Unit,
 ) {
     val writer = rememberSheetWriter(core, onClose)
@@ -237,6 +246,12 @@ private fun WorkoutFields(
             )
             DayButton(day, isError = writer.error is BridgeException.PlanDayOutside) {
                 pickingDay = true
+            }
+        }
+        if (id != null && links != null && input.kind != PlanWorkoutKind.REST) {
+            DoneFields(links) { correction ->
+                writer.error = null
+                writer.write({ it.correctPlanWorkout(id, correction) }) { false }
             }
         }
         WorkoutInputs(input, writer.error, onEdited = { writer.error = null })

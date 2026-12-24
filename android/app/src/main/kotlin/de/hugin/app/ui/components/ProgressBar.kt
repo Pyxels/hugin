@@ -54,7 +54,7 @@ fun SegmentBar(done: Int, total: Int, modifier: Modifier = Modifier) {
 
 /**
  * The [parts] of a whole, always as many, over an empty track. Round at the [corner], or all the
- * way without one.
+ * way without one. A [mark] from 0 to 1 is a line across it, such as at a target.
  */
 @Composable
 fun SplitBar(
@@ -62,6 +62,7 @@ fun SplitBar(
     height: Dp,
     modifier: Modifier = Modifier,
     corner: Dp = height,
+    mark: Double? = null,
 ) {
     val shares = parts.map { (share, color) -> movingShare(share) to color }
     Canvas(modifier.fillMaxWidth().height(height)) {
@@ -76,7 +77,17 @@ fun SplitBar(
             drawPill(color, start, width, corner.toPx())
             start += width + gap
         }
+        mark?.let { drawMark(it.toFloat()) }
     }
+}
+
+/** Longer than the bar is high, and with a gap around it, to show on every colour. */
+private fun DrawScope.drawMark(share: Float) {
+    val line = ChartMark.line.toPx()
+    val gap = ChartMark.segmentGap.toPx()
+    val start = (size.width * share - line / 2).coerceIn(0f, size.width - line)
+    drawRect(Palette.surface, Offset(start - gap, 0f), Size(line + gap * 2, size.height))
+    drawRect(Palette.text, Offset(start, -gap), Size(line, size.height + gap * 2))
 }
 
 /** Below it a bar is still filling: shares do not add up to exactly one. */

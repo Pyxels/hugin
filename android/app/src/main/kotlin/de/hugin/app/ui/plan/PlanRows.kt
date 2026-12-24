@@ -29,17 +29,19 @@ import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.PlanDateDraft
+import de.hugin.bridge.PlanOutcome
 import de.hugin.bridge.PlanWorkoutDraft
 import java.time.LocalDate
 
 /**
- * A planned workout, or one of a typical week, where one can be the long one. Without [onClick] the
- * card around it is the button.
+ * A planned workout with its [outcome], or one of a typical week, where one can be the long one.
+ * Without [onClick] the card around it is the button.
  */
 @Composable
 fun WorkoutRow(
     workout: PlanWorkoutDraft,
     isLong: Boolean = false,
+    outcome: PlanOutcome? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val long = if (isLong) listOf(stringResource(R.string.plan_long)) else listOf()
@@ -49,7 +51,9 @@ fun WorkoutRow(
         long + workout.details(),
         workout.note,
         onClick,
-    )
+    ) {
+        outcome?.let { OutcomeLine(it) }
+    }
 }
 
 @Composable
@@ -58,12 +62,13 @@ fun DateRow(date: PlanDateDraft, today: LocalDate, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PlanRow(
+fun PlanRow(
     @DrawableRes icon: Int,
     title: String,
     details: List<String>,
     note: String?,
     onClick: (() -> Unit)?,
+    more: @Composable () -> Unit = {},
 ) {
     val button =
         if (onClick == null) Modifier
@@ -84,6 +89,7 @@ private fun PlanRow(
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (details.isNotEmpty()) Caption(details.joinToString(" \u00B7 "))
             note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            more()
         }
     }
 }

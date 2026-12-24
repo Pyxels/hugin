@@ -10,7 +10,8 @@ use crate::health::Sport;
 use crate::plan::PlanWorkout;
 use crate::{BridgeError, Hugin, now};
 
-/// Goes with [`crate::plan::PlanWeek`], which has the state, the hints and the key dates.
+/// Goes with [`crate::plan::PlanWeek`], which has the state, the hints and the key dates of the same
+/// days.
 #[derive(uniffi::Record)]
 pub struct PlanWeekActual {
     pub monday: Date,
@@ -45,6 +46,9 @@ pub struct PlanProgress {
     pub done_share: Option<f64>,
     /// What the bar goes on with. Both together are at most 1.
     pub planned_share: Option<f64>,
+    /// In a week with a typical week that is not over: how much more than the target both are
+    /// together, less below 0. None if it fits.
+    pub off: Option<i32>,
 }
 
 /// The shares add up to 1.
@@ -283,6 +287,7 @@ impl From<training::Progress> for PlanProgress {
             planned: progress.planned,
             done_share: progress.done_share,
             planned_share: progress.planned_share,
+            off: progress.off,
         }
     }
 }
@@ -301,13 +306,17 @@ impl From<training::DayActual> for PlanDayActual {
         let workouts = day.workouts.into_iter();
         Self {
             day: day.day,
-            workouts: workouts
-                .map(|w| PlanWorkoutActual {
-                    workout: w.workout.into(),
-                    outcome: w.outcome.map(Into::into),
-                })
-                .collect(),
+            workouts: workouts.map(Into::into).collect(),
             extra: day.extra.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<training::WorkoutActual> for PlanWorkoutActual {
+    fn from(workout: training::WorkoutActual) -> Self {
+        Self {
+            workout: workout.workout.into(),
+            outcome: workout.outcome.map(Into::into),
         }
     }
 }

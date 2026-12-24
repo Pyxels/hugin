@@ -64,6 +64,9 @@ sealed interface PlanSheet : Serializable {
 
     data class Date(val id: String?, override val day: LocalDate) : PlanSheet
 
+    /** The climbing of the activity [id] on a treadmill. */
+    data class Climb(val id: Long, override val day: LocalDate) : PlanSheet
+
     /** The question before the week is filled anew from [typicalWeek]. */
     data class Refill(override val day: LocalDate, val typicalWeek: String) : PlanSheet
 }
@@ -177,6 +180,7 @@ fun PlanScreen(core: Core, today: LocalDate, onBack: () -> Unit, onImport: () ->
         is PlanSheet.Refill -> RefillDialog(core, open.day, open.typicalWeek, close)
         is PlanSheet.Workout ->
             key(open.id.orEmpty()) { WorkoutSheet(core, open.id, open.day, close) }
+        is PlanSheet.Climb -> key(open.id) { ClimbSheet(core, open.id, close) }
         is PlanSheet.Date -> key(open.id.orEmpty()) { DateSheet(core, open.id, open.day, close) }
     }
 }

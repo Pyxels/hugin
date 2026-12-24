@@ -13,9 +13,10 @@ Workouts
 - A workout below half its planned time, or distance if it has no time, is "shorter than planned". One on a past day without an activity is "not done", but only once the watch has uploaded that day, for which it waits a week.
 - In the workout's sheet an activity can be linked or unlinked, and a workout without one can be marked as done, then with its planned values until an activity matches it. An unlinked activity never matches that workout again, another one can. What is set by hand stays, also after a sync or another plan with the workout in the same place, until it is taken back.
 - Activities without a workout show below the day as extra and count too.
+- The plan card on Health says what became of today's workouts and skips later ones that are done already.
 
 Week
-- Each target shows what is done, what is still planned and the target: hours and longest day on foot, climbing on foot and on tours. Time is moving time.
+- Each target shows what is done, what is still planned and the target: hours and longest day on foot, climbing on foot and on tours. Time is moving time. In a filled week that is not over, what done and planned together lack is said, so missed time counts as missing until it is made up.
 - The list of all weeks shows done against target for past weeks.
 
 Treadmill
@@ -32,8 +33,8 @@ Easy share
 ## Acceptance
 
 - [ ] With real data, hours, climbing, longest day and load of the last weeks match the script the plan came from.
-- [ ] Two workouts a day, a wrong match put right, no watch, no heart rate, treadmill and an activity deleted in Garmin all show something sensible.
-- [ ] Rust tests cover matching, sums, incline, the load at its limits and the easy share.
+- [x] Two workouts a day, a wrong match put right, no watch, no heart rate, treadmill and an activity deleted in Garmin all show something sensible.
+- [x] Rust tests cover matching, sums, incline, the load at its limits and the easy share.
 
 ## Out of scope
 

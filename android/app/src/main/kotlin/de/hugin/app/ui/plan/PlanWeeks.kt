@@ -3,6 +3,7 @@ package de.hugin.app.ui.plan
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,10 +27,11 @@ import de.hugin.app.query
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.NoneText
-import de.hugin.app.ui.components.ProgressBar
+import de.hugin.app.ui.components.SplitBar
 import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.movingRow
+import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.PlanItem
@@ -48,6 +50,20 @@ fun PlanWeeks(core: Core, today: LocalDate, onBack: () -> Unit, actions: PlanAct
             }
             // Composed with its rows only: the state begins at the row of this week.
             if (overview == null) return@Column
+            if (overview.items.any { it is PlanItem.Week && it.week.done != null }) {
+                FlowRow(
+                    Modifier.padding(
+                        start = Space.screen,
+                        end = Space.screen,
+                        bottom = Space.gap,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(Space.card),
+                ) {
+                    BarKey(Palette.accent, stringResource(R.string.plan_key_done))
+                    BarKey(Palette.accentSoft, stringResource(R.string.plan_key_planned))
+                    MarkKey(stringResource(R.string.plan_key_target))
+                }
+            }
             val list =
                 rememberSaveable(saver = LazyListState.Saver) {
                     LazyListState(overview.openAt?.toInt() ?: 0)
@@ -117,12 +133,25 @@ private val PlanItem.key: String
 
 @Composable
 private fun WeekCard(week: PlanWeekRow, today: LocalDate, onClick: () -> Unit) {
+    val minutes = week.minutes?.let { PlanNumber.WEEK_MINUTES.valueText(it) }
+    val target = minutes.takeIf { week.hasTarget }
+    val planned =
+        minutes?.takeIf { !week.hasTarget }?.let { stringResource(R.string.plan_planned, it) }
+    val done = week.done?.let { PlanNumber.WEEK_MINUTES.valueText(it) }
+    val size =
+        when {
+            done == null -> target ?: planned
+            target != null -> stringResource(R.string.plan_of_target, done, target)
+            else ->
+                listOfNotNull(stringResource(R.string.plan_done_amount, done), planned)
+                    .joinToString(" \u00B7 ")
+        }
     HuginCard(onClick = onClick) {
         StartAndEnd(
             end = {
-                week.minutes?.let {
+                size?.let {
                     Text(
-                        PlanNumber.WEEK_MINUTES.valueText(it),
+                        it,
                         Modifier.padding(start = Space.gap),
                         style = MaterialTheme.typography.labelLarge,
                     )
@@ -142,7 +171,17 @@ private fun WeekCard(week: PlanWeekRow, today: LocalDate, onClick: () -> Unit) {
             }
             week.phase?.let { Caption(it) }
         }
-        if (week.minutes != null) ProgressBar(week.share)
+        if (size != null) {
+            // Of a week that is over the target is only a mark: nothing is planned any more.
+            SplitBar(
+                listOf(
+                    (week.doneShare ?: 0.0) to Palette.accent,
+                    (if (done == null) week.share else 0.0) to Palette.accentSoft,
+                ),
+                ChartMark.bar,
+                mark = week.share.takeIf { done != null && target != null },
+            )
+        }
         WeekMarks(week.isKey, week.isLighter)
     }
 }

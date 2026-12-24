@@ -203,6 +203,8 @@ pub enum BridgeError {
     /// metres of climbing.
     #[error("the number is over {high}")]
     PlanNumberOutOfRange { number: PlanNumber, high: u32 },
+    #[error("the incline is over {high} %")]
+    PlanInclineOutOfRange { high: u32 },
     /// `place` names where in the file, such as "line 12" or "workouts 4, day".
     #[error("the plan file is wrong at {place}")]
     PlanFileInvalid {

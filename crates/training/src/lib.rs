@@ -43,8 +43,8 @@ pub use typical::{
     save_typical_week, typical_weeks,
 };
 pub use view::{
-    Card, Day, Goal, Item, Overview, Race, Targets, WeekPage, WeekRow, WeekState, card, key_date,
-    overview, week, workout,
+    Card, Day, Item, Overview, Race, WeekPage, WeekRow, WeekState, card, key_date, overview, week,
+    workout,
 };
 
 /// Weeks are named by their Monday. A workout lies in a week of the plan, found by its day; a key
@@ -183,4 +183,6 @@ pub enum TrainingError {
     /// `high` is in the unit of [`Number::unit`].
     #[error("{number:?} is more than {high}")]
     OutOfRange { number: Number, high: u32 },
+    #[error("the incline is more than {high} %")]
+    InclineOutOfRange { high: u32 },
 }

@@ -801,7 +801,54 @@
     <string name="plan_lighter_week">Lighter week</string>
     <!-- What is planned of a target -->
     <string name="plan_of_target">%1$s of %2$s</string>
+    <string name="plan_target">Target %1$s</string>
     <string name="plan_planned">%1$s planned</string>
+    <!-- A time, climbing or distance before it: 3 h 45 done -->
+    <string name="plan_done_amount">%1$s done</string>
+    <string name="plan_not_measured">Not measured</string>
+    <string name="plan_key_done">Done</string>
+    <string name="plan_key_planned">Planned</string>
+    <string name="plan_key_target">Target</string>
+    <string name="plan_outcome_shorter">Shorter than planned</string>
+    <string name="plan_outcome_faster">Faster than planned</string>
+    <string name="plan_outcome_marked">Marked as done</string>
+    <string name="plan_outcome_not_done">Not done</string>
+    <string name="plan_outcome_waiting">Waiting for the watch</string>
+    <string name="plan_outcome_unknown">Not known whether it was done</string>
+    <!-- An activity that was not planned -->
+    <string name="plan_extra">Extra</string>
+    <string name="plan_what_was_done">What was done</string>
+    <string name="plan_linked">Linked by hand</string>
+    <string name="plan_link">Link an activity</string>
+    <string name="plan_link_other">Link another activity</string>
+    <string name="plan_link_taken">Completes another workout</string>
+    <string name="plan_unlink">Unlink</string>
+    <string name="plan_mark">Mark as done</string>
+    <string name="plan_unmark">Take the mark back</string>
+    <string name="plan_match_again">Match automatically</string>
+    <string name="plan_climb_enter">Enter climbing</string>
+    <string name="plan_climb_change">Change climbing</string>
+    <string name="plan_climb_remove">Remove</string>
+    <string name="plan_climb_remove_question">Remove the climbing you entered?</string>
+    <string name="plan_climb_metres">Metres</string>
+    <string name="plan_incline">Incline</string>
+    <string name="plan_unit_percent">%</string>
+    <!-- Climbing and the distance of a treadmill: 250 m of climbing over 5 km -->
+    <string name="plan_climb_result">%1$s of climbing over %2$s</string>
+    <string name="plan_load">Training load</string>
+    <string name="plan_load_steady">Steady</string>
+    <string name="plan_load_rising">Rising</string>
+    <string name="plan_load_too_fast">Rising too fast</string>
+    <string name="plan_load_times">%1$.2f times</string>
+    <string name="plan_load_about">The last 7 days against the weekly average of the last 28</string>
+    <string name="plan_load_warning">Training load is rising too fast</string>
+    <string name="plan_load_advice">%1$.2f times the weekly average. An easier week would help.</string>
+    <string name="plan_easy_share">Easy share</string>
+    <string name="plan_effort_easy">Easy, zones 1 and 2</string>
+    <string name="plan_effort_medium">Medium, zone 3</string>
+    <string name="plan_effort_hard">Hard, zones 4 and 5</string>
+    <string name="plan_percent">%1$.0f\u00A0%%</string>
+    <string name="plan_easy_goal">At least %1$.0f\u00A0%% of the time on foot should be easy</string>
     <string name="plan_today">Today, %1$s</string>
     <string name="plan_workout_add">Add a workout on %1$s</string>
     <string name="plan_workout">Workout</string>
@@ -830,9 +877,9 @@
     <string name="plan_long">Long workout</string>
     <string name="plan_long_about">Its distance is the longest day of the week.</string>
     <string name="plan_filled_from">Filled from %1$s</string>
-    <!-- A time or climbing before it: 1 h 20 less than the target -->
-    <string name="plan_less_than_target">%1$s less than the target</string>
-    <string name="plan_more_than_target">%1$s more than the target</string>
+    <!-- A time or climbing before it: 1 h 20 less planned than the target -->
+    <string name="plan_less_than_target">%1$s less planned than the target</string>
+    <string name="plan_more_than_target">%1$s more planned than the target</string>
     <!-- Workouts on foot, below their hours -->
     <plurals name="plan_untimed">
         <item quantity="one">%1$d without a time</item>
@@ -872,6 +919,7 @@
     <string name="plan_hours_out_of_range">At most %1$,d h.</string>
     <string name="plan_minutes_out_of_range">At most %1$,d min.</string>
     <string name="plan_distance_out_of_range">At most %1$,d km.</string>
+    <string name="plan_incline_out_of_range">At most %1$d\u00A0%% incline.</string>
     <string name="plan_climb_out_of_range">At most %1$,d m of climbing.</string>
     <!-- The place in the file, such as "workouts 4, day", and what is wrong there. -->
     <string name="plan_file_invalid">%1$s: %2$s</string>

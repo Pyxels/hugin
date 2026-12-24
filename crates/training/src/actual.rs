@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use crate::TrainingError;
 use crate::activity::{Activity, activities, whole_minutes};
+use crate::fill::{CLIMB_STEP, MINUTES_STEP};
 use crate::load::{EasyShare, easy_share, is_mostly_above_easy};
 use crate::plan::{Kind, Plan, Workout, WorkoutDraft, monday_of, sunday_of};
 use crate::view::share;
@@ -103,6 +104,9 @@ pub struct Progress {
     pub done_share: Option<f64>,
     /// How much further what is planned leads. Both together are at most 1.
     pub planned_share: Option<f64>,
+    /// In a week with a typical week that is not over: how much more than the target both are
+    /// together, less below 0. None if it fits. Never for the longest day.
+    pub off: Option<i32>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -192,21 +196,38 @@ pub fn week_actual(store: &Store, day: Date, today: Date) -> Result<WeekActual, 
                 .map(|workout| Effort::planned(&workout.draft))
                 .collect();
             let planned = Sums::of(&ahead);
-            let add = |target, done, is_measured, planned| {
-                let known = (is_known && is_measured).then_some(done);
-                progress(target, known, planned, done + planned)
+            let can_be_off = week.typical_week.is_some() && sunday_of(monday) >= today;
+            let add = |target: Option<u32>, done: Option<u32>, planned: u32, step| {
+                let total = done.unwrap_or(0) + planned;
+                // Less than a step is only rounding.
+                let off = target.filter(|target| can_be_off && total.abs_diff(*target) >= step);
+                Progress {
+                    off: off.map(|target| total.cast_signed() - target.cast_signed()),
+                    ..progress(target, done, planned, total)
+                }
             };
             let ahead = planned.distances.iter();
             let longest = longest(ahead.map(|(day, metres)| metres + done.distance_on(*day)));
             let longest_done = self::longest(done.distances.values().copied());
             let [has_time, has_climb, has_distance] = done.is_measured;
+            let known = |done, is_measured: bool| (is_known && is_measured).then_some(done);
             Totals {
                 is_known,
-                minutes: add(week.minutes, done.minutes(), has_time, planned.minutes()),
-                climb: add(week.climb, done.climb(), has_climb, planned.climb()),
+                minutes: add(
+                    week.minutes,
+                    known(done.minutes(), has_time),
+                    planned.minutes(),
+                    MINUTES_STEP,
+                ),
+                climb: add(
+                    week.climb,
+                    known(done.climb(), has_climb),
+                    planned.climb(),
+                    CLIMB_STEP,
+                ),
                 longest: progress(
                     week.longest,
-                    (is_known && has_distance).then_some(longest_done),
+                    known(longest_done, has_distance),
                     longest,
                     longest.max(longest_done),
                 ),
@@ -593,6 +614,7 @@ fn progress(target: Option<u32>, done: Option<u32>, planned: u32, total: u32) ->
         planned_share: share_of(total)
             .zip(done_share)
             .map(|(all, done)| all - done),
+        off: None,
     }
 }
 
@@ -701,8 +723,8 @@ mod tests {
         publish, store, typical, workout, workouts,
     };
     use crate::{
-        Climb, Item, OwnChanges, Saved, WeekDraft, WeekState, overview, read, refill_week, replace,
-        save_week, save_workout, set_climb, week,
+        Climb, Item, OwnChanges, Saved, WeekDraft, overview, read, refill_week, replace, save_week,
+        save_workout, set_climb,
     };
 
     /// The week from here holds New Year.
@@ -1045,10 +1067,7 @@ mod tests {
         publish(&store, &done(1, MONDAY, "running", 40, 6000));
         save_week(&store, &before, MONDAY, build(250)).unwrap();
         assert_eq!(minutes(&store, MONDAY), usual(50));
-        let WeekState::InPlan { targets, .. } = week(&store, MONDAY, MONDAY).unwrap().state else {
-            panic!("no week");
-        };
-        assert_eq!(targets.minutes.off, None);
+        assert_eq!(minutes_off(&store, MONDAY), None);
         // Changed by hand it is still done, so nothing is asked, also not for another typical week.
         let mut draft = workouts(&store, MONDAY)[3].draft.clone();
         draft.note = Some("Done on Monday".to_owned());
@@ -1262,6 +1281,30 @@ mod tests {
         assert_eq!(planned(day(4)), 205);
         upload(&store, day(7));
         assert_eq!(planned(day(7)), 0);
+    }
+
+    fn minutes_off(store: &Store, today: Date) -> Option<i32> {
+        let totals = week_actual(store, MONDAY, today).unwrap().totals.unwrap();
+        totals.minutes.off
+    }
+
+    #[test]
+    fn what_is_missing_is_what_done_and_planned_lack_together() {
+        let store = store();
+        add_build_week(&store);
+        save_week(&store, &edit(day(-1)), MONDAY, build(260)).unwrap();
+        // Tuesday's 40 minutes are planned until they are known to be missed.
+        assert_eq!(minutes_off(&store, day(2)), None);
+        upload(&store, day(2));
+        assert_eq!(minutes_off(&store, day(2)), Some(-40));
+        // An extra run makes up for some of it.
+        publish(&store, &done(1, MONDAY, "running", 25, 4000));
+        assert_eq!(minutes_off(&store, day(2)), Some(-15));
+        // With a late one of Tuesday it is more.
+        publish(&store, &done(2, day(1), "running", 30, 5000));
+        assert_eq!(minutes_off(&store, day(2)), Some(15));
+        // Once the week is over, nothing is planned any more.
+        assert_eq!(minutes_off(&store, day(7)), None);
     }
 
     #[test]

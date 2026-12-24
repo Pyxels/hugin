@@ -5,19 +5,19 @@ use jiff::ToSpan;
 use jiff::civil::Date;
 
 use crate::TrainingError;
-use crate::actual::Actual;
-use crate::fill::{CLIMB_STEP, MINUTES_STEP};
+use crate::actual::{Actual, Outcome, WorkoutActual};
 use crate::hint::{Hint, hints};
 use crate::load::{Growth, load};
 use crate::plan::{
-    DateKind, KeyDate, Kind, Plan, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
+    DateKind, KeyDate, Plan, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
 };
 use crate::typical::typical_weeks;
 
 #[derive(Debug, PartialEq)]
 pub struct Card {
-    /// The workouts of today, or of the next day that has any. Empty when none are left.
-    pub workouts: Vec<Workout>,
+    /// The workouts of today with what became of them, or those of the next day that has any not
+    /// done yet. Empty when none are left.
+    pub workouts: Vec<WorkoutActual>,
     /// The next race, or the one that is on.
     pub race: Option<Race>,
     /// How many times the usual load the last week had, if that is rising too fast.
@@ -48,9 +48,10 @@ pub struct WeekPage {
 pub enum WeekState {
     InPlan {
         week: WeekDraft,
-        targets: Box<Targets>,
         /// The name of the typical week it is filled from.
         filled_from: Option<String>,
+        /// How many workouts on foot say no time and have no activity, so the hours lack them.
+        untimed: u32,
     },
     /// The plan has no weeks.
     NoPlan,
@@ -64,28 +65,17 @@ pub enum WeekState {
     },
 }
 
-/// The targets of a week with what its workouts add up to.
-#[derive(Debug, PartialEq)]
-pub struct Targets {
+/// What the workouts of a week add up to against its targets.
+pub(crate) struct Targets {
     /// On foot.
     pub minutes: Goal,
     /// On foot and touring.
     pub climb: Goal,
-    /// The distance on foot of the longest day.
-    pub longest: Goal,
-    /// How many workouts on foot say no time, so the hours lack them.
-    pub untimed: u32,
 }
 
-#[derive(Debug, PartialEq)]
-pub struct Goal {
+pub(crate) struct Goal {
     pub target: Option<u32>,
     pub planned: u32,
-    /// Of the target, at most 1. None without one.
-    pub share: Option<f64>,
-    /// In a week with a typical week: how much more than the target filling could not avoid, less
-    /// below 0. None if it fits.
-    pub off: Option<i32>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -120,6 +110,7 @@ pub struct WeekRow {
     pub is_this_week: bool,
     /// On foot: the target, or what is planned without one. None if there is neither.
     pub minutes: Option<u32>,
+    pub has_target: bool,
     /// Of the week with the most, planned or done, for the bar.
     pub share: f64,
     /// What was done on foot in a week that is over. None if nothing is known of it.
@@ -138,11 +129,22 @@ pub fn card(store: &Store, today: Date) -> Result<Option<Card>, TrainingError> {
     if weeks.is_empty() && dates.is_empty() {
         return Ok(None);
     }
-    let mut ahead = workouts
-        .into_iter()
-        .filter(|w| w.draft.day >= today && w.draft.kind != Kind::Rest)
+    let actual = Actual::load(store.conn())?;
+    let completing = actual.completing(&workouts);
+    let ahead = workouts.iter().filter(|w| w.draft.day >= today);
+    let ahead = ahead.map(|workout| WorkoutActual {
+        outcome: actual.outcome(workout, &completing, today),
+        workout: workout.clone(),
+    });
+    // One of a day to come that is done already is no longer ahead, and neither is a rest.
+    let mut ahead = ahead
+        .filter(|w| match w.outcome {
+            None => false,
+            Some(Outcome::Done { .. }) => w.workout.draft.day == today,
+            Some(_) => true,
+        })
         .peekable();
-    let day = ahead.peek().map(|w| w.draft.day);
+    let day = ahead.peek().map(|w| w.workout.draft.day);
     let race = dates
         .into_iter()
         .map(|date| date.draft)
@@ -150,7 +152,9 @@ pub fn card(store: &Store, today: Date) -> Result<Option<Card>, TrainingError> {
     let load = load(store, today)?.filter(|load| load.growth == Growth::TooFast);
     Ok(Some(Card {
         too_fast: load.map(|load| load.ratio),
-        workouts: ahead.take_while(|w| Some(w.draft.day) == day).collect(),
+        workouts: ahead
+            .take_while(|w| Some(w.workout.draft.day) == day)
+            .collect(),
         race: race.map(|race| Race {
             days_left: u32::try_from((race.first_day - today).get_days()).unwrap_or_default(),
             first_day: race.first_day,
@@ -175,13 +179,12 @@ pub fn week(store: &Store, day: Date, today: Date) -> Result<WeekPage, TrainingE
     let plan = Plan::load(store.conn())?;
     let monday = monday_of(day);
     let actual = Actual::load(store.conn())?;
-    // As filling counts them.
-    let mut sized = plan.workouts.clone();
-    for workout in &mut sized {
-        if let Some(done) = actual.as_linked(workout) {
-            workout.draft = done;
-        }
-    }
+    let completing = actual.completing(&plan.workouts);
+    let untimed = plan.workouts.iter().filter(|w| {
+        let is_untimed = w.draft.kind.is_on_foot() && w.draft.minutes.is_none();
+        is_untimed && monday_of(w.draft.day) == monday && !completing.contains_key(&*w.id)
+    });
+    let untimed = untimed.count() as u32;
     let state = match (plan.weeks.first(), plan.weeks.last()) {
         (Some((first_monday, _)), _) if monday < *first_monday => WeekState::BeforePlan {
             first_monday: *first_monday,
@@ -192,9 +195,9 @@ pub fn week(store: &Store, day: Date, today: Date) -> Result<WeekPage, TrainingE
         (None, _) | (_, None) => WeekState::NoPlan,
         _ => match plan.weeks.iter().find(|(m, _)| *m == monday) {
             Some((_, week)) => WeekState::InPlan {
-                targets: Box::new(targets(&sized, monday, week)),
                 filled_from: typical_week_name(store, week)?,
                 week: week.clone(),
+                untimed,
             },
             None => WeekState::Gap,
         },
@@ -242,6 +245,7 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
                 is_key: week.is_key,
                 is_lighter: week.is_lighter,
                 is_this_week: monday == monday_of(today),
+                has_target: week.minutes.is_some(),
                 minutes: week.minutes.or((planned > 0).then_some(planned)),
                 share: 0.0,
                 done: actual.past_minutes(monday, &plan.workouts, &completing, today),
@@ -281,41 +285,16 @@ pub(crate) fn targets(workouts: &[Workout], monday: Date, week: &WeekDraft) -> T
     let planned: Vec<_> = planned
         .filter(|w| (monday..=sunday).contains(&w.day))
         .collect();
-    let goal = |target: Option<u32>, planned| Goal {
-        target,
-        planned,
-        share: target.and_then(|target| share(planned, target)),
-        off: None,
-    };
-    // Less than a step is only rounding.
-    let fitted = |target: Option<u32>, planned: u32, step: u32| Goal {
-        off: target
-            .filter(|target| week.typical_week.is_some() && planned.abs_diff(*target) >= step)
-            .map(|target| planned.cast_signed() - target.cast_signed()),
-        ..goal(target, planned)
-    };
-    let on_foot = || planned.iter().filter(|w| w.kind.is_on_foot());
-    let distance_of = |day: Date| {
-        let on_day = on_foot().filter(|w| w.day == day);
-        on_day.filter_map(|w| w.distance).sum()
-    };
     let climbing = planned.iter().filter(|w| w.kind.climbs());
     Targets {
-        minutes: fitted(
-            week.minutes,
-            minutes_on_foot(planned.iter().copied()),
-            MINUTES_STEP,
-        ),
-        climb: fitted(
-            week.climb,
-            climbing.filter_map(|w| w.climb).sum(),
-            CLIMB_STEP,
-        ),
-        longest: goal(
-            week.longest,
-            on_foot().map(|w| distance_of(w.day)).max().unwrap_or(0),
-        ),
-        untimed: on_foot().filter(|w| w.minutes.is_none()).count() as u32,
+        minutes: Goal {
+            target: week.minutes,
+            planned: minutes_on_foot(planned.iter().copied()),
+        },
+        climb: Goal {
+            target: week.climb,
+            planned: climbing.filter_map(|w| w.climb).sum(),
+        },
     }
 }
 
@@ -339,7 +318,7 @@ mod tests {
 
     use super::*;
     use crate::fixture::{add_date, add_weeks, add_workout, done, edit, publish, store, workout};
-    use crate::save_week;
+    use crate::{Correction, Kind, Progress, correct, save_week, week_actual};
 
     /// The week from here holds New Year.
     const MONDAY: Date = date(2026, 12, 28);
@@ -371,7 +350,7 @@ mod tests {
         add(1, Kind::Bike, 90, 40, 300);
         add(2, Kind::Touring, 180, 15, 900);
         add(3, Kind::Strength, 30, 0, 0);
-        // The longest day has two, after New Year.
+        // One day has two, after New Year.
         add(5, Kind::Race, 60, 10, 200);
         add(5, Kind::Hike, 60, 5, 100);
         add(6, Kind::Run, 80, 14, 0);
@@ -381,20 +360,20 @@ mod tests {
         }
 
         let page = super::week(&store, day(4), MONDAY).unwrap();
-        let WeekState::InPlan { targets, .. } = page.state else {
+        let WeekState::InPlan { untimed, .. } = page.state else {
             panic!("{:?}", page.state);
         };
-        let goal = |target, planned, share| Goal {
-            target,
-            planned,
-            share,
-            off: None,
-        };
-        assert_eq!(targets.minutes, goal(Some(400), 240, Some(0.6)));
-        assert_eq!(targets.climb, goal(Some(1000), 1250, Some(1.0)));
-        assert_eq!(targets.longest, goal(None, 15_000, None));
+        let totals = week_actual(&store, day(4), MONDAY).unwrap().totals.unwrap();
+        // Without a typical week it does not matter how far they are off.
+        let numbers = |progress: Progress| (progress.target, progress.planned, progress.off);
+        assert_eq!(numbers(totals.minutes), (Some(400), 240, None));
+        assert_eq!(numbers(totals.climb), (Some(1000), 1250, None));
         // The bike and the rest do not count.
-        assert_eq!(targets.untimed, 2);
+        assert_eq!(untimed, 2);
+        // Once done, the hike has a time.
+        publish(&store, &done(1, day(1), "hiking", 70, 5000));
+        let done_hike = super::week(&store, day(4), MONDAY).unwrap().state;
+        assert!(matches!(done_hike, WeekState::InPlan { untimed: 1, .. }));
         assert_eq!(page.monday, MONDAY);
         let can_be_filled = |today| super::week(&store, MONDAY, today).unwrap().can_be_filled;
         assert_eq!([5, 6].map(|today| can_be_filled(day(today))), [true, false]);
@@ -429,7 +408,7 @@ mod tests {
         let shown = |offset| {
             let card = card(&store, day(offset)).unwrap().unwrap();
             let workouts = card.workouts.into_iter();
-            let shown = workouts.map(|w| (w.draft.day, w.draft.kind));
+            let shown = workouts.map(|w| (w.workout.draft.day, w.workout.draft.kind));
             shown.collect::<Vec<_>>()
         };
         let both = [(day(0), Kind::Run), (day(0), Kind::Strength)];
@@ -437,6 +416,32 @@ mod tests {
         assert_eq!(shown(0), both);
         assert_eq!(shown(1), [(day(8), Kind::Bike)]);
         assert_eq!(shown(9), []);
+    }
+
+    #[test]
+    fn the_card_shows_what_is_done_only_today() {
+        let store = store();
+        add_weeks(&store, &[MONDAY]);
+        add_workout(&store, workout(day(1), Kind::Run));
+        let friday = add_workout(&store, workout(day(4), Kind::Run));
+        add_workout(&store, workout(day(5), Kind::Bike));
+        for id in [1, 2] {
+            publish(&store, &done(id, day(1), "running", 60, 0));
+        }
+        let link = Correction::Link(2);
+        correct(&store, uuid::Uuid::now_v7(), 1, &friday, link).unwrap();
+        let shown = |offset| {
+            let workouts = card(&store, day(offset)).unwrap().unwrap().workouts;
+            let shown = workouts.iter().map(|w| {
+                let is_done = matches!(w.outcome, Some(Outcome::Done { .. }));
+                (w.workout.draft.day, is_done)
+            });
+            shown.collect::<Vec<_>>()
+        };
+        assert_eq!(shown(1), [(day(1), true)]);
+        // Friday's run was done on Tuesday.
+        assert_eq!(shown(2), [(day(5), false)]);
+        assert_eq!(shown(4), [(day(4), true)]);
     }
 
     #[test]

@@ -105,7 +105,7 @@ fun PlanNumber.valueText(value: UInt): String =
             stringResource(R.string.plan_metres, showPlanNumber(this, value).short())
     }
 
-/** How far the plan is from the target: 1 h 20 less than the target */
+/** How far the plan is from the target: 1 h 20 less planned than the target */
 @Composable
 fun PlanNumber.offText(off: Int): String =
     if (off < 0) stringResource(R.string.plan_less_than_target, valueText((-off).toUInt()))
@@ -128,7 +128,13 @@ fun PlanWorkoutDraft.details(): List<String> =
             kind == PlanWorkoutKind.REST -> null
             isHard -> stringResource(R.string.plan_hard)
             else -> stringResource(R.string.plan_easy)
-        },
+        }
+    ) + sizes(minutes, distance, climb)
+
+/** 50 min, 8.4 km, 120 m up */
+@Composable
+fun sizes(minutes: UInt?, distance: UInt?, climb: UInt?): List<String> =
+    listOfNotNull(
         minutes?.let { PlanNumber.WORKOUT_MINUTES.valueText(it) },
         distance?.let { PlanNumber.WORKOUT_DISTANCE.valueText(it) },
         climb?.let { stringResource(R.string.plan_up, PlanNumber.WORKOUT_CLIMB.valueText(it)) },

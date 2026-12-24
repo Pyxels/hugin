@@ -6,13 +6,14 @@ use hugin_training::{self as training, FileError, Problem, TrainingError};
 use jiff::civil::{Date, Weekday};
 use uuid::Uuid;
 
+use crate::plan_actual::PlanWorkoutActual;
 use crate::{BridgeError, Hugin, now};
 
 #[derive(uniffi::Record)]
 pub struct PlanCard {
-    /// The workouts of today, or of the next day that has any besides rest. Empty when none are
-    /// left.
-    pub workouts: Vec<PlanWorkout>,
+    /// The workouts of today with what became of them, or those of the next day that has any not
+    /// done yet, without rests. Empty when none are left.
+    pub workouts: Vec<PlanWorkoutActual>,
     /// The next race, or the one that is on.
     pub race: Option<PlanRace>,
     /// How many times the usual load the last week had, if that is rising too fast.
@@ -43,13 +44,7 @@ pub struct PlanWeek {
 pub enum PlanWeekState {
     InPlan {
         draft: Box<PlanWeekDraft>,
-        /// On foot.
-        minutes: PlanGoal,
-        /// On foot and touring.
-        climb: PlanGoal,
-        /// The distance on foot of the longest day.
-        longest: PlanGoal,
-        /// How many workouts on foot say no time, so the hours lack them.
+        /// How many workouts on foot say no time and have no activity, so the hours lack them.
         untimed: u32,
         /// The name of the typical week it is filled from.
         filled_from: Option<String>,
@@ -82,22 +77,10 @@ pub enum PlanHint {
     },
 }
 
-/// A target with what the workouts add up to.
-#[derive(uniffi::Record)]
-pub struct PlanGoal {
-    pub target: Option<u32>,
-    pub planned: u32,
-    /// Of the target, at most 1. None without one.
-    pub share: Option<f64>,
-    /// In a week with a typical week: how much more than the target filling could not avoid, less
-    /// below 0. None if it fits, and for the longest day.
-    pub off: Option<i32>,
-}
-
+/// Its workouts are in [`crate::plan_actual::PlanDayActual`].
 #[derive(uniffi::Record)]
 pub struct PlanDay {
     pub day: Date,
-    pub workouts: Vec<PlanWorkout>,
     /// Those the day belongs to.
     pub dates: Vec<PlanDate>,
 }
@@ -138,6 +121,8 @@ pub struct PlanWeekRow {
     pub is_this_week: bool,
     /// On foot: the target, or what is planned without one. None if there is neither.
     pub minutes: Option<u32>,
+    /// Whether `minutes` is a target.
+    pub has_target: bool,
     /// The length of the bar, 0 to 1.
     pub share: f64,
     /// What was done on foot in a week that is over. None if nothing is known of it.
@@ -539,6 +524,7 @@ impl From<TrainingError> for BridgeError {
                 number: number.into(),
                 high,
             },
+            TrainingError::InclineOutOfRange { high } => Self::PlanInclineOutOfRange { high },
         }
     }
 }
@@ -622,14 +608,11 @@ impl From<training::WeekState> for PlanWeekState {
         match state {
             training::WeekState::InPlan {
                 week,
-                targets,
                 filled_from,
+                untimed,
             } => Self::InPlan {
                 draft: Box::new(week.into()),
-                minutes: targets.minutes.into(),
-                climb: targets.climb.into(),
-                longest: targets.longest.into(),
-                untimed: targets.untimed,
+                untimed,
                 filled_from,
             },
             training::WeekState::NoPlan => Self::NoPlan,
@@ -640,22 +623,10 @@ impl From<training::WeekState> for PlanWeekState {
     }
 }
 
-impl From<training::Goal> for PlanGoal {
-    fn from(goal: training::Goal) -> Self {
-        Self {
-            target: goal.target,
-            planned: goal.planned,
-            share: goal.share,
-            off: goal.off,
-        }
-    }
-}
-
 impl From<training::Day> for PlanDay {
     fn from(day: training::Day) -> Self {
         Self {
             day: day.day,
-            workouts: day.workouts.into_iter().map(Into::into).collect(),
             dates: day.dates.into_iter().map(Into::into).collect(),
         }
     }
@@ -680,6 +651,7 @@ impl From<training::WeekRow> for PlanWeekRow {
             is_lighter: week.is_lighter,
             is_this_week: week.is_this_week,
             minutes: week.minutes,
+            has_target: week.has_target,
             share: week.share,
             done: week.done,
             done_share: week.done_share,

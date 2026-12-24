@@ -28,20 +28,28 @@ import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.MovingRows
-import de.hugin.app.ui.components.ProgressBar
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SETTLE_MILLIS
+import de.hugin.app.ui.components.SplitBar
 import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.ignoringTapsAfter
+import de.hugin.app.ui.components.mondayOf
+import de.hugin.app.ui.components.weekPage
 import de.hugin.app.ui.shortWithWeekday
+import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
+import de.hugin.bridge.PlanActivity
 import de.hugin.bridge.PlanDay
-import de.hugin.bridge.PlanGoal
+import de.hugin.bridge.PlanDayActual
 import de.hugin.bridge.PlanHint
 import de.hugin.bridge.PlanNumber
+import de.hugin.bridge.PlanOutcome
+import de.hugin.bridge.PlanProgress
+import de.hugin.bridge.PlanTotals
 import de.hugin.bridge.PlanWeekState
 import java.time.LocalDate
 
@@ -49,7 +57,17 @@ import java.time.LocalDate
 @Composable
 fun PlanWeekPage(core: Core, monday: LocalDate, today: LocalDate, actions: PlanActions) {
     // Composed with its cards only: an empty column would forget how far it was scrolled.
-    val week = core.query(monday, today) { it.planWeek(monday, today) }?.value ?: return
+    val (week, actual, load) =
+        core
+            .query(monday, today) {
+                val isThisWeek = monday == mondayOf(weekPage(today))
+                Triple(
+                    it.planWeek(monday, today),
+                    it.planWeekActual(monday, today),
+                    if (isThisWeek) it.planLoad(today) else null,
+                )
+            }
+            ?.value ?: return
     val state = week.state
     Column(
         Modifier.fillMaxSize()
@@ -61,8 +79,10 @@ fun PlanWeekPage(core: Core, monday: LocalDate, today: LocalDate, actions: PlanA
     ) {
         when (state) {
             is PlanWeekState.InPlan ->
-                TargetsCard(state, week.canBeFilled, week.hints) {
-                    actions.onOpen(PlanSheet.Week(monday))
+                actual.totals?.let {
+                    TargetsCard(state, it, week.canBeFilled, week.hints) {
+                        actions.onOpen(PlanSheet.Week(monday))
+                    }
                 }
             is PlanWeekState.NoPlan -> NoPlanCard(actions.onAddWeek, actions.onImport)
             is PlanWeekState.BeforePlan ->
@@ -87,9 +107,13 @@ fun PlanWeekPage(core: Core, monday: LocalDate, today: LocalDate, actions: PlanA
                 )
         }
         val isInPlan = state is PlanWeekState.InPlan
-        week.days
-            .filter { isInPlan || it.dates.isNotEmpty() }
-            .forEach { key(it.day) { DayCard(it, isInPlan, today, actions) } }
+        load?.let { LoadCard(it) }
+        if (isInPlan) actual.easyShare?.let { EasyShareCard(it) }
+        week.days.zip(actual.days).forEach { (day, done) ->
+            if (isInPlan || day.dates.isNotEmpty()) {
+                key(day.day) { DayCard(day, done, isInPlan, today, actions) }
+            }
+        }
         OutlinedButton(
             {
                 val isThisWeek = week.days.any { it.day == today }
@@ -122,6 +146,7 @@ fun PlanWeekPage(core: Core, monday: LocalDate, today: LocalDate, actions: PlanA
 @Composable
 private fun TargetsCard(
     week: PlanWeekState.InPlan,
+    totals: PlanTotals,
     canBeFilled: Boolean,
     hints: List<PlanHint>,
     onOpen: () -> Unit,
@@ -139,13 +164,14 @@ private fun TargetsCard(
         val untimed = week.untimed.toInt()
         Goal(
             PlanNumber.WEEK_MINUTES,
-            week.minutes,
+            totals.minutes,
+            totals.isKnown,
             remark =
                 if (untimed == 0) null
                 else pluralStringResource(R.plurals.plan_untimed, untimed, untimed),
         )
-        Goal(PlanNumber.WEEK_CLIMB, week.climb)
-        Goal(PlanNumber.WEEK_LONGEST, week.longest)
+        Goal(PlanNumber.WEEK_CLIMB, totals.climb, totals.isKnown)
+        Goal(PlanNumber.WEEK_LONGEST, totals.longest, totals.isKnown)
         if (hints.isNotEmpty()) {
             Column(
                 Modifier.padding(top = Space.tight),
@@ -171,35 +197,59 @@ fun WeekMarks(isKey: Boolean, isLighter: Boolean) {
 }
 
 /**
- * What is planned against its target, with a bar if there is one, and below it what does not fit
- * and the [remark].
+ * What is done and still planned of a target, with a bar if there is one, and below it what does
+ * not fit and the [remark].
  */
 @Composable
-private fun Goal(number: PlanNumber, goal: PlanGoal, remark: String? = null) {
-    val planned = number.valueText(goal.planned)
+private fun Goal(
+    number: PlanNumber,
+    progress: PlanProgress,
+    isKnown: Boolean,
+    remark: String? = null,
+) {
     Column(
         Modifier.padding(top = Space.tight),
         verticalArrangement = Arrangement.spacedBy(Space.tight),
     ) {
         StartAndEnd(
             end = {
-                Text(
-                    goal.target?.let {
-                        stringResource(R.string.plan_of_target, planned, number.valueText(it))
-                    } ?: stringResource(R.string.plan_planned, planned),
-                    Modifier.padding(start = Space.gap),
-                    style = MaterialTheme.typography.labelLarge,
-                )
+                progress.target?.let {
+                    Text(
+                        stringResource(R.string.plan_target, number.valueText(it)),
+                        Modifier.padding(start = Space.gap),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
         ) {
-            Text(
-                stringResource(number.label),
-                color = Palette.muted,
-                style = MaterialTheme.typography.bodyMedium,
+            Label(stringResource(number.label))
+        }
+        val done = progress.doneShare
+        val planned = progress.plannedShare
+        if (done != null && planned != null) {
+            SplitBar(
+                listOf(done to Palette.accent, planned to Palette.accentSoft),
+                ChartMark.barLarge,
             )
         }
-        goal.share?.let { ProgressBar(it) }
-        goal.off?.let { Caption(number.offText(it)) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.card)) {
+            val amount = progress.done
+            when {
+                amount != null ->
+                    BarKey(
+                        Palette.accent,
+                        stringResource(R.string.plan_done_amount, number.valueText(amount)),
+                    )
+                isKnown -> Caption(stringResource(R.string.plan_not_measured))
+            }
+            if (progress.planned > 0u || !isKnown) {
+                BarKey(
+                    Palette.accentSoft,
+                    stringResource(R.string.plan_planned, number.valueText(progress.planned)),
+                )
+            }
+        }
+        progress.off?.let { Caption(number.offText(it)) }
         remark?.let { Caption(it) }
     }
 }
@@ -218,7 +268,16 @@ private fun OutsideCard(text: String, action: String, onAction: () -> Unit) {
 }
 
 @Composable
-private fun DayCard(day: PlanDay, canAdd: Boolean, today: LocalDate, actions: PlanActions) {
+private fun DayCard(
+    day: PlanDay,
+    done: PlanDayActual,
+    canAdd: Boolean,
+    today: LocalDate,
+    actions: PlanActions,
+) {
+    val climbOf = { activity: PlanActivity ->
+        actions.onOpen(PlanSheet.Climb(activity.id, activity.day))
+    }
     val name = day.day.shortWithWeekday()
     WorkoutsCard(
         if (day.day == today) stringResource(R.string.plan_today, name) else name,
@@ -228,8 +287,19 @@ private fun DayCard(day: PlanDay, canAdd: Boolean, today: LocalDate, actions: Pl
         MovingRows(day.dates, { it.id }) {
             DateRow(it.draft, today) { actions.onOpen(PlanSheet.Date(it.id, day.day)) }
         }
-        MovingRows(day.workouts, { it.id }) {
-            WorkoutRow(it.draft) { actions.onOpen(PlanSheet.Workout(it.id, day.day)) }
+        MovingRows(done.workouts, { it.workout.id }) {
+            val outcome = it.outcome
+            WorkoutRow(it.workout.draft, outcome = outcome) {
+                actions.onOpen(PlanSheet.Workout(it.workout.id, day.day))
+            }
+            (outcome as? PlanOutcome.Done)?.activity?.let { activity ->
+                ClimbButton(activity) { climbOf(activity) }
+            }
+        }
+        // Outside the plan nothing is extra.
+        MovingRows(if (canAdd) done.extra else listOf(), { it.id }) {
+            ExtraRow(it)
+            ClimbButton(it) { climbOf(it) }
         }
     }
 }

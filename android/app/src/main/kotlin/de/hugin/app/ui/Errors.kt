@@ -86,6 +86,8 @@ fun BridgeException.text(): String =
                 },
                 high.toInt(),
             )
+        is BridgeException.PlanInclineOutOfRange ->
+            stringResource(R.string.plan_incline_out_of_range, high.toInt())
         is BridgeException.PlanFileInvalid ->
             stringResource(R.string.plan_file_invalid, place, problem.text())
         is BridgeException.Store -> stringResource(R.string.write_failed, v1)

@@ -156,8 +156,7 @@ mod tests {
         add_build_week, add_date, add_typical_week, add_workout, build, edit, minutes, store,
         typical, workout, workouts,
     };
-    use crate::view::WeekState;
-    use crate::{TypicalWorkout, save_week, week};
+    use crate::{TypicalWorkout, save_week, week_actual};
 
     /// The week from here holds New Year.
     const MONDAY: Date = date(2026, 12, 28);
@@ -165,10 +164,8 @@ mod tests {
 
     /// How far the hours and the climbing are off.
     fn off(store: &Store) -> (Option<i32>, Option<i32>) {
-        match week(store, MONDAY, MONDAY).unwrap().state {
-            WeekState::InPlan { targets, .. } => (targets.minutes.off, targets.climb.off),
-            other => panic!("{other:?}"),
-        }
+        let totals = week_actual(store, MONDAY, MONDAY).unwrap().totals.unwrap();
+        (totals.minutes.off, totals.climb.off)
     }
 
     fn save(store: &Store, today: Date, draft: WeekDraft) {

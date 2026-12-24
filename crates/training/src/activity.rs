@@ -147,6 +147,9 @@ pub fn activity(store: &Store, id: i64) -> Result<Option<Activity>, TrainingErro
     Ok(all.find(|activity| activity.id == id))
 }
 
+/// In percent. The steepest treadmills reach 40.
+const MOST_INCLINE: u32 = 50;
+
 /// Enters the climbing of an activity, or removes what was entered. An incline needs a distance.
 pub fn set_climb(
     store: &Store,
@@ -169,7 +172,10 @@ pub fn set_climb(
     let not = |number| TrainingError::NotNumber { number };
     let (typed, incline) = match climb {
         Climb::Metres(climb) => (Some(climb), None),
-        Climb::Incline(percent) if percent.is_finite() && percent >= 0.0 => (None, Some(percent)),
+        Climb::Incline(percent) if percent > f64::from(MOST_INCLINE) => {
+            return Err(TrainingError::InclineOutOfRange { high: MOST_INCLINE });
+        }
+        Climb::Incline(percent) if percent >= 0.0 => (None, Some(percent)),
         Climb::Incline(_) => return Err(not(Number::WorkoutClimb)),
     };
     let climbed = match (typed, incline) {
@@ -276,6 +282,11 @@ mod tests {
         };
         assert_eq!(number(set(Climb::Incline(5.0))), Number::WorkoutDistance);
         assert_eq!(number(set(Climb::Incline(-1.0))), Number::WorkoutClimb);
+        let steep = set(Climb::Incline(50.5));
+        assert!(matches!(
+            steep,
+            Err(TrainingError::InclineOutOfRange { high: 50 })
+        ));
         assert_eq!(number(set(Climb::Incline(f64::NAN))), Number::WorkoutClimb);
         assert_eq!(number(set(Climb::Metres(50_001))), Number::WorkoutClimb);
     }
