@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Alignment.Companion.CenterVertically
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -34,6 +35,7 @@ fun <T> PillPicker(
     options: List<T>,
     selected: T,
     label: @Composable (T) -> String,
+    enabled: Boolean = true,
     onPick: (T) -> Unit,
 ) {
     val measurer = rememberTextMeasurer()
@@ -42,7 +44,7 @@ fun <T> PillPicker(
     val needed = with(LocalDensity.current) { widest.toDp() } + Space.gap * 2
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (needed * options.size > maxWidth) {
-            PillFlow(options, selected, label, onPick)
+            PillFlow(options, selected, label, onPick, enabled)
             return@BoxWithConstraints
         }
         Row(Modifier.fillMaxWidth().selectableGroup()) {
@@ -52,10 +54,10 @@ fun <T> PillPicker(
                     Modifier.weight(1f)
                         .heightIn(min = Space.touchTarget)
                         .clip(CircleShape)
-                        .selectable(isSelected, role = Role.RadioButton) { onPick(option) },
+                        .selectable(isSelected, enabled, Role.RadioButton) { onPick(option) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Pill(label(option), isSelected)
+                    Pill(label(option), isSelected, enabled)
                 }
             }
         }
@@ -69,6 +71,7 @@ fun <T> PillFlow(
     selected: T,
     label: @Composable (T) -> String,
     onPick: (T) -> Unit,
+    enabled: Boolean = true,
     more: @Composable () -> Unit = {},
 ) {
     FlowRow(Modifier.fillMaxWidth().selectableGroup(), itemVerticalAlignment = CenterVertically) {
@@ -77,13 +80,14 @@ fun <T> PillFlow(
             Box(
                 Modifier.sizeIn(Space.touchTarget, Space.touchTarget).clip(CircleShape).selectable(
                     isSelected,
-                    role = Role.RadioButton,
+                    enabled,
+                    Role.RadioButton,
                 ) {
                     onPick(option)
                 },
                 contentAlignment = Alignment.Center,
             ) {
-                Pill(label(option), isSelected)
+                Pill(label(option), isSelected, enabled)
             }
         }
         more()
@@ -91,10 +95,11 @@ fun <T> PillFlow(
 }
 
 @Composable
-private fun Pill(text: String, isSelected: Boolean) {
+private fun Pill(text: String, isSelected: Boolean, enabled: Boolean) {
     Text(
         text,
-        Modifier.background(if (isSelected) Palette.accent else Palette.surface, CircleShape)
+        Modifier.alpha(if (enabled) 1f else DISABLED_ALPHA)
+            .background(if (isSelected) Palette.accent else Palette.surface, CircleShape)
             .padding(horizontal = Space.gap, vertical = Space.tight),
         color = if (isSelected) Palette.onAccent else Palette.muted,
         style = MaterialTheme.typography.labelLarge,

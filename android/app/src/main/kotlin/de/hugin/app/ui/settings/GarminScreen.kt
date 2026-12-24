@@ -317,6 +317,8 @@ private fun GarminKeySheet(
 ) {
     var expiresOn by remember { mutableStateOf(garminKeyExpiry(KeyValidity.DAYS90, today)) }
     var pickingDay by remember { mutableStateOf(false) }
+    // The key is saved with the day it was checked with.
+    val isChecking = state == NewKey.Checking
     KeySheet(
         stringResource(R.string.garmin_key),
         stringResource(R.string.garmin_no_key_about),
@@ -327,7 +329,11 @@ private fun GarminKeySheet(
     ) {
         StartAndEnd(
             Modifier.fillMaxWidth(),
-            end = { TextButton({ pickingDay = true }) { Text(expiresOn.short()) } },
+            end = {
+                TextButton({ pickingDay = true }, enabled = !isChecking) {
+                    Text(expiresOn.short())
+                }
+            },
         ) {
             Text(
                 stringResource(R.string.garmin_key_expiry),
@@ -339,6 +345,7 @@ private fun GarminKeySheet(
             KeyValidity.entries,
             KeyValidity.entries.find { garminKeyExpiry(it, today) == expiresOn },
             { it?.label().orEmpty() },
+            enabled = !isChecking,
         ) {
             if (it != null) expiresOn = garminKeyExpiry(it, today)
         }
