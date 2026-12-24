@@ -197,6 +197,9 @@ private fun Open(
             return@HuginCard
         }
         when {
+            // The button below is the way out that the text would name.
+            error is BridgeException.ClaudeRetentionNeeded ->
+                Line(stringResource(R.string.coach_retention_needed), isError = true)
             error != null -> Line(claudeErrorText(error), isError = true)
             isAsked -> Line(stringResource(R.string.coach_interrupted), isError = true)
             else -> Line(stringResource(R.string.coach_unanswered))
@@ -249,7 +252,7 @@ private fun Proposal(coach: Coach, proposal: CoachAboutProposal) {
                 )
             CoachDecision.ACCEPTED -> Line(stringResource(R.string.coach_accepted))
             CoachDecision.DECLINED -> Line(stringResource(R.string.coach_declined))
-            CoachDecision.OUTDATED -> Line(stringResource(R.string.coach_outdated))
+            CoachDecision.OUTDATED -> Line(stringResource(R.string.coach_proposal_outdated))
         }
     }
 }

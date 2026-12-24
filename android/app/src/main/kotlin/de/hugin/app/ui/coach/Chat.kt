@@ -154,7 +154,6 @@ fun Chat(
             val shown = read?.takeIf { isChosen && it.id == id && !isGone } ?: return@Column
             // Until what became of the question was read too.
             val isAsking = isUnderWay || shown.isAsking
-            val isOwn = draft.isOwn()
             val list = rememberSaveable(id, saver = LazyListState.Saver) { LazyListState() }
             KeepBottom(list)
             LazyColumn(
@@ -173,8 +172,8 @@ fun Chat(
                             About(stringResource(R.string.coach_about))
                         }
                     }
-                    // A tap must not replace what was typed.
-                    if (!isOwn) {
+                    // One that was tapped is in the field, and none may replace what was typed.
+                    if (draft.text.isBlank()) {
                         items(shown.ready, key = { it.name }) { ready ->
                             val text = stringResource(ready.text)
                             HuginCard(
@@ -291,7 +290,7 @@ private fun Menu(actions: ChatActions, onOpenNote: () -> Unit) {
                 isOpen = false
                 actions.onOpenAbout()
             }
-            MenuItem(R.drawable.ic_send, stringResource(R.string.claude_note_title)) {
+            MenuItem(R.drawable.ic_lock, stringResource(R.string.claude_note_title)) {
                 isOpen = false
                 onOpenNote()
             }

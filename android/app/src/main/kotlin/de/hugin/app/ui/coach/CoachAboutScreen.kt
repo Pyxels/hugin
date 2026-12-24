@@ -23,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -32,7 +31,6 @@ import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.ErrorText
-import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.askingBack
 import de.hugin.app.ui.text
@@ -84,39 +82,34 @@ fun CoachAboutScreen(core: Core, onBack: () -> Unit) {
             val isTooLong = length > mostCoachAbout()
             Column(Modifier.padding(horizontal = Space.screen, vertical = Space.gap)) {
                 error?.let { ErrorText(it.text()) }
-                StartAndEnd(
-                    Modifier.fillMaxWidth(),
-                    end = {
-                        Button(
-                            {
-                                isWriting = true
-                                scope.launch {
-                                    try {
-                                        core.write { it.setCoachAbout(text) }
-                                        onBack()
-                                    } catch (e: BridgeException) {
-                                        error = e
-                                        isWriting = false
-                                    }
-                                }
-                            },
-                            Modifier.padding(start = Space.gap).heightIn(min = Space.touchTarget),
-                            enabled = isChanged && !isTooLong && !isWriting,
-                        ) {
-                            Text(stringResource(R.string.save))
+                Text(
+                    stringResource(
+                        R.string.coach_page_length,
+                        length.toInt(),
+                        mostCoachAbout().toInt(),
+                    ),
+                    color = if (isTooLong) Palette.error else Palette.muted,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Button(
+                    {
+                        isWriting = true
+                        scope.launch {
+                            try {
+                                core.write { it.setCoachAbout(text) }
+                                onBack()
+                            } catch (e: BridgeException) {
+                                error = e
+                                isWriting = false
+                            }
                         }
                     },
+                    Modifier.padding(top = Space.tight)
+                        .fillMaxWidth()
+                        .heightIn(min = Space.touchTarget),
+                    enabled = isChanged && !isTooLong && !isWriting,
                 ) {
-                    Text(
-                        stringResource(
-                            R.string.coach_page_length,
-                            length.toInt(),
-                            mostCoachAbout().toInt(),
-                        ),
-                        Modifier.align(Alignment.Start),
-                        color = if (isTooLong) Palette.error else Palette.muted,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    Text(stringResource(R.string.save))
                 }
             }
         }
