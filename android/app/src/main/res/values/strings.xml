@@ -310,6 +310,7 @@
     <string name="habits_none_due_on">Nothing due on this day</string>
     <string name="habits_future">This day is still to come, so nothing can be ticked yet.</string>
     <string name="habits_not_due">Not due</string>
+    <string name="habits_avoid">Avoid · mark it when it happens</string>
     <string name="habits_archived">Archived</string>
     <string name="habits_order">Order</string>
     <string name="habits_order_title">Order of habits</string>
@@ -347,6 +348,7 @@
     <string name="habit_percent">%1$d %%</string>
     <string name="habit_week_short">%1$d / %2$d</string>
     <string name="habit_dots">Done in the last seven days: %1$d</string>
+    <string name="habit_dots_avoid">Happened on %1$s of the last seven days</string>
     <string name="habit_streak">Streak</string>
     <string name="habit_streak_best">Best</string>
     <string name="habit_skip">Skip</string>
@@ -359,6 +361,53 @@
     <string name="habit_state_skipped">Skipped</string>
     <string name="habit_state_not_due">Not due</string>
     <string name="habit_state_future">Still to come</string>
+    <string name="habit_state_happened">Happened</string>
+    <string name="habit_state_free">Free</string>
+    <string name="habit_state_not_counted">Not counted</string>
+    <string name="avoid_mark">%1$s: it happened</string>
+    <string name="avoid_unmark">%1$s: it did not happen</string>
+    <string name="avoid_take_one">Take one from %1$s</string>
+    <plurals name="avoid_times">
+        <item quantity="one">%1$d time</item>
+        <item quantity="other">%1$d times</item>
+    </plurals>
+    <plurals name="avoid_free_days">
+        <item quantity="one">%1$d free day</item>
+        <item quantity="other">%1$d free days</item>
+    </plurals>
+    <plurals name="avoid_spare">
+        <item quantity="one">%1$s, %2$d more can go</item>
+        <item quantity="other">%1$s, %2$d more can go</item>
+    </plurals>
+    <string name="avoid_spare_none">%1$s, no more can go</string>
+    <plurals name="avoid_short">
+        <item quantity="one">%1$d of %2$d free day possible</item>
+        <item quantity="other">%1$d of %2$d free days possible</item>
+    </plurals>
+    <plurals name="avoid_short_over">
+        <item quantity="one">%1$d of %2$d free day</item>
+        <item quantity="other">%1$d of %2$d free days</item>
+    </plurals>
+    <string name="avoid_week_times">%1$d of at most %2$d</string>
+    <plurals name="avoid_days_since">
+        <item quantity="one">%1$d day since the last time</item>
+        <item quantity="other">%1$d days since the last time</item>
+    </plurals>
+    <string name="avoid_since_today">Happened today</string>
+    <plurals name="avoid_goal_free_days">
+        <item quantity="one">At least %1$d free day a week</item>
+        <item quantity="other">At least %1$d free days a week</item>
+    </plurals>
+    <plurals name="avoid_goal_at_most">
+        <item quantity="one">At most %1$d time a week</item>
+        <item quantity="other">At most %1$d times a week</item>
+    </plurals>
+    <string name="avoid_goal">Goal</string>
+    <string name="avoid_goal_pick_free_days">Free days</string>
+    <string name="avoid_goal_pick_at_most">At most</string>
+    <string name="avoid_free_days_unit">free days a week</string>
+    <string name="avoid_about">Mark it when it happens. Days without a mark are free.</string>
+    <string name="avoid_changes_from_monday">A new goal applies to this whole week. Past weeks stay as they are.</string>
     <string name="habits_week_months">%1$s to %2$s</string>
     <string name="month_previous">Previous month</string>
     <string name="month_next">Next month</string>
@@ -416,6 +465,7 @@
     <string name="habit_type_yes_no">Yes or no</string>
     <string name="habit_type_count">Counted</string>
     <string name="habit_type_timed">Timed</string>
+    <string name="habit_type_avoid">Avoid</string>
     <string name="habit_target">Target</string>
     <string name="habit_unit">Unit, such as pages</string>
     <string name="habit_schedule">Schedule</string>
@@ -778,6 +828,9 @@
     <string name="check_in_place">Where does it hurt?</string>
     <string name="check_in_weight">What do you weigh?</string>
     <string name="check_in_tags">What was part of the day?</string>
+    <string name="check_in_avoid">Did any of these happen today?</string>
+    <string name="check_in_avoid_past">Did any of these happen that day?</string>
+    <string name="check_in_avoid_none">None</string>
     <string name="check_in_note">Anything to remember?</string>
     <string name="check_in_open">Still open</string>
     <string name="check_in_result">Your morning</string>

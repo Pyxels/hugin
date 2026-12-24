@@ -6,7 +6,7 @@ use jiff::civil::{Date, Weekday};
 use crate::history::{Habit, monday, week};
 use crate::rule::Schedule;
 
-/// Weeks for a habit due n times a week, days for every other.
+/// Weeks for a habit due n times a week and for one to avoid, days for every other.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Streak {
     Days(u32),
@@ -32,6 +32,11 @@ pub enum DayState {
     Skipped,
     NotDue,
     Future,
+    /// What is to be avoided happened. Such a habit has only this, the next two, skipped and future.
+    Happened,
+    Free,
+    /// Before it was created or while it was archived.
+    NotCounted,
 }
 
 /// A day in the row of dots.
@@ -40,13 +45,18 @@ pub enum Dot {
     Done,
     /// Due and not done: missed or still open.
     Ring,
-    /// Not due or skipped.
+    /// Not due, skipped, or free of what is to be avoided.
     Track,
+    /// What is to be avoided happened.
+    Happened,
 }
 
 impl Habit {
     /// The streak up to `today` and the best one so far.
     pub fn streaks(&self, today: Date) -> Streaks {
+        if self.is_avoided() {
+            return self.avoid_streaks(today);
+        }
         let weekly = self.rule(today).schedule.is_weekly();
         let (mut run, mut best) = (0, 0);
         let mut run_is_weekly = weekly;
@@ -105,10 +115,18 @@ impl Habit {
             DayState::Future
         } else if self.is_done(day) {
             DayState::Done
+        } else if self.is_ticked(day) {
+            DayState::Happened
         } else if self.amount(day) > 0 {
             DayState::PartlyDone
         } else if self.skips.contains(&day) {
             DayState::Skipped
+        } else if self.is_avoided() {
+            if self.counts_for_goal(day) {
+                DayState::Free
+            } else {
+                DayState::NotCounted
+            }
         } else if !self.is_due(day, today) {
             DayState::NotDue
         } else if day < today && !self.is_pending(day) {
@@ -124,6 +142,8 @@ impl Habit {
         days.map(|day| {
             if self.is_done(day) {
                 Dot::Done
+            } else if self.is_ticked(day) {
+                Dot::Happened
             } else if self.is_due(day, today) {
                 Dot::Ring
             } else {
@@ -176,6 +196,7 @@ mod tests {
                 DayState::Skipped => 's',
                 DayState::NotDue => '.',
                 DayState::Future => ' ',
+                other => panic!("{other:?}"),
             };
             let days = month.unwrap().unwrap().into_iter();
             days.map(mark).take(last).collect()
@@ -187,6 +208,7 @@ mod tests {
                 Dot::Done => 'x',
                 Dot::Ring => 'o',
                 Dot::Track => '.',
+                Dot::Happened => 'h',
             };
             self.row(today, today).dots.iter().map(mark).collect()
         }
@@ -295,7 +317,11 @@ mod tests {
         // Skipping a done day clears its amount, ticking a skipped one clears the skip, an
         // amount of 0 leaves it.
         habit.skip(5);
-        let detail = |n| detail(&habit.store, &habit.id, march(n)).unwrap().unwrap();
+        let detail = |n| {
+            detail(&habit.store, &habit.id, march(n), march(n))
+                .unwrap()
+                .unwrap()
+        };
         assert_eq!((detail(5).skipped, detail(5).amount), (true, 0));
         habit.amount(5, 0).unwrap();
         assert!(detail(5).skipped);

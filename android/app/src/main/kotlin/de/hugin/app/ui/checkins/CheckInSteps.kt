@@ -58,14 +58,17 @@ import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.Label
+import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.app.ui.components.SwitchRow
 import de.hugin.app.ui.components.ignoringTapsAfter
 import de.hugin.app.ui.food.icon
 import de.hugin.app.ui.food.label
 import de.hugin.app.ui.habits.HabitCircle
+import de.hugin.app.ui.habits.Mark
 import de.hugin.app.ui.habits.TimerControls
 import de.hugin.app.ui.habits.circleInset
+import de.hugin.app.ui.habits.markSemantics
 import de.hugin.app.ui.plan.EasierDay
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.CheckInMark
@@ -79,7 +82,9 @@ import de.hugin.bridge.CheckInPain
 import de.hugin.bridge.CheckInSheet
 import de.hugin.bridge.CheckInTag
 import de.hugin.bridge.DayMark
+import de.hugin.bridge.HabitGoal
 import de.hugin.bridge.HabitRow
+import de.hugin.bridge.HabitToAvoid
 import de.hugin.bridge.Meal
 import de.hugin.bridge.PlanEasierDay
 import de.hugin.bridge.WeightForm
@@ -270,6 +275,61 @@ internal fun TagsStep(
         stringResource(R.string.check_in_next),
         { onNext(typed.takeIf { it.isNotBlank() }) },
     )
+}
+
+/** Taps mark what happened. Leaving it out leaves the day free. */
+@Composable
+internal fun AvoidStep(
+    timer: TimerControls,
+    habits: List<HabitToAvoid>,
+    day: LocalDate,
+    onNext: () -> Unit,
+) {
+    Column(
+        // On a day before its creation one goes with its mark.
+        Modifier.ignoringTapsAfter(habits.map { it.id }, SETTLE_MILLIS),
+        verticalArrangement = Arrangement.spacedBy(Space.gap),
+    ) {
+        habits.forEach { AvoidAnswer(it, timer, day) }
+        val happened = habits.any { it.state.times > 0u }
+        MainButton(
+            stringResource(if (happened) R.string.check_in_next else R.string.check_in_avoid_none),
+            onNext,
+        )
+    }
+}
+
+@Composable
+private fun AvoidAnswer(habit: HabitToAvoid, timer: TimerControls, day: LocalDate) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Space.gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f)
+                .heightIn(min = CheckInMark.answer)
+                .clip(CircleShape)
+                .background(Palette.track)
+                .clickable { timer.mark(habit.id, day, habit.state) }
+                .markSemantics(habit.name, habit.state)
+                .padding(horizontal = Space.card, vertical = Space.gap),
+            horizontalArrangement = Arrangement.spacedBy(Space.gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Mark(habit.state, enabled = true, IconSize.circle)
+            Text(habit.name, style = MaterialTheme.typography.bodyLarge)
+        }
+        if (habit.state.goal is HabitGoal.AtMost) {
+            // Also there with nothing to take: a second tap must not reach the answer.
+            RoundButton(
+                R.drawable.ic_minus,
+                stringResource(R.string.avoid_take_one, habit.name),
+                { timer.takeOne(habit.id, day) },
+                color = Palette.track,
+                enabled = habit.state.times > 0u,
+            )
+        }
+    }
 }
 
 @Composable

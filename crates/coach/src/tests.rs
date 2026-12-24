@@ -70,6 +70,7 @@ fn day(day: Date) -> Day {
         is_log_incomplete: false,
         is_fasted: false,
         habits: Vec::new(),
+        marks: Vec::new(),
     }
 }
 
@@ -87,6 +88,7 @@ fn bare(now: DateTime) -> Facts {
         load: None,
         goal: None,
         training_calories: None,
+        to_avoid: Vec::new(),
     }
 }
 
@@ -288,13 +290,30 @@ fn a_question_comes_with_the_data_and_its_sums() {
         is_done,
         times_a_week,
     };
+    let mark = |id: &str, times| Mark {
+        id: id.to_owned(),
+        name: "Snacks".to_owned(),
+        times,
+    };
+    facts.to_avoid = vec![ToAvoid {
+        name: "Snacks".to_owned(),
+        goal: AvoidGoal::FreeDays(5),
+        this_week: AvoidWeek::Free {
+            days: 1,
+            spare: Some(2),
+        },
+        streak: 3,
+        days_since: Some(2),
+    }];
     facts.past.days = vec![
         Day {
             habits: vec![habit("a", true, None), habit("b", true, Some(3))],
+            marks: vec![mark("c", 2), mark("d", 0)],
             ..kcal(date(2026, 12, 18), 2000.0, false)
         },
         Day {
             habits: vec![habit("a", false, None)],
+            marks: vec![mark("c", 0), mark("d", 1)],
             ..kcal(date(2026, 12, 19), 3000.0, false)
         },
         kcal(date(2026, 12, 20), 100.0, true),
@@ -343,7 +362,10 @@ fn a_question_comes_with_the_data_and_its_sums() {
         "- Sun 20 Dec: slept 7 h; ate 100 kcal, log incomplete",
         "ate 300 kcal so far",
         "- All of these days: slept 7 h 30 (2 nights); ate 2500 kcal (2 days); habits done: \"Read\" 1 of 2 days, \"Read\" 1 of 1 days \
-         (any 3 a week wanted)",
+         (any 3 a week wanted); habits to avoid happened: \"Snacks\" on 1 of 2 days, 2 times in all, \"Snacks\" on 1 of 2 days",
+        "- Fri 18 Dec: ate 2000 kcal; habits to avoid that happened: \"Snacks\" 2 times",
+        "# Habits to avoid\n- \"Snacks\": goal at least 5 days a week without it; this week 1 days without it up to \
+         today, 2 more days with it still fit the goal; weeks in a row that reached the goal: 3; last happened 2 days ago",
         "# Now\nMonday 21 December 2026, 09:00\n# Question\nHow was it?",
     ] {
         assert!(text.contains(part), "{part}\n\nis not in\n\n{text}");

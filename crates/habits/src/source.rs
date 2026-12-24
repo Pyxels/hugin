@@ -147,6 +147,7 @@ mod tests {
                 DayState::Skipped => 's',
                 DayState::NotDue => '.',
                 DayState::Future => ' ',
+                other => panic!("{other:?}"),
             });
             marks.take(today as usize).collect()
         }
@@ -157,7 +158,9 @@ mod tests {
         }
 
         fn on(&self, n: i32) -> (u32, Origin) {
-            let detail = detail(&self.store, &self.id, march(n)).unwrap().unwrap();
+            let detail = detail(&self.store, &self.id, march(n), march(n))
+                .unwrap()
+                .unwrap();
             (detail.amount, detail.origin)
         }
 

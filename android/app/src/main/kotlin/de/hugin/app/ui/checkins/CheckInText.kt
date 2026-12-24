@@ -55,13 +55,14 @@ val CheckInPart.question: Int
         }
 
 @StringRes
-fun CheckInStep.question(part: CheckInPart): Int =
+fun CheckInStep.question(part: CheckInPart, isToday: Boolean): Int =
     when (this) {
         CheckInStep.RATING -> part.question
         CheckInStep.PAIN -> R.string.check_in_pain
         CheckInStep.PLACE -> R.string.check_in_place
         CheckInStep.WEIGHT -> R.string.check_in_weight
         CheckInStep.TAGS -> R.string.check_in_tags
+        CheckInStep.AVOID -> if (isToday) R.string.check_in_avoid else R.string.check_in_avoid_past
         CheckInStep.NOTE -> R.string.check_in_note
         CheckInStep.OPEN -> R.string.check_in_open
         CheckInStep.RESULT -> R.string.check_in_result

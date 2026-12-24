@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 ---
 
 # Reverse habits
@@ -14,7 +14,7 @@ Habit
 
 Marking
 - With free days, a tap marks the day and another takes it back. With times, each tap adds one, and the sheet corrects the number.
-- Any day up to today can be marked, also in the calendar. A day without a mark is free. Days before the habit was created and skipped days count neither way.
+- Any day up to today can be marked, also in the calendar. A day before the habit was created lists it only when marked. A day without a mark is free. Days before the habit was created and skipped days count neither way.
 
 Week
 - Monday to Sunday. The row says what is left: "3 free days, 1 more can go" or "2 of at most 3". Once the goal can no longer be reached it says so plainly: "2 of 5 free days possible". No red, no warnings.
@@ -24,16 +24,15 @@ Streak
 - The number of weeks in a row that reached the goal. The current one counts once it is over. The row also shows the days since it last happened.
 
 Where
-- Today and the Habits screen list them in a group "Avoid" below the others, in the user's order. They never count in "2 of 4", in the ring of a day or as open, nor under "Due today".
+- Today and the Habits screen list them in a group "Avoid · mark it when it happens" below the others, in the user's order. They never count in "2 of 4", in the ring of a day or as open, nor under "Due today".
 - Seven dots and the calendar mark the days on which it happened with a mark of its own, not told by colour alone; free days stay calm. The legend explains it.
 - Evening check-in: one step "Did any of these happen today?" lists them with what is marked already; taps mark, "None" or "Next" goes on. Skipping the step leaves the day free. Without such habits the step is left out.
-- The coach (022) gets them with goal, marks and streak, named as something to avoid.
 
 ## Acceptance
 
-- [ ] Both goals can be created, marked, corrected on a past day, skipped, archived and deleted, and are in the export.
-- [ ] Today, the Habits screen, the calendar and the evening check-in always agree.
-- [ ] Rust tests cover both goals at their limit, what is left in the week, the first week, skipped days, a changed goal, the streak and the days since.
+- [x] Both goals can be created, marked, corrected on a past day, skipped, archived and deleted, and are in the export.
+- [x] Today, the Habits screen, the calendar and the evening check-in always agree.
+- [x] Rust tests cover both goals at their limit, what is left in the week, the first week, skipped days, a changed goal, the streak and the days since.
 
 ## Out of scope
 

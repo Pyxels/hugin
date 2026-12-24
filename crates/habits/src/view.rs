@@ -7,6 +7,7 @@ use jiff::ToSpan;
 use jiff::civil::Date;
 
 use crate::HabitError;
+use crate::avoid::Avoided;
 use crate::edit::Draft;
 use crate::history::{self, Habit, monday};
 use crate::rule::{Icon, Kind, Number, Schedule};
@@ -20,8 +21,15 @@ pub struct Day {
     /// Due or done.
     pub due: Vec<Row>,
     pub not_due: Vec<Row>,
+    /// Those to avoid, which are never due. Before the day it was created one is only here if it
+    /// is marked.
+    pub avoid: Vec<AvoidRow>,
+    /// Whether to say that nothing is due: not with only habits to avoid, or none at all.
+    pub none_due: bool,
     /// Archived today, whatever the day.
     pub archived: Vec<Listed>,
+    /// Whether there is any habit, archived ones too.
+    pub any: bool,
     /// Whether there is more than one in [`order`].
     pub can_order: bool,
 }
@@ -31,6 +39,9 @@ pub struct Day {
 pub struct Card {
     /// Due or done, and last one that is neither but has a timer.
     pub habits: Vec<Row>,
+    pub avoid: Vec<AvoidRow>,
+    /// As in [`Day`], and `habits` is empty.
+    pub none_due: bool,
     pub done: u32,
     /// How many are due or done.
     pub total: u32,
@@ -60,6 +71,28 @@ pub struct Row {
     /// The last seven days up to today, whatever the day of the row.
     pub dots: Vec<Dot>,
     pub progress: Progress,
+}
+
+/// A habit to avoid.
+#[derive(Debug, PartialEq)]
+pub struct AvoidRow {
+    pub id: String,
+    pub name: String,
+    pub icon: Icon,
+    pub skipped: bool,
+    pub avoided: Avoided,
+    /// The last seven days up to today, whatever the day of the row.
+    pub dots: Vec<Dot>,
+    /// Up to today.
+    pub streak: Streak,
+}
+
+/// How often a habit to avoid happened on a day that counts for its goal.
+#[derive(Debug, PartialEq)]
+pub struct Mark {
+    pub id: String,
+    pub name: String,
+    pub times: u32,
 }
 
 /// What stands next to the dots.
@@ -115,7 +148,7 @@ pub struct Detail {
     pub kind: Kind,
     pub schedule: Schedule,
     pub amount: u32,
-    /// What the amount is stepped as, None for a yes/no habit.
+    /// What the amount is stepped as, None where a day has one or none.
     pub number: Option<Number>,
     pub done: bool,
     pub skipped: bool,
@@ -124,6 +157,8 @@ pub struct Detail {
     pub can_be_timed: bool,
     /// How far the amount is, up to 1.
     pub share: f64,
+    /// None for a habit to do.
+    pub avoided: Option<Avoided>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -143,16 +178,27 @@ pub fn day(store: &Store, day: Date, today: Date) -> Result<Day, HabitError> {
     let (archived, active) = habits
         .iter()
         .partition::<Vec<_>, _>(|h| h.rule(today).archived);
-    let (due, not_due) = habits
+    let (avoid, to_do) = habits
         .iter()
         .filter(|h| !h.rule(day).archived)
+        .partition::<Vec<_>, _>(|h| h.is_avoided());
+    let (due, not_due) = to_do
+        .into_iter()
         .partition::<Vec<_>, _>(|h| counts(h, day, today));
+    let only_avoid = due.is_empty() && not_due.is_empty() && !avoid.is_empty();
     let rows = |habits: Vec<&Habit>| habits.into_iter().map(|h| row(h, day, today)).collect();
     Ok(Day {
         archived: archived.into_iter().map(listed).collect(),
+        any: !habits.is_empty(),
         can_order: active.len() > 1,
+        none_due: due.is_empty() && !habits.is_empty() && !only_avoid,
         due: rows(due),
         not_due: rows(not_due),
+        avoid: avoid
+            .into_iter()
+            .filter(|h| day >= h.created || h.is_ticked(day))
+            .filter_map(|h| avoid_row(h, day, today))
+            .collect(),
     })
 }
 
@@ -172,19 +218,24 @@ fn listed(habit: &Habit) -> Listed {
 }
 
 pub fn card(store: &Store, today: Date) -> Result<Card, HabitError> {
-    let Day { due, not_due, .. } = day(store, today, today)?;
+    let Day {
+        due,
+        not_due,
+        avoid,
+        none_due,
+        ..
+    } = day(store, today, today)?;
     let timed = timer::current(store.conn())?.map(|timer| timer.habit_id);
+    let is_timed = |row: &Row| timed.as_ref() == Some(&row.id);
     Ok(Card {
+        none_due: none_due && !not_due.iter().any(is_timed),
         done: due.iter().filter(|row| row.done).count() as u32,
         total: due.len() as u32,
-        any: !(due.is_empty() && not_due.is_empty()),
+        any: !(due.is_empty() && not_due.is_empty() && avoid.is_empty()),
+        avoid,
         habits: due
             .into_iter()
-            .chain(
-                not_due
-                    .into_iter()
-                    .filter(|row| timed.as_ref() == Some(&row.id)),
-            )
+            .chain(not_due.into_iter().filter(is_timed))
             .collect(),
     })
 }
@@ -246,8 +297,36 @@ pub fn records(
         .collect())
 }
 
+/// For each day of a period how often each habit to avoid happened, 0 too. A day is left out as in
+/// the goal of its week: one before the habit was created, that was skipped, or to come.
+pub fn marks(
+    store: &Store,
+    days: RangeInclusive<Date>,
+    today: Date,
+) -> Result<Vec<(Date, Vec<Mark>)>, HabitError> {
+    let habits = history::all(store.conn())?;
+    let avoided: Vec<_> = habits.iter().filter(|habit| habit.is_avoided()).collect();
+    let (first, last) = days.into_inner();
+    let days = first.series(1.day()).take_while(|day| *day <= last);
+    let of = |habit: &Habit, day: Date| {
+        (day <= today && habit.counts_for_goal(day)).then(|| Mark {
+            id: habit.id.clone(),
+            name: habit.name.clone(),
+            times: habit.amount(day),
+        })
+    };
+    Ok(days
+        .map(|day| (day, avoided.iter().filter_map(|h| of(h, day)).collect()))
+        .collect())
+}
+
 /// None once the habit is deleted.
-pub fn detail(store: &Store, id: &str, day: Date) -> Result<Option<Detail>, HabitError> {
+pub fn detail(
+    store: &Store,
+    id: &str,
+    day: Date,
+    today: Date,
+) -> Result<Option<Detail>, HabitError> {
     Ok(history::find(store.conn(), id)?.map(|habit| {
         let rule = habit.rule(day);
         Detail {
@@ -260,6 +339,7 @@ pub fn detail(store: &Store, id: &str, day: Date) -> Result<Option<Detail>, Habi
             origin: habit.origin(day),
             can_be_timed: rule.can_be_timed(),
             share: share(habit.amount(day), rule.kind.target()),
+            avoided: habit.avoided(day, today),
             name: habit.name.clone(),
             icon: habit.icon,
         }
@@ -317,6 +397,18 @@ pub fn workout_types(store: &Store, chosen: Option<String>) -> Result<Vec<String
 /// Whether a habit is among those a day is measured by.
 fn counts(habit: &Habit, day: Date, today: Date) -> bool {
     habit.is_done(day) || habit.is_due(day, today)
+}
+
+fn avoid_row(habit: &Habit, day: Date, today: Date) -> Option<AvoidRow> {
+    Some(AvoidRow {
+        id: habit.id.clone(),
+        name: habit.name.clone(),
+        icon: habit.icon,
+        skipped: habit.is_skipped(day),
+        avoided: habit.avoided(day, today)?,
+        dots: habit.dots(today),
+        streak: habit.streaks(today).current,
+    })
 }
 
 fn row(habit: &Habit, day: Date, today: Date) -> Row {
@@ -588,7 +680,7 @@ mod tests {
     fn a_second_tap_on_the_circle_goes_back_to_the_amount_before() {
         let habit = Fixture::new(on, 0, pages(8), Schedule::Daily);
         let amount = || {
-            detail(&habit.store, &habit.id, on(0))
+            detail(&habit.store, &habit.id, on(0), on(0))
                 .unwrap()
                 .unwrap()
                 .amount
@@ -631,7 +723,9 @@ mod tests {
         let habit = Fixture::new(on, 0, Kind::YesNo, Schedule::Daily);
         crate::skip(&habit.store, Uuid::now_v7, 1, on(0), &habit.id, on(0)).unwrap();
         let state = || {
-            let detail = detail(&habit.store, &habit.id, on(0)).unwrap().unwrap();
+            let detail = detail(&habit.store, &habit.id, on(0), on(0))
+                .unwrap()
+                .unwrap();
             (detail.amount, detail.skipped)
         };
         habit.tick(&[0, 0]);
@@ -651,7 +745,7 @@ mod tests {
             crate::add_one(store, Uuid::now_v7, 1, on(today), id, on(n))
         };
         let amount = || {
-            detail(&habit.store, &habit.id, on(0))
+            detail(&habit.store, &habit.id, on(0), on(0))
                 .unwrap()
                 .unwrap()
                 .amount

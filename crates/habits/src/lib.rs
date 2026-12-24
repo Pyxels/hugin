@@ -2,6 +2,7 @@
 
 use hugin_store::{Holding, Migrations, Store};
 
+mod avoid;
 mod edit;
 #[cfg(test)]
 mod fixture;
@@ -12,17 +13,18 @@ mod streak;
 mod timer;
 mod view;
 
+pub use avoid::{AvoidWeek, Avoided, Goal};
 pub use edit::{
     Draft, add_one, archive, clear, complete, create, delete, move_after, restore, set_amount,
-    skip, unskip, update, use_garmin,
+    skip, take_one, unskip, update, use_garmin,
 };
 pub use rule::{Icon, Kind, Number, Schedule, Weekdays};
 pub use source::{Origin, Source};
 pub use streak::{DayState, Dot, Streak, Streaks};
 pub use timer::{Running, catch_up, discard, forget, pause, resume, running, start, stop};
 pub use view::{
-    Amount, CalendarDay, Card, Day, Detail, Form, Listed, Progress, Record, Row, WeekDay, card,
-    day, detail, form, month, order, records, streaks, week, workout_types,
+    Amount, AvoidRow, CalendarDay, Card, Day, Detail, Form, Listed, Mark, Progress, Record, Row,
+    WeekDay, card, day, detail, form, marks, month, order, records, streaks, week, workout_types,
 };
 
 /// `position` orders the habits, archived ones too. `habit_rule` keeps what a habit asked for: a
@@ -84,6 +86,9 @@ pub const MIGRATIONS: Migrations = Migrations {
         "ALTER TABLE habit ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
         UPDATE habit SET position =
             (SELECT count(*) FROM habit AS earlier WHERE earlier.id < habit.id)",
+        // Habits to avoid need no other tables, but an older build cannot read their `kind`: the
+        // step keeps it from opening them.
+        "-- habits to avoid",
     ],
 };
 
@@ -117,4 +122,6 @@ pub enum HabitError {
     ScheduleOutOfRange { low: u32, high: u32 },
     #[error("a future day cannot be changed")]
     FutureDay,
+    #[error("a habit to avoid cannot become one to do, or the other way round")]
+    TypeFixed,
 }

@@ -48,6 +48,7 @@ import de.hugin.app.ui.long
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.AvoidState
 import de.hugin.bridge.HabitOrigin
 import de.hugin.bridge.HabitSheet
 import de.hugin.bridge.HabitStreak
@@ -99,6 +100,7 @@ fun HabitSheet(
         }
         DayRow(
             habit,
+            onMark = { state -> timer.mark(id, habit.day, state) { typed = null } },
             onTick = { done ->
                 timer.tick(id, habit.day, done) { typed = null }
             },
@@ -121,7 +123,19 @@ fun HabitSheet(
                 max = maxHabitNumber(number),
             )
         }
-        if (habit.number == null && running == null) {
+        val avoid = habit.avoid
+        if (avoid != null) {
+            Column {
+                Text(avoid.week.text(), style = MaterialTheme.typography.titleMedium)
+                avoid.sinceText()?.let {
+                    Text(
+                        it,
+                        color = Palette.muted,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        } else if (habit.number == null && running == null) {
             AmountRow(habit, onUseGarmin = { dropping = true })
         } else {
             // Another day is just there. The timer and what is there without one trade places.
@@ -153,7 +167,7 @@ fun HabitSheet(
             StreakNumber(R.drawable.ic_flame, R.string.habit_streak, streaks.current)
             StreakNumber(R.drawable.ic_trophy, R.string.habit_streak_best, streaks.best)
         }
-        HabitCalendar(core, id, habit.day, today, onPickDay)
+        HabitCalendar(core, id, habit.day, today, isAvoided = avoid != null, onPickDay)
     }
     if (dropping) {
         DeleteDialog(
@@ -219,6 +233,7 @@ private fun RowScope.StreakNumber(
 @Composable
 private fun DayRow(
     habit: HabitSheet,
+    onMark: (AvoidState) -> Unit,
     onTick: (Boolean) -> Unit,
     onSkip: (Boolean) -> Unit,
 ) {
@@ -232,7 +247,12 @@ private fun DayRow(
         horizontalArrangement = Arrangement.spacedBy(Space.tight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        key(habit.day) { HabitCircle(habit.name, habit.done, habit.canTick, onTick) }
+        val avoid = habit.avoid
+        if (avoid == null) {
+            key(habit.day) { HabitCircle(habit.name, habit.done, habit.canTick, onTick) }
+        } else {
+            MarkButton(habit.name, avoid, habit.canTick) { onMark(avoid) }
+        }
         Column(Modifier.weight(1f)) {
             Text(habit.day.long(), style = MaterialTheme.typography.titleMedium)
             Row(
@@ -247,7 +267,7 @@ private fun DayRow(
                 )
                 Text(
                     if (habit.skipped) stringResource(R.string.habit_state_skipped)
-                    else habit.schedule.text(),
+                    else avoid?.goal?.text() ?: habit.schedule.text(),
                     color = Palette.muted,
                     style = MaterialTheme.typography.bodySmall,
                 )

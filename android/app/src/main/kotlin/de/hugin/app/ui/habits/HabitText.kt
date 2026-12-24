@@ -37,11 +37,12 @@ fun HabitSchedule.text(): String =
             pluralStringResource(R.plurals.habit_every_days, days.toInt(), days.toInt())
     }
 
-/** 4 of 10 pages, 4 of 20 min or 45 min of 1 h 30; null for a yes/no habit. */
+/** 4 of 10 pages, 4 of 20 min or 45 min of 1 h 30; null without a target. */
 @Composable
 fun HabitKind.amountText(amount: UInt): String? =
     when (this) {
-        is HabitKind.YesNo -> null
+        is HabitKind.YesNo,
+        is HabitKind.Avoid -> null
         is HabitKind.Count ->
             stringResource(R.string.habit_count_amount, amount.toInt(), target.toInt(), unit)
         is HabitKind.Timed ->

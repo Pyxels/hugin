@@ -135,10 +135,11 @@ fun CheckInSheet(
         scroll.scrollTo(0)
     }
 
-    // One that is done while it is shown stays: it is always the last.
+    // One that is done while it is shown stays.
     val questions =
         sheet?.steps.orEmpty().let {
-            if (step == null || step == CheckInStep.RESULT || step in it) it else it + step
+            if (step == null || step == CheckInStep.RESULT || step in it) it
+            else (it + step).sorted()
         }
     val position = if (step == CheckInStep.RESULT) questions.size else questions.indexOf(step)
     val previous = questions.getOrNull(position - 1)
@@ -216,7 +217,7 @@ fun CheckInSheet(
             ) {
                 steps.MovingSteps {
                     Text(
-                        stringResource(it.question(part)),
+                        stringResource(it.question(part, isToday = day == today)),
                         style = MaterialTheme.typography.headlineMedium,
                     )
                 }
@@ -258,6 +259,7 @@ fun CheckInSheet(
                                     it.passCheckInStep(day, part, step, now)
                                 }
                             }
+                        CheckInStep.AVOID -> AvoidStep(timer, sheet.avoid, day, onNext = onSkip)
                         CheckInStep.NOTE ->
                             NoteStep(core, day, sheet.checkIn?.note.orEmpty(), ::onAnswer)
                         CheckInStep.OPEN ->

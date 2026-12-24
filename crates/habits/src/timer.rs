@@ -351,7 +351,9 @@ mod tests {
 
         /// The stored minutes of a day, and whether it is done.
         fn logged(&self, day: i32) -> (u32, bool) {
-            let detail = detail(&self.store, &self.id, march(day)).unwrap().unwrap();
+            let detail = detail(&self.store, &self.id, march(day), march(day))
+                .unwrap()
+                .unwrap();
             (detail.amount, detail.done)
         }
     }
@@ -498,7 +500,9 @@ mod tests {
         let today = march(2);
         skip(&habit.store, Uuid::now_v7, 1, today, &habit.id, today).unwrap();
         let skipped = || {
-            let detail = detail(&habit.store, &habit.id, today).unwrap().unwrap();
+            let detail = detail(&habit.store, &habit.id, today, today)
+                .unwrap()
+                .unwrap();
             (detail.done, detail.skipped)
         };
         habit.start(at("10:00"), 2);
@@ -585,7 +589,9 @@ mod tests {
         // The timer of a skipped day takes the skip back once it has something to log.
         habit.start(at("11:00"), 2);
         habit.stop(at("11:10"));
-        let detail = detail(&habit.store, &habit.id, today).unwrap().unwrap();
+        let detail = detail(&habit.store, &habit.id, today, today)
+            .unwrap()
+            .unwrap();
         assert_eq!((detail.amount, detail.skipped), (10, false));
     }
 

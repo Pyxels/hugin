@@ -3,9 +3,9 @@
 use jiff::civil::{Date, DateTime};
 
 use crate::facts::{
-    Activity, Adapting, Aim, Amount, CheckIn, Day, Done, Facts, Growth, Hint, HoldBack, KeyDate,
-    Kind, Level, Load, Outcome, Pain, Past, Progress, Sizes, TypicalWeek, TypicalWorkout, Watch,
-    WeekFacts, WeightTrend, Workout,
+    Activity, Adapting, Aim, Amount, AvoidGoal, AvoidWeek, CheckIn, Day, Done, Facts, Growth, Hint,
+    HoldBack, KeyDate, Kind, Level, Load, Outcome, Pain, Past, Progress, Sizes, ToAvoid,
+    TypicalWeek, TypicalWorkout, Watch, WeekFacts, WeightTrend, Workout,
 };
 
 /// One part of what goes with a question. It is sent again only when it changed.
@@ -72,6 +72,7 @@ pub(crate) fn sections(facts: &Facts, about: &str, watch: &[Watch]) -> Vec<Secti
             averages_text(&facts.past, watch, today),
         ),
         Section::new("Weight and calorie goal", weight_text(facts)),
+        Section::new("Habits to avoid", to_avoid_text(&facts.to_avoid)),
     ]
 }
 
@@ -581,6 +582,18 @@ fn days_text(days: &[Day], watch: &[Watch], today: Date) -> Vec<String> {
                 .map(|c| check_in_text(c, "day in the evening")),
         );
         parts.extend(food_text(day, today));
+        let marks = day.marks.iter().filter(|mark| mark.times > 0);
+        let marks = marks.map(|mark| match mark.times {
+            1 => quoted(&mark.name),
+            times => format!("{} {times} times", quoted(&mark.name)),
+        });
+        let marks: Vec<_> = marks.collect();
+        if !marks.is_empty() {
+            parts.push(format!(
+                "habits to avoid that happened: {}",
+                marks.join(", ")
+            ));
+        }
         (!parts.is_empty()).then(|| format!("- {}: {}", day_name(day.day), parts.join("; ")))
     });
     let mut lines: Vec<_> = lines.collect();
@@ -720,6 +733,10 @@ fn average(days: &[(&Day, &Watch)], weight: Option<&WeightTrend>, today: Date) -
     if !habits.is_empty() {
         parts.push(format!("habits done: {}", habits.join(", ")));
     }
+    let marks = marks(days);
+    if !marks.is_empty() {
+        parts.push(format!("habits to avoid happened: {}", marks.join(", ")));
+    }
     or(parts.join("; "), "nothing recorded")
 }
 
@@ -729,14 +746,39 @@ fn mean(values: impl Iterator<Item = Option<f64>>) -> Option<(f64, usize)> {
     (!values.is_empty()).then(|| (sum / values.len() as f64, values.len()))
 }
 
-fn habits(days: &[(&Day, &Watch)]) -> Vec<String> {
-    let all = || days.iter().flat_map(|(day, _)| &day.habits);
-    let mut ids: Vec<&str> = Vec::new();
-    for habit in all() {
-        if !ids.contains(&&*habit.id) {
-            ids.push(&habit.id);
+/// Each one once, in order.
+fn distinct<'a>(ids: impl Iterator<Item = &'a String>) -> Vec<&'a str> {
+    let mut distinct: Vec<&str> = Vec::new();
+    for id in ids {
+        if !distinct.contains(&&**id) {
+            distinct.push(id);
         }
     }
+    distinct
+}
+
+fn marks(days: &[(&Day, &Watch)]) -> Vec<String> {
+    let all = || days.iter().flat_map(|(day, _)| &day.marks);
+    let of = |id: &&str| {
+        let same: Vec<_> = all().filter(|mark| mark.id == *id).collect();
+        let name = quoted(&same.last()?.name);
+        let on = same.iter().filter(|mark| mark.times > 0).count();
+        let times: u32 = same.iter().map(|mark| mark.times).sum();
+        let text = format!("{name} on {on} of {} days", same.len());
+        Some(if times as usize > on {
+            format!("{text}, {times} times in all")
+        } else {
+            text
+        })
+    };
+    distinct(all().map(|mark| &mark.id))
+        .iter()
+        .filter_map(of)
+        .collect()
+}
+
+fn habits(days: &[(&Day, &Watch)]) -> Vec<String> {
+    let all = || days.iter().flat_map(|(day, _)| &day.habits);
     let of = |id: &&str| {
         let same: Vec<_> = all().filter(|habit| habit.id == *id).collect();
         let last = same.last()?;
@@ -747,7 +789,42 @@ fn habits(days: &[(&Day, &Watch)]) -> Vec<String> {
             None => of,
         })
     };
-    ids.iter().filter_map(of).collect()
+    distinct(all().map(|habit| &habit.id))
+        .iter()
+        .filter_map(of)
+        .collect()
+}
+
+fn to_avoid_text(habits: &[ToAvoid]) -> Vec<String> {
+    let lines = habits.iter().map(|habit| {
+        let goal = match habit.goal {
+            AvoidGoal::FreeDays(days) => format!("at least {days} days a week without it"),
+            AvoidGoal::AtMost(times) => format!("at most {times} times a week"),
+        };
+        let week = match habit.this_week {
+            AvoidWeek::Free { days, spare } => {
+                let spare = spare.map_or_else(String::new, |spare| {
+                    format!(", {spare} more days with it still fit the goal")
+                });
+                format!("{days} days without it up to today{spare}")
+            }
+            AvoidWeek::Short(days) => {
+                format!("at most {days} days without it, so the goal is out of reach")
+            }
+            AvoidWeek::Times(times) => format!("{times} times up to today"),
+        };
+        let last = match habit.days_since {
+            None => "has not happened since it was added".to_owned(),
+            Some(0) => "last happened today".to_owned(),
+            Some(days) => format!("last happened {days} days ago"),
+        };
+        format!(
+            "- {}: goal {goal}; this week {week}; weeks in a row that reached the goal: {}; {last}",
+            quoted(&habit.name),
+            habit.streak
+        )
+    });
+    or_nothing(lines.collect(), "None.")
 }
 
 fn weight_text(facts: &Facts) -> Vec<String> {

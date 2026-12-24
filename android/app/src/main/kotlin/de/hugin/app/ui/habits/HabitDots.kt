@@ -19,8 +19,14 @@ import de.hugin.bridge.HabitDot
 
 /** The last seven days of a habit, today last. */
 @Composable
-fun HabitDots(dots: List<HabitDot>) {
-    val description = stringResource(R.string.habit_dots, dots.count { it == HabitDot.DONE })
+fun HabitDots(dots: List<HabitDot>, isAvoided: Boolean = false) {
+    val description =
+        if (isAvoided) {
+            val happened = dots.count { it == HabitDot.HAPPENED }
+            stringResource(R.string.habit_dots_avoid, happened.toString())
+        } else {
+            stringResource(R.string.habit_dots, dots.count { it == HabitDot.DONE })
+        }
     Row(
         Modifier.clearAndSetSemantics { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(ChartMark.dotGap),
@@ -31,6 +37,7 @@ fun HabitDots(dots: List<HabitDot>) {
                     HabitDot.DONE -> Modifier.background(Palette.accent, CircleShape)
                     HabitDot.RING -> Modifier.border(ChartMark.line, Palette.outline, CircleShape)
                     HabitDot.TRACK -> Modifier.background(Palette.track, CircleShape)
+                    HabitDot.HAPPENED -> Modifier.background(Palette.muted, MarkShape)
                 }
             Box(Modifier.size(ChartMark.marker).then(mark))
         }

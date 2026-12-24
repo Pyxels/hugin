@@ -20,6 +20,14 @@ SELECT replace(id,'8002','8003'),id,date('now','localtime','-366 days'),
  CASE icon WHEN 'steps' THEN 'steps' END FROM habit;
 INSERT INTO habit_day(id,habit_id,day,amount,updated_at) SELECT printf('01900000-0000-7000-%04x-%012x',0x8100+row_number() OVER (PARTITION BY d.i),d.i),h.id,d.day,r.target,0
  FROM d JOIN habit h JOIN habit_rule r ON r.habit_id=h.id WHERE h.icon<>'steps' AND (d.i*7+h.rowid*5)%11<9 AND (h.icon<>'dumbbell' OR d.i%2=0) AND d.i<366;
+INSERT INTO habit(id,name,icon,created_day,updated_at,position) VALUES
+('01900000-0000-7000-8002-000000000009','Late snacks','cookie',date('now','localtime','-366 days'),0,8),
+('01900000-0000-7000-8002-00000000000a','Energy drinks','water',date('now','localtime','-366 days'),0,9);
+INSERT INTO habit_rule(id,habit_id,from_day,kind,target,unit,schedule,schedule_value,archived,updated_at) VALUES
+('01900000-0000-7000-8003-000000000009','01900000-0000-7000-8002-000000000009',date('now','localtime','-366 days'),'avoid_free_days',5,'','daily',0,0,0),
+('01900000-0000-7000-8003-00000000000a','01900000-0000-7000-8002-00000000000a',date('now','localtime','-366 days'),'avoid_at_most',3,'','daily',0,0,0);
+INSERT INTO habit_day(id,habit_id,day,amount,updated_at) SELECT printf('01900000-0000-7000-8110-%012x',i),'01900000-0000-7000-8002-000000000009',day,1,0 FROM d WHERE i%5=2;
+INSERT INTO habit_day(id,habit_id,day,amount,updated_at) SELECT printf('01900000-0000-7000-8111-%012x',i),'01900000-0000-7000-8002-00000000000a',day,1+(i%2),0 FROM d WHERE i%4=1;
 CREATE TEMP TABLE f(meal,name,kcal,p,c,f,fi,su,sa,g,k);
 INSERT INTO f VALUES('breakfast','Oats',370,13,59,7,10,1,0.02,80,1),('breakfast','Skyr',63,11,4,0.2,0,4,0.1,250,2),('breakfast','Blueberries',46,0.6,9.5,0.4,3,8,0,125,3),('lunch','Lentil soup',95,6,13,2,4,2,0.9,450,4),('lunch','Rye bread',220,6,43,1.2,8,2,1.2,90,5),('dinner','Pasta',355,12.5,71,1.8,3,3,0.02,120,6),('dinner','Tomato sauce',52,1.5,7,1.9,1.6,6,0.9,200,7),('dinner','Parmesan',402,35,0,29,0,0,1.6,30,8),('snacks','Banana',90,1.1,20,0.3,2.3,17,0,120,9),('snacks','Almonds',610,24,6,53,11,5,0.02,30,10);
 INSERT INTO own_food SELECT printf('01900000-0000-7000-8004-%012x',k),name,'g',kcal,p,c,f,fi,su,sa,0,NULL,NULL FROM f WHERE true ON CONFLICT DO NOTHING;

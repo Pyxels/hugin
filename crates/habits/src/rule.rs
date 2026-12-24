@@ -6,20 +6,28 @@ use jiff::civil::Weekday;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 
 use crate::HabitError;
+use crate::avoid::Goal;
 use crate::source::Source;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Kind {
     YesNo,
-    Count { target: u32, unit: String },
-    Timed { minutes: u32 },
+    Count {
+        target: u32,
+        unit: String,
+    },
+    Timed {
+        minutes: u32,
+    },
+    /// Marked when it happened. It has no schedule and no source.
+    Avoid(Goal),
 }
 
 impl Kind {
-    /// The amount that completes a day.
+    /// The amount that completes a day, or marks it.
     pub fn target(&self) -> u32 {
         match self {
-            Self::YesNo => 1,
+            Self::YesNo | Self::Avoid(_) => 1,
             Self::Count { target, .. } => *target,
             Self::Timed { minutes } => *minutes,
         }
@@ -28,8 +36,8 @@ impl Kind {
     /// The amounts a day can hold.
     pub(crate) fn amounts(&self) -> RangeInclusive<u32> {
         match self {
-            Self::YesNo => 0..=1,
-            Self::Count { .. } => Number::CountAmount.limits(),
+            Self::YesNo | Self::Avoid(Goal::FreeDays(_)) => 0..=1,
+            Self::Count { .. } | Self::Avoid(Goal::AtMost(_)) => Number::CountAmount.limits(),
             Self::Timed { .. } => Number::MinutesAmount.limits(),
         }
     }
@@ -46,6 +54,7 @@ impl Kind {
             Self::Timed { minutes } => Self::Timed {
                 minutes: Number::MinutesTarget.check(minutes)?,
             },
+            Self::Avoid(goal) => Self::Avoid(goal.checked()?),
         })
     }
 }
@@ -115,8 +124,13 @@ pub(crate) struct Rule {
 }
 
 impl Rule {
-    /// A source sets the type; only the target of `kind` is then used.
+    /// A source sets the type; only the target of `kind` is then used. A habit to avoid has neither
+    /// a source nor a schedule.
     pub fn new(kind: Kind, schedule: Schedule, source: Option<Source>) -> Result<Self, HabitError> {
+        let (schedule, source) = match kind {
+            Kind::Avoid(_) => (Schedule::Daily, None),
+            _ => (schedule, source),
+        };
         let kind = match &source {
             Some(source) => source.kind(kind.target()),
             None => kind,
@@ -135,14 +149,14 @@ impl Rule {
         !self.archived && self.source.is_none() && matches!(self.kind, Kind::Timed { .. })
     }
 
-    /// What the amount of a day is stepped as. None for a yes/no habit.
+    /// What the amount of a day is stepped as. None where a day has one or none.
     pub fn amount_number(&self) -> Option<Number> {
         Some(match (&self.source, &self.kind) {
-            (_, Kind::YesNo) => return None,
+            (_, Kind::YesNo | Kind::Avoid(Goal::FreeDays(_))) => return None,
             (Some(Source::Steps), _) => Number::StepsAmount,
             (Some(Source::Sleep), _) => Number::SleepAmount,
             (Some(Source::IntensityMinutes), _) => Number::IntensityAmount,
-            (_, Kind::Count { .. }) => Number::CountAmount,
+            (_, Kind::Count { .. } | Kind::Avoid(Goal::AtMost(_))) => Number::CountAmount,
             (_, Kind::Timed { .. }) => Number::MinutesAmount,
         })
     }
@@ -163,10 +177,12 @@ pub(crate) struct RuleColumns {
 
 impl From<&Rule> for RuleColumns {
     fn from(rule: &Rule) -> Self {
-        let (kind, unit) = match &rule.kind {
-            Kind::YesNo => ("yes_no", ""),
-            Kind::Count { unit, .. } => ("count", unit.as_str()),
-            Kind::Timed { .. } => ("timed", ""),
+        let (kind, target, unit) = match &rule.kind {
+            Kind::YesNo => ("yes_no", 1, ""),
+            Kind::Count { target, unit } => ("count", *target, unit.as_str()),
+            Kind::Timed { minutes } => ("timed", *minutes, ""),
+            Kind::Avoid(Goal::FreeDays(days)) => ("avoid_free_days", *days, ""),
+            Kind::Avoid(Goal::AtMost(times)) => ("avoid_at_most", *times, ""),
         };
         let (schedule, schedule_value) = match rule.schedule {
             Schedule::Daily => ("daily", 0),
@@ -190,7 +206,7 @@ impl From<&Rule> for RuleColumns {
             workout,
             workout_minutes,
             kind: kind.to_owned(),
-            target: rule.kind.target(),
+            target,
             unit: unit.to_owned(),
             schedule: schedule.to_owned(),
             schedule_value,
@@ -209,6 +225,8 @@ impl RuleColumns {
             "timed" => Kind::Timed {
                 minutes: self.target,
             },
+            "avoid_free_days" => Kind::Avoid(Goal::FreeDays(self.target)),
+            "avoid_at_most" => Kind::Avoid(Goal::AtMost(self.target)),
             _ => return Err(FromSqlError::InvalidType),
         };
         let schedule = match self.schedule.as_str() {
@@ -255,6 +273,9 @@ pub enum Number {
     WorkoutMinutes,
     TimesAWeek,
     EveryDays,
+    /// The goals of a habit to avoid.
+    FreeDays,
+    AtMost,
 }
 
 impl Number {
@@ -264,7 +285,8 @@ impl Number {
             Self::CountAmount | Self::StepsAmount | Self::IntensityAmount => 0..=999_999,
             Self::MinutesTarget | Self::SleepTarget | Self::WorkoutMinutes => 1..=1440,
             Self::MinutesAmount | Self::SleepAmount => 0..=1440,
-            Self::TimesAWeek => 1..=7,
+            Self::TimesAWeek | Self::FreeDays => 1..=7,
+            Self::AtMost => 0..=999,
             Self::EveryDays => 2..=365,
         }
     }

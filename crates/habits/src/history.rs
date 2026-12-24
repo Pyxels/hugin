@@ -49,6 +49,11 @@ impl Habit {
         self.done.contains(&day)
     }
 
+    /// Whether `day` is done, or marked for a habit to avoid.
+    pub fn is_ticked(&self, day: Date) -> bool {
+        self.is_done(day) || self.is_avoided() && self.amount(day) > 0
+    }
+
     /// A timer can make a skipped day done, and takes the skip back when it is logged.
     pub fn is_skipped(&self, day: Date) -> bool {
         self.skips.contains(&day) && !self.is_done(day)
@@ -87,7 +92,7 @@ impl Habit {
     /// Whether the rule of `day` asks for the habit, also before the day it was created.
     pub fn asks(&self, day: Date, today: Date) -> bool {
         let rule = self.rule(day);
-        if rule.archived || self.skips.contains(&day) {
+        if rule.archived || self.skips.contains(&day) || self.is_avoided() {
             return false;
         }
         match rule.schedule {
@@ -220,7 +225,10 @@ fn read(conn: &Connection, only: Option<&str>) -> Result<Vec<Habit>, HabitError>
             let target = habit.rule(**day).kind.target();
             **amount >= target
         });
-        habit.done = done.map(|(day, _)| *day).collect();
+        // One to avoid is marked, never done.
+        if !habit.is_avoided() {
+            habit.done = done.map(|(day, _)| *day).collect();
+        }
         if let Some(timer) = timer.take_if(|timer| timer.habit_id == habit.id)
             && timer.has_reached(&habit)
         {

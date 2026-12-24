@@ -10,7 +10,7 @@ use jiff::civil::{Date, DateTime};
 use uuid::Uuid;
 
 use crate::food::Meal;
-use crate::habits::{HabitRow, rows};
+use crate::habits::{HabitRow, HabitToAvoid, rows};
 use crate::weight::WeightForm;
 use crate::{BridgeError, Hugin, now};
 
@@ -87,6 +87,8 @@ pub enum CheckInStep {
     Place,
     Weight,
     Tags,
+    /// Which of the habits to avoid happened.
+    Avoid,
     Note,
     /// The habits and meals still open.
     Open,
@@ -133,6 +135,7 @@ pub struct CheckInSheet {
     pub tags: Vec<CheckInTag>,
     /// Due or done on the day.
     pub habits: Vec<HabitRow>,
+    pub avoid: Vec<HabitToAvoid>,
     /// The main meals without an entry.
     pub open_meals: Vec<Meal>,
     /// Whether the day is marked as not all logged. None without a goal and on a
@@ -258,7 +261,7 @@ impl Hugin {
         let today = at.date();
         let check_in = checkins::check_in(&store, day, part)?;
         let weight = weight::form(&store, day)?;
-        let habits = due_habits(&store, day, part, at)?;
+        let habits = habits_of(&store, day, part, at)?;
         let open_meals = days::open_meals(&store, day)?;
         let todo = todo_of(&weight, &habits, &open_meals);
         let steps = checkins::steps(part, check_in.as_ref(), todo);
@@ -275,7 +278,8 @@ impl Hugin {
                     chosen: choice.chosen,
                 })
                 .collect(),
-            habits: rows(habits, day, today),
+            habits: rows(habits.due, day, today),
+            avoid: habits.avoid.into_iter().map(Into::into).collect(),
             open_meals: open_meals.into_iter().map(Into::into).collect(),
             is_food_incomplete: days::incomplete(&store, today, day)?,
             signal: checkins::day(&store, day)?.signal.map(Into::into),
@@ -500,28 +504,29 @@ impl Hugin {
     }
 }
 
-fn due_habits(
+fn habits_of(
     store: &Store,
     day: Date,
     part: Part,
     at: DateTime,
-) -> Result<Vec<habits::Row>, BridgeError> {
+) -> Result<habits::Day, BridgeError> {
     let as_of = checkins::due_as_of(Due { day, part }, at);
-    Ok(habits::day(store, day, as_of)?.due)
+    Ok(habits::day(store, day, as_of)?)
 }
 
 fn todo(store: &Store, day: Date, part: Part, at: DateTime) -> Result<Todo, BridgeError> {
     Ok(todo_of(
         &weight::form(store, day)?,
-        &due_habits(store, day, part, at)?,
+        &habits_of(store, day, part, at)?,
         &days::open_meals(store, day)?,
     ))
 }
 
-fn todo_of(weight: &weight::Form, habits: &[habits::Row], open_meals: &[log::Meal]) -> Todo {
+fn todo_of(weight: &weight::Form, habits: &habits::Day, open_meals: &[log::Meal]) -> Todo {
     Todo {
         weight_missing: !weight.logged,
-        anything_open: habits.iter().any(|habit| !habit.done) || !open_meals.is_empty(),
+        anything_open: habits.due.iter().any(|habit| !habit.done) || !open_meals.is_empty(),
+        anything_to_avoid: !habits.avoid.is_empty(),
     }
 }
 
@@ -567,6 +572,7 @@ impl CheckInStep {
             Self::Place => Step::Place,
             Self::Weight => Step::Weight,
             Self::Tags => Step::Tags,
+            Self::Avoid => Step::Avoid,
             Self::Note => Step::Note,
             Self::Open => Step::Open,
             Self::Result => return None,
@@ -674,7 +680,7 @@ impl From<PhoneAlarms> for checkins::Alarms {
 
 same_variants!(Part => CheckInPart: Morning Evening);
 same_variants!(CheckInPart => Part: Morning Evening);
-same_variants!(Step => CheckInStep: Rating Pain Place Weight Tags Note Open);
+same_variants!(Step => CheckInStep: Rating Pain Place Weight Tags Avoid Note Open);
 same_variants!(checkins::Pain => CheckInPain: None Minor Noticeable);
 same_variants!(CheckInPain => checkins::Pain: None Minor Noticeable);
 same_variants!(checkins::Level => SignalLevel: Green Amber Red);

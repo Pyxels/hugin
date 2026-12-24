@@ -53,6 +53,7 @@ import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
 import de.hugin.bridge.HabitRow
+import de.hugin.bridge.HabitToAvoid
 import de.hugin.bridge.HabitsDay
 import de.hugin.bridge.ListedHabit
 import java.time.LocalDate
@@ -156,6 +157,7 @@ fun HabitsScreen(
                 timer,
                 onTick = { row, done -> timer.tick(row.id, habits.day, done) },
                 onOpen = { onOpen(it.id, habits.day) },
+                onOpenAvoided = { onOpen(it.id, habits.day) },
                 onNew = onNew,
             )
             if (habits.archived.isNotEmpty()) {
@@ -180,15 +182,13 @@ private fun LazyListScope.habitRows(
     timer: TimerControls,
     onTick: (HabitRow, Boolean) -> Unit,
     onOpen: (HabitRow) -> Unit,
+    onOpenAvoided: (HabitToAvoid) -> Unit,
     onNew: () -> Unit,
 ) {
-    if (habits.due.isEmpty()) {
+    if (habits.noneDue || !habits.any) {
         item("none") {
             Box(Modifier.movingRow(this)) {
-                when {
-                    habits.notDue.isEmpty() && habits.archived.isEmpty() -> NoHabitsCard(onNew)
-                    else -> NoneDue()
-                }
+                if (habits.any) NoneDue() else NoHabitsCard(onNew)
             }
         }
     }
@@ -212,7 +212,37 @@ private fun LazyListScope.habitRows(
         }
         items(habits.notDue, key = { it.id }) { row(it, Modifier.movingRow(this)) }
     }
+    if (habits.avoid.isNotEmpty()) {
+        item("avoid") {
+            SectionTitle(stringResource(R.string.habits_avoid), Modifier.movingRow(this))
+        }
+        items(habits.avoid, key = { it.id }) {
+            HuginCard(
+                Modifier.movingRow(this),
+                onClick = { onOpenAvoided(it) },
+                contentPadding = RowPadding,
+            ) {
+                AvoidRow(
+                    it,
+                    habits.day,
+                    habits.canTick,
+                    timer,
+                    MaterialTheme.typography.titleMedium,
+                    IconSize.circle,
+                    spacing = Space.tight,
+                )
+            }
+        }
+    }
 }
+
+private val RowPadding =
+    PaddingValues(
+        start = Space.card - circleInset(IconSize.circle),
+        top = Space.gap,
+        end = Space.card,
+        bottom = Space.gap,
+    )
 
 @Composable
 private fun NoneDue() {
@@ -263,13 +293,7 @@ private fun HabitCard(
     HuginCard(
         modifier,
         onClick = onOpen,
-        contentPadding =
-            PaddingValues(
-                start = Space.card - circleInset(IconSize.circle),
-                top = Space.gap,
-                end = Space.card,
-                bottom = Space.gap,
-            ),
+        contentPadding = RowPadding,
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(Space.tight),

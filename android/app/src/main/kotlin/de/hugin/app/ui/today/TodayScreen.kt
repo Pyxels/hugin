@@ -180,7 +180,7 @@ fun TodayScreen(
                             onTick = { habit, done ->
                                 timer.tick(habit.id, habits.value.day, done)
                             },
-                            onOpen = { onOpenHabit(it.id, habits.value.day) },
+                            onOpen = { onOpenHabit(it, habits.value.day) },
                             onOpenAll = onOpenHabits,
                             onNew = onNewHabit,
                         )

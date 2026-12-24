@@ -33,6 +33,7 @@ pub(crate) fn facts(hugin: &Hugin, now: DateTime) -> Result<coach::Facts, Bridge
     let past = past(hugin, from, today, last_week, today)?;
     let load = training::load(&hugin.store(), today)?;
     let goal = nutrition::screen(&hugin.store(), today)?;
+    let to_avoid = to_avoid(&hugin.store(), today)?;
     Ok(coach::Facts {
         now,
         past,
@@ -50,6 +51,7 @@ pub(crate) fn facts(hugin: &Hugin, now: DateTime) -> Result<coach::Facts, Bridge
             expenditure: screen.expenditure.kcal,
         }),
         training_calories: training_calories(&hugin.store(), today)?,
+        to_avoid,
     })
 }
 
@@ -72,9 +74,11 @@ pub(crate) fn past(
         .map(|monday| week(&hugin.store(), monday, today, &by_hand));
     let weeks = weeks.collect::<Result<_, _>>()?;
     let habits = habits::records(&hugin.store(), from..=to, today)?;
+    let marks = habits::marks(&hugin.store(), from..=to, today)?;
     let days = habits
         .into_iter()
-        .map(|(day, habits)| self::day(&hugin.store(), day, habits));
+        .zip(marks)
+        .map(|((day, habits), (_, marks))| self::day(&hugin.store(), day, habits, marks));
     let days = days.collect::<Result<_, _>>()?;
     let weight = weight::history(&hugin.store(), weight::Range::All, today)?;
     Ok(coach::Past {
@@ -197,7 +201,33 @@ fn week(
     })
 }
 
-fn day(store: &Store, day: Date, habits: Vec<habits::Record>) -> Result<coach::Day, BridgeError> {
+fn to_avoid(store: &Store, today: Date) -> Result<Vec<coach::ToAvoid>, BridgeError> {
+    let rows = habits::day(store, today, today)?.avoid.into_iter();
+    let rows = rows.map(|row| coach::ToAvoid {
+        name: row.name,
+        goal: match row.avoided.goal {
+            habits::Goal::FreeDays(days) => coach::AvoidGoal::FreeDays(days),
+            habits::Goal::AtMost(times) => coach::AvoidGoal::AtMost(times),
+        },
+        this_week: match row.avoided.week {
+            habits::AvoidWeek::Free { days, spare } => coach::AvoidWeek::Free { days, spare },
+            habits::AvoidWeek::Short { days, .. } => coach::AvoidWeek::Short(days),
+            habits::AvoidWeek::Times { times, .. } => coach::AvoidWeek::Times(times),
+        },
+        streak: match row.streak {
+            habits::Streak::Days(count) | habits::Streak::Weeks(count) => count,
+        },
+        days_since: row.avoided.days_since,
+    });
+    Ok(rows.collect())
+}
+
+fn day(
+    store: &Store,
+    day: Date,
+    habits: Vec<habits::Record>,
+    marks: Vec<habits::Mark>,
+) -> Result<coach::Day, BridgeError> {
     let check_ins = checkins::day(store, day)?;
     let mark = days::marked(store, day)?;
     let habits = habits.into_iter().map(|record| coach::Habit {
@@ -205,6 +235,11 @@ fn day(store: &Store, day: Date, habits: Vec<habits::Record>) -> Result<coach::D
         name: record.name,
         is_done: record.done,
         times_a_week: record.times_a_week,
+    });
+    let marks = marks.into_iter().map(|mark| coach::Mark {
+        id: mark.id,
+        name: mark.name,
+        times: mark.times,
     });
     Ok(coach::Day {
         day,
@@ -216,6 +251,7 @@ fn day(store: &Store, day: Date, habits: Vec<habits::Record>) -> Result<coach::D
         is_log_incomplete: mark == Some(days::Mark::Incomplete),
         is_fasted: mark == Some(days::Mark::Fasted),
         habits: habits.collect(),
+        marks: marks.collect(),
     })
 }
 

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
@@ -30,6 +31,19 @@ import java.time.LocalDate
 
 private const val DASHES = 10
 
+private val StatesToDo =
+    listOf(
+        HabitDayState.DONE,
+        HabitDayState.PARTLY_DONE,
+        HabitDayState.OPEN,
+        HabitDayState.MISSED,
+        HabitDayState.SKIPPED,
+        HabitDayState.NOT_DUE,
+    )
+
+private val StatesToAvoid =
+    listOf(HabitDayState.HAPPENED, HabitDayState.FREE, HabitDayState.SKIPPED)
+
 /** The months of a habit up to the one of [today], opened at the one of [selected]. */
 @Composable
 fun HabitCalendar(
@@ -37,9 +51,15 @@ fun HabitCalendar(
     id: String,
     selected: LocalDate,
     today: LocalDate,
+    isAvoided: Boolean,
     onPick: (LocalDate) -> Unit,
 ) {
-    MonthCalendar(selected, today, onPick, legend = { Legend() }) { month ->
+    MonthCalendar(
+        selected,
+        today,
+        onPick,
+        legend = { Legend(if (isAvoided) StatesToAvoid else StatesToDo) },
+    ) { month ->
         val first = month.atDay(1)
         val days = core.query(id, first, today) { it.habitMonth(id, first, today) }?.value
         // Until it is read it looks like a day to come.
@@ -57,8 +77,10 @@ private fun HabitDayState.day() =
         stringResource(label),
         color =
             when (this) {
-                HabitDayState.DONE -> Palette.onAccent
-                HabitDayState.FUTURE -> Palette.muted
+                HabitDayState.DONE,
+                HabitDayState.HAPPENED -> Palette.onAccent
+                HabitDayState.FUTURE,
+                HabitDayState.NOT_COUNTED -> Palette.muted
                 else -> Palette.text
             },
         isEnabled = this != HabitDayState.FUTURE,
@@ -67,12 +89,12 @@ private fun HabitDayState.day() =
     }
 
 @Composable
-private fun Legend() {
+private fun Legend(states: List<HabitDayState>) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(Space.gap),
         verticalArrangement = Arrangement.spacedBy(Space.tight),
     ) {
-        (HabitDayState.entries - HabitDayState.FUTURE).forEach { state ->
+        states.forEach { state ->
             LegendItem(stringResource(state.label)) {
                 Canvas(Modifier.size(IconSize.small)) { mark(state) }
             }
@@ -91,9 +113,15 @@ private val HabitDayState.label: Int
             HabitDayState.SKIPPED -> R.string.habit_state_skipped
             HabitDayState.NOT_DUE -> R.string.habit_state_not_due
             HabitDayState.FUTURE -> R.string.habit_state_future
+            HabitDayState.HAPPENED -> R.string.habit_state_happened
+            HabitDayState.FREE -> R.string.habit_state_free
+            HabitDayState.NOT_COUNTED -> R.string.habit_state_not_counted
         }
 
-/** Tells the states apart by shape: disc, half ring, ring, dashed ring, crossed disc, pale disc. */
+/**
+ * Tells the states apart by shape: disc, half ring, ring, dashed ring, crossed disc, pale disc,
+ * square.
+ */
 private fun DrawScope.mark(state: HabitDayState) {
     val line = ChartMark.line.toPx()
     val outlineRadius = (size.width - line) / 2
@@ -130,7 +158,11 @@ private fun DrawScope.mark(state: HabitDayState) {
                 StrokeCap.Round,
             )
         }
-        HabitDayState.NOT_DUE -> drawCircle(Palette.track)
-        HabitDayState.FUTURE -> Unit
+        HabitDayState.NOT_DUE,
+        HabitDayState.FREE -> drawCircle(Palette.track)
+        HabitDayState.HAPPENED ->
+            drawRoundRect(Palette.muted, cornerRadius = CornerRadius(size.width * MARK_CORNER))
+        HabitDayState.FUTURE,
+        HabitDayState.NOT_COUNTED -> Unit
     }
 }

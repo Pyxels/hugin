@@ -7,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension};
 use uuid::Uuid;
 
 use crate::HabitError;
-use crate::history::{self, Habit};
+use crate::history::{self, Habit, monday};
 use crate::rule::{Icon, Kind, Rule, RuleColumns, Schedule, in_range};
 use crate::source::Source;
 use crate::timer;
@@ -66,8 +66,9 @@ pub fn create(
     Ok(tx.commit()?)
 }
 
-/// Changes a habit; its type, target, schedule and source from `today` on. Its timer goes on,
-/// but is stopped and logged when the habit is no longer timed by hand.
+/// Changes a habit; its type, target, schedule and source from `today` on, the goal of one to
+/// avoid from the Monday before. Its timer goes on, but is stopped and logged when the habit is no
+/// longer timed by hand.
 pub fn update(
     store: &Store,
     new_id: fn() -> Uuid,
@@ -87,12 +88,19 @@ pub fn update(
         }
     }
     let habit = existing(&tx, id)?;
+    if habit.is_avoided() != matches!(rule.kind, Kind::Avoid(_)) {
+        return Err(HabitError::TypeFixed);
+    }
     tx.execute(
         "UPDATE habit SET name = ?1, icon = ?2, updated_at = ?3 WHERE id = ?4",
         (name, draft.icon.name(), now, id),
     )?;
-    let archived = habit.rule(today).archived;
-    change_rule(&tx, new_id, now, today, &habit, Rule { archived, ..rule })?;
+    if habit.is_avoided() {
+        change_goal(&tx, new_id, now, today, &habit, &rule.kind)?;
+    } else {
+        let archived = habit.rule(today).archived;
+        change_rule(&tx, new_id, now, today, &habit, Rule { archived, ..rule })?;
+    }
     Ok(tx.commit()?)
 }
 
@@ -196,10 +204,7 @@ pub fn complete(
             _ => i64::from(amount),
         };
         write_day(&tx, new_id, now, today, &habit, day, amount.max(target))?;
-        tx.execute(
-            "UPDATE habit_day SET amount_before = ?1 WHERE habit_id = ?2 AND day = ?3",
-            (before, id, day),
-        )?;
+        set_amount_before(&tx, id, day, before)?;
     }
     timer::end_day(&tx, id, day)?;
     Ok(tx.commit()?)
@@ -221,7 +226,7 @@ pub fn clear(
     let Some(habit) = history::find(&tx, id)? else {
         return Ok(());
     };
-    if !habit.is_done(day) {
+    if !habit.is_ticked(day) {
         return Ok(());
     }
     let before = amount_before(&tx, id, day)?;
@@ -317,7 +322,23 @@ pub fn add_one(
     Ok(tx.commit()?)
 }
 
-/// Of a day that was completed and not changed since.
+/// Takes one from what `day` has, if it has any.
+pub fn take_one(
+    store: &Store,
+    new_id: fn() -> Uuid,
+    now: i64,
+    today: Date,
+    id: &str,
+    day: Date,
+) -> Result<(), HabitError> {
+    let tx = store.conn().unchecked_transaction()?;
+    let habit = existing(&tx, id)?;
+    let amount = habit.amount(day).saturating_sub(1);
+    write_day(&tx, new_id, now, today, &habit, day, amount)?;
+    Ok(tx.commit()?)
+}
+
+/// Of a day that was completed and not changed since, or of one with marks that was skipped.
 fn amount_before(conn: &Connection, id: &str, day: Date) -> Result<Option<i64>, HabitError> {
     let before = conn.query_row(
         "SELECT amount_before FROM habit_day
@@ -328,6 +349,7 @@ fn amount_before(conn: &Connection, id: &str, day: Date) -> Result<Option<i64>, 
     Ok(before.optional()?.flatten())
 }
 
+/// Without its marks a day of a habit to avoid is skipped again if it was before.
 fn write_day(
     conn: &Connection,
     new_id: fn() -> Uuid,
@@ -342,10 +364,32 @@ fn write_day(
     if amount == 0 && habit.skips.contains(&day) {
         return Ok(());
     }
+    let was_skipped = habit.is_avoided()
+        && (habit.skips.contains(&day) || amount_before(conn, &habit.id, day)? == Some(SKIPPED));
+    if amount == 0 && was_skipped {
+        return upsert_day(conn, new_id(), now, &habit.id, day, 0, true);
+    }
     if amount == 0 && habit.source(day).is_none() {
         return clear_day(conn, now, &habit.id, day);
     }
-    upsert_day(conn, new_id(), now, &habit.id, day, amount, false)
+    upsert_day(conn, new_id(), now, &habit.id, day, amount, false)?;
+    if was_skipped {
+        set_amount_before(conn, &habit.id, day, SKIPPED)?;
+    }
+    Ok(())
+}
+
+fn set_amount_before(
+    conn: &Connection,
+    id: &str,
+    day: Date,
+    before: i64,
+) -> Result<(), HabitError> {
+    conn.execute(
+        "UPDATE habit_day SET amount_before = ?1 WHERE habit_id = ?2 AND day = ?3",
+        (before, id, day),
+    )?;
+    Ok(())
 }
 
 pub(crate) fn upsert_day(
@@ -451,6 +495,32 @@ fn change_rule(
         } else if !habit.skips.contains(&today) {
             clear_day(conn, now, &habit.id, today)?;
         }
+    }
+    Ok(())
+}
+
+/// Makes the goal in `kind` hold from the Monday of this week on. What is archived stays so.
+fn change_goal(
+    conn: &Connection,
+    new_id: fn() -> Uuid,
+    now: i64,
+    today: Date,
+    habit: &Habit,
+    kind: &Kind,
+) -> Result<(), HabitError> {
+    let monday = monday(today);
+    // The first rule also covers the days before it, so none is needed on a Monday before that.
+    let at_monday = (habit.rules[0].0 <= monday).then(|| (monday, habit.rule(monday).archived));
+    let later = habit.rules.iter().filter(|(from, _)| *from > monday);
+    let later = later.map(|(from, rule)| (*from, rule.archived));
+    for (from, archived) in at_monday.into_iter().chain(later) {
+        let rule = Rule {
+            kind: kind.clone(),
+            schedule: Schedule::Daily,
+            source: None,
+            archived,
+        };
+        write_rule(conn, new_id(), now, &habit.id, from, &rule)?;
     }
     Ok(())
 }

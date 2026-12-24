@@ -2,6 +2,7 @@ package de.hugin.app.ui.habits
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import de.hugin.app.R
 import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.HuginCard
@@ -31,17 +33,17 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.HabitRow
 import de.hugin.bridge.HabitsCard
 
-/** The habits due or done today, on Today, and one whose timer runs. */
+/** The habits due or done today, on Today, and one whose timer runs; below them those to avoid. */
 @Composable
 fun HabitsCard(
     card: HabitsCard,
     timer: TimerControls,
     onTick: (HabitRow, Boolean) -> Unit,
-    onOpen: (HabitRow) -> Unit,
+    onOpen: (id: String) -> Unit,
     onOpenAll: () -> Unit,
     onNew: () -> Unit,
 ) {
-    if (card.habits.isEmpty()) {
+    if (card.habits.isEmpty() && card.avoid.isEmpty()) {
         if (card.any) {
             HuginCard(onClick = onOpenAll) {
                 Label(stringResource(R.string.habits))
@@ -68,12 +70,17 @@ fun HabitsCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Label(stringResource(R.string.habits))
-            SegmentBar(card.done.toInt(), card.total.toInt(), Modifier.weight(1f))
             if (card.total > 0u) {
+                SegmentBar(card.done.toInt(), card.total.toInt(), Modifier.weight(1f))
                 Text(
                     stringResource(R.string.habits_done, card.done.toInt(), card.total.toInt()),
                     style = MaterialTheme.typography.labelLarge,
                 )
+            }
+        }
+        if (card.noneDue) {
+            Box(Modifier.padding(start = inset, end = Space.tight)) {
+                NoneText(stringResource(R.string.habits_none_due))
             }
         }
         MovingRows(card.habits, { it.id }) { habit ->
@@ -81,7 +88,7 @@ fun HabitsCard(
             Row(
                 Modifier.fillMaxWidth()
                     .clip(MaterialTheme.shapes.small)
-                    .clickable { onOpen(habit) }
+                    .clickable { onOpen(habit.id) }
                     // Inside the round corners, in line with the card's label.
                     .padding(end = Space.tight),
                 verticalAlignment = Alignment.CenterVertically,
@@ -120,6 +127,27 @@ fun HabitsCard(
                     }
                 }
             }
+        }
+        if (card.avoid.isNotEmpty()) {
+            Box(Modifier.padding(start = inset, top = Space.tight, end = Space.tight)) {
+                Label(stringResource(R.string.habits_avoid))
+            }
+        }
+        MovingRows(card.avoid, { it.id }) { habit ->
+            AvoidRow(
+                habit,
+                card.day,
+                canMark = true,
+                timer,
+                MaterialTheme.typography.bodyLarge,
+                IconSize.circleSmall,
+                // As the habits above.
+                spacing = 0.dp,
+                Modifier.fillMaxWidth()
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable { onOpen(habit.id) }
+                    .padding(end = Space.tight, top = Space.tight, bottom = Space.tight),
+            )
         }
     }
 }

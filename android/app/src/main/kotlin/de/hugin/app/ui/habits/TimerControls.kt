@@ -48,7 +48,9 @@ import de.hugin.app.ui.rememberPermissionRequest
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.AvoidState
 import de.hugin.bridge.BridgeException
+import de.hugin.bridge.HabitGoal
 import de.hugin.bridge.HabitRow
 import de.hugin.bridge.RunningTimer
 import java.time.LocalDate
@@ -102,6 +104,22 @@ class TimerControls(
 
     fun addOne(habitId: String, day: LocalDate) = core.send {
         it.addOneToHabit(habitId, day, today)
+    }
+
+    fun takeOne(habitId: String, day: LocalDate) = core.send {
+        it.takeOneFromHabit(habitId, day, today)
+    }
+
+    /** Marks once more that a habit to avoid happened, or takes the only mark back. */
+    fun mark(
+        habitId: String,
+        day: LocalDate,
+        state: AvoidState,
+        onChange: () -> Unit = {},
+    ) {
+        onChange()
+        if (state.goal is HabitGoal.AtMost) addOne(habitId, day)
+        else tick(habitId, day, done = state.times == 0u)
     }
 
     fun skip(habitId: String, day: LocalDate, skipped: Boolean, onChange: () -> Unit) =

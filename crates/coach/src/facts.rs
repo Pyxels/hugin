@@ -21,6 +21,7 @@ pub struct Facts {
     pub load: Option<Load>,
     pub goal: Option<Goal>,
     pub training_calories: Option<TrainingCalories>,
+    pub to_avoid: Vec<ToAvoid>,
 }
 
 /// A period, with the whole weeks it is in.
@@ -293,6 +294,8 @@ pub struct Day {
     pub is_log_incomplete: bool,
     pub is_fasted: bool,
     pub habits: Vec<Habit>,
+    /// Habits to avoid for which the day counts, whether they happened or not.
+    pub marks: Vec<Mark>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -328,6 +331,47 @@ pub struct Habit {
     pub is_done: bool,
     /// How often a week, if any day will do.
     pub times_a_week: Option<u32>,
+}
+
+/// How often a habit to avoid happened on a day.
+#[derive(Debug, Clone)]
+pub struct Mark {
+    pub id: String,
+    pub name: String,
+    pub times: u32,
+}
+
+/// A habit to avoid, as it stands today.
+#[derive(Debug, Clone)]
+pub struct ToAvoid {
+    pub name: String,
+    pub goal: AvoidGoal,
+    pub this_week: AvoidWeek,
+    /// How many weeks in a row reached the goal.
+    pub streak: u32,
+    /// The days since it last happened. None if it never did.
+    pub days_since: Option<u32>,
+}
+
+/// Of a week.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AvoidGoal {
+    /// At least this many days without it.
+    FreeDays(u32),
+    /// At most this many times.
+    AtMost(u32),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AvoidWeek {
+    /// `spare` more days may have it. None if the week does not have to reach the goal.
+    Free {
+        days: u32,
+        spare: Option<u32>,
+    },
+    /// The goal is out of reach: at most this many days without it.
+    Short(u32),
+    Times(u32),
 }
 
 /// What the watch says of a day.

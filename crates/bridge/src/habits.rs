@@ -13,6 +13,9 @@ pub struct HabitsCard {
     pub day: Date,
     /// Due or done today, and one whose timer runs.
     pub habits: Vec<HabitRow>,
+    pub avoid: Vec<HabitToAvoid>,
+    /// Whether to say that nothing is due.
+    pub none_due: bool,
     pub done: u32,
     /// How many are due or done.
     pub total: u32,
@@ -28,6 +31,11 @@ pub struct HabitsDay {
     /// Due or done.
     pub due: Vec<HabitRow>,
     pub not_due: Vec<HabitRow>,
+    pub avoid: Vec<HabitToAvoid>,
+    /// Whether to say that nothing is due.
+    pub none_due: bool,
+    /// Whether there is any habit, archived ones too.
+    pub any: bool,
     pub archived: Vec<ListedHabit>,
     /// Whether there is more than one habit to order.
     pub can_order: bool,
@@ -57,13 +65,55 @@ pub struct HabitRow {
     pub can_add_one: bool,
 }
 
+/// A habit to avoid, on a day.
+#[derive(uniffi::Record)]
+pub struct HabitToAvoid {
+    pub id: String,
+    pub name: String,
+    pub icon: HabitIcon,
+    pub skipped: bool,
+    pub state: AvoidState,
+    /// The last seven days up to today, whatever the day of the row.
+    pub dots: Vec<HabitDot>,
+    /// Up to today.
+    pub streak: HabitStreak,
+}
+
+#[derive(uniffi::Record)]
+pub struct AvoidState {
+    pub goal: HabitGoal,
+    /// How often it happened on the day.
+    pub times: u32,
+    /// The week of the day.
+    pub week: AvoidWeek,
+    /// None if it never happened.
+    pub days_since: Option<u32>,
+}
+
+/// What a week has to keep to.
+#[derive(uniffi::Enum)]
+pub enum HabitGoal {
+    FreeDays { days: u32 },
+    AtMost { times: u32 },
+}
+
+/// See [`habits::AvoidWeek`].
+#[derive(uniffi::Enum)]
+pub enum AvoidWeek {
+    Free { days: u32, spare: Option<u32> },
+    Short { days: u32, goal: u32, over: bool },
+    Times { times: u32, limit: u32 },
+}
+
 #[derive(uniffi::Enum)]
 pub enum HabitDot {
     Done,
     /// Due and not done: missed or still open.
     Ring,
-    /// Not due or skipped.
+    /// Not due, skipped, or free of what is to be avoided.
     Track,
+    /// What is to be avoided happened.
+    Happened,
 }
 
 /// What stands next to the dots.
@@ -124,13 +174,15 @@ pub struct HabitSheet {
     pub kind: HabitKind,
     pub schedule: HabitSchedule,
     pub amount: u32,
-    /// What the amount is stepped as, None for a yes/no habit.
+    /// What the amount is stepped as, None where a day has one or none.
     pub number: Option<HabitNumber>,
     pub done: bool,
     pub skipped: bool,
     pub origin: HabitOrigin,
     /// 0 to 1.
     pub share: f64,
+    /// None for a habit to do.
+    pub avoid: Option<AvoidState>,
     /// False for a future day.
     pub can_tick: bool,
     /// Only for today.
@@ -160,6 +212,11 @@ pub enum HabitDayState {
     Skipped,
     NotDue,
     Future,
+    /// What is to be avoided happened.
+    Happened,
+    Free,
+    /// Before a habit to avoid was created or while it was archived.
+    NotCounted,
 }
 
 #[derive(uniffi::Record)]
@@ -205,8 +262,17 @@ pub struct HabitForm {
 #[derive(uniffi::Enum)]
 pub enum HabitKind {
     YesNo,
-    Count { target: u32, unit: String },
-    Timed { minutes: u32 },
+    Count {
+        target: u32,
+        unit: String,
+    },
+    Timed {
+        minutes: u32,
+    },
+    /// It has no schedule and no source.
+    Avoid {
+        goal: HabitGoal,
+    },
 }
 
 #[derive(uniffi::Enum)]
@@ -256,6 +322,8 @@ pub enum HabitNumber {
     WorkoutMinutes,
     TimesAWeek,
     EveryDays,
+    FreeDays,
+    AtMost,
 }
 
 /// The next number up or down, None past the limits. Reads no data, so screens call it directly.
@@ -277,6 +345,8 @@ impl Hugin {
         Ok(HabitsCard {
             day: today,
             habits: rows(card.habits, today, today),
+            none_due: card.none_due,
+            avoid: card.avoid.into_iter().map(Into::into).collect(),
             done: card.done,
             total: card.total,
             any: card.any,
@@ -290,6 +360,9 @@ impl Hugin {
             can_tick: day <= today,
             due: rows(habits.due, day, today),
             not_due: rows(habits.not_due, day, today),
+            none_due: habits.none_due,
+            any: habits.any,
+            avoid: habits.avoid.into_iter().map(Into::into).collect(),
             archived: habits.archived.into_iter().map(Into::into).collect(),
             can_order: habits.can_order,
         })
@@ -323,7 +396,7 @@ impl Hugin {
         day: Date,
         today: Date,
     ) -> Result<Option<HabitSheet>, BridgeError> {
-        let detail = habits::detail(&self.store(), &id, day)?;
+        let detail = habits::detail(&self.store(), &id, day, today)?;
         Ok(detail.map(|d| HabitSheet {
             day,
             name: d.name,
@@ -336,6 +409,7 @@ impl Hugin {
             skipped: d.skipped,
             origin: d.origin.into(),
             share: d.share,
+            avoid: d.avoided.map(Into::into),
             can_tick: day <= today,
             can_start_timer: d.can_be_timed && day == today,
         }))
@@ -479,6 +553,23 @@ impl Hugin {
         )?)
     }
 
+    pub fn take_one_from_habit(
+        &self,
+        id: String,
+        day: Date,
+        today: Date,
+    ) -> Result<(), BridgeError> {
+        let store = self.store();
+        Ok(habits::take_one(
+            &store,
+            Uuid::now_v7,
+            now(),
+            today,
+            &id,
+            day,
+        )?)
+    }
+
     /// Drops what was entered by hand on a day Garmin fills.
     pub fn use_garmin_again(&self, id: String, day: Date) -> Result<(), BridgeError> {
         Ok(habits::use_garmin(&self.store(), now(), &id, day)?)
@@ -559,6 +650,8 @@ impl From<HabitError> for BridgeError {
                 Self::HabitScheduleOutOfRange { low, high }
             }
             HabitError::FutureDay => Self::FutureDay,
+            // The form offers no other type.
+            HabitError::TypeFixed => Self::Store(e.to_string()),
         }
     }
 }
@@ -580,6 +673,55 @@ impl From<habits::Streak> for HabitStreak {
         match streak {
             habits::Streak::Days(count) => Self::Days { count },
             habits::Streak::Weeks(count) => Self::Weeks { count },
+        }
+    }
+}
+
+impl From<habits::AvoidRow> for HabitToAvoid {
+    fn from(row: habits::AvoidRow) -> Self {
+        Self {
+            id: row.id,
+            name: row.name,
+            icon: row.icon.into(),
+            skipped: row.skipped,
+            state: row.avoided.into(),
+            dots: row.dots.into_iter().map(Into::into).collect(),
+            streak: row.streak.into(),
+        }
+    }
+}
+
+impl From<habits::Avoided> for AvoidState {
+    fn from(avoided: habits::Avoided) -> Self {
+        Self {
+            goal: avoided.goal.into(),
+            times: avoided.times,
+            week: match avoided.week {
+                habits::AvoidWeek::Free { days, spare } => AvoidWeek::Free { days, spare },
+                habits::AvoidWeek::Short { days, goal, over } => {
+                    AvoidWeek::Short { days, goal, over }
+                }
+                habits::AvoidWeek::Times { times, limit } => AvoidWeek::Times { times, limit },
+            },
+            days_since: avoided.days_since,
+        }
+    }
+}
+
+impl From<habits::Goal> for HabitGoal {
+    fn from(goal: habits::Goal) -> Self {
+        match goal {
+            habits::Goal::FreeDays(days) => Self::FreeDays { days },
+            habits::Goal::AtMost(times) => Self::AtMost { times },
+        }
+    }
+}
+
+impl From<HabitGoal> for habits::Goal {
+    fn from(goal: HabitGoal) -> Self {
+        match goal {
+            HabitGoal::FreeDays { days } => Self::FreeDays(days),
+            HabitGoal::AtMost { times } => Self::AtMost(times),
         }
     }
 }
@@ -667,6 +809,7 @@ impl From<habits::Kind> for HabitKind {
             habits::Kind::YesNo => Self::YesNo,
             habits::Kind::Count { target, unit } => Self::Count { target, unit },
             habits::Kind::Timed { minutes } => Self::Timed { minutes },
+            habits::Kind::Avoid(goal) => Self::Avoid { goal: goal.into() },
         }
     }
 }
@@ -677,6 +820,7 @@ impl From<HabitKind> for habits::Kind {
             HabitKind::YesNo => Self::YesNo,
             HabitKind::Count { target, unit } => Self::Count { target, unit },
             HabitKind::Timed { minutes } => Self::Timed { minutes },
+            HabitKind::Avoid { goal } => Self::Avoid(goal.into()),
         }
     }
 }
@@ -709,10 +853,12 @@ same_variants!(HabitIcon => habits::Icon:
     Check Book Run Steps Dumbbell Heart Moon Water Food Cookie Pencil Music);
 same_variants!(HabitNumber => habits::Number:
     CountTarget CountAmount MinutesTarget MinutesAmount StepsTarget StepsAmount SleepTarget
-    SleepAmount IntensityTarget IntensityAmount WorkoutMinutes TimesAWeek EveryDays);
+    SleepAmount IntensityTarget IntensityAmount WorkoutMinutes TimesAWeek EveryDays FreeDays
+    AtMost);
 same_variants!(habits::Number => HabitNumber:
     CountTarget CountAmount MinutesTarget MinutesAmount StepsTarget StepsAmount SleepTarget
-    SleepAmount IntensityTarget IntensityAmount WorkoutMinutes TimesAWeek EveryDays);
-same_variants!(habits::Dot => HabitDot: Done Ring Track);
+    SleepAmount IntensityTarget IntensityAmount WorkoutMinutes TimesAWeek EveryDays FreeDays
+    AtMost);
+same_variants!(habits::Dot => HabitDot: Done Ring Track Happened);
 same_variants!(habits::DayState => HabitDayState:
-    Done PartlyDone Open Missed Skipped NotDue Future);
+    Done PartlyDone Open Missed Skipped NotDue Future Happened Free NotCounted);

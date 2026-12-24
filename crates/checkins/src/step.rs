@@ -2,7 +2,8 @@
 
 use crate::{CheckIn, Part};
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// In the order they are asked.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub enum Step {
     /// How you feel or how the day was, 1 to 5. The only one that must be answered.
     Rating,
@@ -10,18 +11,21 @@ pub enum Step {
     Place,
     Weight,
     Tags,
+    /// Which of the habits to avoid happened.
+    Avoid,
     Note,
     /// The habits and meals still open.
     Open,
 }
 
 impl Step {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Rating,
         Self::Pain,
         Self::Place,
         Self::Weight,
         Self::Tags,
+        Self::Avoid,
         Self::Note,
         Self::Open,
     ];
@@ -34,6 +38,7 @@ impl Step {
             Self::Place => "place",
             Self::Weight => "weight",
             Self::Tags => "tags",
+            Self::Avoid => "avoid",
             Self::Note => "note",
             Self::Open => "open",
         }
@@ -56,19 +61,29 @@ pub struct Todo {
     pub weight_missing: bool,
     /// Whether a due habit is not done or a main meal has no entry.
     pub anything_open: bool,
+    /// Whether there is a habit to avoid.
+    pub anything_to_avoid: bool,
 }
 
-/// The steps that apply, in order. One that was passed stays, so that Back can return to it.
+/// The steps that apply, in order. One that was passed stays, so that Back can return to it, but
+/// for the habits to avoid once there are none: it would be empty.
 pub fn steps(part: Part, check_in: Option<&CheckIn>, todo: Todo) -> Vec<Step> {
     let passed = |step| check_in.is_some_and(|c| c.passed.contains(&step));
     let hurts = check_in.is_some_and(CheckIn::hurts);
     let all: &[Step] = match part {
         Part::Morning => &[Step::Rating, Step::Pain, Step::Place, Step::Weight],
-        Part::Evening => &[Step::Rating, Step::Tags, Step::Note, Step::Open],
+        Part::Evening => &[
+            Step::Rating,
+            Step::Tags,
+            Step::Avoid,
+            Step::Note,
+            Step::Open,
+        ],
     };
     let applies = |step: &Step| match step {
         Step::Place => hurts,
         Step::Weight => todo.weight_missing || passed(Step::Weight),
+        Step::Avoid => todo.anything_to_avoid,
         Step::Open => todo.anything_open || passed(Step::Open),
         Step::Rating | Step::Pain | Step::Tags | Step::Note => true,
     };
@@ -103,10 +118,10 @@ pub fn open_at(part: Part, steps: &[Step], check_in: Option<&CheckIn>) -> Next {
     }
 }
 
-/// What follows `step`, whether it is answered or not: Back may have led there.
+/// What follows `step`, whether it is answered or not: Back may have led there. The step itself may
+/// no longer apply.
 pub fn after(steps: &[Step], step: Step) -> Next {
-    let mut from = steps.iter().copied().skip_while(|other| *other != step);
-    Next::of(from.nth(1))
+    Next::of(steps.iter().copied().find(|other| *other > step))
 }
 
 /// The first of `steps` neither answered nor passed. None when the check-in can be finished.
@@ -133,10 +148,12 @@ mod tests {
     const MISSING: Todo = Todo {
         weight_missing: true,
         anything_open: true,
+        anything_to_avoid: true,
     };
     const NOTHING: Todo = Todo {
         weight_missing: false,
         anything_open: false,
+        anything_to_avoid: false,
     };
 
     fn next(store: &Store, part: Part, todo: Todo) -> Option<Step> {
@@ -190,12 +207,16 @@ mod tests {
     fn an_evening_goes_on_after_what_was_skipped() {
         let store = store();
         rated(&store, TODAY, Part::Evening, 3);
-        for step in [Step::Tags, Step::Note] {
+        for step in [Step::Tags, Step::Avoid, Step::Note] {
             assert_eq!(next(&store, Part::Evening, MISSING), Some(step));
             pass(&store, 1, TODAY, Part::Evening, step).unwrap();
         }
         assert_eq!(next(&store, Part::Evening, MISSING), Some(Step::Open));
         assert_eq!(next(&store, Part::Evening, NOTHING), None);
+        let evening = steps(Part::Evening, None, NOTHING);
+        assert_eq!(evening, [Step::Rating, Step::Tags, Step::Note]);
+        // The last habit to avoid went while it was asked about.
+        assert_eq!(after(&evening, Step::Avoid), Next::Ask(Step::Note));
 
         // One that was passed can be returned to when nothing is open any more.
         pass(&store, 1, TODAY, Part::Evening, Step::Open).unwrap();

@@ -27,9 +27,10 @@ pub use conversation::{
     conversations, delete, finish, give_up, start, to_open,
 };
 pub use facts::{
-    Activity, Adapting, Aim, Amount, CheckIn, Day, Done, EasyShare, Facts, Goal, Growth, Habit,
-    Hint, HoldBack, KeyDate, Kind, Level, Load, Outcome, Pain, Past, Progress, Sizes, Totals,
-    TrainingCalories, TypicalWeek, TypicalWorkout, WeekFacts, WeightTrend, Workout,
+    Activity, Adapting, Aim, Amount, AvoidGoal, AvoidWeek, CheckIn, Day, Done, EasyShare, Facts,
+    Goal, Growth, Habit, Hint, HoldBack, KeyDate, Kind, Level, Load, Mark, Outcome, Pain, Past,
+    Progress, Sizes, ToAvoid, Totals, TrainingCalories, TypicalWeek, TypicalWorkout, WeekFacts,
+    WeightTrend, Workout,
 };
 pub use model::{Model, model, set_model};
 pub use moment::{Moment, Ready, dismiss_review, is_review_due, ready};
