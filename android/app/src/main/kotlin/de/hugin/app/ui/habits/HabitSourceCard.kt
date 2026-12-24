@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -28,11 +29,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import de.hugin.app.R
 import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.HuginSheet
@@ -149,14 +152,24 @@ fun HabitDraft?.sourceChoice(): SourceChoice {
     )
 }
 
-private const val TILES_PER_ROW = 3
-
+/** Three tiles in a row, or two when a label does not fit then. */
 @Composable
 fun SourcePicker(selected: Filler, onPick: (Filler) -> Unit) {
-    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Space.tight)) {
-        Filler.entries.chunked(TILES_PER_ROW).forEach { fillers ->
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.tight)) {
-                fillers.forEach { SourceTile(it, it == selected) { onPick(it) } }
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    val labels = Filler.entries.map { stringResource(it.label) }
+    val widest = labels.maxOf { measurer.measure(it, style).size.width }
+    val needed = with(LocalDensity.current) { widest.toDp() } + Space.gap
+    BoxWithConstraints {
+        val perRow = if (needed * 3 + Space.tight * 2 <= maxWidth) 3 else 2
+        Column(
+            Modifier.selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(Space.tight),
+        ) {
+            Filler.entries.chunked(perRow).forEach { fillers ->
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.tight)) {
+                    fillers.forEach { SourceTile(it, it == selected) { onPick(it) } }
+                }
             }
         }
     }

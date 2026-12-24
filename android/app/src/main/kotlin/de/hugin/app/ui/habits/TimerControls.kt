@@ -3,6 +3,7 @@ package de.hugin.app.ui.habits
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -224,7 +225,10 @@ fun TimerPanel(timer: RunningTimer, controls: TimerControls, day: LocalDate) {
         if (timer.day != day) Caption(stringResource(R.string.timer_counts_for, timer.day.long()))
         if (!controls.canSignal && !timer.done) Caption(stringResource(R.string.timer_no_signal))
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Space.gap),
+        verticalArrangement = Arrangement.spacedBy(Space.tight),
+    ) {
         DeleteButton(stringResource(R.string.timer_discard)) { controls.discard(timer) }
         if (timer.countsFrom == null) {
             PanelButton(R.drawable.ic_play, stringResource(R.string.timer_resume)) {
