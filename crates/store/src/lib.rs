@@ -6,6 +6,7 @@ pub mod day;
 pub mod metric;
 pub mod setting;
 
+use std::ops::Deref;
 use std::path::Path;
 use std::time::Duration;
 
@@ -89,6 +90,18 @@ impl Store {
         &self.conn
     }
 
+    /// Begins a transaction, or a part of the one that is under way: then committing only keeps it
+    /// for the whole, and dropping undoes only this part.
+    pub fn transaction(&self) -> rusqlite::Result<Transaction<'_>> {
+        let is_whole = self.conn.is_autocommit();
+        self.conn.execute_batch("SAVEPOINT part")?;
+        Ok(Transaction {
+            conn: &self.conn,
+            is_whole,
+            is_over: false,
+        })
+    }
+
     /// Writes a consistent copy of the whole database to a new file at `path`.
     pub fn copy_to(&self, path: &Path) -> Result<(), StoreError> {
         copy(&self.conn, &mut Connection::open(path)?)
@@ -98,6 +111,45 @@ impl Store {
     /// failure at any point the database holds what it held before.
     pub fn replace_with(&mut self, other: &Store) -> Result<(), StoreError> {
         copy(&other.conn, &mut self.conn)
+    }
+}
+
+/// Undone when it is dropped before [`Transaction::commit`].
+pub struct Transaction<'a> {
+    conn: &'a Connection,
+    /// Whether it is no part of another.
+    is_whole: bool,
+    is_over: bool,
+}
+
+impl Transaction<'_> {
+    pub fn commit(mut self) -> rusqlite::Result<()> {
+        self.conn.execute_batch("RELEASE part")?;
+        self.is_over = true;
+        Ok(())
+    }
+}
+
+impl Deref for Transaction<'_> {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        self.conn
+    }
+}
+
+impl Drop for Transaction<'_> {
+    fn drop(&mut self) {
+        if !self.is_over {
+            // Releasing the whole would commit it, which writes to disk and can fail.
+            let undo = if self.is_whole {
+                "ROLLBACK"
+            } else {
+                "ROLLBACK TO part; RELEASE part"
+            };
+            // It fails only if SQLite has undone the whole already, as on a full phone.
+            let _ = self.conn.execute_batch(undo);
+        }
     }
 }
 
@@ -145,6 +197,64 @@ mod tests {
 
     fn module(steps: &'static [&'static str]) -> [Migrations; 1] {
         [Migrations { module: "m", steps }]
+    }
+
+    #[test]
+    fn a_part_of_a_transaction_can_be_undone_alone() {
+        let store = Store::open_in_memory(&module(ONE)).unwrap();
+        let add = |x: i64| store.conn().execute("INSERT INTO a VALUES (?1)", [x]);
+        let sum = || -> i64 {
+            let sum = "SELECT coalesce(sum(x), 0) FROM a";
+            store.conn().query_row(sum, (), |row| row.get(0)).unwrap()
+        };
+        let whole = store.transaction().unwrap();
+        add(1).unwrap();
+        let part = store.transaction().unwrap();
+        add(2).unwrap();
+        part.commit().unwrap();
+        let part = store.transaction().unwrap();
+        add(4).unwrap();
+        drop(part);
+        assert_eq!(sum(), 3);
+        drop(whole);
+        assert_eq!(sum(), 0);
+        let whole = store.transaction().unwrap();
+        add(8).unwrap();
+        whole.commit().unwrap();
+        assert!(store.conn().is_autocommit());
+        assert_eq!(sum(), 8);
+    }
+
+    #[test]
+    fn undoing_a_transaction_commits_nothing() {
+        let dir = std::env::temp_dir().join(format!("hugin-undone-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("undone.db");
+        let _ = std::fs::remove_file(&path);
+        let store = Store::open(&path, &module(ONE)).unwrap();
+        store.conn().busy_timeout(Duration::ZERO).unwrap();
+        let add = || store.conn().execute("INSERT INTO a VALUES (1)", ());
+
+        // It cannot commit while another connection reads.
+        let reader = Connection::open(&path).unwrap();
+        reader
+            .execute_batch("BEGIN; SELECT count(*) FROM a")
+            .unwrap();
+        let whole = store.transaction().unwrap();
+        add().unwrap();
+        drop(whole);
+        assert!(store.conn().is_autocommit());
+        let whole = store.transaction().unwrap();
+        add().unwrap();
+        assert!(whole.commit().is_err());
+        assert!(store.conn().is_autocommit());
+
+        reader.execute_batch("COMMIT").unwrap();
+        add().unwrap();
+        let count = "SELECT count(*) FROM a";
+        let count: i64 = reader.query_row(count, (), |row| row.get(0)).unwrap();
+        assert_eq!(count, 1);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

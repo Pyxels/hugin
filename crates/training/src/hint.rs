@@ -2,11 +2,12 @@
 
 use jiff::ToSpan;
 use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
 
 use crate::plan::{Plan, WeekDraft};
 
 /// `percent` is how much more the target is than the last one before of a week that was not lighter.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Hint {
     MoreMinutes {
         percent: u32,

@@ -261,7 +261,7 @@ pub fn accept(
     is_more: bool,
     today: Date,
 ) -> Result<(), TargetError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     let suggestion = suggested(&tx, today)?;
     if suggestion.is_some_and(|s| s.week == week && (s.kcal > 0) == is_more) {
         let answer = if is_more { Answer::More } else { Answer::Less };
@@ -280,7 +280,7 @@ pub fn decline(
     week: Date,
     today: Date,
 ) -> Result<(), TargetError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     set_answer(&tx, id, now, week, Answer::Declined)?;
     tx.execute(
         "DELETE FROM training_day WHERE day BETWEEN ?1 AND ?2",
@@ -292,7 +292,7 @@ pub fn decline(
 /// Works out an accepted week anew. Called before the targets are read, once the plan of this week
 /// is worked out and published.
 pub fn follow(store: &Store, today: Date) -> Result<(), TargetError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     let days = outdated(&tx, today)?;
     // It can fail on a full phone. The targets then stay as they were.
     let _ = write(&tx, &days).and_then(|()| tx.commit());

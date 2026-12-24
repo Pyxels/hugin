@@ -3,9 +3,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use hugin_store::Store;
+use hugin_store::{Store, Transaction};
 use jiff::civil::Date;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 
 use crate::TrainingError;
 use crate::actual::{Actual, How, Outcome, take_back};
@@ -408,7 +408,7 @@ pub fn adapt(
     today: Date,
     last: Condition,
 ) -> Result<Option<Adapting>, TrainingError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     let Some(week) = Week::load(&tx, today)? else {
         return Ok(None);
     };
@@ -614,7 +614,7 @@ fn write(
 
 /// Gives this week its planned workouts back, except those that are done, and keeps them.
 pub fn put_back(store: &Store, now: i64, today: Date) -> Result<(), TrainingError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     let week = Week::load(&tx, today)?.ok_or(TrainingError::DayOutsidePlan)?;
     tx.execute(
         "UPDATE plan_week SET updated_at = ?1, is_put_back = 1 WHERE monday = ?2",

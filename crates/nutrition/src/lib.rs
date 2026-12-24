@@ -2,6 +2,7 @@
 
 use hugin_store::Migrations;
 
+pub mod aim;
 mod bls;
 pub mod claude;
 pub mod code;

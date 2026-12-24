@@ -15,7 +15,7 @@ use crate::TrainingError;
 use crate::activity::{Activity, activities, whole_minutes};
 use crate::fill::{CLIMB_STEP, MINUTES_STEP};
 use crate::load::{EasyShare, easy_share, is_mostly_above_easy};
-use crate::plan::{Kind, Plan, Workout, WorkoutDraft, monday_of, sunday_of};
+use crate::plan::{Kind, Plan, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of};
 use crate::view::share;
 
 named!(
@@ -197,11 +197,6 @@ pub fn week_actual(store: &Store, day: Date, today: Date) -> Result<WeekActual, 
                 .collect(),
         }
     };
-    let workouts: Vec<_> = plan
-        .workouts
-        .iter()
-        .filter(|w| in_week(w.draft.day))
-        .collect();
     let no_climb = own_without_climb(store.conn())?;
     let efforts = actual.efforts(monday, &plan.workouts, &completing, today);
     let is_known = actual.is_known(monday, &efforts, today);
@@ -218,58 +213,7 @@ pub fn week_actual(store: &Store, day: Date, today: Date) -> Result<WeekActual, 
             load: (!loads.is_empty()).then(|| loads.iter().sum()),
         }),
         totals: targets.map(|(_, week)| {
-            let ahead: Vec<_> = workouts
-                .iter()
-                .filter(|workout| {
-                    let outcome = actual.outcome(workout, &completing, today);
-                    matches!(outcome, Some(Outcome::Ahead | Outcome::Waiting))
-                        || (!is_known
-                            && matches!(outcome, Some(Outcome::Unknown | Outcome::NotDone)))
-                })
-                .copied()
-                .collect();
-            let efforts: Vec<_> = ahead.iter().map(|w| Effort::planned(&w.draft)).collect();
-            let planned = Sums::of(&efforts);
-            let can_be_off = week.typical_week.is_some() && sunday_of(monday) >= today;
-            let add = |target: Option<u32>, done: Option<u32>, planned: u32, step, lacks_some| {
-                let total = done.unwrap_or(0) + planned;
-                // Less than a step is only rounding.
-                let off = target.filter(|target| can_be_off && total.abs_diff(*target) >= step);
-                Progress {
-                    off: off.map(|target| total.cast_signed() - target.cast_signed()),
-                    lacks_some: lacks_some || (is_known && done.is_none()),
-                    ..progress(target, done, planned, total)
-                }
-            };
-            let lacks_time = |w: &&Workout| w.draft.kind.is_on_foot() && w.draft.minutes.is_none();
-            let lacks_climb = |w: &&Workout| w.draft.kind.climbs() && no_climb.contains(&w.id);
-            let days_ahead = planned.distances.iter();
-            let longest = longest(days_ahead.map(|(day, metres)| metres + done.distance_on(*day)));
-            let longest_done = self::longest(done.distances.values().copied());
-            let known = |done, is_measured: bool| (is_known && is_measured).then_some(done);
-            Totals {
-                is_known,
-                minutes: add(
-                    week.minutes,
-                    known(done.minutes(), has_time),
-                    planned.minutes(),
-                    MINUTES_STEP,
-                    ahead.iter().any(lacks_time),
-                ),
-                climb: add(
-                    week.climb,
-                    known(done.climb(), has_climb),
-                    planned.climb(),
-                    CLIMB_STEP,
-                    ahead.iter().any(lacks_climb),
-                ),
-                longest: progress(
-                    week.longest,
-                    known(longest_done, has_distance),
-                    longest,
-                    longest.max(longest_done),
-                ),
-            }
+            actual.totals(monday, week, &plan.workouts, &completing, today, &no_climb)
         }),
         easy_share: easy_share(on_foot),
         days: (0..7)
@@ -279,7 +223,7 @@ pub fn week_actual(store: &Store, day: Date, today: Date) -> Result<WeekActual, 
 }
 
 /// The own workouts that say no climbing. A filled one without it has none.
-fn own_without_climb(conn: &Connection) -> rusqlite::Result<HashSet<String>> {
+pub(crate) fn own_without_climb(conn: &Connection) -> rusqlite::Result<HashSet<String>> {
     conn.prepare(
         "SELECT id FROM plan_workout
          WHERE state = 'own' AND climb IS NULL AND deleted_at IS NULL",
@@ -336,7 +280,7 @@ pub fn correct(
     correction: Correction,
 ) -> Result<(), TrainingError> {
     crate::workout(store, workout)?.ok_or(TrainingError::Deleted)?;
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     let take_back = |how| take_back(&tx, now, workout, how);
     let note = |how, activity| note(&tx, new_id, now, workout, how, activity);
     match correction {
@@ -612,6 +556,74 @@ impl Actual {
         let draft = &workout.draft;
         let is_past = draft.kind != Kind::Rest && draft.day <= today;
         is_past && self.by_hand.get(&workout.id) == Some(&ByHand::Done)
+    }
+
+    /// What the week of `monday` in the plan has in all. `no_climb` are the workouts of
+    /// [`own_without_climb`].
+    pub fn totals(
+        &self,
+        monday: Date,
+        week: &WeekDraft,
+        workouts: &[Workout],
+        completing: &Completing<'_>,
+        today: Date,
+        no_climb: &HashSet<String>,
+    ) -> Totals {
+        let efforts = self.efforts(monday, workouts, completing, today);
+        let is_known = self.is_known(monday, &efforts, today);
+        let done = Sums::of(&efforts);
+        let [has_time, has_climb, has_distance] = done.is_measured;
+        let ahead: Vec<_> = workouts
+            .iter()
+            .filter(|workout| monday_of(workout.draft.day) == monday)
+            .filter(|workout| {
+                let outcome = self.outcome(workout, completing, today);
+                matches!(outcome, Some(Outcome::Ahead | Outcome::Waiting))
+                    || (!is_known && matches!(outcome, Some(Outcome::Unknown | Outcome::NotDone)))
+            })
+            .collect();
+        let efforts: Vec<_> = ahead.iter().map(|w| Effort::planned(&w.draft)).collect();
+        let planned = Sums::of(&efforts);
+        let can_be_off = week.typical_week.is_some() && sunday_of(monday) >= today;
+        let add = |target: Option<u32>, done: Option<u32>, planned: u32, step, lacks_some| {
+            let total = done.unwrap_or(0) + planned;
+            // Less than a step is only rounding.
+            let off = target.filter(|target| can_be_off && total.abs_diff(*target) >= step);
+            Progress {
+                off: off.map(|target| total.cast_signed() - target.cast_signed()),
+                lacks_some: lacks_some || (is_known && done.is_none()),
+                ..progress(target, done, planned, total)
+            }
+        };
+        let lacks_time = |w: &&Workout| w.draft.kind.is_on_foot() && w.draft.minutes.is_none();
+        let lacks_climb = |w: &&Workout| w.draft.kind.climbs() && no_climb.contains(&w.id);
+        let days_ahead = planned.distances.iter();
+        let longest = longest(days_ahead.map(|(day, metres)| metres + done.distance_on(*day)));
+        let longest_done = self::longest(done.distances.values().copied());
+        let known = |done, is_measured: bool| (is_known && is_measured).then_some(done);
+        Totals {
+            is_known,
+            minutes: add(
+                week.minutes,
+                known(done.minutes(), has_time),
+                planned.minutes(),
+                MINUTES_STEP,
+                ahead.iter().any(lacks_time),
+            ),
+            climb: add(
+                week.climb,
+                known(done.climb(), has_climb),
+                planned.climb(),
+                CLIMB_STEP,
+                ahead.iter().any(lacks_climb),
+            ),
+            longest: progress(
+                week.longest,
+                known(longest_done, has_distance),
+                longest,
+                longest.max(longest_done),
+            ),
+        }
     }
 
     /// Whether anything is known of what was done in the week of `monday`. That it was nothing is

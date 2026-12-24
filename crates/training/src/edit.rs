@@ -37,7 +37,7 @@ pub fn save_week(
 ) -> Result<Saved, TrainingError> {
     let draft = draft.checked()?;
     let monday = monday_of(day);
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     if let Some(id) = &draft.typical_week {
         let typical: Option<bool> = tx
             .query_row(
@@ -61,7 +61,7 @@ pub fn save_week(
 /// Removes the week of `day` with its workouts. Key dates stay.
 pub fn delete_week(store: &Store, now: i64, day: Date) -> Result<(), TrainingError> {
     let monday = monday_of(day);
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     tx.execute(
         "UPDATE plan_week SET updated_at = ?1, deleted_at = ?1
          WHERE monday = ?2 AND deleted_at IS NULL",
@@ -94,7 +94,7 @@ pub fn save_workout(
     draft: WorkoutDraft,
 ) -> Result<(), TrainingError> {
     let draft = draft.checked()?;
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     let mut workouts = Plan::load(&tx)?.workouts.into_iter();
     let ByHand { draft, is_own } = match workouts.find(|workout| workout.id == id) {
         Some(planned) => by_hand(&tx, now, &planned, start, draft)?,
@@ -137,7 +137,7 @@ pub fn save_date(
     draft: DateDraft,
 ) -> Result<Saved, TrainingError> {
     let draft = draft.checked()?;
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     let before = date_of(&tx, id)?;
     write_date(&tx, id, edit.now, &draft)?;
     let input = |date: &DateDraft| (date.first_day, date.last_day, date.kind);
@@ -150,7 +150,7 @@ pub fn save_date(
 
 /// Deletes a key date and fills the weeks it lies in.
 pub fn delete_date(store: &Store, edit: &Edit, id: &str) -> Result<Saved, TrainingError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     let before = date_of(&tx, id)?;
     tx.execute(
         "UPDATE plan_date SET updated_at = ?1, deleted_at = ?1 WHERE id = ?2",
@@ -176,7 +176,7 @@ pub fn replace(
     now: i64,
     file: &PlanFile,
 ) -> Result<(), TrainingError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     let before = Plan::load(&tx)?.workouts;
     for table in ["plan_week", "plan_workout", "plan_date"] {
         tx.execute(

@@ -5,6 +5,7 @@ use std::mem;
 use jiff::ToSpan;
 use jiff::civil::Date;
 use rusqlite::{Connection, Row};
+use serde::{Deserialize, Serialize};
 
 use crate::adapt::{Overlay, Share};
 use crate::{Number, TrainingError};
@@ -28,7 +29,7 @@ impl Kind {
 named!(DateKind: Race "race" NoRunning "no_running" Note "note");
 
 /// A week as its form holds it.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct WeekDraft {
     /// On foot.
     pub minutes: Option<u32>,
@@ -43,7 +44,7 @@ pub struct WeekDraft {
     pub typical_week: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorkoutDraft {
     pub day: Date,
     pub kind: Kind,
@@ -54,7 +55,7 @@ pub struct WorkoutDraft {
     pub note: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DateDraft {
     pub name: String,
     pub first_day: Date,

@@ -110,7 +110,7 @@ pub fn make_easier(
     relief: Option<Relief>,
 ) -> Result<(), TrainingError> {
     crate::workout(store, workout)?.ok_or(TrainingError::Deleted)?;
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     unease(&tx, now, workout)?;
     take_back(&tx, now, workout, How::Skipped)?;
     match relief {

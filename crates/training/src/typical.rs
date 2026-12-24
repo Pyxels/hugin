@@ -3,6 +3,7 @@
 use hugin_store::Store;
 use jiff::civil::{Date, Weekday};
 use rusqlite::{Connection, Row, params};
+use serde::{Deserialize, Serialize};
 
 use crate::TrainingError;
 use crate::edit::written;
@@ -15,17 +16,18 @@ pub struct TypicalWeek {
     pub draft: TypicalWeekDraft,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TypicalWeekDraft {
     pub name: String,
     /// By weekday, then in the order they were entered.
     pub workouts: Vec<TypicalWorkout>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TypicalWorkout {
     /// None for a new one. It ties the workouts filled from it to it.
     pub id: Option<String>,
+    #[serde(with = "weekday")]
     pub weekday: Weekday,
     /// It takes the longest day of the week. Only an easy run or hike can be it.
     pub is_long: bool,
@@ -35,6 +37,20 @@ pub struct TypicalWorkout {
     pub distance: Option<u32>,
     pub climb: Option<u32>,
     pub note: Option<String>,
+}
+
+/// As its number from Monday, 1.
+mod weekday {
+    use jiff::civil::Weekday;
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    pub fn serialize<S: Serializer>(day: &Weekday, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_i8(day.to_monday_one_offset())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Weekday, D::Error> {
+        Weekday::from_monday_one_offset(i8::deserialize(deserializer)?).map_err(D::Error::custom)
+    }
 }
 
 /// Whether a workout can take the longest day of the week.
@@ -102,7 +118,7 @@ pub fn save_typical_week(
     draft: TypicalWeekDraft,
 ) -> Result<Saved, TrainingError> {
     let mut draft = draft.checked()?;
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     let before = load(&tx)?.into_iter().find(|week| week.id == id);
     let changed = tx.execute(
         "INSERT INTO typical_week (id, name, updated_at) VALUES (?1, ?2, ?3)
@@ -136,7 +152,7 @@ pub fn save_typical_week(
 
 /// Deletes a typical week. The weeks of the plan that used it stay as they are.
 pub fn delete_typical_week(store: &Store, now: i64, id: &str) -> Result<(), TrainingError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     for statement in [
         "UPDATE typical_week SET updated_at = ?1, deleted_at = ?1
          WHERE id = ?2 AND deleted_at IS NULL",

@@ -23,10 +23,13 @@ mod load;
 mod month;
 mod number;
 mod plan;
+mod propose;
 mod refill;
 mod spread;
 mod typical;
+mod undo;
 mod view;
+mod wish;
 
 pub use activity::{Activity, Climb, activity, climb_of_incline, set_climb};
 pub use actual::{
@@ -50,7 +53,11 @@ pub use month::{
 };
 pub use number::Number;
 pub use plan::{DateDraft, DateKind, KeyDate, Kind, WeekDraft, Workout, WorkoutDraft};
-pub use refill::{Edit, OwnChanges, Saved, refill_week};
+pub use propose::{
+    Changed, Preview, Proposal, Refusal, WeekPreview, WeekSums, accept, can_take_back, propose,
+    take_back,
+};
+pub use refill::{Edit, OwnChanges, Saved, refill_week, set_by_hand};
 pub use typical::{
     TypicalWeek, TypicalWeekDraft, TypicalWorkout, can_be_long, delete_typical_week,
     save_typical_week, typical_weeks,
@@ -59,6 +66,7 @@ pub use view::{
     Card, Day, Item, Overview, Race, WeekPage, WeekRow, WeekState, card, key_date, overview, week,
     workout,
 };
+pub use wish::Wish;
 
 /// Weeks are named by their Monday. A workout lies in a week of the plan, found by its day; a key
 /// date may lie anywhere. Times are in minutes, distances and climbing in metres.

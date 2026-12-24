@@ -1,8 +1,8 @@
 //! Filling the weeks a change concerns, with the question before own changes are replaced.
 
-use hugin_store::Store;
+use hugin_store::{Store, Transaction};
 use jiff::civil::Date;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use uuid::Uuid;
 
 use crate::TrainingError;
@@ -114,7 +114,7 @@ impl Entry {
 
 /// Fills the week of `day` anew from its typical week.
 pub fn refill_week(store: &Store, edit: &Edit, day: Date) -> Result<Saved, TrainingError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     refill(tx, edit, None, |monday, _| monday == monday_of(day))
 }
 
@@ -292,6 +292,16 @@ fn entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
         })
     })?
     .collect()
+}
+
+/// The ids of the workouts that filling a week leaves as they are, for the user entered or changed
+/// them.
+pub fn set_by_hand(store: &Store) -> Result<Vec<String>, TrainingError> {
+    let mut stmt = store
+        .conn()
+        .prepare("SELECT id FROM plan_workout WHERE deleted_at IS NULL AND state = 'own'")?;
+    let ids = stmt.query_map((), |row| row.get(0))?;
+    Ok(ids.collect::<Result<_, _>>()?)
 }
 
 #[cfg(test)]

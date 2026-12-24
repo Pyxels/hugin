@@ -276,6 +276,21 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Expenditure> {
     })
 }
 
+/// Drops the one of `day`, if nothing changed it since it was written `at` that time.
+pub(crate) fn remove_unchanged(
+    conn: &Connection,
+    now: i64,
+    day: Date,
+    at: i64,
+) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE expenditure SET updated_at = ?1, deleted_at = ?1
+         WHERE day = ?2 AND updated_at = ?3 AND deleted_at IS NULL",
+        (now, day, at),
+    )?;
+    Ok(())
+}
+
 /// Writes the expenditure from its day on. Later ones, from a clock that was ahead, are dropped.
 pub(crate) fn write(
     conn: &Connection,

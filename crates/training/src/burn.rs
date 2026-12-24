@@ -4,10 +4,9 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
-use hugin_store::{Store, activity, metric};
+use hugin_store::{Store, Transaction, activity, metric};
 use jiff::ToSpan;
 use jiff::civil::Date;
-use rusqlite::Transaction;
 
 use crate::TrainingError;
 use crate::activity::Activity;
@@ -130,7 +129,7 @@ fn usual(values: impl Iterator<Item = f64>) -> Option<f64> {
 /// does. Called after [`crate::adapt`]. `kg` is the body weight; without one, or without workouts
 /// this week, nothing is planned.
 pub fn publish_burn(store: &Store, today: Date, kg: Option<f64>) -> Result<(), TrainingError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     let monday = monday_of(today);
     let plan = Plan::adapted(&tx)?;
     let actual = Actual::load(&tx)?;

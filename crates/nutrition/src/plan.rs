@@ -84,7 +84,7 @@ pub fn choose(
     today: Date,
     choice: Choice,
 ) -> Result<(), TargetError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     let (basis, current) = decide(store, today, choice)?;
     if expenditure::latest(&tx, today)?.is_none() {
         expenditure::write(&tx, new_id(), now, &current)?;
@@ -132,7 +132,7 @@ pub fn set_expenditure(
     if !KCAL.contains(&kcal) {
         return Err(TargetError::OutOfRange);
     }
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     let typed = set_by_hand(today, kcal, Origin::Typed);
     expenditure::write(&tx, new_id(), now, &typed)?;
     if let Some(old) = basis(&tx, today)? {
@@ -308,7 +308,7 @@ pub fn proposal(store: &Store, today: Date) -> Result<Option<Proposal>, TargetEr
 
 /// Makes the proposed target that of `today` and later days. Does nothing without a proposal.
 pub fn accept(store: &Store, id: Uuid, now: i64, today: Date) -> Result<(), TargetError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     if let Some((_, basis)) = proposed(&tx, today)? {
         write(&tx, id, now, today, &basis)?;
     }
@@ -392,7 +392,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<(Date, Basis)> {
 
 /// Writes the target from `day` on, and what training changes on top of it. Later ones, from a clock
 /// that was ahead, are dropped.
-fn write(
+pub(crate) fn write(
     conn: &Connection,
     id: Uuid,
     now: i64,
@@ -431,6 +431,15 @@ fn write(
         ],
     )?;
     training::refresh(conn, day)
+}
+
+/// Drops the targets from `day` on.
+pub(crate) fn remove(conn: &Connection, now: i64, day: Date) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE target SET updated_at = ?1, deleted_at = ?1 WHERE day >= ?2 AND deleted_at IS NULL",
+        (now, day),
+    )?;
+    Ok(())
 }
 
 /// Monday is the lowest.
