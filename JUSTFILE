@@ -159,6 +159,13 @@ seed sql:
 seed-year:
     @{{ just_executable() }} seed "$(cat tools/seed-year.sql)"
 
+# Loads the made-up year into a new database, target/seed.db, without an emulator, and shows its row counts
+try-seed:
+    rm -f target/seed.db*
+    HUGIN_DB="$PWD/target/seed.db" cargo test --quiet -p hugin-bridge --lib -- --ignored new_database > /dev/null
+    sqlite3 -bail target/seed.db < tools/seed-year.sql
+    sqlite3 target/seed.db "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name" | while read -r table; do echo "$table $(sqlite3 target/seed.db "SELECT count(*) FROM \"$table\"")"; done | column -t
+
 # Deletes all data of the debug app on the emulator with its exports and stops it, for a clean start
 reset:
     @adb -s emulator-5554 shell "pm clear de.hugin.app.debug > /dev/null; rm -f /sdcard/Documents/hugin-*.db* /sdcard/Download/hugin-*.db*"

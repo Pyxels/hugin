@@ -252,3 +252,29 @@ impl Hugin {
 fn now() -> i64 {
     Timestamp::now().as_millisecond()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::claude::ClaudeModel;
+    use crate::settings::ReminderSettings;
+
+    /// For `just try-seed`: a database as the app creates it, without an emulator.
+    #[test]
+    #[ignore = "creates the file it is given"]
+    fn new_database() {
+        let settings = Settings {
+            reminders: ReminderSettings {
+                is_morning_on: false,
+                minutes: 30,
+                morning_time: Time::constant(9, 30, 0, 0),
+                is_evening_on: false,
+                evening_time: Time::constant(21, 30, 0, 0),
+            },
+            sync_interval: 3,
+            claude_model: ClaudeModel::Sonnet,
+        };
+        let path = std::env::var("HUGIN_DB").unwrap();
+        Hugin::open(path, Date::constant(2026, 1, 1), settings).unwrap();
+    }
+}

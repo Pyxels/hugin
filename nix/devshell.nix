@@ -17,6 +17,7 @@ pkgs.mkShell {
       just
       jq # the crate boundary check in `just check`
       gh
+      sqlite # `just try-seed`
     ]);
   ANDROID_HOME = android.sdk;
   ANDROID_SDK_ROOT = android.sdk;
