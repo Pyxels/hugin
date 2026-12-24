@@ -41,6 +41,7 @@ import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.ProgressBar
+import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.movingRow
 import de.hugin.app.ui.components.rememberMovingListState
 import de.hugin.app.ui.long
@@ -244,27 +245,19 @@ private fun HabitCard(
         ) {
             HabitCircle(habit.name, habit.done, day.canTick, onTick)
             Column(Modifier.weight(1f)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(Space.tight),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(habit.name, style = MaterialTheme.typography.titleMedium)
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(Space.tight),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SmallIcon(habit.icon.drawable)
-                            if (running != null) TimerText(running) else StateText(habit)
+                StartAndEnd(
+                    end = {
+                        if (running != null) {
+                            TimerButtons(running, timer)
+                            return@StartAndEnd
                         }
-                    }
-                    if (running != null) {
-                        TimerButtons(running, timer)
-                    } else {
                         if (habit.canStartTimer) {
                             StartTimerButton(habit.name) { timer.onStart(habit.id) }
                         }
-                        Column(horizontalAlignment = Alignment.End) {
+                        Column(
+                            Modifier.padding(start = Space.tight),
+                            horizontalAlignment = Alignment.End,
+                        ) {
                             HabitDots(habit.dots)
                             Text(
                                 habit.progress.text(),
@@ -272,6 +265,15 @@ private fun HabitCard(
                                 style = MaterialTheme.typography.labelLarge,
                             )
                         }
+                    }
+                ) {
+                    Text(habit.name, style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(Space.tight),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SmallIcon(habit.icon.drawable)
+                        if (running != null) TimerText(running) else StateText(habit)
                     }
                 }
                 (running?.share ?: habit.share)?.let {

@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -458,30 +459,38 @@ private fun Field(
 }
 
 private const val ICONS_PER_ROW = 6
+private const val ICONS_PER_NARROW_ROW = 4
 
 @Composable
 private fun IconPicker(selected: HabitIcon, onPick: (HabitIcon) -> Unit) {
-    Column(Modifier.selectableGroup()) {
-        HabitIcon.entries.chunked(ICONS_PER_ROW).forEach { icons ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                icons.forEach { icon ->
-                    val isSelected = icon == selected
-                    Box(
-                        Modifier.size(Space.touchTarget)
-                            .clip(CircleShape)
-                            .background(if (isSelected) Palette.accent else Palette.surface)
-                            .selectable(isSelected, role = Role.RadioButton) { onPick(icon) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painterResource(icon.drawable),
-                            stringResource(icon.label),
-                            Modifier.size(IconSize.large),
-                            tint = if (isSelected) Palette.onAccent else Palette.muted,
-                        )
-                    }
+    BoxWithConstraints {
+        val perRow =
+            if (maxWidth >= Space.touchTarget * ICONS_PER_ROW) ICONS_PER_ROW
+            else ICONS_PER_NARROW_ROW
+        Column(Modifier.selectableGroup()) {
+            HabitIcon.entries.chunked(perRow).forEach { icons ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    icons.forEach { IconChoice(it, it == selected) { onPick(it) } }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun IconChoice(icon: HabitIcon, isSelected: Boolean, onPick: () -> Unit) {
+    Box(
+        Modifier.size(Space.touchTarget)
+            .clip(CircleShape)
+            .background(if (isSelected) Palette.accent else Palette.surface)
+            .selectable(isSelected, role = Role.RadioButton, onClick = onPick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(icon.drawable),
+            stringResource(icon.label),
+            Modifier.size(IconSize.large),
+            tint = if (isSelected) Palette.onAccent else Palette.muted,
+        )
     }
 }

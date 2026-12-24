@@ -2,6 +2,7 @@ package de.hugin.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,11 +19,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Alignment.Companion.CenterVertically
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.rememberTextMeasurer
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 
-/** One of a few [options] in a row of equal parts, the [selected] one filled. */
+/**
+ * One of a few [options] in a row of equal parts, the [selected] one filled. When a label does not
+ * fit its part, they flow like in [PillFlow].
+ */
 @Composable
 fun <T> PillPicker(
     options: List<T>,
@@ -30,19 +36,27 @@ fun <T> PillPicker(
     label: @Composable (T) -> String,
     onPick: (T) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().selectableGroup()) {
-        options.forEach { option ->
-            val isSelected = option == selected
-            Box(
-                Modifier.weight(1f).heightIn(min = Space.touchTarget).clip(CircleShape).selectable(
-                    isSelected,
-                    role = Role.RadioButton,
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    val widest = options.map { label(it) }.maxOf { measurer.measure(it, style).size.width }
+    val needed = with(LocalDensity.current) { widest.toDp() } + Space.gap * 2
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (needed * options.size > maxWidth) {
+            PillFlow(options, selected, label, onPick)
+            return@BoxWithConstraints
+        }
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
+            options.forEach { option ->
+                val isSelected = option == selected
+                Box(
+                    Modifier.weight(1f)
+                        .heightIn(min = Space.touchTarget)
+                        .clip(CircleShape)
+                        .selectable(isSelected, role = Role.RadioButton) { onPick(option) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    onPick(option)
-                },
-                contentAlignment = Alignment.Center,
-            ) {
-                Pill(label(option), isSelected)
+                    Pill(label(option), isSelected)
+                }
             }
         }
     }

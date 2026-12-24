@@ -19,12 +19,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Density
 import de.hugin.app.R
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
@@ -36,6 +39,9 @@ enum class Tab(@param:DrawableRes val icon: Int, @param:StringRes val label: Int
     Habits(R.drawable.ic_habits, R.string.habits),
     Health(R.drawable.ic_heart, R.string.health),
 }
+
+/** Larger labels would not fit beside each other. */
+private const val MAX_LABEL_SCALE = 1.3f
 
 /** The tabs around the centre "+". */
 @Composable
@@ -84,10 +90,14 @@ private fun RowScope.TabButton(tab: Tab, current: Tab, onTab: (Tab) -> Unit) {
             Modifier.size(IconSize.large),
             tint = color,
         )
-        Text(
-            stringResource(tab.label),
-            color = color,
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        val density = LocalDensity.current
+        val scale = density.fontScale.coerceAtMost(MAX_LABEL_SCALE)
+        CompositionLocalProvider(LocalDensity provides Density(density.density, scale)) {
+            Text(
+                stringResource(tab.label),
+                color = color,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }

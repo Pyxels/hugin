@@ -2,13 +2,11 @@ package de.hugin.app.ui.habits
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +23,7 @@ import de.hugin.app.ui.components.MovingRows
 import de.hugin.app.ui.components.NoneText
 import de.hugin.app.ui.components.ProgressBar
 import de.hugin.app.ui.components.SegmentBar
+import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
@@ -81,7 +80,7 @@ fun HabitsCard(
             val running = timer.of(habit.id, card.day)
             Row(
                 Modifier.fillMaxWidth()
-                    .clip(CircleShape)
+                    .clip(MaterialTheme.shapes.small)
                     .clickable { onOpen(habit) }
                     // Inside the round corners, in line with the card's label.
                     .padding(end = Space.tight),
@@ -94,27 +93,34 @@ fun HabitsCard(
                     onTick = { onTick(habit, it) },
                     size = IconSize.circleSmall,
                 )
-                Column(Modifier.weight(1f)) {
+                StartAndEnd(
+                    Modifier.weight(1f),
+                    end = {
+                        if (running != null) {
+                            TimerButtons(running, timer)
+                            return@StartAndEnd
+                        }
+                        if (habit.canStartTimer) {
+                            StartTimerButton(habit.name) { timer.onStart(habit.id) }
+                        }
+                        HabitDots(habit.dots)
+                        Text(
+                            habit.progress.shortText(),
+                            // Clear of the round corner also below the name.
+                            Modifier.padding(vertical = Space.tight)
+                                .padding(start = Space.tight)
+                                .widthIn(min = ChartMark.streakWidth),
+                            textAlign = TextAlign.End,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    },
+                ) {
                     Text(habit.name, style = MaterialTheme.typography.bodyLarge)
                     Appearing(running) {
                         TimerText(it)
                         ProgressBar(it.share, Modifier.padding(vertical = Space.tight))
                     }
                 }
-                if (running != null) {
-                    TimerButtons(running, timer)
-                    return@Row
-                }
-                if (habit.canStartTimer) {
-                    StartTimerButton(habit.name) { timer.onStart(habit.id) }
-                }
-                HabitDots(habit.dots)
-                Text(
-                    habit.progress.shortText(),
-                    Modifier.padding(start = Space.tight).widthIn(min = ChartMark.streakWidth),
-                    textAlign = TextAlign.End,
-                    style = MaterialTheme.typography.labelLarge,
-                )
             }
         }
     }

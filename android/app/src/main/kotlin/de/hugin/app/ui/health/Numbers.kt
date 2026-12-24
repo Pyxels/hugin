@@ -3,14 +3,18 @@ package de.hugin.app.ui.health
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.HorizontalAlignmentLine
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -22,6 +26,7 @@ import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.ProgressBar
 import de.hugin.app.ui.components.SmallSparkline
 import de.hugin.app.ui.short
+import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.HealthNumbers
@@ -34,11 +39,13 @@ import java.time.LocalDate
 @Composable
 fun NumbersCard(numbers: HealthNumbers, today: LocalDate, onClick: () -> Unit) {
     HuginCard(onClick = onClick) {
-        NumbersRow {
-            Steps(numbers.steps, today)
-            RestingHeartRate(numbers.restingHeartRate, today)
-            Battery(numbers.bodyBattery, today)
-        }
+        Tiles(
+            listOf(
+                { Steps(numbers.steps, today) },
+                { RestingHeartRate(numbers.restingHeartRate, today) },
+                { Battery(numbers.bodyBattery, today) },
+            )
+        )
     }
 }
 
@@ -46,35 +53,59 @@ fun NumbersCard(numbers: HealthNumbers, today: LocalDate, onClick: () -> Unit) {
 @Composable
 fun AllNumbersCard(numbers: HealthNumbers, more: MoreHealthNumbers, today: LocalDate) {
     HuginCard {
-        NumbersRow {
-            RestingHeartRate(numbers.restingHeartRate, today)
-            Trend(
-                R.drawable.ic_pulse,
-                R.string.health_hrv,
-                R.string.health_unit_ms,
-                more.hrv,
-                today,
+        Tiles(
+            listOf(
+                { RestingHeartRate(numbers.restingHeartRate, today) },
+                {
+                    Trend(
+                        R.drawable.ic_pulse,
+                        R.string.health_hrv,
+                        R.string.health_unit_ms,
+                        more.hrv,
+                        today,
+                    )
+                },
+                { Share(R.drawable.ic_stress, R.string.health_stress, more.stress, today) },
+                { Battery(numbers.bodyBattery, today) },
+                { Steps(numbers.steps, today) },
+                {
+                    Share(
+                        R.drawable.ic_flame,
+                        R.string.health_active,
+                        more.activeKcal,
+                        today,
+                        unit = R.string.food_kcal_unit,
+                        whole = R.string.health_average,
+                    )
+                },
             )
-            Share(R.drawable.ic_stress, R.string.health_stress, more.stress, today)
-        }
-        NumbersRow(Modifier.padding(top = Space.tight)) {
-            Battery(numbers.bodyBattery, today)
-            Steps(numbers.steps, today)
-            Share(
-                R.drawable.ic_flame,
-                R.string.health_active,
-                more.activeKcal,
-                today,
-                unit = R.string.food_kcal_unit,
-                whole = R.string.health_average,
-            )
-        }
+        )
     }
 }
 
+/** The top of the numbers, for those of a row to line up when a label takes two lines. */
+private val NumberTop = HorizontalAlignmentLine(::minOf)
+
+private fun Modifier.numberTop() = layout { measurable, constraints ->
+    val placed = measurable.measure(constraints)
+    layout(placed.width, placed.height, mapOf(NumberTop to 0)) { placed.place(0, 0) }
+}
+
+/** Three in a row, or two when large text leaves no room for the longest word in each. */
 @Composable
-private fun NumbersRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(Space.card), content = content)
+private fun Tiles(tiles: List<@Composable RowScope.() -> Unit>) {
+    val least = ChartMark.numberWidth * LocalDensity.current.fontScale
+    BoxWithConstraints {
+        val perRow = if (maxWidth >= least * 3 + Space.gap * 2) 3 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
+            tiles.chunked(perRow).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
+                    row.forEach { it() }
+                    repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -143,15 +174,18 @@ private fun RowScope.Number(
     mark: @Composable () -> Unit,
 ) {
     Column(
-        Modifier.weight(1f).semantics(mergeDescendants = true) {},
+        Modifier.weight(1f).alignBy(NumberTop).semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(Space.tight),
     ) {
         CardLabel(icon, stringResource(name))
         if (number == null) {
-            Dash(MaterialTheme.typography.titleLarge)
+            Dash(MaterialTheme.typography.titleLarge, Modifier.numberTop())
             return@Column
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.tight)) {
+        Row(
+            Modifier.numberTop(),
+            horizontalArrangement = Arrangement.spacedBy(Space.tight),
+        ) {
             Text(
                 stringResource(R.string.health_number, number.value.toInt()),
                 Modifier.alignByBaseline(),
@@ -182,11 +216,11 @@ private fun RowScope.Number(
 
 /** Stands for a value Garmin does not have. */
 @Composable
-fun Dash(style: TextStyle) {
+fun Dash(style: TextStyle, modifier: Modifier = Modifier) {
     val description = stringResource(R.string.health_no_data)
     Text(
         stringResource(R.string.health_dash),
-        Modifier.semantics { contentDescription = description },
+        modifier.semantics { contentDescription = description },
         color = Palette.muted,
         style = style,
     )
