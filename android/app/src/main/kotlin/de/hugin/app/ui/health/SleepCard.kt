@@ -94,7 +94,12 @@ fun SmallSleepCard(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             CardLabel(R.drawable.ic_moon, stringResource(R.string.sleep), Modifier.weight(1f))
             night?.score?.let {
-                Text(it.toString(), style = MaterialTheme.typography.labelLarge)
+                val description = stringResource(R.string.sleep_score, it.toInt())
+                Text(
+                    it.toString(),
+                    Modifier.semantics { contentDescription = description },
+                    style = MaterialTheme.typography.labelLarge,
+                )
             }
         }
         if (night == null) {

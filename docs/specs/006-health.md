@@ -14,7 +14,7 @@ See last night's sleep, today's body metrics and recent activities at a glance.
 - Metrics: resting heart rate and HRV with a 7-day line, average stress and latest Body Battery as bars out of 100, steps against that day's Garmin step goal, active calories against their average of the last 30 days, without those the watch was not worn on. Goal and average stand under their bars.
 - Activities: the latest ten with type, day, distance if any, duration and calories. "All" opens the full list.
 - A metric without data for today shows the latest value with its day, or a dash if there is none in 7 days.
-- Without a key the screen explains what it is for and opens Settings. During the first import, cards fill as data arrives.
+- Without a key the screen explains what it is for, or that no new data arrives, and opens Settings. During the first import, cards fill as data arrives.
 - Today gets the sleep card beside the weight card, and the row with steps, resting heart rate and Body Battery. All of them open Health.
 
 ## Acceptance

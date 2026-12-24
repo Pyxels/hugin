@@ -584,6 +584,8 @@
     <string name="health">Health</string>
     <string name="health_connect">Connect Garmin to see your health</string>
     <string name="health_connect_about">Hugin then shows your sleep, heart, steps and activities here.</string>
+    <string name="health_not_connected">Garmin is not connected</string>
+    <string name="health_not_connected_about">No new data arrives until you enter a key.</string>
     <string name="health_not_fetched">Not fetched yet</string>
     <string name="health_no_data">No data</string>
     <string name="health_dash">-</string>

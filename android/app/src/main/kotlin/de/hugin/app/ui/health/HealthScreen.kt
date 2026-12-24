@@ -78,7 +78,7 @@ fun HealthScreen(
                 }
             }
             hint.value?.let { GarminHintCard(it, onOpen = onOpenGarmin) }
-            if (!hasKey) ConnectCard(onOpenGarmin)
+            if (!hasKey) ConnectCard(screen.cards.hasData, onOpenGarmin)
             if (hasKey || screen.cards.hasData) {
                 // Another day is just there: nothing moves from one to the other.
                 key(day) {
@@ -102,13 +102,18 @@ private fun utcOffset(millis: Long?): Int {
     return ZoneId.systemDefault().rules.getOffset(at).totalSeconds
 }
 
-/** Says what the screen is for without a key. */
+/** Says without a key what the screen is for, or with [hasData] that no more arrives. */
 @Composable
-private fun ConnectCard(onOpenGarmin: () -> Unit) {
+private fun ConnectCard(hasData: Boolean, onOpenGarmin: () -> Unit) {
     HuginCard {
-        Text(stringResource(R.string.health_connect), style = MaterialTheme.typography.titleMedium)
         Text(
-            stringResource(R.string.health_connect_about),
+            stringResource(if (hasData) R.string.health_not_connected else R.string.health_connect),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            stringResource(
+                if (hasData) R.string.health_not_connected_about else R.string.health_connect_about
+            ),
             color = Palette.muted,
             style = MaterialTheme.typography.titleSmall,
         )
