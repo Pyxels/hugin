@@ -73,6 +73,7 @@ import de.hugin.app.ui.settings.YourDataScreen
 import de.hugin.app.ui.targets.TargetsScreen
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.today.TodayScreen
+import de.hugin.app.ui.weight.WeightOnDay
 import de.hugin.app.ui.weight.WeightScreen
 import de.hugin.app.ui.weight.WeightSheet
 import de.hugin.bridge.Adjusted
@@ -262,7 +263,8 @@ private fun Screens(
     var recipeKept by rememberSaveable { mutableStateOf(false) }
     // Not saved: it would be old news after Android ended the app.
     var savedRecipe by remember { mutableStateOf<Screen.RecipeForm?>(null) }
-    var weightSheet by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var weightSheet by rememberSaveable { mutableStateOf<WeightOnDay?>(null) }
+    val logWeight = { weightSheet = WeightOnDay(today, isEntry = false) }
     var habitSheet by rememberSaveable { mutableStateOf<HabitOnDay?>(null) }
     LaunchedEffect(habitToOpen) {
         if (habitToOpen != null) {
@@ -547,14 +549,15 @@ private fun Screens(
                         core = core,
                         today = today,
                         onBack = back,
-                        onLogWeight = { weightSheet = today },
+                        onLogWeight = logWeight,
                     )
                 Screen.Weight ->
                     WeightScreen(
                         core = core,
                         today = today,
                         onBack = back,
-                        onEdit = { weightSheet = it },
+                        onLog = logWeight,
+                        onEdit = { weightSheet = WeightOnDay(it, isEntry = true) },
                     )
                 Screen.Settings ->
                     SettingsScreen(
@@ -603,7 +606,7 @@ private fun Screens(
             },
             onWeight = {
                 adding = false
-                weightSheet = today
+                logWeight()
             },
             onClose = { adding = false },
         )

@@ -10,6 +10,7 @@ import de.hugin.bridge.BridgeException
 fun BridgeException.text(): String =
     when (this) {
         is BridgeException.WeightOutOfRange -> stringResource(R.string.weight_out_of_range)
+        is BridgeException.WeightDayTaken -> stringResource(R.string.weight_day_taken, kg)
         is BridgeException.FutureDay -> stringResource(R.string.future_day)
         is BridgeException.HabitNameMissing -> stringResource(R.string.habit_name_missing)
         is BridgeException.HabitUnitMissing -> stringResource(R.string.habit_unit_missing)

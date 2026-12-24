@@ -42,9 +42,15 @@ import de.hugin.bridge.WeightEntry
 import de.hugin.bridge.WeightRange
 import java.time.LocalDate
 
-/** The trend over a range and every entry. [onEdit] opens the sheet for a day. */
+/** The trend over a range and every entry. [onEdit] opens the one of a day. */
 @Composable
-fun WeightScreen(core: Core, today: LocalDate, onBack: () -> Unit, onEdit: (LocalDate) -> Unit) {
+fun WeightScreen(
+    core: Core,
+    today: LocalDate,
+    onBack: () -> Unit,
+    onLog: () -> Unit,
+    onEdit: (LocalDate) -> Unit,
+) {
     var range by rememberSaveable { mutableStateOf(WeightRange.MONTH) }
     val loaded = core.query(range, today) { it.weightScreen(range, today) }
     Scaffold { padding ->
@@ -54,7 +60,7 @@ fun WeightScreen(core: Core, today: LocalDate, onBack: () -> Unit, onEdit: (Loca
                     RoundButton(
                         R.drawable.ic_plus,
                         stringResource(R.string.weight_log),
-                        onClick = { onEdit(today) },
+                        onClick = onLog,
                         contentColor = Palette.accent,
                     )
                 }

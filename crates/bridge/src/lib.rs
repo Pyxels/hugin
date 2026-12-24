@@ -92,6 +92,8 @@ pub enum BridgeError {
     WeightOutOfRange,
     #[error("the day is in the future")]
     FutureDay,
+    #[error("the day has a weight already")]
+    WeightDayTaken { kg: f64 },
     #[error("the habit has no name")]
     HabitNameMissing,
     #[error("the habit has no unit")]

@@ -38,6 +38,8 @@
     <string name="weight_more">0.1 kg more</string>
     <string name="weight_unit">kg</string>
     <string name="weight_delete_question">Delete %1$.1f kg from %2$s?</string>
+    <string name="weight_day_taken">This day already has %1$.1f kg. Replace it?</string>
+    <string name="weight_replace">Replace</string>
     <string name="weight_out_of_range">Enter a weight between 20 and 300 kg</string>
 
     <string name="add">Log food or weight</string>

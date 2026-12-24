@@ -114,6 +114,29 @@ impl Hugin {
         )?)
     }
 
+    /// Changes the entry of the day `from` and moves it to `day`. Fails with `WeightDayTaken` when
+    /// that has another, unless it `replaces` it.
+    pub fn change_weight(
+        &self,
+        from: Date,
+        day: Date,
+        kg: f64,
+        replaces: bool,
+        today: Date,
+    ) -> Result<(), BridgeError> {
+        let (store, id) = (self.store(), Uuid::now_v7());
+        let entry = weight::Entry { day, kg };
+        Ok(weight::change(
+            &store,
+            id,
+            now(),
+            today,
+            from,
+            entry,
+            replaces,
+        )?)
+    }
+
     pub fn delete_weight(&self, day: Date) -> Result<(), BridgeError> {
         Ok(weight::delete(&self.store(), now(), day)?)
     }
@@ -125,6 +148,7 @@ impl From<WeightError> for BridgeError {
             WeightError::Sqlite(e) => Self::Store(e.to_string()),
             WeightError::OutOfRange => Self::WeightOutOfRange,
             WeightError::FutureDay => Self::FutureDay,
+            WeightError::DayTaken { kg } => Self::WeightDayTaken { kg },
         }
     }
 }

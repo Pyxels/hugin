@@ -42,8 +42,10 @@ import de.hugin.app.ui.oneDecimal
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
+import de.hugin.bridge.BridgeException
 import de.hugin.bridge.WeightForm
 import de.hugin.bridge.stepWeight
+import java.io.Serializable
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -51,14 +53,18 @@ import java.time.ZoneOffset
 /** Up to three digits and one decimal, while typing. */
 private val WeightInput = Regex("""\d{0,3}(\.\d?)?""")
 
+/** What the weight sheet opens with: a [day] to log, or the entry of that day to change or move. */
+data class WeightOnDay(val day: LocalDate, val isEntry: Boolean) : Serializable
+
 /**
- * Logs, changes or deletes the weight of a day, [initialDay] at first. Picking another day keeps a
- * number that is already typed.
+ * Logs, changes or deletes the weight of a day. Picking another day keeps a number that is already
+ * typed, and moves the entry the sheet was [opened] with.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: () -> Unit) {
-    var day by rememberSaveable { mutableStateOf(initialDay) }
+fun WeightSheet(core: Core, opened: WeightOnDay, today: LocalDate, onClose: () -> Unit) {
+    var day by rememberSaveable { mutableStateOf(opened.day) }
+    val entryDay = if (opened.isEntry) opened.day else day
     var input by
         rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var typed by rememberSaveable { mutableStateOf(false) }
@@ -67,7 +73,7 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
 
     var deleting by rememberSaveable { mutableStateOf(false) }
 
-    val loaded = core.query(day) { it.weightForm(day) }?.value
+    val loaded = core.query(entryDay) { it.weightForm(entryDay) }?.value
     var form by remember { mutableStateOf<WeightForm?>(null) }
     LaunchedEffect(loaded, writer.isWriting) {
         // The sheet closes as it was: what a write changed never shows in it.
@@ -78,9 +84,14 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
     }
 
     val kg = input.text.toDoubleOrNull()
-    fun save() {
-        if (kg != null) writer.writeAndClose { it.saveWeight(day, kg, today) }
+    fun save(replaces: Boolean = false) {
+        if (kg == null) return
+        writer.writeAndClose {
+            if (opened.isEntry) it.changeWeight(opened.day, day, kg, replaces, today)
+            else it.saveWeight(day, kg, today)
+        }
     }
+    val taken = writer.error as? BridgeException.WeightDayTaken
 
     HuginSheet(onClose, writer.state) {
         FlowRow(
@@ -99,22 +110,24 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
         WeightField(
             writer.state,
             input,
-            isError = writer.error != null,
+            isError = writer.error != null && taken == null,
             onChange = {
                 if (writer.isWriting) return@WeightField
                 typed = typed || it.text != input.text
                 input = it
                 writer.error = null
             },
-            onDone = ::save,
+            onDone = { save() },
         )
-        writer.error?.let {
-            ErrorText(it.text(), Modifier.fillMaxWidth(), TextAlign.Center)
-        }
+        writer.error
+            ?.takeIf { taken == null }
+            ?.let {
+                ErrorText(it.text(), Modifier.fillMaxWidth(), TextAlign.Center)
+            }
         Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
             if (form?.logged == true) DeleteButton { deleting = true }
             Button(
-                ::save,
+                { save() },
                 Modifier.weight(1f).heightIn(min = Space.touchTarget),
                 enabled = kg != null,
             ) {
@@ -125,9 +138,17 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
     val savedKg = form?.takeIf { it.logged }?.kg
     if (deleting && savedKg != null) {
         DeleteDialog(
-            stringResource(R.string.weight_delete_question, savedKg, day.withWeekday()),
-            onDelete = { writer.writeAndClose { it.deleteWeight(day) } },
+            stringResource(R.string.weight_delete_question, savedKg, entryDay.withWeekday()),
+            onDelete = { writer.writeAndClose { it.deleteWeight(entryDay) } },
             onClose = { deleting = false },
+        )
+    }
+    if (taken != null) {
+        DeleteDialog(
+            taken.text(),
+            onDelete = { save(replaces = true) },
+            onClose = { writer.error = null },
+            action = stringResource(R.string.weight_replace),
         )
     }
     if (pickingDay) {

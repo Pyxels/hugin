@@ -23,6 +23,8 @@ pub enum WeightError {
     OutOfRange,
     #[error("a weight cannot be logged for a future day")]
     FutureDay,
+    #[error("the day has a weight already")]
+    DayTaken { kg: f64 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -137,6 +139,29 @@ pub fn save(
         (id.to_string(), day, tenths * 100, now),
     )?;
     Ok(())
+}
+
+/// Changes the entry of the day `from` and moves it to `to`. Refuses a day with another entry
+/// unless it `replaces` that.
+pub fn change(
+    store: &Store,
+    id: Uuid,
+    now: i64,
+    today: Date,
+    from: Date,
+    to: Entry,
+    replaces: bool,
+) -> Result<(), WeightError> {
+    let tx = store.conn().unchecked_transaction()?;
+    let taken = entries(store)?.into_iter().find(|e| e.day == to.day);
+    save(store, id, now, today, to.day, to.kg)?;
+    if from != to.day {
+        if let Some(Entry { kg, .. }) = taken.filter(|_| !replaces) {
+            return Err(WeightError::DayTaken { kg });
+        }
+        delete(store, now, from)?;
+    }
+    Ok(tx.commit()?)
 }
 
 pub fn delete(store: &Store, now: i64, day: Date) -> Result<(), WeightError> {
@@ -407,6 +432,39 @@ mod tests {
             assert_eq!(cut.dots[0].index as i32, 100 - (111 - days));
         }
         assert_eq!(chart(Range::Year), all);
+    }
+
+    #[test]
+    fn a_changed_day_moves_the_entry() {
+        let store = store();
+        log(&store, 0, 80.0);
+        log(&store, 1, 81.0);
+        let change = |from, to, kg, replaces| {
+            let entry = Entry { day: day(to), kg };
+            let id = Uuid::now_v7();
+            super::change(&store, id, 1, day(5), day(from), entry, replaces)
+        };
+        let logged = || {
+            let entries = entries(&store).unwrap().into_iter();
+            entries.map(|e| (e.day, e.kg)).collect::<Vec<_>>()
+        };
+        change(1, 3, 82.0, false).unwrap();
+        assert_eq!(logged(), [(day(0), 80.0), (day(3), 82.0)]);
+        change(3, 3, 82.5, false).unwrap();
+        assert_eq!(logged(), [(day(0), 80.0), (day(3), 82.5)]);
+
+        let taken = change(3, 0, 82.5, false);
+        assert!(matches!(taken, Err(WeightError::DayTaken { kg: 80.0 })));
+        assert!(matches!(
+            change(3, 0, 10.0, false),
+            Err(WeightError::OutOfRange)
+        ));
+        // What cannot be saved leaves the entry where it was.
+        assert!(change(3, 6, 82.5, false).is_err());
+        assert!(change(3, 2, 10.0, false).is_err());
+        assert_eq!(logged(), [(day(0), 80.0), (day(3), 82.5)]);
+        change(3, 0, 82.5, true).unwrap();
+        assert_eq!(logged(), [(day(0), 82.5)]);
     }
 
     #[test]

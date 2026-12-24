@@ -13,6 +13,7 @@ Entry
 - The entry sheet has a date (today by default, never in the future) and a number, prefilled with that day's weight or else the latest one.
 - Minus and plus beside the number change it by 0.1 kg, holding repeats, up to the limits.
 - The keyboard is open and the number selected, also after a tap on minus or plus, so typing replaces it.
+- Changing the date of an entry that was tapped in the list moves it. If the other day has a weight, the sheet asks before replacing it.
 - Changing the date keeps a number that was typed or changed with the buttons.
 - The sheet opens from "+" and from the button on the weight screen. "+" offers food or weight.
 
