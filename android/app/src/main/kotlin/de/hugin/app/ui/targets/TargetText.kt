@@ -1,10 +1,14 @@
 package de.hugin.app.ui.targets
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.R
+import de.hugin.app.ui.components.About
 import de.hugin.app.ui.short
+import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.DayTarget
 import de.hugin.bridge.ExpenditureOrigin
 import de.hugin.bridge.LearningState
@@ -29,24 +33,53 @@ val TargetGoal.label: Int
             TargetGoal.GAIN -> R.string.target_gain
         }
 
+/** Lose 0.4 kg a week */
 @Composable
-fun goalText(goal: TargetGoal, weeklyPercent: Double): String =
+fun goalText(goal: TargetGoal, weeklyKg: Double): String {
+    val kg = stringResource(R.string.target_kg, abs(weeklyKg).short())
+    return goalText(goal, kg)
+}
+
+/** Lose 0.5 % of your weight a week, where the weight is not at hand. */
+@Composable
+fun goalPercentText(goal: TargetGoal, weeklyPercent: Double): String =
+    goalText(goal, percentOfWeight(weeklyPercent))
+
+@Composable
+private fun goalText(goal: TargetGoal, amount: String): String =
     when (goal) {
-        TargetGoal.LOSE -> stringResource(R.string.target_goal_lose, weeklyPercent.short())
+        TargetGoal.LOSE -> stringResource(R.string.target_goal_lose, amount)
         TargetGoal.HOLD -> stringResource(R.string.target_goal_hold)
-        TargetGoal.GAIN -> stringResource(R.string.target_goal_gain, weeklyPercent.short())
+        TargetGoal.GAIN -> stringResource(R.string.target_goal_gain, amount)
     }
+
+@Composable
+fun percentOfWeight(percent: Double): String =
+    stringResource(R.string.target_percent_of_weight, percent.short())
 
 /** What the scale will say, also when a limit keeps it from the goal. */
 @Composable
-fun rateText(weeklyKg: Double): String {
-    val text =
-        when {
-            weeklyKg < 0 -> R.string.target_rate_less
-            weeklyKg > 0 -> R.string.target_rate_more
-            else -> return stringResource(R.string.target_rate_same)
-        }
-    return stringResource(text, abs(weeklyKg).short())
+fun rateText(weeklyKg: Double): String =
+    when {
+        weeklyKg < 0 -> stringResource(R.string.target_rate_less, abs(weeklyKg).short())
+        weeklyKg > 0 -> stringResource(R.string.target_rate_more, weeklyKg.short())
+        else -> stringResource(R.string.target_rate_same)
+    }
+
+/** What a target leads to that does not lead to the goal, and which limit is the reason. */
+@Composable
+fun OffGoal(outlook: TargetOutlook) {
+    val kg = outlook.weeklyKg
+    Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
+        About(
+            when {
+                kg < 0 -> stringResource(R.string.target_off_goal_less, abs(kg).short())
+                kg > 0 -> stringResource(R.string.target_off_goal_more, kg.short())
+                else -> stringResource(R.string.target_off_goal_same)
+            }
+        )
+        outlook.limit?.let { About(stringResource(it.text)) }
+    }
 }
 
 @get:StringRes

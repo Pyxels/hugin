@@ -28,6 +28,7 @@ import de.hugin.app.query
 import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.BigNumberField
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.Label
@@ -49,6 +50,7 @@ import de.hugin.bridge.stepTarget
 import de.hugin.bridge.toggleHigherDay
 import java.time.DayOfWeek
 import java.time.LocalDate
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val ChoiceSaver =
@@ -86,7 +88,7 @@ fun GoalSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () ->
         choice,
         today,
         onClose,
-        fields = { draft, onChange ->
+        fields = { draft, outlook, onChange ->
             Column {
                 PillPicker(
                     TargetGoal.entries,
@@ -97,10 +99,12 @@ fun GoalSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () ->
                 Appearing(draft.takeIf { it.goal != TargetGoal.HOLD }, above = Space.gap) {
                     Stepper(
                         R.string.target_rate,
-                        stringResource(R.string.target_percent, it.weeklyPercent.short()),
+                        // Without what the first goal needs there is no weight.
+                        outlook?.let { stringResource(R.string.target_kg, abs(it.goalKg).short()) },
                         it,
                         TargetNumber.WEEKLY_PERCENT,
                         onChange,
+                        about = percentOfWeight(it.weeklyPercent),
                     )
                 }
             }
@@ -118,8 +122,7 @@ fun GoalSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () ->
                 stringResource(R.string.food_kcal, outlook.kcal.toDouble()),
                 style = MaterialTheme.typography.headlineSmall,
             )
-            About(rateText(outlook.weeklyKg))
-            outlook.limit?.let { About(stringResource(it.text)) }
+            if (outlook.isOffGoal) OffGoal(outlook)
         },
     )
 }
@@ -133,7 +136,7 @@ fun MacrosSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () 
         choice,
         today,
         onClose,
-        fields = { draft, onChange ->
+        fields = { draft, _, onChange ->
             About(stringResource(R.string.target_macros_about))
             Stepper(
                 R.string.target_protein,
@@ -164,7 +167,7 @@ fun HigherDaysSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose:
         choice,
         today,
         onClose,
-        fields = { draft, onChange ->
+        fields = { draft, _, onChange ->
             About(stringResource(R.string.target_higher_about))
             Column {
                 WeekdayPicker(
@@ -203,7 +206,7 @@ private fun ChoiceSheet(
     choice: TargetChoice,
     today: LocalDate,
     onClose: () -> Unit,
-    fields: @Composable (TargetChoice, onChange: (TargetChoice) -> Unit) -> Unit,
+    fields: @Composable (TargetChoice, TargetOutlook?, onChange: (TargetChoice) -> Unit) -> Unit,
     result: @Composable (TargetChoice, TargetOutlook) -> Unit,
 ) {
     var draft by rememberSaveable(stateSaver = ChoiceSaver) { mutableStateOf(choice) }
@@ -222,7 +225,7 @@ private fun ChoiceSheet(
             ?.value ?: return
     HuginSheet(onClose, writer.state) {
         SheetTitle(title)
-        fields(draft) {
+        fields(draft, preview.outlook) {
             // What is saved stays in the sheet while it closes.
             if (!writer.isWriting) {
                 draft = it
@@ -312,10 +315,11 @@ private fun SaveButton(enabled: Boolean, onClick: () -> Unit) {
 @Composable
 private fun Stepper(
     @StringRes name: Int,
-    value: String,
+    value: String?,
     draft: TargetChoice,
     number: TargetNumber,
     onChange: (TargetChoice) -> Unit,
+    about: String? = null,
 ) {
     val label = stringResource(name)
     val less = stepTarget(draft, number, false)
@@ -328,12 +332,16 @@ private fun Stepper(
             enabled = less != null,
             onStep = { less?.let(onChange) },
         )
-        Text(
-            value,
-            Modifier.weight(1f),
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.headlineSmall,
-        )
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            value?.let {
+                Text(
+                    it,
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+            }
+            about?.let { Caption(it) }
+        }
         StepButton(
             R.drawable.ic_plus,
             stringResource(R.string.step_more, label),

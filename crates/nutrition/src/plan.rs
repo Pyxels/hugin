@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::expenditure::{self, Expenditure, Hold, KCAL, Origin};
 use crate::food::FoodError;
 use crate::log::{self, Totals};
-use crate::target::{Basis, Choice, GivenUp, Goal, Limit, Target, weekly_kg};
+use crate::target::{Basis, Choice, GivenUp, Goal, KCAL_PER_WEEKLY_KG, Limit, Target, weekly_kg};
 use crate::training;
 use crate::weight::{self, Trend, WeightError};
 
@@ -98,7 +98,8 @@ pub fn choose(
 /// What [`choose`] would lead to.
 pub fn preview(store: &Store, today: Date, choice: Choice) -> Result<Outlook, TargetError> {
     let (basis, current) = decide(store, today, choice)?;
-    Ok(Outlook::of(&basis, current.kcal))
+    let kg = trend_kg(store)?.unwrap_or(basis.kg);
+    Ok(Outlook::of(&basis, current.kcal, kg))
 }
 
 /// What the target follows from after `choice`, and the expenditure of today. A new goal or floor
@@ -215,6 +216,10 @@ pub struct Outlook {
     /// The mean of the week.
     pub mean: Target,
     pub limit: Option<Limit>,
+    /// The change the goal means at the weight of today, to 0.01 kg and below 0 for a loss.
+    pub goal_kg: f64,
+    /// Whether `weekly_kg` is another one: by a limit, or by as much as makes a new proposal.
+    pub is_off_goal: bool,
     /// The change the target leads to with the expenditure of today, to 0.01 kg and below 0 for a
     /// loss.
     pub weekly_kg: f64,
@@ -226,15 +231,21 @@ pub struct Outlook {
 }
 
 impl Outlook {
-    fn of(basis: &Basis, expenditure: f64) -> Self {
+    /// `kg` is the weight of today.
+    fn of(basis: &Basis, expenditure: f64, kg: f64) -> Self {
         let (kcal, limit) = basis.kcal();
         let weekly_kg = weekly_kg(kcal, expenditure);
+        let goal_kg = basis.choice.goal.weekly_kg(kg);
+        // Adding 0 makes 0 of -0.
+        let hundredths = |kg: f64| (kg * 100.0).round() / 100.0 + 0.0;
         let mut weekday = Weekday::Monday.cycle_forward();
         Self {
             mean: basis.mean(),
             limit,
-            // Adding 0 makes 0 of -0.
-            weekly_kg: (weekly_kg * 100.0).round() / 100.0 + 0.0,
+            goal_kg: hundredths(goal_kg),
+            is_off_goal: limit.is_some()
+                || (goal_kg - weekly_kg).abs() * KCAL_PER_WEEKLY_KG >= f64::from(LEAST_CHANGE),
+            weekly_kg: hundredths(weekly_kg),
             given_up: basis.given_up(),
             higher_limit: Some(basis.higher_percent())
                 .filter(|percent| *percent < basis.choice.higher_percent),
@@ -271,7 +282,11 @@ pub fn screen(store: &Store, today: Date) -> Result<Option<Screen>, TargetError>
     };
     Ok(Some(Screen {
         choice: basis.choice.clone(),
-        outlook: Outlook::of(basis, expenditure.kcal),
+        outlook: Outlook::of(
+            basis,
+            expenditure.kcal,
+            trend_kg(store)?.unwrap_or(basis.kg),
+        ),
         expenditure,
         chart,
         hold: expenditure::hold(store, today)?,
@@ -644,6 +659,8 @@ mod tests {
         assert_eq!(at(21).expenditure.kcal.round(), 2338.0);
         // (1960 - 2337.857) / 1100
         assert_eq!(outlook.weekly_kg, -0.34);
+        // 0.5 % of 79.9 kg, 62 kcal a day away from that.
+        assert_eq!((outlook.goal_kg, outlook.is_off_goal), (-0.4, true));
         assert_eq!(
             (outlook.given_up, outlook.higher_limit),
             (GivenUp::default(), None)
@@ -656,8 +673,12 @@ mod tests {
         choice.fat_percent = 40;
         f.choose(23, choice.clone());
         assert!(at(27).is_goal_new && !at(28).is_goal_new);
+        let outlook = at(23).outlook;
+        assert_eq!((outlook.goal_kg, outlook.is_off_goal), (-0.4, true));
         choice.goal = Goal::Hold;
         f.choose(40, choice);
+        let outlook = at(40).outlook;
+        assert_eq!((outlook.goal_kg, outlook.is_off_goal), (0.0, false));
         assert!(at(67).is_goal_new && !at(68).is_goal_new);
     }
 }

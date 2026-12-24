@@ -7,7 +7,7 @@ use jiff::civil::Weekday;
 use crate::food;
 
 /// What a kilogram more or less a week is in kcal a day: 7700 / 7.
-const KCAL_PER_WEEKLY_KG: f64 = 1100.0;
+pub(crate) const KCAL_PER_WEEKLY_KG: f64 = 1100.0;
 
 /// The largest loss aimed at, in kg a week.
 const MOST_LOSS: f64 = 1.0;
@@ -64,6 +64,11 @@ impl Goal {
             Self::Hold => 0.0,
             Self::Gain(percent) => percent,
         }
+    }
+
+    /// In kg a week for a weight of `kg`, below 0 to lose.
+    pub(crate) fn weekly_kg(self, kg: f64) -> f64 {
+        kg * self.signed_percent() / 100.0
     }
 
     /// The next rate up or down.
@@ -224,7 +229,7 @@ pub enum FatReason {
 impl Basis {
     /// The mean of the week, and the limit that decided it.
     pub fn kcal(&self) -> (u32, Option<Limit>) {
-        let change = self.kg * self.choice.goal.signed_percent() / 100.0;
+        let change = self.choice.goal.weekly_kg(self.kg);
         let wanted = tens(self.expenditure + change.max(-MOST_LOSS) * KCAL_PER_WEEKLY_KG);
         let share = self.least_share();
         let floor = f64::from(self.choice.floor);

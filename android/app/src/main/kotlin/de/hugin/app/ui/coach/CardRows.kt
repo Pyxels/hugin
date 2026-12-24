@@ -12,7 +12,7 @@ import de.hugin.app.ui.plan.range
 import de.hugin.app.ui.plan.text
 import de.hugin.app.ui.plan.valueText
 import de.hugin.app.ui.short
-import de.hugin.app.ui.targets.goalText
+import de.hugin.app.ui.targets.goalPercentText
 import de.hugin.app.ui.targets.rateText
 import de.hugin.app.ui.targets.text
 import de.hugin.bridge.CoachChange
@@ -93,7 +93,7 @@ private fun CoachChange.Goal.row(): CardRow {
         listOfNotNull(
             line(
                 mark(before, after),
-                part(before, after) { goalText(it.goal, it.weeklyPercent) },
+                part(before, after) { goalPercentText(it.goal, it.weeklyPercent) },
             ),
             line(
                 stringResource(R.string.target_daily_mean),

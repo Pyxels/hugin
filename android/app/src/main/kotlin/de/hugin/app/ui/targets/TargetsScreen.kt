@@ -53,6 +53,7 @@ import de.hugin.bridge.ExpenditureOrigin
 import de.hugin.bridge.FatReason
 import de.hugin.bridge.LearningState
 import de.hugin.bridge.TargetChoice
+import de.hugin.bridge.TargetGoal
 import de.hugin.bridge.TargetOutlook
 import de.hugin.bridge.TargetsScreen
 import java.time.LocalDate
@@ -201,16 +202,16 @@ private fun Targets(
         }
         EditCard(stringResource(R.string.target_goal), onClick = { onOpen(Sheet.Goal) }) {
             Text(
-                goalText(choice.goal, choice.weeklyPercent),
+                goalText(choice.goal, outlook.goalKg),
                 style = MaterialTheme.typography.headlineSmall,
             )
             Column {
-                About(rateText(outlook.weeklyKg))
-                Appearing(proposal != null, above = Space.tight) {
+                if (choice.goal != TargetGoal.HOLD) About(percentOfWeight(choice.weeklyPercent))
+                Appearing(outlook.takeIf { it.isOffGoal }, above = Space.tight) { OffGoal(it) }
+                Appearing(proposal != null && outlook.isOffGoal, above = Space.tight) {
                     About(stringResource(R.string.target_rate_before_proposal))
                 }
             }
-            outlook.limit?.let { About(stringResource(it.text)) }
         }
     }
     val week = screen.trainingWeek

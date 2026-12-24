@@ -83,6 +83,10 @@ pub struct TargetOutlook {
     pub fat: u32,
     pub shares: MacroShares,
     pub limit: Option<TargetLimit>,
+    /// What the goal means at the weight of today, below 0 for a loss.
+    pub goal_kg: f64,
+    /// Whether the target clearly leads to another change than the goal, `weekly_kg`.
+    pub is_off_goal: bool,
     /// Below 0 for a loss.
     pub weekly_kg: f64,
     /// The protein that was chosen, if it does not fit.
@@ -439,6 +443,8 @@ impl From<plan::Outlook> for TargetOutlook {
             fat: outlook.mean.fat,
             shares: outlook.mean.shares().into(),
             limit: outlook.limit.map(Into::into),
+            goal_kg: outlook.goal_kg,
+            is_off_goal: outlook.is_off_goal,
             weekly_kg: outlook.weekly_kg,
             protein_chosen: outlook.given_up.protein,
             fat_given_up: outlook.given_up.fat.map(fat_given_up),
