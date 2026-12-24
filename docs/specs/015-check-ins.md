@@ -14,7 +14,7 @@ Cards on Today
 
 One question at a time
 - The card opens a sheet with one question per step, large answers in reach of the thumb, and dots for the progress.
-- Tapping an answer saves it and goes to the next step at once, without a Next button. Only steps with several answers or typing have one, and an answered step reached with Back.
+- Tapping an answer saves it and goes to the next step at once, without a Next button. Only steps with several answers or typing have one, and a step that is answered already.
 - Every step but the first can be skipped. Back returns to the step before, with its answer marked. No keyboard opens by itself, except for the weight.
 - Leaving in between keeps the answers, and the card continues at the next open step. A quick second tap never answers the next question.
 

@@ -82,7 +82,9 @@ import de.hugin.bridge.WeightForm
 import java.time.LocalDate
 
 @Composable
-internal fun RatingStep(rating: Int?, onRate: (Int) -> Unit) {
+internal fun RatingStep(rating: Int?, onRate: (Int) -> Unit, onNext: () -> Unit) {
+    // Not for the answer just given: it goes on by itself.
+    val wasAnswered = remember { rating != null }
     Row(Modifier.fillMaxWidth().selectableGroup()) {
         RatingWords.forEachIndexed { index, word ->
             val value = index + 1
@@ -120,6 +122,7 @@ internal fun RatingStep(rating: Int?, onRate: (Int) -> Unit) {
             )
         }
     }
+    if (wasAnswered) SkipButton(isAnswered = true, onNext)
 }
 
 @Composable
@@ -385,7 +388,6 @@ internal fun ResultStep(
     sheet: CheckInSheet,
     day: LocalDate,
     today: LocalDate,
-    onDone: () -> Unit,
 ) {
     val access by garmin.state.collectAsStateWithLifecycle()
     val signal = sheet.signal
@@ -424,7 +426,6 @@ internal fun ResultStep(
             )
         }
     }
-    MainButton(stringResource(R.string.check_in_done), onDone)
 }
 
 @Composable
@@ -523,10 +524,15 @@ private fun EntryField(
 }
 
 @Composable
-private fun MainButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
+internal fun MainButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
     Button(
         onClick,
-        Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
+        modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
         enabled = enabled,
     ) {
         Text(text)

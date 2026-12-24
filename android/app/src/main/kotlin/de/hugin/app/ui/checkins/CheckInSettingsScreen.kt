@@ -37,7 +37,6 @@ import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.SwitchRow
-import de.hugin.app.ui.duration
 import de.hugin.app.ui.rememberPermissionRequest
 import de.hugin.app.ui.settings.GroupRow
 import de.hugin.app.ui.settings.GroupScreen
@@ -113,7 +112,11 @@ private fun Reminders(reminders: CheckInReminders, state: ReminderState) {
             )
             Appearing(state.isMorningOn, above = Space.tight) {
                 About(stringResource(R.string.reminder_after))
-                PillPicker(MinutesAfterAlarm, state.minutes, { duration(it.toUInt()) }) {
+                PillPicker(
+                    MinutesAfterAlarm,
+                    state.minutes,
+                    { stringResource(R.string.duration_minutes, it) },
+                ) {
                     reminders.set(state.copy(minutes = it))
                 }
                 TimeRow(stringResource(R.string.reminder_fixed), state.morningTime) {

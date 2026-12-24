@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +37,7 @@ import de.hugin.app.Core
 import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.MovingSteps
@@ -138,7 +140,26 @@ fun CheckInSheet(
         onStep(previous)
     }
 
-    HuginSheet(onClose, state, scroll) {
+    val done =
+        @Composable {
+            Box(Modifier.ignoringTapsAfter(step, SETTLE_MILLIS)) {
+                // Just there when the sheet opens with the result.
+                if (step != null) {
+                    Appearing(step == CheckInStep.RESULT) {
+                        MainButton(
+                            stringResource(R.string.check_in_done),
+                            ::close,
+                            Modifier.padding(
+                                start = Space.screen,
+                                end = Space.screen,
+                                bottom = Space.screen,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    HuginSheet(onClose, state, scroll, footer = done) {
         BackHandler(previous != null, ::goBack)
         val focus = LocalFocusManager.current
         // The keyboard belongs to the step that leaves.
@@ -205,9 +226,11 @@ fun CheckInSheet(
                     }
                     when (step) {
                         CheckInStep.RATING ->
-                            RatingStep(sheet.checkIn?.rating?.toInt()) {
-                                onAnswer(CheckInAnswer.Rating(it.toUByte()))
-                            }
+                            RatingStep(
+                                sheet.checkIn?.rating?.toInt(),
+                                onRate = { onAnswer(CheckInAnswer.Rating(it.toUByte())) },
+                                onNext = onSkip,
+                            )
                         CheckInStep.PAIN -> PainStep(sheet.checkIn?.pain, ::onAnswer, onSkip)
                         CheckInStep.PLACE ->
                             PlaceStep(sheet.places, sheet.checkIn?.place, ::onAnswer, onSkip)
@@ -231,8 +254,7 @@ fun CheckInSheet(
                             NoteStep(core, day, sheet.checkIn?.note.orEmpty(), ::onAnswer)
                         CheckInStep.OPEN ->
                             OpenStep(core, timer, sheet, day, today, onAddFood, onNext = onSkip)
-                        CheckInStep.RESULT ->
-                            ResultStep(core, garmin, timer, sheet, day, today, onDone = ::close)
+                        CheckInStep.RESULT -> ResultStep(core, garmin, timer, sheet, day, today)
                     }
                     error?.let { ErrorText(it.text()) }
                 }

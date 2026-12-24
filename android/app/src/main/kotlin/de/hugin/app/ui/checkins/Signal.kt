@@ -115,7 +115,7 @@ private fun rangeText(reading: SignalReading): String {
     )
 }
 
-/** from 6 h 00, up to 57 bpm or 45 ms to 62 ms */
+/** 6 h 00 or more, up to 57 bpm or 45 ms to 62 ms */
 @Composable
 private fun SignalMeasure.text(normal: NormalRange): String? {
     val low = normal.low?.let { text(it) }

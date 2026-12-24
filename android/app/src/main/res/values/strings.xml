@@ -629,6 +629,7 @@
     <string name="check_in_morning">Morning check-in</string>
     <string name="check_in_evening">Evening check-in</string>
     <string name="check_in_about">A few taps, about 20 seconds</string>
+    <string name="check_in_unfinished">Not finished yet</string>
     <string name="check_in_go_on">Go on where you left off</string>
     <string name="check_in_dismiss">Not today</string>
     <string name="check_in_hide">Hide for today</string>
@@ -667,7 +668,7 @@
     <string name="tag_own">Own tag</string>
     <string name="tag_name">Tag</string>
     <string name="tag_add">Add</string>
-    <string name="tags_about">Tags the evening offers. Days that have a hidden one keep it.</string>
+    <string name="tags_about">Tags to choose from in the evening. Hiding one does not change past days.</string>
     <string name="note">Note</string>
     <string name="open_done">All done</string>
     <string name="open_habits">Habits</string>
@@ -684,7 +685,7 @@
     <string name="signal_ms">%1$d ms</string>
     <string name="signal_bpm">%1$d bpm</string>
     <string name="signal_number">%1$d</string>
-    <string name="signal_from">from %1$s</string>
+    <string name="signal_from">%1$s or more</string>
     <string name="signal_up_to">up to %1$s</string>
     <string name="signal_between">%1$s to %2$s</string>
     <string name="signal_normal">Normal: %1$s</string>
@@ -706,7 +707,7 @@
     <string name="reminder_morning_about">After your alarm clock</string>
     <string name="reminder_after">How long after the alarm</string>
     <string name="reminder_fixed">Without an alarm</string>
-    <string name="reminder_alarm_about">Hugin sees alarms on this phone that ring between 4:00 and 12:00, but not those on your watch.</string>
+    <string name="reminder_alarm_about">Hugin sees alarms on this phone that ring between 04:00 and 12:00, but not those on your watch.</string>
     <string name="reminder_evening">Evening reminder</string>
     <string name="reminder_evening_about">Always at the same time</string>
     <string name="reminder_time">Time</string>

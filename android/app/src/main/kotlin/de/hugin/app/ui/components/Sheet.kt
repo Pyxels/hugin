@@ -28,23 +28,29 @@ import de.hugin.bridge.Hugin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** A sheet over the current screen, as high as its content, or first half as high as the screen. */
+/**
+ * A sheet over the current screen, as high as its content, or first half as high as the screen. The
+ * [footer] stays below what scrolls.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HuginSheet(
     onClose: () -> Unit,
     state: SheetState = rememberHuginSheetState(),
     scroll: ScrollState = rememberScrollState(),
+    footer: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(onClose, sheetState = state) {
         Column(
-            Modifier.fillMaxWidth()
+            Modifier.weight(1f, fill = false)
+                .fillMaxWidth()
                 .verticalScroll(scroll)
                 .padding(start = Space.screen, end = Space.screen, bottom = Space.screen),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
             content = content,
         )
+        footer()
     }
 }
 

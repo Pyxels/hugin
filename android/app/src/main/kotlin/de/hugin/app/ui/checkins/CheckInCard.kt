@@ -104,15 +104,14 @@ private fun DueCard(
             ),
     ) {
         CardLabel(card.part.icon, stringResource(card.part.title))
-        Text(stringResource(card.part.question), style = MaterialTheme.typography.titleLarge)
+        val isBegun = card.state is CheckInCardState.Begun
+        Text(
+            stringResource(if (isBegun) R.string.check_in_unfinished else card.part.question),
+            style = MaterialTheme.typography.titleLarge,
+        )
         // After midnight it is still about the day before.
         if (card.day != today) About(card.day.long())
-        About(
-            stringResource(
-                if (card.state is CheckInCardState.Begun) R.string.check_in_go_on
-                else R.string.check_in_about
-            )
-        )
+        About(stringResource(if (isBegun) R.string.check_in_go_on else R.string.check_in_about))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onDismiss, contentPadding = PaddingValues()) {
                 Text(stringResource(R.string.check_in_dismiss))
