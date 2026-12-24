@@ -26,7 +26,7 @@ Import
 - Keys stored in the app stay.
 
 Reminder
-- Today shows a hint when the last export, or the first entry if there was none, is over 30 days old. It and its "Export" open "Your data", and it can be put off for a week.
+- Today shows a hint below its other cards when the last export, or the first entry if there was none, is over 30 days old. It and its "Export" open "Your data", and it can be put off for a week.
 
 ## Acceptance
 

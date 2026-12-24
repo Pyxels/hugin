@@ -102,20 +102,11 @@ fun TodayScreen(
                     onOpenSettings,
                 )
             }
-            CardsBelow(listOf(reminderCard, checkInCard, foodCard.proposal)) {
+            CardsBelow(listOf(checkInCard, foodCard.proposal)) {
                 Column {
                     key(hintFor) {
                         Appearing(hint, below = Space.gap) {
                             GarminHintCard(it, onOpen = onOpenGarmin)
-                        }
-                    }
-                    key(reminderDay) {
-                        Appearing(reminderCard, below = Space.gap) {
-                            ExportReminderCard(
-                                it,
-                                onOpen = onOpenData,
-                                onLater = { core.send { it.snoozeExportReminder(today) } },
-                            )
                         }
                     }
                     key(checkInFor) {
@@ -157,17 +148,28 @@ fun TodayScreen(
                         WeightCard(weight.value, onOpenWeight)
                     }
                 }
-                key(habits.value.day) {
-                    HabitsCard(
-                        habits.value,
-                        timer,
-                        onTick = { habit, done ->
-                            timer.tick(habit.id, habits.value.day, done)
-                        },
-                        onOpen = { onOpenHabit(it.id, habits.value.day) },
-                        onOpenAll = onOpenHabits,
-                        onNew = onNewHabit,
-                    )
+                Column {
+                    key(habits.value.day) {
+                        HabitsCard(
+                            habits.value,
+                            timer,
+                            onTick = { habit, done ->
+                                timer.tick(habit.id, habits.value.day, done)
+                            },
+                            onOpen = { onOpenHabit(it.id, habits.value.day) },
+                            onOpenAll = onOpenHabits,
+                            onNew = onNewHabit,
+                        )
+                    }
+                    key(reminderDay) {
+                        Appearing(reminderCard, above = Space.gap) {
+                            ExportReminderCard(
+                                it,
+                                onOpen = onOpenData,
+                                onLater = { core.send { it.snoozeExportReminder(today) } },
+                            )
+                        }
+                    }
                 }
             }
         }
