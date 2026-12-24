@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import de.hugin.app.Asked
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
+import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.cardRow
 import de.hugin.app.ui.text
@@ -87,7 +88,7 @@ private fun SearchCard(asked: Asked<List<ProductHit>>?, onSearch: () -> Unit) {
                     ),
                     style = MaterialTheme.typography.labelLarge,
                 )
-                asked?.error?.let { Problem(it.text()) }
+                asked?.error?.let { ErrorText(it.text()) }
             }
         }
         if (isWaiting) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -129,7 +130,7 @@ private fun HitRow(
             Text(hit.name, style = MaterialTheme.typography.bodyLarge)
             val error = asked?.error
             if (error != null) {
-                Problem(error.text())
+                ErrorText(error.text())
             } else if (asked != null) {
                 Note(stringResource(R.string.products_loading))
             } else {
@@ -156,13 +157,4 @@ private fun ProductHit.about(): String? {
 @Composable
 private fun Note(text: String) {
     Text(text, color = Palette.muted, style = MaterialTheme.typography.bodySmall)
-}
-
-@Composable
-private fun Problem(text: String) {
-    Text(
-        text,
-        color = MaterialTheme.colorScheme.error,
-        style = MaterialTheme.typography.bodySmall,
-    )
 }

@@ -34,12 +34,12 @@ import de.hugin.app.Core
 import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.ignoringTapsAfter
 import de.hugin.app.ui.components.rememberHuginSheetState
 import de.hugin.app.ui.habits.TimerControls
-import de.hugin.app.ui.settings.ErrorText
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.CheckInMark

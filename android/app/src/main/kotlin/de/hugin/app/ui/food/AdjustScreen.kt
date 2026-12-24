@@ -31,6 +31,7 @@ import de.hugin.app.LabelReader
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.SwitchRow
@@ -172,12 +173,7 @@ fun AdjustScreen(
                     }
                 }
                 error?.let {
-                    Text(
-                        it.text(),
-                        Modifier.padding(horizontal = Space.tight),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    ErrorText(it.text(), Modifier.padding(horizontal = Space.tight))
                 }
                 Button(::save, Modifier.fillMaxWidth().heightIn(min = Space.touchTarget)) {
                     Text(stringResource(if (target.isLogged) R.string.save else R.string.food_log))

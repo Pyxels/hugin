@@ -40,6 +40,7 @@ import de.hugin.app.ui.asInput
 import de.hugin.app.ui.components.DecimalField
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
+import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.SubHeader
@@ -209,12 +210,7 @@ private fun Form(
                     if (missesPortions) stringResource(R.string.recipe_portions_missing)
                     else error?.text()
                 problem?.let {
-                    Text(
-                        it,
-                        Modifier.padding(horizontal = Space.tight),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    ErrorText(it, Modifier.padding(horizontal = Space.tight))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
                     if (id != null) DeleteButton { deleting = true }

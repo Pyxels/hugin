@@ -49,6 +49,7 @@ import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
+import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.SubHeader
@@ -356,12 +357,7 @@ private fun Form(
                 )
             }
             error?.let {
-                Text(
-                    it.text(),
-                    Modifier.padding(horizontal = Space.tight),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                ErrorText(it.text(), Modifier.padding(horizontal = Space.tight))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
                 if (id != null && habit != null) DeleteButton { deleting = true }

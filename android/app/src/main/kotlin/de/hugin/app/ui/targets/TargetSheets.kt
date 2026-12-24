@@ -25,6 +25,7 @@ import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.BigNumberField
+import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.StepButton
@@ -220,7 +221,9 @@ private fun ChoiceSheet(
             }
         }
         preview.outlook?.let { result(draft, it) }
-        (writer.error ?: preview.problem)?.let { ErrorText(it) }
+        (writer.error ?: preview.problem)?.let {
+            ErrorText(it.text(), Modifier.fillMaxWidth(), TextAlign.Center)
+        }
         SaveButton(enabled = preview.outlook != null) {
             val saved = draft
             writer.writeAndClose { it.chooseTarget(saved, today) }
@@ -266,7 +269,7 @@ fun ExpenditureSheet(
             onDone = ::save,
             Modifier.fillMaxWidth(),
         )
-        writer.error?.let { ErrorText(it) }
+        writer.error?.let { ErrorText(it.text(), Modifier.fillMaxWidth(), TextAlign.Center) }
         Note(
             stringResource(
                 if (isFirst) R.string.expenditure_about_start else R.string.expenditure_about
@@ -282,17 +285,6 @@ private fun SheetTitle(@StringRes text: Int) {
         stringResource(text),
         Modifier.semantics { heading() },
         style = MaterialTheme.typography.titleLarge,
-    )
-}
-
-@Composable
-private fun ErrorText(error: BridgeException) {
-    Text(
-        error.text(),
-        Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.error,
-        textAlign = TextAlign.Center,
-        style = MaterialTheme.typography.bodySmall,
     )
 }
 

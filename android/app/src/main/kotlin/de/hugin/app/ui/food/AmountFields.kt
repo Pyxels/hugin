@@ -23,6 +23,7 @@ import de.hugin.app.R
 import de.hugin.app.ui.asInput
 import de.hugin.app.ui.components.BigNumberField
 import de.hugin.app.ui.components.DecimalInput
+import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.PillFlow
 import de.hugin.app.ui.components.selected
 import de.hugin.app.ui.text
@@ -130,13 +131,7 @@ fun AmountFields(
         Modifier.fillMaxWidth(),
     )
     error?.let {
-        Text(
-            it.text(),
-            Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.error,
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        ErrorText(it.text(), Modifier.fillMaxWidth(), TextAlign.Center)
     }
     PillFlow(
         listOf(null) + portions,

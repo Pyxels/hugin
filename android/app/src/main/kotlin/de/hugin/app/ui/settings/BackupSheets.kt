@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import de.hugin.app.BackupState
 import de.hugin.app.R
+import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.Palette
@@ -226,13 +227,4 @@ internal fun Title(text: String) {
 @Composable
 internal fun About(text: String) {
     Text(text, color = Palette.muted, style = MaterialTheme.typography.titleSmall)
-}
-
-@Composable
-internal fun ErrorText(text: String) {
-    Text(
-        text,
-        color = MaterialTheme.colorScheme.error,
-        style = MaterialTheme.typography.bodySmall,
-    )
 }

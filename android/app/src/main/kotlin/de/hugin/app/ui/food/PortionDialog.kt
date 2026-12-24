@@ -29,6 +29,7 @@ import de.hugin.app.ui.asInput
 import de.hugin.app.ui.components.DecimalField
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
+import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
@@ -106,11 +107,7 @@ fun PortionDialog(
                     imeAction = ImeAction.Done,
                 )
                 error?.let {
-                    Text(
-                        it.text(),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    ErrorText(it.text())
                 }
             }
         },

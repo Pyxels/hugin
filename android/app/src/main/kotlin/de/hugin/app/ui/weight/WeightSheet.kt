@@ -32,6 +32,7 @@ import de.hugin.app.query
 import de.hugin.app.ui.components.BigNumberField
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
+import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.StepButton
 import de.hugin.app.ui.components.rememberSheetWriter
@@ -105,13 +106,7 @@ fun WeightSheet(core: Core, initialDay: LocalDate, today: LocalDate, onClose: ()
             onDone = ::save,
         )
         writer.error?.let {
-            Text(
-                it.text(),
-                Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.error,
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.bodySmall,
-            )
+            ErrorText(it.text(), Modifier.fillMaxWidth(), TextAlign.Center)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
             if (form?.logged == true) DeleteButton { deleting = true }

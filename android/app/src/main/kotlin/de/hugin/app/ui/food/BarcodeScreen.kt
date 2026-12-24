@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import de.hugin.app.Asked
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
+import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.text
@@ -135,11 +136,7 @@ private fun CodeCard(
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         asked?.error?.let {
-            Text(
-                it.text(),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            ErrorText(it.text())
         }
         Button(
             onLookUp,

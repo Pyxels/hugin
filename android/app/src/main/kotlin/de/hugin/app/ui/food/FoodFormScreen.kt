@@ -42,6 +42,7 @@ import de.hugin.app.query
 import de.hugin.app.ui.components.DecimalField
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
+import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.SubHeader
@@ -331,12 +332,7 @@ private fun Form(
             val problem =
                 if (missesValues) stringResource(R.string.food_values_missing) else error?.text()
             problem?.let {
-                Text(
-                    it,
-                    Modifier.padding(horizontal = Space.tight),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                ErrorText(it, Modifier.padding(horizontal = Space.tight))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
                 if (food?.isOwn == true) DeleteButton { deleting = true }
