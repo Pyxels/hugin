@@ -195,6 +195,8 @@ pub enum DayAction {
     Easier,
     Move,
     Skip,
+    /// For a race of a week to come, which nobody skips yet.
+    Edit,
     /// Skips it on a bad morning.
     Rest,
     /// Keeps it on a bad morning.
@@ -651,8 +653,16 @@ impl Known {
             Some(Outcome::Ahead) => {
                 let by_hand = day == self.today && !self.actual.has_watch();
                 let done = by_hand.then_some(DayAction::MarkDone);
-                let skip = Some(DayAction::Skip);
-                [done, easier, moves, skip].into_iter().flatten().collect()
+                let is_far_race = workout.race.is_some() && day > sunday_of(self.today);
+                let last = if is_far_race {
+                    DayAction::Edit
+                } else {
+                    DayAction::Skip
+                };
+                [done, easier, moves, Some(last)]
+                    .into_iter()
+                    .flatten()
+                    .collect()
             }
             Some(Outcome::Waiting) => vec![DayAction::MarkDone, DayAction::Skip],
             Some(Outcome::NotDone | Outcome::Unknown) if !is_past_week => {
@@ -1120,6 +1130,10 @@ mod tests {
         assert_eq!(actions(4, tired), [Easier, Move, Skip]);
         assert_eq!(actions(1, moment(today)), [MarkDone, Skip]);
         assert_eq!(actions(1, moment(day(8))), [MarkDone, Skip]);
+        // A race can be skipped in its week only.
+        add_date(&store, "June Trail", DateKind::Race, day(13), day(13));
+        assert_eq!(actions(13, moment(day(6))), [Edit]);
+        assert_eq!(actions(13, moment(day(7))), [Skip]);
         publish(&store, &done(1, day(1), "running", 40, 6000));
         assert_eq!(actions(1, moment(today)), []);
         keep_today(&store, today).unwrap();

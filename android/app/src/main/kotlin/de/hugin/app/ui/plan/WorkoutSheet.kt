@@ -152,9 +152,11 @@ fun WorkoutSheet(
         workout.added?.text()?.let { About(it) }
         workout.plannedText()?.let { About(it) }
         workout.draft.note?.takeIf { !workout.isEased }?.let { NoteBox(it) }
-        if (shown.actions.isNotEmpty()) {
+        // Edit stands at the top.
+        val tiles = shown.copy(actions = shown.actions - PlanDayAction.EDIT)
+        if (tiles.actions.isNotEmpty()) {
             Tiles(
-                shown,
+                tiles,
                 about = {
                     when (it) {
                         PlanDayAction.EASIER -> easier?.sizeInside()
@@ -271,6 +273,7 @@ private val PlanDayAction.icon: Int
             PlanDayAction.MOVE -> R.drawable.ic_arrow_right
             PlanDayAction.SKIP,
             PlanDayAction.REST -> R.drawable.ic_none
+            PlanDayAction.EDIT -> R.drawable.ic_pencil
             PlanDayAction.KEEP -> R.drawable.ic_run
             PlanDayAction.STOP_MAKING_UP,
             PlanDayAction.UNSKIP -> R.drawable.ic_back

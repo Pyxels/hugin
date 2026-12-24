@@ -111,6 +111,7 @@ fun DayCard(
                     easier,
                     actions.changes,
                     onMove = { actions.onSheet(TrainingSheet.Move(single.workout.id)) },
+                    onEdit = { actions.onOpen(TrainingPage.EditDate(single.workout.id)) },
                 )
             }
         }

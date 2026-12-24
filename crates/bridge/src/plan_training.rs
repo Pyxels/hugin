@@ -197,6 +197,8 @@ pub enum PlanDayAction {
     Easier,
     Move,
     Skip,
+    /// Opens the race.
+    Edit,
     /// On a bad morning, the same as `Skip`.
     Rest,
     /// On a bad morning: `keep_plan_today`.
@@ -318,7 +320,7 @@ fn moment(store: &Store, now: DateTime) -> Result<training::Moment, BridgeError>
 }
 
 same_variants!(training::DayAction => PlanDayAction:
-    MarkDone Easier Move Skip Rest Keep StopMakingUp Unskip);
+    MarkDone Easier Move Skip Edit Rest Keep StopMakingUp Unskip);
 same_variants!(training::Objection => PlanObjection: TimeOff Race NextToHard LongDay NextToLong OnFoot);
 
 impl From<training::Bar> for PlanBar {

@@ -15,7 +15,7 @@ Training card, at the top of Today and on Health
 Training
 - The season strip opens Season. Arrows or swiping change the week.
 - A column chooses its day and says its time, without one its distance, and "Off" on time off. An empty day opens Add with that day. The hours and the status open Week details.
-- The day card opens the workout. Its actions stand in a bar at the bottom: to come Easier, Move, Skip; tired Easier, Rest, Keep; missed "I did it", Move, "Undo move"; waiting "I did it", Skip; without a watch "I did it" as well. On time off Skip is the main one for today. Rest, done and past days have none. A day with several workouts shows rows instead of the bar.
+- The day card opens the workout. Its actions stand in a bar at the bottom: to come Easier, Move, Skip, for a race only Skip, and Edit until its week; tired Easier, Rest, Keep; missed "I did it", Move, "Undo move"; waiting "I did it", Skip; without a watch "I did it" as well. On time off Skip is the main one for today. Rest, done and past days have none. A day with several workouts shows rows instead of the bar.
 - Moved time is drawn from the missed day to where it went.
 - "Coach" opens the coach with the week shown.
 

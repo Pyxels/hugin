@@ -74,12 +74,13 @@ class PlanChanges(
             undo?.let { offer(it, message) }
         }
 
-    /** What a button of a [workout] does, but for moving it. */
+    /** What a button of a [workout] does, but for moving and editing it. */
     fun act(action: PlanDayAction, workout: PlanWorkout) {
         val id = workout.id
         val title = workout.race ?: texts.getString(workout.titleId())
         when (action) {
-            PlanDayAction.MOVE -> {}
+            PlanDayAction.MOVE,
+            PlanDayAction.EDIT -> {}
             PlanDayAction.KEEP -> core.send { it.keepPlanToday(LocalDate.now()) }
             PlanDayAction.EASIER ->
                 make(PlanChange.MakeEasier(id), texts.getString(R.string.plan_made_easier, title))

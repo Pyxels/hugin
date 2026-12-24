@@ -33,6 +33,7 @@ val PlanDayAction.label: Int
             PlanDayAction.EASIER -> R.string.plan_easier
             PlanDayAction.MOVE -> R.string.plan_move
             PlanDayAction.SKIP -> R.string.plan_skip
+            PlanDayAction.EDIT -> R.string.plan_edit
             PlanDayAction.REST -> R.string.plan_rest
             PlanDayAction.KEEP -> R.string.plan_keep
             PlanDayAction.STOP_MAKING_UP -> R.string.plan_undo_move
@@ -50,6 +51,7 @@ fun ActionBar(workout: PlanDayWorkout, easier: PlanWorkoutDraft?, actions: Train
             onMove = { actions.onSheet(TrainingSheet.Move(workout.workout.id)) },
             Modifier.navigationBarsPadding()
                 .padding(horizontal = Space.screen, vertical = Space.gap),
+            onEdit = { actions.onOpen(TrainingPage.EditDate(workout.workout.id)) },
         )
     }
 }
@@ -62,6 +64,7 @@ fun ActionButtons(
     changes: PlanChanges,
     onMove: () -> Unit,
     modifier: Modifier = Modifier,
+    onEdit: () -> Unit = {},
 ) {
     val main = workout.main
     val button =
@@ -69,8 +72,11 @@ fun ActionButtons(
             QuietButton(
                 stringResource(action.label),
                 {
-                    if (action == PlanDayAction.MOVE) onMove()
-                    else changes.act(action, workout.workout)
+                    when (action) {
+                        PlanDayAction.MOVE -> onMove()
+                        PlanDayAction.EDIT -> onEdit()
+                        else -> changes.act(action, workout.workout)
+                    }
                 },
                 size,
                 about =
