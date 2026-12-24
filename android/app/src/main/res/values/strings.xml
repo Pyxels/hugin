@@ -1108,6 +1108,11 @@
     <string name="plan_no_weeks_now">No training planned</string>
     <string name="plan_time_off_until">Time off, up to %1$s</string>
     <string name="plan_until">Up to %1$s</string>
+    <!-- Below the time off that covers today, such as Flu -->
+    <plurals name="plan_still_planned">
+        <item quantity="one">%1$s is still planned</item>
+        <item quantity="other">%1$s are still planned</item>
+    </plurals>
     <string name="plan_time_off_named">time off, %1$s</string>
     <string name="plan_of">of %1$s</string>
     <string name="plan_planned_of">of %1$s planned</string>

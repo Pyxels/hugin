@@ -109,10 +109,14 @@ fun DayList(
                         column.parts.all {
                             it.state == PlanPartState.MISSED || it.state == PlanPartState.SKIPPED
                         }
+                    val isOff = column.timeOff != null
                     val size =
-                        if (column.timeOff != null && isLeft) stringResource(R.string.plan_off)
-                        else column.minutes?.let { duration(it) }
-                    size?.let { Text(it, style = MaterialTheme.typography.labelLarge) }
+                        listOfNotNull(
+                                stringResource(R.string.plan_off).takeIf { isOff },
+                                column.minutes?.let { duration(it) }.takeUnless { isOff && isLeft },
+                            )
+                            .joinToString(DOT)
+                    if (size.isNotEmpty()) Text(size, style = MaterialTheme.typography.labelLarge)
                 }
                 DayRows(column)
             }

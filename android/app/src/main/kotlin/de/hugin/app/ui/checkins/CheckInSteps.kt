@@ -76,9 +76,12 @@ import de.hugin.app.ui.plan.ActionButtons
 import de.hugin.app.ui.plan.DOT
 import de.hugin.app.ui.plan.DayOfPlan
 import de.hugin.app.ui.plan.PlanChanges
+import de.hugin.app.ui.plan.SkipOnTimeOff
 import de.hugin.app.ui.plan.TitleAndEffort
 import de.hugin.app.ui.plan.outcomeText
 import de.hugin.app.ui.plan.sizes
+import de.hugin.app.ui.plan.timeOff
+import de.hugin.app.ui.plan.timeOffUntil
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.CheckInMark
 import de.hugin.app.ui.theme.IconSize
@@ -548,6 +551,10 @@ private fun TodaysTraining(plan: DayOfPlan, changes: PlanChanges) {
     if (workouts.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
         Label(stringResource(R.string.plan_training_today))
+        plan.training.day.timeOff?.let {
+            Text(it.name, style = MaterialTheme.typography.titleLarge)
+            About(timeOffUntil(it.name, it.lastDay, plan.training.day.day))
+        }
         workouts.forEach { workout ->
             TitleAndEffort(workout.workout, MaterialTheme.typography.titleLarge)
             val line = workout.workout.draft.sizes().joinToString(DOT)
@@ -561,6 +568,7 @@ private fun TodaysTraining(plan: DayOfPlan, changes: PlanChanges) {
                     Modifier.padding(vertical = Space.tight),
                 )
             }
+            SkipOnTimeOff(workout, changes)
         }
     }
 }

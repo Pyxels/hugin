@@ -84,6 +84,7 @@ fun TrainingCard(
     val workouts = training.day.workouts.filter { it.workout.draft.kind != PlanWorkoutKind.REST }
     val shown = workouts.find { it.workout.id == training.day.foremost }
     // Its first day has it as a workout.
+    val timeOff = training.day.timeOff
     val isRaceDay = shown?.workout?.race != null || shown == null && training.day.race != null
     // The second of a double tap must not open the plan.
     HuginCard(Modifier.ignoringTapsAfter(shown to changes.isWriting, SETTLE_MILLIS), onOpen) {
@@ -99,7 +100,9 @@ fun TrainingCard(
                 Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(ChartMark.line),
             ) {
-                if (shown == null) Free(training, today)
+                // What was done or is a race stands above time off.
+                if (shown == null || timeOff != null && !isRaceDay && !shown.isDone)
+                    Free(training, today, shown?.let { workouts })
                 else Shown(shown, workouts.filter { it !== shown }, training, today)
             }
             when {
@@ -134,9 +137,25 @@ fun TrainingCard(
                     Modifier.padding(top = Space.tight),
                 )
             }
-            else -> training.week.bars?.minutes?.let { WeekLine(it) }
+            else -> {
+                training.week.bars?.minutes?.let { WeekLine(it) }
+                shown?.let { SkipOnTimeOff(it, changes) }
+            }
         }
     }
+}
+
+/** Skips what is still planned on time off. Moving and the rest are in Training. */
+@Composable
+fun SkipOnTimeOff(day: PlanDayWorkout, changes: PlanChanges) {
+    if (day.main != PlanDayAction.SKIP) return
+    ActionButtons(
+        day.copy(actions = listOf(PlanDayAction.SKIP)),
+        easier = null,
+        changes,
+        onMove = {},
+        Modifier.padding(top = Space.tight),
+    )
 }
 
 /** Nothing more to do for it today. */
@@ -257,10 +276,24 @@ private fun Shown(
 private val PlanTrainingDay.race: PlanDateDraft?
     get() = dates.find { it.draft.kind == PlanDateKind.RACE }?.draft
 
-/** A day without a workout, and what comes next. */
+val PlanTrainingDay.timeOff: PlanDateDraft?
+    get() = dates.find { it.draft.kind == PlanDateKind.TIME_OFF }?.draft
+
+/** Hard run is still planned: on time off, what waits to be skipped. */
 @Composable
-private fun Free(training: PlanTraining, today: LocalDate) {
-    val timeOff = training.day.dates.find { it.draft.kind == PlanDateKind.TIME_OFF }?.draft
+fun stillPlanned(workouts: List<PlanDayWorkout>): String? {
+    val names = workouts.filter { it.main == PlanDayAction.SKIP }.map { it.workout.title() }
+    if (names.isEmpty()) return null
+    val text = listed(listOf(names.first()) + names.drop(1).map { it.inside() })
+    return pluralStringResource(R.plurals.plan_still_planned, names.size, text)
+}
+
+/**
+ * A day without a workout, and what comes next. On time off also what is `left` of its workouts.
+ */
+@Composable
+private fun Free(training: PlanTraining, today: LocalDate, left: List<PlanDayWorkout>? = null) {
+    val timeOff = training.day.timeOff
     val race = training.day.race
     when {
         race != null -> {
@@ -270,6 +303,7 @@ private fun Free(training: PlanTraining, today: LocalDate) {
         timeOff != null -> {
             Title(timeOff.name)
             About(timeOffUntil(timeOff.name, timeOff.lastDay, today))
+            left?.let { stillPlanned(it) }?.let { Strong(it) }
         }
         training.week.state is PlanWeekState.InPlan -> {
             Title(stringResource(R.string.plan_rest_today))

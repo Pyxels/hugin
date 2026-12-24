@@ -182,7 +182,7 @@ pub struct DayWorkout {
     pub outcome: Option<Outcome>,
     /// At most three, but a fourth without a watch.
     pub actions: Vec<DayAction>,
-    /// The one of them that is most likely right.
+    /// The one of them that is most likely right: on time off to skip it.
     pub main: Option<DayAction>,
     /// Where its missed time went.
     pub moves: Vec<Move>,
@@ -547,9 +547,15 @@ impl Known {
     fn is_at_risk(&self, workout: &Workout, completing: &Completing<'_>) -> bool {
         workout.draft.day == self.today
             && workout.draft.is_hard
+            && !self.is_off_today(workout)
             && !self.plan.has_race_on(self.today)
             && self.bad_morning().is_some()
             && self.actual.outcome(workout, completing, self.today) == Some(Outcome::Ahead)
+    }
+
+    /// Whether it is planned today in spite of time off.
+    fn is_off_today(&self, workout: &Workout) -> bool {
+        workout.draft.day == self.today && workout.race.is_none() && self.plan.is_off(self.today)
     }
 
     fn day(
@@ -607,7 +613,10 @@ impl Known {
         let left_out = missed.map(|(_, missed)| missed.amount.less(Amount::sum(moved)));
         let can_undo = !moves.is_empty() && adapting.is_some_and(|a| a.can_be_put_back);
         let actions = self.actions(workout, outcome.as_ref(), can_undo, completing);
+        let is_ahead = matches!(outcome, Some(Outcome::Ahead | Outcome::Waiting));
+        let is_off = is_ahead && self.is_off_today(workout);
         let is_main = |action: &DayAction| match action {
+            _ if is_off => *action == DayAction::Skip,
             DayAction::Easier => actions.contains(&DayAction::Keep),
             // Without a watch.
             DayAction::MarkDone => outcome == Some(Outcome::Ahead),
@@ -943,6 +952,19 @@ mod tests {
         for now in [moment(today), red] {
             assert_eq!(status(&store, now), (StatusKind::TimeOff, false));
         }
+        // An own run stays, but is only there to be skipped, also on a bad morning.
+        let own = WorkoutDraft {
+            is_hard: true,
+            minutes: Some(50),
+            ..workout(today, Kind::Run)
+        };
+        add_workout(&store, own);
+        for now in [moment(today), red] {
+            let workout = at(&store, today, now).day.workouts.remove(0);
+            assert_eq!(workout.main, Some(DayAction::Skip));
+            assert!(!workout.actions.contains(&DayAction::Keep));
+        }
+        assert!(!asks_today(&store, today, red.morning).unwrap());
         let ill = at(&store, day(1), moment(today));
         assert!(ill.week.missed.is_empty() && ill.week.moves.is_empty());
         // Afterwards nobody asks for what could not be done.

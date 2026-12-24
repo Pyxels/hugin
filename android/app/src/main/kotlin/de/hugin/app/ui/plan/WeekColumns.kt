@@ -404,12 +404,14 @@ private fun Weekday(day: LocalDate, isToday: Boolean, isChosen: Boolean, modifie
     )
 }
 
-/** Hard or off, and how long the day is, or that it has nothing. */
+/** Off or hard, and how long the day is, or that it has nothing. */
 @Composable
 private fun Above(column: PlanColumn, hasPlus: Boolean) {
     val drawn = column.drawn
     val isGone = drawn.isNotEmpty() && drawn.none { it.counts }
-    if (column.isHard) {
+    if (column.timeOff != null && drawn.isNotEmpty() && !isGone) {
+        Small(stringResource(R.string.plan_off), FontWeight.SemiBold, Palette.muted)
+    } else if (column.isHard) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(ChartMark.line),
             verticalAlignment = Alignment.CenterVertically,
@@ -417,8 +419,6 @@ private fun Above(column: PlanColumn, hasPlus: Boolean) {
             EffortIcon(isHard = true, size = IconSize.inline)
             Small(stringResource(R.string.plan_hard), FontWeight.ExtraBold)
         }
-    } else if (column.timeOff != null && drawn.isNotEmpty() && !isGone) {
-        Small(stringResource(R.string.plan_off), FontWeight.SemiBold, Palette.muted)
     }
     val text =
         when {

@@ -9,13 +9,13 @@ The plan is seen before it is read: today's training on Today, the week as seven
 ## Behaviour
 
 Training card, at the top of Today and on Health
-- Today's training with effort, size and note, or rest, done, race or no plan; the week in small columns and as a bar; the signal of the morning. On a bad morning it has Easier, Rest and Keep. A tap opens Training.
+- Today's training with effort, size and note, or rest, done, race or no plan; the week in small columns and as a bar; the signal of the morning. On a bad morning it has Easier, Rest and Keep. On time off it names that first, then what is still planned, with Skip. A tap opens Training.
 - The green result of a morning check-in names today's training too. It is one row, "Green, all values look normal"; amber and red show only the values that stand out, a tap the rest. Once done, only the training card carries the signal on Today; without a plan it is one row of its own.
 
 Training
 - The season strip opens Season. Arrows or swiping change the week.
 - A column chooses its day and says its time, without one its distance, and "Off" on time off. An empty day opens Add with that day. The hours and the status open Week details.
-- The day card opens the workout. Its actions stand in a bar at the bottom: to come Easier, Move, Skip; tired Easier, Rest, Keep; missed "I did it", Move, "Undo move"; waiting "I did it", Skip; without a watch "I did it" as well. Rest, done and past days have none. A day with several workouts shows rows instead of the bar.
+- The day card opens the workout. Its actions stand in a bar at the bottom: to come Easier, Move, Skip; tired Easier, Rest, Keep; missed "I did it", Move, "Undo move"; waiting "I did it", Skip; without a watch "I did it" as well. On time off Skip is the main one for today. Rest, done and past days have none. A day with several workouts shows rows instead of the bar.
 - Moved time is drawn from the missed day to where it went.
 - "Coach" opens the coach with the week shown.
 
