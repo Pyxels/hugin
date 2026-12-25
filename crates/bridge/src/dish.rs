@@ -32,7 +32,7 @@ pub struct PlateDish {
 #[uniffi::export]
 impl Hugin {
     /// Makes the single foods on the plate one dish of 1 to 6 portions and returns its id.
-    pub fn cook_dish(&self, portions: u32) -> Result<String, BridgeError> {
+    pub fn cook_dish(&self, portions: u32) -> Result<(), BridgeError> {
         Ok(dish::cook(&self.store(), Uuid::now_v7(), now(), portions)?)
     }
 

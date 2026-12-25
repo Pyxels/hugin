@@ -86,10 +86,18 @@ fun FoodEntrySheet(
             onDone = ::save,
             day = core.dayWithAmount(food, amount, day, now, replace = id),
         )
-        val text = LocalResources.current.amount(food.id, food.base, entry.amount)
+        val resources = LocalResources.current
         TextButton(
-            { onMove(ToMove(MealOnDay(day, entry.meal), id, food.name, text)) },
-            Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
+            {
+                // With what was typed, or it would be lost.
+                amount?.let {
+                    val text = resources.amount(food.id, food.base, it)
+                    val from = MealOnDay(day, entry.meal)
+                    onMove(ToMove(from, id, food.name, text, SavedAmount(it)))
+                }
+            },
+            enabled = amount != null,
+            modifier = Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
         ) {
             Text(stringResource(R.string.food_move))
         }

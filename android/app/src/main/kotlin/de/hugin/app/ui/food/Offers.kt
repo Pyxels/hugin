@@ -38,9 +38,6 @@ import de.hugin.bridge.Meal
 import de.hugin.bridge.MealOffer
 import de.hugin.bridge.OpenMeal
 
-/** Less protein than this would show as 0 g. */
-private const val LEAST_PROTEIN = 0.5
-
 /** The offer as it goes on the plate for a [place]. */
 fun MealOffer.forPlate(place: FoodPlace): NewOnPlate {
     val food = single
@@ -183,14 +180,11 @@ fun OfferRow(offer: MealOffer, isToday: Boolean, meal: Meal? = null, onAdd: () -
 /** Same as yesterday, 39 g protein */
 @Composable
 private fun When(on: String, offer: MealOffer) {
-    val protein =
-        offer.protein
-            .takeIf { it >= LEAST_PROTEIN }
-            ?.let { stringResource(R.string.food_grams_protein, it) }
+    val protein = offer.protein?.let { stringResource(R.string.food_grams_protein, it) }
     val text =
         if (protein == null) on else stringResource(R.string.food_meal_and_amount, on, protein)
     Text(
-        if (offer.isSameAsBefore) withStrong(text, on) else withStrong(text, ""),
+        if (offer.isSame) withStrong(text, on) else withStrong(text, ""),
         color = Palette.muted,
         style = MaterialTheme.typography.bodySmall,
     )

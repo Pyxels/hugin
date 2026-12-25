@@ -103,6 +103,12 @@ impl Offer {
             _ => When::Date,
         }
     }
+
+    /// Whether it is the meal of the day before, not another one or a single food.
+    pub fn is_same(&self, when: When) -> bool {
+        let is_day_before = matches!(when, When::Yesterday | When::DayBefore);
+        is_day_before && !self.is_other_meal && self.single.is_none()
+    }
 }
 
 /// How an offer names its day.
@@ -560,8 +566,9 @@ mod tests {
         let k = Kitchen::new();
         let cook = |n, foods: &[(&str, f64)], name: &str| {
             k.put(place(n, Meal::Dinner), foods);
-            let id = dish::cook(&k.f.store, Uuid::now_v7(), 1, 2).unwrap();
-            dish::rename(&k.f.store, 1, &id, name).unwrap();
+            let id = Uuid::now_v7();
+            dish::cook(&k.f.store, id, 1, 2).unwrap();
+            dish::rename(&k.f.store, 1, &id.to_string(), name).unwrap();
             plate::log(&k.f.store, Uuid::now_v7, 1, day(200), day(n), Meal::Dinner).unwrap();
         };
         cook(95, &[("Bread", 300.0), ("Cheese", 100.0)], "Toast");
@@ -596,23 +603,30 @@ mod tests {
 
     #[test]
     fn an_offer_names_its_day() {
-        let of = |n, shown, today| {
-            let offer = Offer {
-                place: place(n, Meal::Lunch),
-                is_other_meal: false,
-                entries: Vec::new(),
-                names: Names::of([]),
-                single: None,
-                kcal: 0.0,
-                protein: 0.0,
-            };
-            offer.when(day(shown), day(today))
+        let offer = |n| Offer {
+            place: place(n, Meal::Lunch),
+            is_other_meal: false,
+            entries: Vec::new(),
+            names: Names::of([]),
+            single: None,
+            kcal: 0.0,
+            protein: 0.0,
         };
+        let of = |n, shown, today| offer(n).when(day(shown), day(today));
         assert_eq!(of(9, 10, 10), When::Yesterday);
         assert_eq!(of(9, 10, 11), When::DayBefore);
         assert_eq!(of(10, 10, 10), When::SameDay);
         assert_eq!([of(8, 10, 10), of(4, 10, 10)], [When::Weekday; 2]);
         assert_eq!(of(3, 10, 10), When::Date);
+        let same = |when, is_other_meal| {
+            let offer = Offer {
+                is_other_meal,
+                ..offer(9)
+            };
+            offer.is_same(when)
+        };
+        assert!(same(When::Yesterday, false) && same(When::DayBefore, false));
+        assert!(!same(When::Yesterday, true) && !same(When::Weekday, false));
     }
 
     #[test]

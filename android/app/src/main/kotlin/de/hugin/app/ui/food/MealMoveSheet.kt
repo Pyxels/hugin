@@ -40,12 +40,16 @@ import de.hugin.bridge.MovePreview
 import java.io.Serializable
 import java.time.LocalDate
 
-/** What moves: all of the meal [from], or only its [entry]. [text] says what is in it. */
+/**
+ * What moves: all of the meal [from], or only its [entry] with this [amount]. [text] says what is
+ * in it.
+ */
 data class ToMove(
     val from: MealOnDay,
     val entry: String?,
     val name: String,
     val text: String?,
+    val amount: SavedAmount? = null,
 ) : Serializable
 
 /** Moves a meal or one of its foods to another day or meal, with what that does to the days. */
@@ -88,8 +92,8 @@ private fun Sheet(
     fun move() {
         val target = to.place
         writer.writeAndClose({ logger.offerUndo(LogMessage.Moved(it, today)) }) {
-            if (moved.entry == null) it.moveMeal(from.place, target, today)
-            else it.moveFood(listOf(moved.entry), target, today)
+            if (moved.entry == null || moved.amount == null) it.moveMeal(from.place, target, today)
+            else it.moveFood(moved.entry, moved.amount.amount, target, today)
         }
     }
     HuginSheet(

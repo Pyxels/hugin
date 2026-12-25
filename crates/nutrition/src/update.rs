@@ -168,7 +168,9 @@ fn an_export_has_the_plate_with_its_dish_and_the_questions() {
     let bread = f.food("Bread", 100.0);
     let bread = Adding::Food(&bread, &portion());
     plate::put(&f.store, Uuid::now_v7, 2, day(21), to, &bread, None).unwrap();
-    let id = dish::cook(&f.store, Uuid::now_v7(), 2, 3).unwrap();
+    let id = Uuid::now_v7();
+    dish::cook(&f.store, id, 2, 3).unwrap();
+    let id = id.to_string();
     dish::rename(&f.store, 2, &id, "Stew").unwrap();
     dish::weigh(&f.store, 2, &id, Some(900.0)).unwrap();
     let grams = Amount {

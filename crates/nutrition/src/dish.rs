@@ -154,8 +154,9 @@ fn check_portions(portions: u32) -> Result<(), FoodError> {
     fits.then_some(()).ok_or(FoodError::AmountOutOfRange)
 }
 
-/// Makes the foods on the plate that are in no dish yet one, of which one portion is eaten.
-pub fn cook(store: &Store, id: Uuid, now: i64, portions: u32) -> Result<String, FoodError> {
+/// Makes the foods on the plate that are in no dish yet one, of which one portion is eaten. Without
+/// such foods, as after a double tap, it does nothing.
+pub fn cook(store: &Store, id: Uuid, now: i64, portions: u32) -> Result<(), FoodError> {
     check_portions(portions)?;
     let id = id.to_string();
     let tx = store.transaction()?;
@@ -169,21 +170,22 @@ pub fn cook(store: &Store, id: Uuid, now: i64, portions: u32) -> Result<String, 
          WHERE dish IS NULL AND deleted_at IS NULL",
         (&id, now),
     )?;
-    if changed == 0 {
-        return Err(FoodError::UnknownFood);
+    if changed > 0 {
+        tx.commit()?;
     }
-    tx.commit()?;
-    Ok(id)
+    Ok(())
 }
 
-/// Changes a dish. No more of it is eaten than there is.
+/// Changes a dish. No more of it is eaten than there is. One that is gone stays gone.
 fn change(
     store: &Store,
     now: i64,
     id: &str,
     change: impl FnOnce(&mut Row) -> Result<(), FoodError>,
 ) -> Result<(), FoodError> {
-    let mut row = row(store.conn(), id)?.ok_or(FoodError::UnknownFood)?;
+    let Some(mut row) = row(store.conn(), id)? else {
+        return Ok(());
+    };
     change(&mut row)?;
     store.conn().execute(
         "UPDATE plate_dish SET name = ?1, portions = ?2, weight = ?3, eaten = ?4, is_weighed = ?5,
@@ -350,7 +352,9 @@ mod tests {
     }
 
     fn cook(f: &Fixture, portions: u32) -> String {
-        super::cook(&f.store, Uuid::now_v7(), 1, portions).unwrap()
+        let id = Uuid::now_v7();
+        super::cook(&f.store, id, 1, portions).unwrap();
+        id.to_string()
     }
 
     fn log(f: &Fixture) -> Vec<String> {
@@ -482,6 +486,18 @@ mod tests {
             (on.count(), on.totals.kcal, on.dishes.len()),
             (3, 1310.0, 0)
         );
+        // A tap that comes too late changes nothing.
+        set_portions(&f.store, 4, &id, 2).unwrap();
+        assert_eq!(plate(&f), on);
+    }
+
+    #[test]
+    fn a_second_tap_cooks_nothing() {
+        let f = Fixture::empty_store();
+        put(&f, "Beans", 400.0);
+        let id = cook(&f, 4);
+        cook(&f, 2);
+        assert_eq!((dish(&f).id, dish(&f).portions), (id, 4));
     }
 
     #[test]

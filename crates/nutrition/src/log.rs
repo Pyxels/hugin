@@ -350,6 +350,8 @@ pub struct Moved {
     pub to: Place,
     /// Where each was before.
     pub entries: Vec<(String, Place)>,
+    /// What the only one was before, if the move gave it another amount.
+    pub amount: Option<Amount>,
 }
 
 /// Moves entries to a meal, all or nothing. What is there already stays beside them.
@@ -360,19 +362,55 @@ pub fn move_entries(
     ids: &[String],
     to: Place,
 ) -> Result<Moved, FoodError> {
+    let tx = store.transaction()?;
+    let moved = move_all(&tx, now, today, ids, to)?;
+    tx.commit()?;
+    Ok(moved)
+}
+
+/// Like [`move_entries`], for one entry that gets another `amount` with it.
+pub fn move_entry(
+    store: &Store,
+    now: i64,
+    today: Date,
+    id: &str,
+    amount: &Amount,
+    to: Place,
+) -> Result<Moved, FoodError> {
+    let tx = store.transaction()?;
+    let mut moved = move_all(&tx, now, today, &[id.to_owned()], to)?;
+    if let Some(entry) = one(&tx, id)?.filter(|_| !moved.entries.is_empty())
+        && entry.amount != *amount
+    {
+        save(&tx, now, id, to.meal, amount)?;
+        moved.amount = Some(entry.amount);
+    }
+    tx.commit()?;
+    Ok(moved)
+}
+
+fn move_all(
+    conn: &Connection,
+    now: i64,
+    today: Date,
+    ids: &[String],
+    to: Place,
+) -> Result<Moved, FoodError> {
     if to.day > today {
         return Err(FoodError::FutureDay);
     }
-    let tx = store.transaction()?;
     let mut entries = Vec::new();
     for id in ids {
-        if let Some(from) = place(&tx, id)?.filter(|from| *from != to) {
-            put(&tx, now, id, to)?;
+        if let Some(from) = place(conn, id)?.filter(|from| *from != to) {
+            put(conn, now, id, to)?;
             entries.push((id.clone(), from));
         }
     }
-    tx.commit()?;
-    Ok(Moved { to, entries })
+    Ok(Moved {
+        to,
+        entries,
+        amount: None,
+    })
 }
 
 /// Like [`move_entries`], for all entries of a meal.
@@ -393,6 +431,9 @@ pub fn move_back(store: &Store, now: i64, moved: &Moved) -> Result<(), FoodError
     let tx = store.transaction()?;
     for (id, from) in &moved.entries {
         if place(&tx, id)? == Some(moved.to) {
+            if let Some(amount) = &moved.amount {
+                save(&tx, now, id, from.meal, amount)?;
+            }
             put(&tx, now, id, *from)?;
         }
     }
@@ -801,6 +842,12 @@ mod tests {
             (grams(from), grams(to), grams(on)),
             (vec![300.0], vec![], vec![200.0])
         );
+        // With another amount, which Undo takes back too.
+        let id = &ids[2];
+        let moved = move_entry(&store, 4, TODAY, id, &plain(150.0), to).unwrap();
+        assert_eq!((grams(from), grams(to)), (vec![], vec![150.0]));
+        move_back(&store, 4, &moved).unwrap();
+        assert_eq!((grams(from), grams(to)), (vec![300.0], vec![]));
         let tomorrow = place(date(2026, 3, 2), Meal::Lunch);
         let refused = move_meal(&store, 5, TODAY, from, tomorrow);
         assert!(matches!(refused, Err(FoodError::FutureDay)));

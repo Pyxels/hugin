@@ -96,8 +96,11 @@ pub struct MealOffer {
     pub meal: Meal,
     /// Whether to name that meal, as it is not the one it is offered for.
     pub is_other_meal: bool,
+    /// Whether it is "Same as yesterday" and not only from then.
+    pub is_same: bool,
     pub kcal: f64,
-    pub protein: f64,
+    /// None for less than half a gram.
+    pub protein: Option<f64>,
     /// The kcal left after it, the plate taken off too. Below 0 for how far over, None without a goal.
     pub leaves: Option<i32>,
 }
@@ -265,6 +268,8 @@ pub struct PlateChange {
 pub struct MovedFood {
     pub to: FoodPlace,
     pub entries: Vec<MovedEntry>,
+    /// That of the only one before, if it was changed too.
+    pub amount: Option<FoodAmount>,
 }
 
 #[derive(uniffi::Record)]
@@ -499,12 +504,13 @@ impl Hugin {
 
     pub fn move_food(
         &self,
-        entries: Vec<String>,
+        id: String,
+        amount: FoodAmount,
         to: FoodPlace,
         today: Date,
     ) -> Result<MovedFood, BridgeError> {
-        let store = self.store();
-        Ok(log::move_entries(&store, now(), today, &entries, to.into())?.into())
+        let (store, amount) = (self.store(), amount.into());
+        Ok(log::move_entry(&store, now(), today, &id, &amount, to.into())?.into())
     }
 
     pub fn undo_move(&self, moved: MovedFood) -> Result<(), BridgeError> {
@@ -601,6 +607,7 @@ impl Table {
 
 fn meal_offer(offer: meals::Offer, when: meals::When, leaves: Option<i32>) -> MealOffer {
     MealOffer {
+        is_same: offer.is_same(when),
         when: when.into(),
         leaves,
         is_other_meal: offer.is_other_meal,
@@ -610,7 +617,7 @@ fn meal_offer(offer: meals::Offer, when: meals::When, leaves: Option<i32>) -> Me
         day: offer.place.day,
         meal: offer.place.meal.into(),
         kcal: offer.kcal,
-        protein: offer.protein,
+        protein: Some(offer.protein).filter(|protein| protein.round() >= 1.0),
     }
 }
 
@@ -761,6 +768,7 @@ impl From<log::Moved> for MovedFood {
                     from: from.into(),
                 })
                 .collect(),
+            amount: moved.amount.map(Into::into),
         }
     }
 }
@@ -771,6 +779,7 @@ impl From<MovedFood> for log::Moved {
         Self {
             to: moved.to.into(),
             entries: entries.map(|e| (e.id, e.from.into())).collect(),
+            amount: moved.amount.map(Into::into),
         }
     }
 }

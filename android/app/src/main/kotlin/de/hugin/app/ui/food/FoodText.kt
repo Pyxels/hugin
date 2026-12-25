@@ -132,7 +132,6 @@ fun Resources.nameAndAmount(
  */
 @Composable
 fun MealOffer.whenText(isToday: Boolean): String {
-    val isSame = single == null && !isOtherMeal
     val on =
         when (`when`) {
             OfferDay.SAME_DAY ->
@@ -152,13 +151,6 @@ fun MealOffer.whenText(isToday: Boolean): String {
         stringResource(R.string.meal_on_day, on, stringResource(meal.label).inside())
     else on
 }
-
-/** Whether it says that it is the meal of the day before. */
-val MealOffer.isSameAsBefore
-    get() =
-        single == null &&
-            !isOtherMeal &&
-            (`when` == OfferDay.YESTERDAY || `when` == OfferDay.DAY_BEFORE)
 
 /** leaves 190, or 70 over */
 @Composable
