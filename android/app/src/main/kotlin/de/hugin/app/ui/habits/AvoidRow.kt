@@ -169,6 +169,7 @@ fun AvoidWeek.text(): String =
         is AvoidWeek.Used -> {
             val (used, limit) = used.toInt() to limit.toInt()
             when {
+                limit == 0 && used > 0 -> pluralStringResource(R.plurals.avoid_so_often, used, used)
                 used > limit -> stringResource(R.string.avoid_over, "${used - limit}", "$limit")
                 limit == 0 -> stringResource(R.string.avoid_not_once)
                 else -> stringResource(R.string.avoid_used, "$used", "$limit")

@@ -407,6 +407,10 @@
     <string name="avoid_used">%1$s of %2$s used</string>
     <string name="avoid_over">%1$s over the limit of %2$s</string>
     <string name="avoid_not_once">Not once</string>
+    <plurals name="avoid_so_often">
+        <item quantity="one">Once</item>
+        <item quantity="other">%1$d times</item>
+    </plurals>
     <plurals name="avoid_days_since">
         <item quantity="one">%1$d day since the last time</item>
         <item quantity="other">%1$d days since the last time</item>
