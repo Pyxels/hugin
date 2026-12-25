@@ -18,7 +18,8 @@ Settings is a list of groups: a card each with title, a short state line (`error
 | Food, the day's log | `screens/food` |
 | Add food | `screens/add-food` |
 | Habits | `screens/habits` |
-| Health | `screens/health` |
+| Health as it is built | `screens/health.html` |
+| Health to come: main, week, day, values (031 to 033) | `screens/health/` |
 | Training: week, season, changes, states | `screens/training/` |
 
 Other screens, such as Settings, Weight and Targets, are derived from these.
