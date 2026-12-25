@@ -72,7 +72,7 @@ pub struct Weight {
     pub goal: Option<(f64, f64)>,
     /// The latest of the trend.
     pub kg: f64,
-    /// Since the Sunday before, to 0.01 kg. None without a trend there.
+    /// Since the Sunday before, to 0.01 kg. None without a trend there or a weigh-in since.
     pub change: Option<f64>,
     /// What its scale runs between.
     pub low: f64,
@@ -192,7 +192,7 @@ fn weight_of(
     let Some(kg) = line.iter().flatten().last().copied() else {
         return Ok(None);
     };
-    let weigh_ins = std::array::from_fn(|at| {
+    let weigh_ins: [Option<f64>; 7] = std::array::from_fn(|at| {
         let entry = entries.iter().find(|entry| entry.day == day(at));
         entry.map(|entry| entry.kg)
     });
@@ -208,6 +208,7 @@ fn weight_of(
         (low.min(kg), high.max(kg))
     });
     let before = trend.on(start.saturating_sub(1.days()));
+    let before = before.filter(|_| weigh_ins.iter().any(Option::is_some));
     Ok(Some(Weight {
         weigh_ins,
         trend: line,
@@ -345,6 +346,8 @@ mod tests {
         let (from, to) = second.goal.unwrap();
         assert!((from - 80.0).abs() < 1e-9 && (to - (80.0 - 0.8 * 6.0 / 7.0)).abs() < 1e-9);
         assert_eq!((second.low, second.high), (69.9, 80.1));
+        let without = weight(14, 16);
+        assert_eq!((without.weigh_ins, without.change), ([None; 7], None));
         assert_eq!(week(&Fixture::empty_store(), 0, 3).weight, None);
     }
 

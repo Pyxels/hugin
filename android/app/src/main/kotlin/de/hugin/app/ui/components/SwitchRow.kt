@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -22,7 +23,8 @@ fun SwitchRow(text: String, about: String?, isOn: Boolean, onChange: (Boolean) -
     Row(
         Modifier.fillMaxWidth()
             .heightIn(min = Space.touchTarget)
-            .toggleable(isOn, role = Role.Switch, onValueChange = onChange),
+            .toggleable(isOn, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = Space.tight),
         horizontalArrangement = Arrangement.spacedBy(Space.gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {

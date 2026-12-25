@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import de.hugin.app.R
 import de.hugin.app.ui.checkins.question
 import de.hugin.app.ui.components.About
@@ -171,7 +173,10 @@ private fun Sum(sum: TargetSum) {
                 stringResource(R.string.target_sum_eat),
                 modifier
                     .background(Palette.ground, MaterialTheme.shapes.small)
-                    .padding(vertical = Space.tight),
+                    .padding(
+                        horizontal = if (isLargeFont()) Space.gap else 0.dp,
+                        vertical = Space.tight,
+                    ),
             )
         }
     if (isLargeFont()) {
@@ -203,6 +208,17 @@ private fun Sum(sum: TargetSum) {
 
 @Composable
 private fun Part(kcal: Double, about: String, modifier: Modifier) {
+    if (isLargeFont()) {
+        FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
+            Text(
+                stringResource(R.string.food_kcal_number, kcal),
+                Modifier.alignByBaseline(),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Caption(about, Modifier.alignByBaseline())
+        }
+        return
+    }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             stringResource(R.string.food_kcal_number, kcal),
