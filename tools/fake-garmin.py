@@ -11,7 +11,8 @@ Change how it acts:  curl localhost:8099/mode/<modes joined with +>, until the n
                      corrected (1,000 steps on the last four days, their activities take 5 minutes),
                      deleted (no activities on the last four days),
                      short (the records begin two weeks ago)
-After `just clock`:  curl localhost:8099/today/<YYYY-MM-DD>, to give it the same day
+After `just clock`:  curl localhost:8099/today/<YYYY-MM-DD>, to give it the same day, or
+                     .../today/<YYYY-MM-DD>T<HH:MM>, for the time too
 After a 500, opening the app does not sync for an hour: use the button.
 The watch was not worn four days ago, and two days ago there was only a nap.
 It prints every request without its key or token.
@@ -188,7 +189,8 @@ class Garmin(BaseHTTPRequestHandler):
             return self.reply(200)
         if url.path.startswith("/today/"):
             global clock_shift
-            clock_shift = date.fromisoformat(url.path.removeprefix("/today/")) - date.today()
+            now, new = datetime.now(), url.path.removeprefix("/today/")
+            clock_shift = datetime.fromisoformat(new) - now if "T" in new else date.fromisoformat(new) - now.date()
             return self.reply(200)
         if "slow" in modes and not url.path.endswith("/personal-api-key/token"):
             time.sleep(8)

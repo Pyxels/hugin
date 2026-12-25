@@ -16,6 +16,7 @@ Look at every UI change in it. Cloud sessions have none. Agents never touch a co
 - The seeds count as just synced for an hour. Never synced: `just reset`, or `just seed "UPDATE garmin_sync SET synced_at = NULL; DELETE FROM garmin_kind"`.
 - Design week of the training: `just seed-week`, which also sets the clock. Its morning check-in is done; to see the card: `just seed "DELETE FROM checkin WHERE day = '2027-02-18'"`.
 - Day: `just clock <time>`, before `just seed-year`, which counts from the emulator's day. After moving the clock on, run it again, or set `until_day` of `activity` in `metric_complete` to the new day: until then a missed workout counts as still to come, and a new week suggests no calories for training. The morning check-in shows only in the morning: `just clock "<day> 08:00:00"`. With the clock far ahead real HTTPS requests fail: use the fake servers.
+- A new day begins at 4:00. To see an open screen cross it, `restore("<day> 03:59:00")`, open the screen, then in the steps `while shell("date +%H%M").strip() < "0400": time.sleep(1)`.
 - On-screen keyboard: `adb shell settings put secure show_ime_with_hard_keyboard 1`.
 - `just reset`, `just seed-year` and any `pm clear` lose the Claude and Garmin keys and the camera permission: enter them afterwards.
 - Permission asked again: `adb shell pm revoke`, then `pm clear-permission-flags`.
