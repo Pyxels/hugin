@@ -41,6 +41,9 @@ object Palette {
     val signalAmber = Color(0xFFBF7E00)
     val signalRed = Color(0xFFC8372D)
 
+    /** What is drawn on the picture of a feedback report, and nothing else. */
+    val ink = Color(0xFFE6007E)
+
     /** From 1 to 5. */
     val ratings =
         listOf(
@@ -91,6 +94,15 @@ object CheckInMark {
     val face = 52.dp
     val answer = 60.dp
     val body = 216.dp
+}
+
+object ReportPicture {
+    val small = 72.dp
+    val sheet = 240.dp
+    val page = 420.dp
+
+    /** How wide the ink is, as a part of the shorter side. */
+    const val INK_SHARE = 0.012f
 }
 
 object ChartMark {

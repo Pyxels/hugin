@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import de.hugin.app.Core
 import de.hugin.app.R
@@ -44,7 +43,6 @@ import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.LineButton
 import de.hugin.app.ui.components.QuietButton
-import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.SubHeader
@@ -160,29 +158,10 @@ fun PlanPage(
                 .padding(Space.screen),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
-            if (isForm) {
-                CloseHeader(title, onBack, header)
-                about?.let { About(it) }
-            } else SubHeader(title, onBack, about, action = header)
+            SubHeader(title, onBack, about.takeUnless { isForm }, isForm, action = header)
+            if (isForm) about?.let { About(it) }
             content()
         }
-    }
-}
-
-@Composable
-private fun CloseHeader(title: String, onClose: () -> Unit, end: @Composable RowScope.() -> Unit) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(Space.gap),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RoundButton(R.drawable.ic_close, stringResource(R.string.cancel), onClose)
-        Text(
-            title,
-            Modifier.weight(1f).semantics { heading() },
-            style = MaterialTheme.typography.titleLarge,
-        )
-        end()
     }
 }
 

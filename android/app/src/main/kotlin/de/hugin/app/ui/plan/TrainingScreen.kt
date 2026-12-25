@@ -13,8 +13,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import de.hugin.app.Core
+import de.hugin.app.Page
 import de.hugin.app.ui.components.MovingScreens
 import de.hugin.app.ui.components.weekPage
+import de.hugin.app.words
 import de.hugin.bridge.PlanWeekSize
 import de.hugin.bridge.dayAt
 import java.io.Serializable
@@ -23,7 +25,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 
 /** What is open over the week. */
-sealed interface TrainingPage : Serializable {
+sealed interface TrainingPage : Page {
     data object Week : TrainingPage
 
     data object Season : TrainingPage
@@ -73,6 +75,7 @@ val LastDay: LocalDate = LocalDate.of(2100, 12, 31)
 /**
  * The week of [day] as columns, or this one opened at today. When it [setsUp] a plan the usual week
  * is open over it, else the [workout] of that day. Over it the season and what changes the plan.
+ * [onPage] says which page is open, in fixed words.
  */
 @Composable
 fun TrainingScreen(
@@ -81,6 +84,7 @@ fun TrainingScreen(
     day: LocalDate?,
     setsUp: Boolean,
     workout: String?,
+    onPage: (String) -> Unit,
     onBack: () -> Unit,
     onImport: () -> Unit,
     onOpenCoach: (week: LocalDate) -> Unit,
@@ -131,6 +135,8 @@ fun TrainingScreen(
         )
     val states = rememberSaveableStateHolder()
     val proposed = changes.proposed
+    val page = if (proposed == null) stack.last().words() else "Before and after"
+    LaunchedEffect(page) { onPage("Training: $page") }
     MovingScreens(
         proposed ?: stack.last(),
         previous = if (proposed != null) stack.last() else stack.getOrNull(stack.size - 2),

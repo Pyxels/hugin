@@ -29,36 +29,49 @@ fun currentDay(): LocalDate = dayAt(LocalDateTime.now())
 
 /**
  * The one way from Kotlin into the Rust core. Calls run off the main thread; a [write] announces on
- * [changes] that data changed, and screens query again.
+ * [changes] that data changed, and screens query again. Its writes are noted in the [Steps] as
+ * being about one [Subject]: [about] gives the others.
  */
-class Core(open: () -> Hugin) {
-    private val hugin by lazy(open)
-    private val scope = MainScope()
-    private val writing = Mutex()
-    private val _changes =
-        MutableSharedFlow<Unit>(
-            extraBufferCapacity = 1,
-            onBufferOverflow = BufferOverflow.DROP_OLDEST,
-        )
-    val changes: SharedFlow<Unit> = _changes
+class Core private constructor(private val shared: Shared, private val subject: Subject) {
+    constructor(steps: Steps, open: () -> Hugin) : this(Shared(steps, open), Subject.Other)
 
-    private val _failure = MutableStateFlow<BridgeException?>(null)
-    /** What could not be read or written, which the app shows in place of the screens. */
-    val failure: StateFlow<BridgeException?> = _failure
-
-    fun fail(e: BridgeException) {
-        _failure.value = e
+    private class Shared(val steps: Steps, open: () -> Hugin) {
+        val hugin by lazy(open)
+        val scope = MainScope()
+        val writing = Mutex()
+        val changes =
+            MutableSharedFlow<Unit>(
+                extraBufferCapacity = 1,
+                onBufferOverflow = BufferOverflow.DROP_OLDEST,
+            )
+        val failure = MutableStateFlow<BridgeException?>(null)
+        val refusal = MutableStateFlow<BridgeException?>(null)
+        val cores by lazy { Subject.entries.associateWith { Core(this, it) } }
     }
 
-    private val _refusal = MutableStateFlow<BridgeException?>(null)
+    /** The same core for writes about a [subject], always the same object. */
+    fun about(subject: Subject): Core = shared.cores.getValue(subject)
+
+    val changes: SharedFlow<Unit> = shared.changes
+
+    /** What could not be read or written, which the app shows in place of the screens. */
+    val failure: StateFlow<BridgeException?> = shared.failure
+
+    fun fail(e: BridgeException) {
+        shared.failure.value = e
+    }
+
     /** Why the last write was refused, which the app says over the screens. */
-    val refusal: StateFlow<BridgeException?> = _refusal
+    val refusal: StateFlow<BridgeException?> = shared.refusal
 
     /**
      * For a write without a form that says why it failed. Damaged data is always a [failure], and
      * [refuse] says anything else.
      */
-    fun report(e: BridgeException, refuse: (BridgeException) -> Unit = { _refusal.value = it }) {
+    fun report(
+        e: BridgeException,
+        refuse: (BridgeException) -> Unit = { shared.refusal.value = it },
+    ) {
         when (e) {
             is BridgeException.Store,
             is BridgeException.DataDamaged -> fail(e)
@@ -67,37 +80,44 @@ class Core(open: () -> Hugin) {
     }
 
     fun refusalShown() {
-        _refusal.value = null
+        shared.refusal.value = null
     }
 
     /** Clears a [failure] and lets every query read again. */
     fun retry() {
-        if (_failure.value == null) return
-        _failure.value = null
-        _changes.tryEmit(Unit)
+        if (shared.failure.value == null) return
+        shared.failure.value = null
+        shared.changes.tryEmit(Unit)
     }
 
-    suspend fun <T> read(call: (Hugin) -> T): T = withContext(Dispatchers.IO) { call(hugin) }
+    suspend fun <T> read(call: (Hugin) -> T): T = withContext(Dispatchers.IO) { call(shared.hugin) }
 
     /**
      * Writes one after the other, in the order of the calls. Announces the change inside the call,
      * so that a caller that left meanwhile cannot lose it.
      */
-    suspend fun <T> write(call: (Hugin) -> T): T = writing.withLock { announce(call) }
+    suspend fun <T> write(call: (Hugin) -> T): T =
+        shared.writing.withLock { announce(call, shared.steps::wrote) }
 
     /**
      * A [write] that waits for the network. The others go on meanwhile, so it is only for calls
      * that leave the database free while they wait. Also announces one that failed, for that is
      * noted.
      */
-    suspend fun <T> writeOverNetwork(call: (Hugin) -> T): T = announce(call)
+    suspend fun <T> writeOverNetwork(call: (Hugin) -> T): T =
+        announce(call, shared.steps::wroteOverNetwork)
 
-    private suspend fun <T> announce(call: (Hugin) -> T): T =
+    private suspend fun <T> announce(
+        call: (Hugin) -> T,
+        note: (Subject, isRefused: Boolean) -> Unit,
+    ): T =
         withContext(Dispatchers.IO) {
+            var isRefused = true
             try {
-                call(hugin)
+                call(shared.hugin).also { isRefused = false }
             } finally {
-                _changes.tryEmit(Unit)
+                note(subject, isRefused)
+                shared.changes.tryEmit(Unit)
             }
         }
 
@@ -106,7 +126,7 @@ class Core(open: () -> Hugin) {
      * that fails goes to [report].
      */
     fun send(call: (Hugin) -> Unit) {
-        scope.launch {
+        shared.scope.launch {
             try {
                 write(call)
             } catch (e: BridgeException) {

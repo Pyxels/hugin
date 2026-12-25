@@ -3,6 +3,7 @@ package de.hugin.app.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import de.hugin.app.R
+import de.hugin.app.ui.feedback.FeedbackButton
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -60,13 +62,14 @@ fun MainHeader(
 
 /**
  * The header of a screen that opens over a main one, with a [mark] after its title. [action] sits
- * at the end or below.
+ * at the end or below. One that [isForm] is closed instead.
  */
 @Composable
 fun SubHeader(
     title: String,
     onBack: () -> Unit,
     about: String? = null,
+    isForm: Boolean = false,
     mark: @Composable () -> Unit = {},
     action: @Composable RowScope.() -> Unit = {},
 ) {
@@ -75,7 +78,8 @@ fun SubHeader(
         horizontalArrangement = Arrangement.spacedBy(Space.gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoundButton(R.drawable.ic_back, stringResource(R.string.back), onBack)
+        if (isForm) RoundButton(R.drawable.ic_close, stringResource(R.string.cancel), onBack)
+        else RoundButton(R.drawable.ic_back, stringResource(R.string.back), onBack)
         TitleAndAction(action) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Space.gap),
@@ -93,20 +97,24 @@ fun SubHeader(
     }
 }
 
+/** What every header has beside its mark or first button. The feedback button is always last. */
 @Composable
-private fun RowScope.TitleAndAction(
-    action: @Composable RowScope.() -> Unit,
+fun RowScope.TitleAndAction(
+    action: @Composable RowScope.() -> Unit = {},
     title: @Composable ColumnScope.() -> Unit,
 ) {
     StartAndEnd(
         Modifier.weight(1f),
         end = {
-            Row(
+            FlowRow(
                 Modifier.padding(start = Space.gap),
-                horizontalArrangement = Arrangement.spacedBy(Space.gap),
-                verticalAlignment = Alignment.CenterVertically,
-                content = action,
-            )
+                horizontalArrangement = Arrangement.spacedBy(Space.gap, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(Space.gap),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                action()
+                FeedbackButton()
+            }
         },
         start = title,
     )

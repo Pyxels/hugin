@@ -18,6 +18,7 @@ pkgs.mkShell {
       jq # the crate boundary check in `just check`
       gh
       sqlite # `just try-seed`
+      unzip # `just fetch-reports`
     ]);
   ANDROID_HOME = android.sdk;
   ANDROID_SDK_ROOT = android.sdk;

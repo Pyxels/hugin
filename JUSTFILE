@@ -84,16 +84,43 @@ phone:
     #!/usr/bin/env bash
     set -euo pipefail
     command -v gradle > /dev/null || { echo "Not in the dev shell: nix develop -c just phone" >&2; exit 1; }
+    phone="$({{ just_executable() }} _phone)"
+    # Never at the fake servers.
+    (cd android && env -u HUGIN_CLAUDE_HOST -u HUGIN_GARMIN_HOST gradle --console=plain -q assembleDebug)
+    adb -s "$phone" install -r android/app/build/outputs/apk/debug/app-debug.apk
+    adb -s "$phone" shell {{ open }} > /dev/null
+
+# For the user only, never for agents: unzips the newest feedback reports saved in Download or Documents of the connected phone into reports/
+fetch-reports:
+    @{{ just_executable() }} _fetch-reports "$({{ just_executable() }} _phone)"
+
+# The serial number of the one connected phone, never the emulator
+_phone:
+    #!/usr/bin/env bash
+    set -euo pipefail
     mapfile -t phones < <(adb devices | awk '$2 == "device" && $1 !~ /^emulator-/ { print $1 }')
     if [ "${#phones[@]}" -ne 1 ]; then
         echo "Needs exactly one phone with USB debugging allowed, found ${#phones[@]}:" >&2
         adb devices -l | grep -v '^emulator-' >&2
         exit 1
     fi
-    # Never at the fake servers.
-    (cd android && env -u HUGIN_CLAUDE_HOST -u HUGIN_GARMIN_HOST gradle --console=plain -q assembleDebug)
-    adb -s "${phones[0]}" install -r android/app/build/outputs/apk/debug/app-debug.apk
-    adb -s "${phones[0]}" shell {{ open }} > /dev/null
+    echo "${phones[0]}"
+
+_fetch-reports device:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # The file picker names a second one of a day "... (1).zip"
+    file="$(adb -s {{ device }} shell 'ls -t /sdcard/Download/hugin-feedback-*.zip /sdcard/Documents/hugin-feedback-*.zip 2> /dev/null | head -n 1' | tr -d '\r')"
+    if [ -z "$file" ]; then
+        echo "No reports in Download or Documents. In Hugin: Settings, Feedback, Reports, Save all." >&2
+        exit 1
+    fi
+    name="$(basename "$file" .zip)"
+    mkdir -p "reports/$name"
+    trap 'rm -f "reports/$name.zip"' EXIT
+    adb -s {{ device }} pull "$file" "reports/$name.zip" > /dev/null
+    unzip -oq "reports/$name.zip" -d "reports/$name"
+    echo "reports/$name"
 
 # Taps the element with exactly this text or content description, the nth (or `last`) in a list of all matches if there are several; scrolls down to find it, unless a dialog or sheet is open or it is told not to: `just tap <text> 1 stay`
 tap text n="" scroll="":
@@ -195,7 +222,7 @@ ask question model="opus" after="":
 
 # Deletes all data of the debug app on the emulator with its exports and stops it, for a clean start
 reset:
-    @adb -s emulator-5554 shell "pm clear de.hugin.app.debug > /dev/null; rm -f /sdcard/Documents/hugin-*.db* /sdcard/Download/hugin-*.db*"
+    @adb -s emulator-5554 shell "pm clear de.hugin.app.debug > /dev/null; rm -f /sdcard/Documents/hugin-*.db* /sdcard/Download/hugin-*.db* /sdcard/Documents/hugin-feedback-*.zip /sdcard/Download/hugin-feedback-*.zip"
 
 # Kills the debug app in the background, as the system does when memory is short, and opens it again
 kill:

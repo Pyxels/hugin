@@ -62,6 +62,11 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 - Export of the whole database with the settings to one file, with an optional password, and import of it, which replaces everything and can be undone for 30 days.
 - A reminder when the last export is over 30 days old.
 
+### Feedback
+
+- A switch in the settings puts a button in every header. It takes a picture of the screen, to mark and to write down a bug or an idea with it.
+- The reports stay on the phone, apart from the data and its export, until they are saved as one file or deleted.
+
 ## Later, not now
 
 Finances, insights across modules, a server with sync and a web client.

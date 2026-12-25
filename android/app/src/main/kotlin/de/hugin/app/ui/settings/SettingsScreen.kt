@@ -55,6 +55,8 @@ fun SettingsScreen(
     onOpenData: () -> Unit,
     onOpenFoodData: () -> Unit,
     onOpenCheckIns: () -> Unit,
+    isFeedbackOn: Boolean,
+    onOpenFeedback: () -> Unit,
 ) {
     val today = dayAt(now)
     val backup = core.query(today) { it.backupStatus(today) }?.value
@@ -90,6 +92,11 @@ fun SettingsScreen(
             stringResource(R.string.food_data),
             stringResource(R.string.food_data_from),
             onOpenFoodData,
+        )
+        GroupRow(
+            stringResource(R.string.feedback),
+            stringResource(if (isFeedbackOn) R.string.feedback_on else R.string.feedback_off),
+            onOpenFeedback,
         )
     }
 }
@@ -170,7 +177,7 @@ fun GroupScreen(
             Modifier.fillMaxSize().padding(padding).verticalScroll(scroll).padding(Space.screen),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
-            SubHeader(title, onBack, about, mark, action)
+            SubHeader(title, onBack, about, mark = mark, action = action)
             content()
         }
     }

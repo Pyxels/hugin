@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
                     app.coach,
                     app.habitTimer,
                     app.checkInReminders,
+                    app.feedback,
                     habitToOpen,
                     onHabitOpened = { habitToOpen = null },
                     checkInToOpen,
@@ -62,6 +63,17 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (application as HuginApp).steps.appShown()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Not when it is only turned.
+        if (!isChangingConfigurations) (application as HuginApp).steps.appHidden()
     }
 
     override fun onNewIntent(intent: Intent) {

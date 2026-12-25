@@ -1,5 +1,6 @@
 .direnv/
 target/
+reports/
 __pycache__/
 .pre-commit-config.yaml
 .claude/settings.local.json

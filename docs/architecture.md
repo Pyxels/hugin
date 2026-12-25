@@ -14,7 +14,7 @@
 
 ## A call
 
-Screen → `Core.read/write` (off the main thread) → generated bindings → `bridge` → module crate → SQLite. A write makes `Core.changes` emit and screens query again.
+Screen → `Core.read/write` (off the main thread) → generated bindings → `bridge` → module crate → SQLite. A write makes `Core.changes` emit and screens query again, and is noted in `Steps` for a feedback report, by the subject of the core that `Core.about` returned.
 
 ## Which day it is
 
@@ -23,6 +23,8 @@ A day begins at 4:00. `hugin_store::day::of` alone says so: the bridge asks it f
 ## Files
 
 `hugin.db`, beside it `transfer/` while an export or import runs, and `replaced/` with the data the last import replaced. An import overwrites the content of the open database in one SQLite transaction; the file itself is never swapped.
+
+`feedback/` holds the feedback reports, a folder each with `report.json` and its picture. Kotlin reads and writes them: they are no data of the core, so no export or import touches them. A marked picture is only drawn for the zip.
 
 ## Across modules
 

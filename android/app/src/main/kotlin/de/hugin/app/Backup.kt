@@ -106,7 +106,7 @@ class Backup(private val core: Core, private val resolver: ContentResolver) {
             } catch (e: Exception) {
                 // The place can be an earlier export, which stays if nothing was written to it.
                 val lost = incomplete || e is BridgeException.ExportNotWritten
-                if (lost || isEmpty(to)) delete(to)
+                resolver.deleteUnfinished(to, isTouched = lost)
                 throw if (lost) FileLost(e) else e
             }
             BackupState.Done(BackupStep.Export)
@@ -116,7 +116,7 @@ class Backup(private val core: Core, private val resolver: ContentResolver) {
     /** Checks the picked file, without changing anything. */
     fun open(from: Uri) =
         run(BackupStep.Check) {
-            withContext(Dispatchers.IO) { recogniseImport(start(from)) }
+            withContext(Dispatchers.IO) { recogniseImport(resolver.start(from)) }
             core.read { it.beginTransfer() }
             receive(from)
             check(password = null)
@@ -220,33 +220,37 @@ class Backup(private val core: Core, private val resolver: ContentResolver) {
         }
     }
 
-    /** Up to [START_BYTES] from the start of a file. A provider may hand them over in pieces. */
-    private fun start(of: Uri): ByteArray {
-        val start = ByteArray(START_BYTES)
-        var length = 0
-        val input = resolver.openInputStream(of) ?: throw IOException()
-        input.use {
-            while (length < start.size) {
-                val read = it.read(start, length, start.size - length)
-                if (read < 0) break
-                length += read
-            }
-        }
-        return start.copyOf(length)
-    }
-
-    /**
-     * Whether the picker has just created the file. One that cannot be read counts as not empty.
-     */
-    private suspend fun isEmpty(file: Uri) =
-        withContext(Dispatchers.IO) { runCatching { start(file).isEmpty() }.getOrDefault(false) }
-
-    private suspend fun delete(file: Uri) =
-        withContext(Dispatchers.IO) {
-            runCatching { DocumentsContract.deleteDocument(resolver, file) }
-        }
-
     private fun Exception.isNoSpace() =
         generateSequence<Throwable>(this) { it.cause }
             .any { it is ErrnoException && it.errno == OsConstants.ENOSPC }
+}
+
+/** Up to [START_BYTES] from the start of a file. A provider may hand them over in pieces. */
+private fun ContentResolver.start(of: Uri): ByteArray {
+    val start = ByteArray(START_BYTES)
+    var length = 0
+    val input = openInputStream(of) ?: throw IOException()
+    input.use {
+        while (length < start.size) {
+            val read = it.read(start, length, start.size - length)
+            if (read < 0) break
+            length += read
+        }
+    }
+    return start.copyOf(length)
+}
+
+/**
+ * Deletes a [document] from the file picker that did not get its content: when the app has written
+ * to it, so that it [isTouched], or when the picker has just created it. One that cannot be read
+ * counts as not empty.
+ */
+suspend fun ContentResolver.deleteUnfinished(document: Uri, isTouched: Boolean) {
+    withContext(Dispatchers.IO) {
+        runCatching {
+            if (isTouched || start(document).isEmpty()) {
+                DocumentsContract.deleteDocument(this@deleteUnfinished, document)
+            }
+        }
+    }
 }

@@ -28,6 +28,7 @@ import de.hugin.app.Core
 import de.hugin.app.FoodLogger
 import de.hugin.app.Garmin
 import de.hugin.app.R
+import de.hugin.app.Subject
 import de.hugin.app.query
 import de.hugin.app.ui.checkins.CheckInCard
 import de.hugin.app.ui.checkins.CheckInOnDay
@@ -194,13 +195,13 @@ fun TodayScreen(
                             above = Space.gap,
                             id = { it.first.day },
                         ) { (proposal, numbers) ->
-                            ProposalCard(core, proposal, numbers)
+                            ProposalCard(core.about(Subject.Target), proposal, numbers)
                         }
                         Appearing(
                             questions.trainingSuggestion.takeIf { it.isNotEmpty() },
                             above = Space.gap,
                         ) {
-                            FollowTrainingCard(core, it, foodDay)
+                            FollowTrainingCard(core.about(Subject.Target), it, foodDay)
                         }
                         Spacer(Modifier.height(Space.gap))
                         FoodCard(
@@ -246,7 +247,9 @@ fun TodayScreen(
                             ExportReminderCard(
                                 it,
                                 onOpen = onOpenData,
-                                onLater = { core.send { it.snoozeExportReminder(today) } },
+                                onLater = {
+                                    core.about(Subject.Data).send { it.snoozeExportReminder(today) }
+                                },
                             )
                         }
                     }

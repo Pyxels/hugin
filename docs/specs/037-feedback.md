@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 ---
 
 # Feedback
@@ -21,11 +21,11 @@ While using the app the user writes down a bug or an idea with one tap, with a p
 
 ## Acceptance
 
-- [ ] From any tab a report with a marked picture takes the button, a kind, words, "Mark up", a stroke, Done and Save.
-- [ ] Marks sit where they were drawn, also after a rotation and when changed later.
-- [ ] A half-written report survives hiding the sheet and rotation; saved ones survive a restart, an export and an import.
-- [ ] The zip opens on a computer and holds every report with both pictures; no step in it names a value or a habit.
-- [ ] Usable at 320 dp, at 360 dp with a font of 200 %, and with TalkBack labels.
+- [x] From any tab a report with a marked picture takes the button, a kind, words, "Mark up", a stroke, Done and Save.
+- [x] Marks sit where they were drawn, also after a rotation and when changed later.
+- [x] A half-written report survives hiding the sheet and rotation; saved ones survive a restart, an export and an import.
+- [x] The zip opens on a computer and holds every report with both pictures; no step in it names a value or a habit.
+- [x] Usable at 320 dp, at 360 dp with a font of 200 %, and with TalkBack labels.
 
 ## Out of scope
 

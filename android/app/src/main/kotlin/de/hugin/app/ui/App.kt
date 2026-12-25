@@ -38,15 +38,18 @@ import de.hugin.app.Claude
 import de.hugin.app.ClaudeKey
 import de.hugin.app.Coach
 import de.hugin.app.Core
+import de.hugin.app.Feedback
 import de.hugin.app.FoodLogger
 import de.hugin.app.Garmin
 import de.hugin.app.HabitTimer
 import de.hugin.app.LabelReader
 import de.hugin.app.LogMessage
 import de.hugin.app.MealReader
+import de.hugin.app.Page
 import de.hugin.app.PlanImport
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
+import de.hugin.app.Subject
 import de.hugin.app.ui.checkins.CheckInOnDay
 import de.hugin.app.ui.checkins.CheckInSettingsScreen
 import de.hugin.app.ui.checkins.CheckInSheet
@@ -59,6 +62,10 @@ import de.hugin.app.ui.components.MovingScreens
 import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.app.ui.components.Tab
 import de.hugin.app.ui.components.ignoringTaps
+import de.hugin.app.ui.feedback.FeedbackHost
+import de.hugin.app.ui.feedback.FeedbackScreen
+import de.hugin.app.ui.feedback.ReportScreen
+import de.hugin.app.ui.feedback.ReportsScreen
 import de.hugin.app.ui.food.AddFoodScreen
 import de.hugin.app.ui.food.AddSheet
 import de.hugin.app.ui.food.AdjustScreen
@@ -111,6 +118,7 @@ import de.hugin.app.ui.today.TodayScreen
 import de.hugin.app.ui.weight.WeightOnDay
 import de.hugin.app.ui.weight.WeightScreen
 import de.hugin.app.ui.weight.WeightSheet
+import de.hugin.app.words
 import de.hugin.bridge.Adjusted
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.CheckInPart
@@ -128,7 +136,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 
 /** Today is at the bottom of the back stack, another tab over it, and the others over a tab. */
-private sealed interface Screen : Serializable {
+private sealed interface Screen : Page {
     data object Today : Screen
 
     data object Food : Screen
@@ -211,6 +219,12 @@ private sealed interface Screen : Serializable {
 
     data object FoodData : Screen
 
+    data object Feedback : Screen
+
+    data object Reports : Screen
+
+    data class Report(val id: String) : Screen
+
     data object CheckIns : Screen
 
     data object CheckInSettings : Screen
@@ -264,12 +278,13 @@ fun App(
     coach: Coach,
     habitTimer: HabitTimer,
     reminders: CheckInReminders,
+    feedback: Feedback,
     habitToOpen: HabitOnDay?,
     onHabitOpened: () -> Unit,
     checkInToOpen: CheckInOnDay?,
     onCheckInOpened: () -> Unit,
 ) {
-    val now = core.timeOfBegunDay()
+    val now = core.about(Subject.Day).timeOfBegunDay()
     val failure by core.failure.collectAsStateWithLifecycle()
     LifecycleResumeEffect(core) {
         core.retry()
@@ -293,25 +308,28 @@ fun App(
         return
     }
     if (now != null) {
-        Screens(
-            core,
-            now,
-            foodLogger,
-            productFinder,
-            backup,
-            planImport,
-            garmin,
-            claude,
-            labelReader,
-            mealReader,
-            coach,
-            habitTimer,
-            reminders,
-            habitToOpen,
-            onHabitOpened,
-            checkInToOpen,
-            onCheckInOpened,
-        )
+        FeedbackHost(feedback) {
+            Screens(
+                core,
+                now,
+                foodLogger,
+                productFinder,
+                backup,
+                planImport,
+                garmin,
+                claude,
+                labelReader,
+                mealReader,
+                coach,
+                habitTimer,
+                reminders,
+                feedback,
+                habitToOpen,
+                onHabitOpened,
+                checkInToOpen,
+                onCheckInOpened,
+            )
+        }
     }
 }
 
@@ -344,13 +362,14 @@ private fun Screens(
     coach: Coach,
     habitTimer: HabitTimer,
     reminders: CheckInReminders,
+    feedback: Feedback,
     habitToOpen: HabitOnDay?,
     onHabitOpened: () -> Unit,
     checkInToOpen: CheckInOnDay?,
     onCheckInOpened: () -> Unit,
 ) {
     val today = dayAt(now)
-    val timer = rememberTimerControls(core, habitTimer, today)
+    val timer = rememberTimerControls(core.about(Subject.Habit), habitTimer, today)
     val access by claude.state.collectAsStateWithLifecycle()
     val garminState by garmin.state.collectAsStateWithLifecycle()
     // The pages of Health wait until it is known whether there is a key.
@@ -519,6 +538,10 @@ private fun Screens(
             BottomBar(tab, onTab = ::openTab, onAdd = { adding = true })
         }
 
+    // The page that is open in a screen with several, by the key of the screen.
+    var pages by rememberSaveable { mutableStateOf(mapOf<Int, String>()) }
+    val page = openScreens.last().let { pages[it.key] ?: it.screen.words() }
+    LaunchedEffect(page) { feedback.steps.opened(page) }
     // The amount sheet gets Back itself only once its window is up.
     BackHandler(foodSheet != null) { foodSheet = null }
     val top = stack.lastIndex
@@ -543,7 +566,7 @@ private fun Screens(
                 when (screen) {
                     Screen.Today ->
                         TodayScreen(
-                            core = core,
+                            core = core.about(Subject.CheckIn),
                             logger = foodLogger,
                             garmin = garmin,
                             timer = timer,
@@ -576,7 +599,7 @@ private fun Screens(
                     Screen.Food,
                     is Screen.FoodDay ->
                         FoodScreen(
-                            core = core,
+                            core = core.about(Subject.Food),
                             logger = foodLogger,
                             now = now,
                             start = (screen as? Screen.FoodDay)?.day,
@@ -588,7 +611,7 @@ private fun Screens(
                         )
                     is Screen.AddFood ->
                         AddFoodScreen(
-                            core = core,
+                            core = core.about(Subject.Food),
                             logger = foodLogger,
                             finder = productFinder,
                             choice = mealChoice(screen.meal, mealPick, now) { mealPick = it },
@@ -609,7 +632,7 @@ private fun Screens(
                         )
                     Screen.Plate ->
                         PlateScreen(
-                            core = core,
+                            core = core.about(Subject.Food),
                             logger = foodLogger,
                             now = now,
                             onBack = back,
@@ -629,7 +652,7 @@ private fun Screens(
                         )
                     Screen.Describe ->
                         DescribeScreen(
-                            core = core,
+                            core = core.about(Subject.Food),
                             finder = productFinder,
                             labels = labelReader,
                             reader = mealReader,
@@ -643,7 +666,7 @@ private fun Screens(
                         )
                     is Screen.FoodForm ->
                         FoodFormScreen(
-                            core = core,
+                            core = core.about(Subject.Food),
                             labels = labelReader,
                             id = screen.id,
                             start = screen.start,
@@ -658,7 +681,7 @@ private fun Screens(
                         )
                     is Screen.MyFoods ->
                         MyFoodsScreen(
-                            core = core,
+                            core = core.about(Subject.Food),
                             logger = foodLogger,
                             meal = mealChoice(screen.meal, mealPick, now) {}.meal,
                             now = now,
@@ -670,7 +693,7 @@ private fun Screens(
                         )
                     is Screen.RecipeForm ->
                         RecipeFormScreen(
-                            core = core,
+                            core = core.about(Subject.Food),
                             finder = productFinder,
                             labels = labelReader,
                             id = screen.id,
@@ -686,7 +709,7 @@ private fun Screens(
                         )
                     is Screen.Adjust ->
                         AdjustScreen(
-                            core = core,
+                            core = core.about(Subject.Food),
                             finder = productFinder,
                             labels = labelReader,
                             target = screen.target,
@@ -698,7 +721,7 @@ private fun Screens(
                         )
                     Screen.Habits ->
                         HabitsScreen(
-                            core = core,
+                            core = core.about(Subject.Habit),
                             timer = timer,
                             today = today,
                             bottomBar = { bottomBar(Tab.Habits) },
@@ -709,7 +732,7 @@ private fun Screens(
                         )
                     Screen.Health ->
                         HealthScreen(
-                            core = core,
+                            core = core.about(Subject.Coach),
                             garmin = garmin,
                             claude = claude,
                             now = now,
@@ -793,11 +816,12 @@ private fun Screens(
                         }
                     is Screen.Training ->
                         TrainingScreen(
-                            core = core,
+                            core = core.about(Subject.Plan),
                             now = now,
                             day = screen.day,
                             setsUp = screen.setsUp,
                             workout = screen.workout,
+                            onPage = { pages = pages + (key to it) },
                             onBack = back,
                             onImport = openData,
                             onOpenCoach = { open(Screen.Coach(week = it)) },
@@ -805,16 +829,17 @@ private fun Screens(
                         )
                     is Screen.Coach ->
                         CoachScreen(
-                            core = core,
+                            core = core.about(Subject.Coach),
                             coach = coach,
                             today = today,
                             question = screen.question,
                             week = screen.week,
+                            onPage = { pages = pages + (key to it) },
                             onBack = back,
                             onOpenClaude = { open(Screen.Claude) },
                             onOpenAbout = { open(Screen.CoachAbout) },
                         )
-                    Screen.CoachAbout -> CoachAboutScreen(core, onBack = back)
+                    Screen.CoachAbout -> CoachAboutScreen(core.about(Subject.Coach), onBack = back)
                     Screen.Activities ->
                         ActivitiesScreen(
                             core = core,
@@ -824,7 +849,7 @@ private fun Screens(
                         )
                     Screen.FoodAndWeight ->
                         FoodAndWeightScreen(
-                            core = core,
+                            core = core.about(Subject.Target),
                             today = today,
                             onBack = back,
                             onLogWeight = logWeight,
@@ -853,12 +878,15 @@ private fun Screens(
                             onOpenFoodAndWeight = { open(Screen.FoodAndWeight) },
                             onOpenData = openData,
                             onOpenFoodData = { open(Screen.FoodData) },
+                            isFeedbackOn = feedback.isOn,
+                            onOpenFeedback = { open(Screen.Feedback) },
                             onOpenCheckIns = { open(Screen.CheckInSettings) },
                         )
-                    Screen.Garmin -> GarminScreen(core, garmin, now, onBack = back)
+                    Screen.Garmin ->
+                        GarminScreen(core.about(Subject.Garmin), garmin, now, onBack = back)
                     Screen.Claude ->
                         ClaudeScreen(
-                            core = core,
+                            core = core.about(Subject.Claude),
                             claude = claude,
                             today = today,
                             onBack = back,
@@ -867,6 +895,23 @@ private fun Screens(
                     Screen.YourData ->
                         YourDataScreen(core, backup, planImport, today, onBack = back)
                     Screen.FoodData -> FoodDataScreen(onBack = back)
+                    Screen.Feedback ->
+                        FeedbackScreen(
+                            feedback,
+                            onBack = back,
+                            onOpenReports = {
+                                feedback.forgetZip()
+                                open(Screen.Reports)
+                            },
+                        )
+                    Screen.Reports ->
+                        ReportsScreen(
+                            feedback,
+                            today,
+                            onBack = back,
+                            onOpen = { open(Screen.Report(it)) },
+                        )
+                    is Screen.Report -> ReportScreen(feedback, screen.id, onBack = back)
                     Screen.CheckIns ->
                         CheckInsScreen(
                             core = core,
@@ -876,15 +921,16 @@ private fun Screens(
                         )
                     Screen.CheckInSettings ->
                         CheckInSettingsScreen(
-                            core = core,
+                            core = core.about(Subject.CheckIn),
                             reminders = reminders,
                             onBack = back,
                             onOpenPast = { open(Screen.CheckIns) },
                         )
-                    Screen.HabitOrder -> HabitOrderScreen(core, today, onBack = back)
+                    Screen.HabitOrder ->
+                        HabitOrderScreen(core.about(Subject.Habit), today, onBack = back)
                     is Screen.HabitForm ->
                         HabitFormScreen(
-                            core = core,
+                            core = core.about(Subject.Habit),
                             garmin = garmin,
                             id = screen.id,
                             today = today,
@@ -904,7 +950,7 @@ private fun Screens(
     }
     if (adding) {
         AddSheet(
-            core = core,
+            core = core.about(Subject.Food),
             logger = foodLogger,
             now = now,
             onOpenPlate = {
@@ -925,7 +971,7 @@ private fun Screens(
     foodSheet?.let { food ->
         key(food.id) {
             LogFoodSheet(
-                core = core,
+                core = core.about(Subject.Food),
                 open = food,
                 mealAtStart = choice.meal,
                 now = now,
@@ -946,7 +992,7 @@ private fun Screens(
     entrySheet?.let { (id, day) ->
         key(id) {
             FoodEntrySheet(
-                core = core,
+                core = core.about(Subject.Food),
                 id = id,
                 day = day,
                 now = now,
@@ -964,10 +1010,16 @@ private fun Screens(
             )
         }
     }
-    MealMoveSheet(core, foodLogger, moveSheet, today, onClose = { moveSheet = null })
+    MealMoveSheet(
+        core.about(Subject.Food),
+        foodLogger,
+        moveSheet,
+        today,
+        onClose = { moveSheet = null },
+    )
     val question = foodLogger.question
     PlateQuestionSheet(
-        core,
+        core.about(Subject.Food),
         question?.on,
         question?.added?.place ?: choice.meal.place,
         question?.added?.name,
@@ -976,11 +1028,13 @@ private fun Screens(
         onClose = { question?.let(foodLogger::endQuestion) },
     )
     if (recipeKept) RecipeKeptDialog(onClose = { recipeKept = false })
-    weightSheet?.let { WeightSheet(core, it, today, onClose = { weightSheet = null }) }
+    weightSheet?.let {
+        WeightSheet(core.about(Subject.Weight), it, today, onClose = { weightSheet = null })
+    }
     habitSheet?.let { (id, day) ->
         key(id) {
             HabitSheet(
-                core = core,
+                core = core.about(Subject.Habit),
                 timer = timer,
                 id = id,
                 day = day,
@@ -1000,7 +1054,7 @@ private fun Screens(
             val shown = opened.checkIn
             key(shown.day, shown.part) {
                 CheckInSheet(
-                    core = core,
+                    core = core.about(Subject.CheckIn),
                     garmin = garmin,
                     timer = timer,
                     checkIn = shown,

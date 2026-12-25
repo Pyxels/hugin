@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalResources
 import de.hugin.app.Core
 import de.hugin.app.R
+import de.hugin.app.Subject
 import de.hugin.app.currentDay
 import de.hugin.app.ui.components.mondayOf
 import de.hugin.app.ui.components.weekPage
@@ -188,7 +189,9 @@ class PlanChanges(
 fun rememberPlanChanges(core: Core, snackbar: SnackbarHostState): PlanChanges {
     val scope = rememberCoroutineScope()
     val texts = LocalResources.current
-    return remember(core, snackbar, texts) { PlanChanges(core, scope, snackbar, texts) }
+    return remember(core, snackbar, texts) {
+        PlanChanges(core.about(Subject.Plan), scope, snackbar, texts)
+    }
 }
 
 /** This week is 4 h now, 4 days changed. No days are said if none did. */

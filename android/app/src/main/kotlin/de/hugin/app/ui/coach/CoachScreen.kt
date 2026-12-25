@@ -44,6 +44,7 @@ fun CoachScreen(
     today: LocalDate,
     question: CoachReady?,
     week: LocalDate?,
+    onPage: (String) -> Unit,
     onBack: () -> Unit,
     onOpenClaude: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -81,6 +82,7 @@ fun CoachScreen(
     }
 
     val back = askingBack(draft.isOwn(), onBack, stringResource(R.string.coach_discard_question))
+    LaunchedEffect(part) { onPage("Coach: ${part.name}") }
     val backToChat = { part = CoachPart.Chat }
     val states = rememberSaveableStateHolder()
     MovingScreens(
