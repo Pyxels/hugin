@@ -36,7 +36,7 @@ INSERT INTO food_entry(id,day,meal,food,name,base,kcal,protein,carbs,fat,fibre,s
  SELECT printf('01900000-0000-7000-%04x-%012x',0x8200+f.k,d.i),d.day,f.meal,'own:'||printf('01900000-0000-7000-8004-%012x',k),f.name,'g',kcal,p,c,f,fi,su,sa,g+abs(random()%30),0 FROM d JOIN f WHERE instr(f.days,d.i%3) AND (d.i<>3 OR f.k=1) AND d.i<>9;
 INSERT INTO food_entry(id,day,meal,food,name,base,kcal,protein,carbs,fat,fibre,sugar,salt,quantity,updated_at)
  SELECT printf('01900000-0000-7000-%04x-%012x',0x8200+f.k,0),date('now','localtime'),f.meal,'own:'||printf('01900000-0000-7000-8004-%012x',k),f.name,'g',kcal,p,c,f,fi,su,sa,g,0 FROM f WHERE k<4;
-INSERT INTO recipe VALUES('01900000-0000-7000-8005-000000000001','Lentil stew',4,1600,0,NULL),('01900000-0000-7000-8005-000000000002','Porridge',2,600,0,NULL);
+INSERT INTO recipe(id,name,portions,weight,updated_at,deleted_at) VALUES('01900000-0000-7000-8005-000000000001','Lentil stew',4,1600,0,NULL),('01900000-0000-7000-8005-000000000002','Porridge',2,600,0,NULL);
 INSERT INTO recipe_ingredient SELECT '01900000-0000-7000-8005-000000000001',k,'own:'||printf('01900000-0000-7000-8004-%012x',k),name,'g',kcal,p,c,f,fi,su,sa,g*2,NULL,NULL FROM f WHERE k IN(4,5,7,8);
 INSERT INTO recipe_ingredient SELECT '01900000-0000-7000-8005-000000000002',k,'own:'||printf('01900000-0000-7000-8004-%012x',k),name,'g',kcal,p,c,f,fi,su,sa,g*2,NULL,NULL FROM f WHERE k<4;
 -- The stew for a lunch in three, a portion each, as it was logged.
