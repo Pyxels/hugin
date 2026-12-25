@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread;
 
 use hugin_garmin::{self as garmin, Client, Failure, GarminError, Import, KeyHint};
-use jiff::civil::Date;
+use jiff::civil::{Date, DateTime};
 
 use crate::{BridgeError, Hugin, now};
 
@@ -25,9 +25,10 @@ pub enum KeyValidity {
     Year,
 }
 
+/// The last day of a key created at the local time `at`.
 #[uniffi::export]
-pub fn garmin_key_expiry(validity: KeyValidity, created: Date) -> Date {
-    garmin::Validity::from(validity).expires_on(created)
+pub fn garmin_key_expiry(validity: KeyValidity, at: DateTime) -> Date {
+    garmin::Validity::from(validity).expires_on(at.date())
 }
 
 /// The one that asks more often comes first.
@@ -114,6 +115,8 @@ impl GarminClient {
 
 /// A sync is `sync_garmin`, then `import_garmin` while it returns true. These and
 /// `check_garmin_key` take as long as Garmin does, but leave the database free meanwhile.
+///
+/// Garmin and its key go by the calendar, so what depends on that takes the local time `at`.
 #[uniffi::export]
 impl Hugin {
     pub fn garmin_status(&self, today: Date) -> Result<GarminStatus, BridgeError> {
@@ -140,8 +143,9 @@ impl Hugin {
     pub fn garmin_key_hint(
         &self,
         expires_on: Date,
-        today: Date,
+        at: DateTime,
     ) -> Result<Option<GarminKeyHint>, BridgeError> {
+        let today = at.date();
         let rejected = self.read_garmin_status(today)?.key_rejected;
         let hint = garmin::key_hint(expires_on, rejected, today);
         Ok(hint.map(|hint| match hint {
@@ -166,14 +170,14 @@ impl Hugin {
         &self,
         client: Arc<GarminClient>,
         trigger: SyncTrigger,
-        today: Date,
+        at: DateTime,
     ) -> Result<(), BridgeError> {
         let _alone = self.ask_garmin()?;
         garmin::sync(
             &self.store,
             &mut client.client(),
             trigger.into(),
-            today,
+            at.date(),
             now(),
         )?;
         Ok(())
@@ -183,10 +187,10 @@ impl Hugin {
     pub fn import_garmin(
         &self,
         client: Arc<GarminClient>,
-        today: Date,
+        at: DateTime,
     ) -> Result<bool, BridgeError> {
         let _alone = self.ask_garmin()?;
-        let import = garmin::import_step(&self.store, &mut client.client(), today, now())?;
+        let import = garmin::import_step(&self.store, &mut client.client(), at.date(), now())?;
         Ok(matches!(import, Import::Reached(_)))
     }
 }

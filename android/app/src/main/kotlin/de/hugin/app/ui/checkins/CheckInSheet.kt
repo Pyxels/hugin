@@ -68,6 +68,7 @@ import de.hugin.bridge.CheckInStep
 import de.hugin.bridge.CoachReady
 import de.hugin.bridge.Hugin
 import de.hugin.bridge.Meal
+import de.hugin.bridge.dayAt
 import java.time.LocalDateTime
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -107,7 +108,7 @@ fun CheckInSheet(
     // The present step comes last.
     var seen by rememberSaveable { mutableStateOf(emptyList<CheckInStep>()) }
     val visited = if (step == null) seen else seen - step + step
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     val loaded =
         core
             .query(day, part, visited, now) {

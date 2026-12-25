@@ -6,7 +6,7 @@ use std::time::Duration;
 use hugin_coach::{self as coach, CoachError, Failure};
 use hugin_nutrition::claude::{self, Client, Sent};
 use hugin_nutrition::food::FoodError;
-use hugin_store::Store;
+use hugin_store::{Store, day};
 use jiff::civil::{Date, DateTime};
 use serde_json::Value;
 use uuid::Uuid;
@@ -145,7 +145,7 @@ impl Hugin {
 
     /// The questions to offer above the field, the most fitting first.
     pub fn coach_ready(&self, now: DateTime) -> Result<Vec<CoachReady>, BridgeError> {
-        let store = self.adapted(now.date())?;
+        let store = self.adapted(day::of(now))?;
         let moment = coach_facts::moment(&store, now)?;
         Ok(coach::ready(&moment).into_iter().map(Into::into).collect())
     }
@@ -197,7 +197,7 @@ impl Hugin {
         id: String,
         now: DateTime,
     ) -> Result<Option<CoachConversation>, BridgeError> {
-        let today = now.date();
+        let today = day::of(now);
         let store = self.adapted(today)?;
         let conversation = coach::conversation(&store, &id)?;
         conversation
@@ -317,7 +317,7 @@ impl Hugin {
         now: DateTime,
         heard: &mut impl FnMut(&Value),
     ) -> Result<(), BridgeError> {
-        let today = now.date();
+        let today = day::of(now);
         let facts = coach_facts::facts(self, now)?;
         let (model, asked) = {
             let store = self.adapted(today)?;
@@ -489,7 +489,7 @@ mod tests {
     fn ask_claude() {
         let env = |name: &str| std::env::var(name).unwrap();
         let now: DateTime = env("HUGIN_NOW").parse().unwrap();
-        let hugin = Hugin::open(env("HUGIN_DB"), now.date(), default_settings()).unwrap();
+        let hugin = Hugin::open(env("HUGIN_DB"), day::of(now), default_settings()).unwrap();
         hugin
             .set_coach_model(match &*env("HUGIN_MODEL") {
                 "opus" => ClaudeModel::Opus,

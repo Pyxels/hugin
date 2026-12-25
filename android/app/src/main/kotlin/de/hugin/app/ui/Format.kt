@@ -1,5 +1,6 @@
 package de.hugin.app.ui
 
+import de.hugin.bridge.dayAt
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.time.DayOfWeek
@@ -46,10 +47,10 @@ fun LocalDate.short(): String = format(DayMonthYear)
 fun dayAndTime(millis: Long): String =
     Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(DayAndTime)
 
-/** 14:05 when it was [today], else like [dayAndTime] */
+/** 14:05 when it was [today], also after midnight, else like [dayAndTime] */
 fun timeOrDay(millis: Long, today: LocalDate): String {
-    val at = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
-    return if (at.toLocalDate() == today) at.toLocalTime().short() else dayAndTime(millis)
+    val at = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDateTime()
+    return if (dayAt(at) == today) at.toLocalTime().short() else dayAndTime(millis)
 }
 
 /** 14:05 */

@@ -78,7 +78,7 @@ class TimerControls(
     val isRead: Boolean
         get() = running.value != null
 
-    /** The timer of a habit, on the day that gets its time and also today after midnight. */
+    /** The timer of a habit, on the day that gets its time and also on a new one. */
     fun of(habitId: String, day: LocalDate): RunningTimer? =
         running.value?.value?.takeIf { it.habitId == habitId && (day == today || day == it.day) }
 

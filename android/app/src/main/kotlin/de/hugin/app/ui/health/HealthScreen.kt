@@ -90,6 +90,7 @@ import de.hugin.bridge.HealthValues
 import de.hugin.bridge.PlanGrowth
 import de.hugin.bridge.SignalMeasure
 import de.hugin.bridge.SyncTrigger
+import de.hugin.bridge.dayAt
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -119,10 +120,10 @@ fun HealthScreen(
     bottomBar: @Composable () -> Unit,
     links: HealthLinks,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     val loaded =
         core.query(moment) { hugin -> moment?.let { it.today to hugin.healthNormal(it) } }?.value
-    val plan = core.query(now) { it.planDay(now.toLocalDate(), now) }
+    val plan = core.query(now) { it.planDay(dayAt(now), now) }
     val snackbar = remember { SnackbarHostState() }
     val changes = rememberPlanChanges(core, snackbar)
     val hasNewAnswer = core.query { it.hasNewCoachAnswer() }?.value == true
@@ -130,7 +131,7 @@ fun HealthScreen(
     val garminState by garmin.state.collectAsStateWithLifecycle()
     val claudeState by claude.state.collectAsStateWithLifecycle()
     val isReviewDue = core.query(now) { it.isCoachReviewDue(now) }?.value
-    val hint = core.garminKeyHint(garminState?.expiresOn, today)
+    val hint = core.garminKeyHint(garminState?.expiresOn, now)
     Scaffold(bottomBar = bottomBar, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
         val state = garminState
@@ -239,11 +240,11 @@ private fun DayOfPlan?.named(): Set<HealthMeasure> {
 /** 07:12, or yesterday, 22:40 */
 @Composable
 private fun LocalDateTime.inside(today: LocalDate): String {
-    val day = toLocalDate()
     val time = toLocalTime().short()
-    if (day == today) return time
+    if (dayAt(this) == today) return time
+    val day = toLocalDate()
     val name = day.named(today)
-    return listOf(if (day == today.minusDays(1)) name.inside() else name, time).joinToString()
+    return listOf(if (day >= today.minusDays(1)) name.inside() else name, time).joinToString()
 }
 
 /** Last night is not here yet, and what brings it. */

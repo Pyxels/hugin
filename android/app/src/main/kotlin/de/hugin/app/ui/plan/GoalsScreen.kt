@@ -34,6 +34,7 @@ import de.hugin.bridge.PlanTypicalWeek
 import de.hugin.bridge.PlanWeekDraft
 import de.hugin.bridge.PlanWeekSource
 import de.hugin.bridge.PlanWeekState
+import de.hugin.bridge.dayAt
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -52,7 +53,7 @@ fun GoalsScreen(core: Core, monday: LocalDate, now: LocalDateTime, actions: Trai
         monday,
         start,
         usualWeeks.takeIf { canBeFilled },
-        now.toLocalDate(),
+        dayAt(now),
         actions,
     )
 }

@@ -5,7 +5,7 @@ use hugin_checkins as checkins;
 use hugin_coach::{self as coach, Change, Checked, Fit, Verdict};
 use hugin_nutrition::aim::{self, Aim, Aimed};
 use hugin_nutrition::plan::TargetError;
-use hugin_store::{Store, StoreError};
+use hugin_store::{Store, StoreError, day};
 use hugin_training::{self as training, Refusal, Wish};
 use jiff::civil::{Date, DateTime};
 use uuid::Uuid;
@@ -81,7 +81,7 @@ impl Hugin {
         seen: String,
         now: DateTime,
     ) -> Result<(), BridgeError> {
-        let today = now.date();
+        let today = day::of(now);
         let store = self.adapted(today)?;
         let tx = store.transaction().map_err(StoreError::from)?;
         let Some(card) = open_card(&store, &id)? else {
@@ -106,7 +106,7 @@ impl Hugin {
     /// Takes the changes of an accepted card back. If that is no longer possible, the error is
     /// `CoachCardOutdated`.
     pub fn take_back_coach_card(&self, id: String, now: DateTime) -> Result<(), BridgeError> {
-        let today = now.date();
+        let today = day::of(now);
         let store = self.adapted(today)?;
         let tx = store.transaction().map_err(StoreError::from)?;
         let Some(card) = coach::card(&store, &id)? else {

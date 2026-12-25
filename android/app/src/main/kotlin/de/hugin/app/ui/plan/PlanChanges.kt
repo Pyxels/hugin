@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalResources
 import de.hugin.app.Core
 import de.hugin.app.R
+import de.hugin.app.currentDay
 import de.hugin.app.ui.components.mondayOf
 import de.hugin.app.ui.components.weekPage
 import de.hugin.app.ui.duration
@@ -67,7 +68,7 @@ class PlanChanges(
         onDone: () -> Unit = {},
     ) =
         whileWriting(onError) {
-            val undo = core.write { it.changePlan(change, name, LocalDate.now()) }
+            val undo = core.write { it.changePlan(change, name, currentDay()) }
             coroutineContext.ensureActive()
             onDone()
             undo?.let { offer(it, message) }
@@ -80,7 +81,7 @@ class PlanChanges(
         when (action) {
             PlanDayAction.MOVE,
             PlanDayAction.EDIT -> {}
-            PlanDayAction.KEEP -> core.send { it.keepPlanToday(LocalDate.now()) }
+            PlanDayAction.KEEP -> core.send { it.keepPlanToday(currentDay()) }
             PlanDayAction.EASIER ->
                 make(PlanChange.MakeEasier(id), texts.getString(R.string.plan_made_easier, title))
             PlanDayAction.SKIP,
@@ -119,13 +120,13 @@ class PlanChanges(
         onDone: () -> Unit = {},
     ) =
         whileWriting(onError) {
-            val preview = core.read { it.tryPlanChange(change, LocalDate.now()) }
+            val preview = core.read { it.tryPlanChange(change, currentDay()) }
             coroutineContext.ensureActive()
             if (preview.changedDays > 1u || about != null) {
                 proposed = ProposedChange(change, title, message, preview, typical, about, onDone)
                 return@whileWriting
             }
-            val undo = core.write { it.changePlan(change, message, LocalDate.now()) }
+            val undo = core.write { it.changePlan(change, message, currentDay()) }
             coroutineContext.ensureActive()
             onDone()
             undo?.let { offer(it, message) }
@@ -138,12 +139,12 @@ class PlanChanges(
         preview: PlanPreview,
         onError: (BridgeException) -> Unit,
         onDone: () -> Unit,
-    ) = make(change, texts.summary(preview, LocalDate.now()), onError, name, onDone)
+    ) = make(change, texts.summary(preview, currentDay()), onError, name, onDone)
 
     /** Takes back the change [id] if it is still the last one, also after a restart. */
     fun undoLast(id: String) =
         whileWriting({ core.report(it) }) {
-            val isUndone = core.write { it.undoPlanChange(id, LocalDate.now()) }
+            val isUndone = core.write { it.undoPlanChange(id, currentDay()) }
             coroutineContext.ensureActive()
             snackbar.currentSnackbarData?.dismiss()
             val text = if (isUndone) R.string.plan_undone else R.string.plan_undo_failed

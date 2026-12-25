@@ -61,6 +61,7 @@ import de.hugin.bridge.PlanMeasure
 import de.hugin.bridge.PlanOutcome
 import de.hugin.bridge.PlanWorkoutDraft
 import de.hugin.bridge.PlanWorkoutLinks
+import de.hugin.bridge.dayAt
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -94,7 +95,7 @@ fun WorkoutSheet(
     actions: TrainingActions,
     onClose: () -> Unit,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     val loaded =
         core.query(id, now) { hugin ->
             val workouts = hugin.planTraining(day, now)?.day?.workouts.orEmpty()

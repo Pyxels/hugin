@@ -2,7 +2,7 @@
 //! on Today and Health shows the same of today.
 
 use hugin_checkins as checkins;
-use hugin_store::{Store, StoreError};
+use hugin_store::{Store, StoreError, day};
 use hugin_training as training;
 use jiff::ToSpan;
 use jiff::civil::{Date, DateTime};
@@ -267,7 +267,7 @@ impl Hugin {
         day: Date,
         now: DateTime,
     ) -> Result<Option<PlanTraining>, BridgeError> {
-        let store = self.adapted(now.date())?;
+        let store = self.adapted(day::of(now))?;
         let moment = moment(&store, now)?;
         let Some(training) = training::training(&store, day, moment)? else {
             return Ok(None);
@@ -303,7 +303,7 @@ impl Hugin {
             }),
             race: training.race.map(Into::into),
             read_at: moment.read,
-            signal: checkins::day(&store, now.date())?.signal.map(Into::into),
+            signal: checkins::day(&store, moment.today)?.signal.map(Into::into),
             hurts: moment.morning.hurts,
             load: training.load.map(Into::into),
         }))
@@ -321,17 +321,18 @@ impl Hugin {
         workout: String,
         now: DateTime,
     ) -> Result<Vec<PlanMoveDay>, BridgeError> {
-        let store = self.adapted(now.date())?;
+        let store = self.adapted(day::of(now))?;
         let days = training::move_days(&store, &workout, moment(&store, now)?)?;
         Ok(days.into_iter().map(Into::into).collect())
     }
 }
 
 fn moment(store: &Store, now: DateTime) -> Result<training::Moment, BridgeError> {
-    let today = now.date();
+    let today = day::of(now);
     let status = hugin_garmin::status(store.conn(), today).map_err(StoreError::from)?;
     let synced = status.synced_at;
     Ok(training::Moment {
+        today,
         now,
         read: synced.map(|at| now.saturating_sub((crate::now() - at).max(0).milliseconds())),
         morning: of_body(checkins::condition(store, today)?),

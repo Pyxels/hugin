@@ -16,6 +16,7 @@ import de.hugin.app.Core
 import de.hugin.app.ui.components.MovingScreens
 import de.hugin.app.ui.components.weekPage
 import de.hugin.bridge.PlanWeekSize
+import de.hugin.bridge.dayAt
 import java.io.Serializable
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -85,7 +86,7 @@ fun TrainingScreen(
     onOpenCoach: (week: LocalDate) -> Unit,
     onOpenFood: () -> Unit,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     val thisWeek = weekPage(today)
     val pager = rememberPagerState(weekPage(day ?: today)) { weekPage(LastDay) + 1 }
     // Other weeks open with the same one.
@@ -186,7 +187,7 @@ private fun Page(
     snackbar: SnackbarHostState,
     actions: TrainingActions,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     when (page) {
         TrainingPage.Week -> WeekScreen(core, now, pager, weekday, onPickWeekday, snackbar, actions)
         TrainingPage.Season -> SeasonScreen(core, today, snackbar, actions)

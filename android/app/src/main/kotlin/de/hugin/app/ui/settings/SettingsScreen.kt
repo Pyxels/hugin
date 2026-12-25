@@ -38,7 +38,8 @@ import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.TargetsScreen
-import java.time.LocalDate
+import de.hugin.bridge.dayAt
+import java.time.LocalDateTime
 
 /** One row per group, each opening a [GroupScreen]. */
 @Composable
@@ -46,7 +47,7 @@ fun SettingsScreen(
     core: Core,
     garmin: Garmin,
     claude: Claude,
-    today: LocalDate,
+    now: LocalDateTime,
     onBack: () -> Unit,
     onOpenGarmin: () -> Unit,
     onOpenClaude: () -> Unit,
@@ -55,9 +56,10 @@ fun SettingsScreen(
     onOpenFoodData: () -> Unit,
     onOpenCheckIns: () -> Unit,
 ) {
+    val today = dayAt(now)
     val backup = core.query(today) { it.backupStatus(today) }?.value
     val access by garmin.state.collectAsStateWithLifecycle()
-    val garminLine = access?.let { garminLine(core, it, today) }
+    val garminLine = access?.let { garminLine(core, it, now) }
     val claudeState by claude.state.collectAsStateWithLifecycle()
     val costs = core.query(today) { it.claudeCosts(today) }?.value
     val claudeLine = claudeState?.let { state -> costs?.let { claudeLine(state, it) } }

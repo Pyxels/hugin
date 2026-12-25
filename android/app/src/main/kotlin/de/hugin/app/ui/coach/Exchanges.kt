@@ -49,6 +49,7 @@ import de.hugin.bridge.CoachConversation
 import de.hugin.bridge.CoachDecision
 import de.hugin.bridge.CoachExchange
 import de.hugin.bridge.CoachExchangeState
+import de.hugin.bridge.dayAt
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -75,7 +76,7 @@ val CoachConversation.lastAnswerRow: Int
     get() = exchanges.dropLast(1).sumOf { it.rows } + 1
 
 private fun CoachExchange.day(): LocalDate =
-    Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
+    dayAt(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDateTime())
 
 private const val ITEM = "- "
 private const val BULLET = "\u2022"

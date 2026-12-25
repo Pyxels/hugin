@@ -6,7 +6,6 @@ import de.hugin.bridge.PlanFilePreview
 import de.hugin.bridge.checkPlanFile
 import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,7 +50,7 @@ class PlanImport(private val core: Core, private val resolver: ContentResolver) 
     fun import() {
         val checked = _state.value as? PlanImportState.Checked ?: return
         run {
-            core.write { it.importPlan(checked.file, LocalDate.now()) }
+            core.write { it.importPlan(checked.file, currentDay()) }
             PlanImportState.Done
         }
     }

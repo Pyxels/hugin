@@ -8,6 +8,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.Hugin
+import de.hugin.bridge.dayAt
+import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.channels.BufferOverflow
@@ -20,6 +23,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/** The day it is, which begins at 4:00. The calendar is only for Garmin. */
+fun currentDay(): LocalDate = dayAt(LocalDateTime.now())
 
 /**
  * The one way from Kotlin into the Rust core. Calls run off the main thread; a [write] announces on

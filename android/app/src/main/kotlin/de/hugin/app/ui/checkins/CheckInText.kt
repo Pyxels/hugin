@@ -22,7 +22,7 @@ import java.time.LocalDate
 
 /**
  * The check-in in the sheet and the [step] it shows, null while the core decides where it goes on:
- * with a [rating], given on the card, after saving that. The day stays when midnight passes.
+ * with a [rating], given on the card, after saving that. The day stays when a new one begins.
  */
 data class CheckInOnDay(
     val day: LocalDate,

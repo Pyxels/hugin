@@ -100,7 +100,7 @@ pub struct HealthBefore {
 pub struct HealthBodyBattery {
     /// Out of 100.
     pub value: u32,
-    /// When the watch sent it.
+    /// Until when the watch has sent it.
     pub at: Option<DateTime>,
 }
 
@@ -135,9 +135,9 @@ impl Hugin {
             done,
             body_battery: body_battery
                 .filter(|_| shows)
-                .map(|value| HealthBodyBattery {
+                .map(|(value, at)| HealthBodyBattery {
                     value: u32::try_from(value).unwrap_or_default(),
-                    at: known.watch_until,
+                    at,
                 }),
             activities: past.latest().map(|(count, latest)| HealthLatestActivity {
                 day: latest.day,

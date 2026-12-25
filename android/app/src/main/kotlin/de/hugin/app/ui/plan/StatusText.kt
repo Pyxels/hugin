@@ -16,6 +16,7 @@ import de.hugin.bridge.PlanNumber
 import de.hugin.bridge.PlanStatusAction
 import de.hugin.bridge.PlanStatusKind
 import de.hugin.bridge.PlanTraining
+import de.hugin.bridge.dayAt
 import java.time.LocalDate
 import kotlin.math.abs
 
@@ -220,10 +221,9 @@ private fun PlanBar.leastText(off: Int): String =
 @Composable
 private fun PlanTraining.readText(today: LocalDate): String? = readAt?.let {
     val time = it.toLocalTime().short()
-    val day = it.toLocalDate()
     stringResource(
         R.string.plan_last_read,
-        if (day == today) time else "${day.shortWithWeekday()}, $time",
+        if (dayAt(it) == today) time else "${it.toLocalDate().shortWithWeekday()}, $time",
     )
 }
 

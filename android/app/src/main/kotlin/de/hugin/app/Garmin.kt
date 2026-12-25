@@ -8,6 +8,7 @@ import de.hugin.bridge.GarminToken
 import de.hugin.bridge.Hugin
 import de.hugin.bridge.SyncTrigger
 import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.NonCancellable
@@ -137,8 +138,8 @@ class Garmin(private val context: Context, private val core: Core) {
     private suspend fun syncAndImport(trigger: SyncTrigger) {
         try {
             val key = secrets.read(KEY) ?: return
-            ask(key) { hugin, client -> hugin.syncGarmin(client, trigger, LocalDate.now()) }
-            while (ask(key) { hugin, client -> hugin.importGarmin(client, LocalDate.now()) }) {
+            ask(key) { hugin, client -> hugin.syncGarmin(client, trigger, LocalDateTime.now()) }
+            while (ask(key) { hugin, client -> hugin.importGarmin(client, LocalDateTime.now()) }) {
                 // Each step is shown before the next one.
             }
         } catch (e: BridgeException.Store) {

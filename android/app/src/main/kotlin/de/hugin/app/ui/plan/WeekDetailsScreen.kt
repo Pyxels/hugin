@@ -67,6 +67,7 @@ import de.hugin.bridge.PlanWeekDraft
 import de.hugin.bridge.PlanWeekSize
 import de.hugin.bridge.PlanWeekState
 import de.hugin.bridge.TrainingDay
+import de.hugin.bridge.dayAt
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -79,7 +80,7 @@ fun WeekDetailsScreen(
     snackbar: SnackbarHostState,
     actions: TrainingActions,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     val loaded =
         core.query(monday, now) { it.planTraining(monday, now) to it.lastPlanChange(today) }?.value
     val isThisWeek = today in monday..monday.plusDays(6)

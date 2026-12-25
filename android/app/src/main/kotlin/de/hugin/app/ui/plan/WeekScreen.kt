@@ -50,6 +50,7 @@ import de.hugin.bridge.PlanDayAction
 import de.hugin.bridge.PlanTraining
 import de.hugin.bridge.PlanWeekState
 import de.hugin.bridge.PlanWorkoutDraft
+import de.hugin.bridge.dayAt
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -66,7 +67,7 @@ fun WeekScreen(
     snackbar: SnackbarHostState,
     actions: TrainingActions,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     val overview = core.query(today) { it.planOverview(today) }?.value
     val monday = mondayOf(pager.currentPage)
     val day = monday.with(weekday)
@@ -165,7 +166,7 @@ fun Hugin.planDay(day: LocalDate, now: LocalDateTime): DayOfPlan? {
         training.day.workouts.find {
             PlanDayAction.KEEP in it.actions && PlanDayAction.EASIER in it.actions
         } ?: return DayOfPlan(training, null)
-    return DayOfPlan(training, easier(tired.workout.id, now.toLocalDate()))
+    return DayOfPlan(training, easier(tired.workout.id, dayAt(now)))
 }
 
 fun Hugin.easier(workout: String, today: LocalDate): PlanWorkoutDraft? {
@@ -190,7 +191,7 @@ private fun WeekPage(
     actions: TrainingActions,
     modifier: Modifier,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     val (training, easier) = core.query(day, now) { it.planDay(day, now) }?.value ?: return
     val week = training.week
     val scope = rememberCoroutineScope()

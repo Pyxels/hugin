@@ -154,7 +154,7 @@ pub(crate) fn known(store: &Store, moment: HealthMoment) -> Result<health::Known
     Ok(health::Known {
         today,
         has_key,
-        is_check_in_open: checkins::is_morning_open(store, today, now, has_key)?,
+        is_check_in_open: checkins::is_morning_open(store, now, has_key)?,
         watch_until: garmin::watch_data_until(store.conn()).map_err(GarminError::from)?,
         has_fetched_nights: garmin::has_fetched_sleep(store, today)?,
         nights: nights.map_or(0, |nights| nights.count),

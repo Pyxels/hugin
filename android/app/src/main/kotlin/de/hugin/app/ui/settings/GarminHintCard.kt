@@ -13,6 +13,7 @@ import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.theme.Palette
 import de.hugin.bridge.GarminKeyHint
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /** Says on Today and Health that the Garmin key needs attention. */
 @Composable
@@ -29,8 +30,8 @@ fun GarminHintCard(hint: GarminKeyHint, onOpen: () -> Unit) {
 
 /** Why the key needs attention, null inside without a reason or a key. */
 @Composable
-fun Core.garminKeyHint(expiresOn: LocalDate?, today: LocalDate): Loaded<GarminKeyHint?>? =
-    query(expiresOn, today) { hugin -> expiresOn?.let { hugin.garminKeyHint(it, today) } }
+fun Core.garminKeyHint(expiresOn: LocalDate?, now: LocalDateTime): Loaded<GarminKeyHint?>? =
+    query(expiresOn, now) { hugin -> expiresOn?.let { hugin.garminKeyHint(it, now) } }
 
 @Composable
 fun GarminKeyHint.text(): String =

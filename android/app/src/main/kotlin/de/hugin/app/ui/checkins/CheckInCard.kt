@@ -23,7 +23,6 @@ import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.habits.circleInset
-import de.hugin.app.ui.long
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -48,8 +47,7 @@ fun CheckInCard(
 ) {
     when (val state = card.state) {
         is CheckInCardState.NotBegun,
-        is CheckInCardState.Begun ->
-            DueCard(card, today, onOpen, onRate, onHurt, onDismiss, onOpenPast)
+        is CheckInCardState.Begun -> DueCard(card, onOpen, onRate, onHurt, onDismiss, onOpenPast)
         is CheckInCardState.AwaitsNight ->
             HuginCard(
                 onClick = onOpen,
@@ -86,7 +84,6 @@ fun CheckInCard(
 @Composable
 private fun DueCard(
     card: CheckInCard,
-    today: LocalDate,
     onOpen: () -> Unit,
     onRate: (Int) -> Unit,
     onHurt: () -> Unit,
@@ -110,8 +107,6 @@ private fun DueCard(
             ),
             style = MaterialTheme.typography.titleLarge,
         )
-        // After midnight it is still about the day before.
-        if (card.day != today) About(card.day.long())
         if (card.isRatingOpen) {
             RatingAnswers(rating = null, onRate)
             if (card.part == CheckInPart.MORNING) HurtButton(card.hurts, onHurt)

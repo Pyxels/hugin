@@ -4,8 +4,7 @@
 use hugin_checkins::{self as checkins, CheckInError, Due, Next, Part, Step, Todo};
 use hugin_habits as habits;
 use hugin_nutrition::{days, log, plate, weight};
-use hugin_store::Store;
-use jiff::ToSpan;
+use hugin_store::{Store, day};
 use jiff::civil::{Date, DateTime};
 use uuid::Uuid;
 
@@ -314,10 +313,10 @@ impl Hugin {
     ) -> Result<CheckInSheet, BridgeError> {
         let store = self.store();
         let part = part.into();
-        let today = at.date();
+        let today = day::of(at);
         let check_in = checkins::check_in(&store, day, part)?;
         let weight = weight::form(&store, day)?;
-        let habits = habits_of(&store, day, part, at)?;
+        let habits = habits::day(&store, day, today)?;
         let open_meals = days::open_meals(&store, day)?;
         let on_plate = on_plate(&store, day, at)?;
         let visited: Vec<_> = visited.iter().filter_map(|step| step.question()).collect();
@@ -355,7 +354,7 @@ impl Hugin {
     ) -> Result<Option<CheckInStep>, BridgeError> {
         let store = self.store();
         let check_in = checkins::check_in(&store, day, part.into())?;
-        let todo = todo(&store, day, part.into(), at)?;
+        let todo = todo(&store, day, at)?;
         let steps = checkins::steps(part.into(), check_in.as_ref(), todo, &[]);
         let next = checkins::open_at(part.into(), &steps, check_in.as_ref());
         go_on(&store, day, part, next)
@@ -371,7 +370,7 @@ impl Hugin {
         at: DateTime,
     ) -> Result<Option<CheckInStep>, BridgeError> {
         let store = self.store();
-        let today = at.date();
+        let today = day::of(at);
         let step = match answer {
             CheckInAnswer::Rating { rating } => {
                 let id = Uuid::now_v7();
@@ -551,8 +550,7 @@ impl Hugin {
         let settings = checkins::reminder_settings(&store)?;
         let now = checkins::Moment::from(now);
         let alarms = checkins::Alarms::from(alarms).update(now, next_alarm.map(Into::into));
-        // Before 4:00 the evening is that of the day before.
-        let from = now.local.date().saturating_sub(1.day());
+        let from = day::of(now.local);
         let morning = if settings.morning {
             let settled = checkins::settled(&store, Part::Morning, from)?;
             let (minutes, fixed) = (settings.minutes, settings.morning_at);
@@ -569,7 +567,7 @@ impl Hugin {
         let reminder = |part, at: Option<DateTime>| {
             at.map(|at| Reminder {
                 part: CheckInPart::from(part),
-                day: checkins::day_of(part, at),
+                day: day::of(at),
                 at,
             })
         };
@@ -599,20 +597,10 @@ impl Hugin {
     }
 }
 
-fn habits_of(
-    store: &Store,
-    day: Date,
-    part: Part,
-    at: DateTime,
-) -> Result<habits::Day, BridgeError> {
-    let as_of = checkins::due_as_of(Due { day, part }, at);
-    Ok(habits::day(store, day, as_of)?)
-}
-
-fn todo(store: &Store, day: Date, part: Part, at: DateTime) -> Result<Todo, BridgeError> {
+fn todo(store: &Store, day: Date, at: DateTime) -> Result<Todo, BridgeError> {
     Ok(todo_of(
         &weight::form(store, day)?,
-        &habits_of(store, day, part, at)?,
+        &habits::day(store, day, day::of(at))?,
         &days::open_meals(store, day)?,
         on_plate(store, day, at)?,
     ))
@@ -648,7 +636,7 @@ fn after(
     at: DateTime,
 ) -> Result<Option<CheckInStep>, BridgeError> {
     let check_in = checkins::check_in(store, day, part.into())?;
-    let todo = todo(store, day, part.into(), at)?;
+    let todo = todo(store, day, at)?;
     let steps = checkins::steps(part.into(), check_in.as_ref(), todo, &[]);
     let next = checkins::after(&steps, check_in.as_ref(), step);
     go_on(store, day, part, next)

@@ -53,6 +53,7 @@ import de.hugin.app.ui.weight.WeightCard
 import de.hugin.bridge.CheckInCard
 import de.hugin.bridge.CheckInCardState
 import de.hugin.bridge.CheckInStep
+import de.hugin.bridge.dayAt
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -81,14 +82,14 @@ fun TodayScreen(
     dismissed: CheckInOnDay?,
     onDismissed: (CheckInOnDay?) -> Unit,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     // With what they are about: for another day a card is just there, nothing moves to it.
     val food =
         core.query(now) {
-            val day = now.toLocalDate()
+            val day = dayAt(now)
             Triple(day, it.foodNow(day, now), it.foodQuestions(day))
         }
-    val plan = core.query(now) { now.toLocalDate() to it.planDay(now.toLocalDate(), now) }
+    val plan = core.query(now) { dayAt(now).let { day -> day to it.planDay(day, now) } }
     val weight = core.query(today) { it.weightCard(today) }
     val health = core.query(today) { today to it.healthCards(today) }
     val habits = core.query(today) { it.habitsCard(today) }
@@ -96,11 +97,10 @@ fun TodayScreen(
     val garminState by garmin.state.collectAsStateWithLifecycle()
     val keyExpiresOn = garminState?.expiresOn
     val hasKey = keyExpiresOn != null
-    val checkIn =
-        core.query(now, hasKey) { (now.toLocalDate() to hasKey) to it.checkInCard(now, hasKey) }
+    val checkIn = core.query(now, hasKey) { (dayAt(now) to hasKey) to it.checkInCard(now, hasKey) }
     val keyHint =
-        core.query(keyExpiresOn, today) { hugin ->
-            (today to keyExpiresOn) to keyExpiresOn?.let { hugin.garminKeyHint(it, today) }
+        core.query(keyExpiresOn, now) { hugin ->
+            (today to keyExpiresOn) to keyExpiresOn?.let { hugin.garminKeyHint(it, now) }
         }
     val snackbar = remember { SnackbarHostState() }
     val changes = rememberPlanChanges(core, snackbar)
@@ -277,7 +277,7 @@ private fun DismissedMessage(
 
 private fun greeting(hour: Int) =
     when (hour) {
-        in 5..11 -> R.string.greeting_morning
+        in 4..11 -> R.string.greeting_morning
         in 12..17 -> R.string.greeting_afternoon
         else -> R.string.greeting_evening
     }

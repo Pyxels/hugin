@@ -74,6 +74,7 @@ import de.hugin.bridge.PlanPreview
 import de.hugin.bridge.PlanWeekState
 import de.hugin.bridge.PlanWorkoutDraft
 import de.hugin.bridge.PlanWorkoutKind
+import de.hugin.bridge.dayAt
 import de.hugin.bridge.planDaysAhead
 import de.hugin.bridge.tapPlanDay
 import java.time.LocalDate
@@ -125,7 +126,7 @@ fun AddScreen(core: Core, day: LocalDate, now: LocalDateTime, actions: TrainingA
             }
         when (kind) {
             AddKind.Workout ->
-                WorkoutForm(core, null, newWorkout(day), add, now.toLocalDate(), actions, tab)
+                WorkoutForm(core, null, newWorkout(day), add, dayAt(now), actions, tab)
             AddKind.Race -> date(PlanDateKind.RACE)
             AddKind.TimeOff -> date(PlanDateKind.TIME_OFF)
             AddKind.Note ->
@@ -405,7 +406,7 @@ private fun DateForm(
     actions: TrainingActions,
     tab: AddTab? = null,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     val isRace = start.kind == PlanDateKind.RACE
     val isTimeOff = start.kind == PlanDateKind.TIME_OFF
     var name by rememberSaveable { mutableStateOf(start.name) }
@@ -628,7 +629,7 @@ private fun WeekNoteForm(
     actions: TrainingActions,
     tab: AddTab,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     var shown by rememberSaveable { mutableStateOf(day) }
     var isPicking by rememberSaveable { mutableStateOf(false) }
     val monday = mondayOf(weekPage(shown))

@@ -121,6 +121,7 @@ import de.hugin.bridge.Food
 import de.hugin.bridge.FoodLookup
 import de.hugin.bridge.HealthMeasure
 import de.hugin.bridge.HealthMoment
+import de.hugin.bridge.dayAt
 import java.io.Serializable
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -221,7 +222,7 @@ private sealed interface Screen : Serializable {
     data object HabitOrder : Screen
 }
 
-/** What the habit sheet shows. The day stays when midnight passes. */
+/** What the habit sheet shows. The day stays when a new one begins. */
 data class HabitOnDay(val id: String, val day: LocalDate) : Serializable
 
 /** The entry of the food log in the sheet. */
@@ -349,7 +350,7 @@ private fun Screens(
     checkInToOpen: CheckInOnDay?,
     onCheckInOpened: () -> Unit,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     val timer = rememberTimerControls(core, habitTimer, today)
     val access by claude.state.collectAsStateWithLifecycle()
     val garminState by garmin.state.collectAsStateWithLifecycle()
@@ -847,7 +848,7 @@ private fun Screens(
                             core = core,
                             garmin = garmin,
                             claude = claude,
-                            today = today,
+                            now = now,
                             onBack = back,
                             onOpenGarmin = { open(Screen.Garmin) },
                             onOpenClaude = { open(Screen.Claude) },
@@ -856,7 +857,7 @@ private fun Screens(
                             onOpenFoodData = { open(Screen.FoodData) },
                             onOpenCheckIns = { open(Screen.CheckInSettings) },
                         )
-                    Screen.Garmin -> GarminScreen(core, garmin, today, onBack = back)
+                    Screen.Garmin -> GarminScreen(core, garmin, now, onBack = back)
                     Screen.Claude ->
                         ClaudeScreen(
                             core = core,
@@ -1061,31 +1062,34 @@ private fun LoggedMessage(logger: FoodLogger, isShown: Boolean, isOverTabs: Bool
 }
 
 /**
- * The time once the core has begun its day; null until then. At midnight the old day stays until
- * the new one has begun, so that no screen reads targets that are about to change.
+ * The time once the core has begun its day; null until then. At 4:00 the old day stays until the
+ * new one has begun, so that no screen reads targets that are about to change.
  */
 @Composable
 private fun Core.timeOfBegunDay(): LocalDateTime? {
     val now = currentTime()
     var shown by remember { mutableStateOf<LocalDateTime?>(null) }
+    var begun by remember { mutableStateOf<LocalDate?>(null) }
     LaunchedEffect(now) {
-        val today = now.toLocalDate()
-        if (shown?.toLocalDate() != today) {
-            try {
+        try {
+            // The first call loads the core, which is not for the main thread.
+            val today = read { dayAt(now) }
+            if (begun != today) {
                 write { it.beginDay(today) }
-            } catch (e: BridgeException) {
-                ensureActive()
-                fail(e)
-                return@LaunchedEffect
+                begun = today
             }
+        } catch (e: BridgeException) {
             ensureActive()
+            fail(e)
+            return@LaunchedEffect
         }
+        ensureActive()
         shown = now
     }
     return shown
 }
 
-/** The time, read every minute and whenever the clock is set, so a new day shows at midnight. */
+/** The time, read every minute and whenever the clock is set, so a new day shows at once. */
 @Composable
 private fun currentTime(): LocalDateTime {
     val context = LocalContext.current

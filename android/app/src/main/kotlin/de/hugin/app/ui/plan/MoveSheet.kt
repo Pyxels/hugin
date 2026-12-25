@@ -48,6 +48,7 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.PlanChange
 import de.hugin.bridge.PlanMoveDay
 import de.hugin.bridge.PlanObjection
+import de.hugin.bridge.dayAt
 import java.time.LocalDateTime
 
 /** The days the workout [id] can go to, the one that fits first chosen. */
@@ -60,7 +61,7 @@ fun MoveSheet(
     changes: PlanChanges,
     onClose: () -> Unit,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     val start =
         core
             .query(id) { hugin ->

@@ -7,7 +7,7 @@ use hugin_coach as coach;
 use hugin_habits as habits;
 use hugin_nutrition::target::Goal;
 use hugin_nutrition::{balance, days, log, plan as nutrition, training as calories, weight};
-use hugin_store::Store;
+use hugin_store::{Store, day};
 use hugin_training as training;
 use jiff::ToSpan;
 use jiff::civil::{Date, DateTime};
@@ -17,7 +17,7 @@ use crate::{BridgeError, Hugin};
 
 /// What goes with a question.
 pub(crate) fn facts(hugin: &Hugin, now: DateTime) -> Result<coach::Facts, BridgeError> {
-    let today = now.date();
+    let today = day::of(now);
     let from = coach::first_day(today);
     let adapting = adapting(&hugin.store(), today)?;
     let typical = training::typical_weeks(&hugin.store())?;
@@ -249,7 +249,7 @@ fn day(
 
 /// What the ready questions depend on.
 pub(crate) fn moment(store: &Store, now: DateTime) -> Result<coach::Moment, BridgeError> {
-    let today = now.date();
+    let today = day::of(now);
     let tomorrow = today.saturating_add(1.day());
     let days = training::week_actual(store, tomorrow, today)?.days;
     let workouts = days.into_iter().filter(|day| day.day == tomorrow);

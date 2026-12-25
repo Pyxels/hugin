@@ -5,11 +5,10 @@ import androidx.camera.camera2.Camera2Config
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraXConfig
 import de.hugin.bridge.Hugin
-import java.time.LocalDate
 
 class HuginApp : Application(), CameraXConfig.Provider {
     val core by lazy {
-        Core { Hugin.open(filesDir.resolve("hugin.db").path, LocalDate.now(), oldSettings()) }
+        Core { Hugin.open(filesDir.resolve("hugin.db").path, currentDay(), oldSettings()) }
     }
     val foodLogger by lazy { FoodLogger(core) }
     val productFinder by lazy {

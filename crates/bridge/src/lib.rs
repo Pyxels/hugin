@@ -23,6 +23,7 @@ mod claude;
 mod coach;
 mod coach_cards;
 mod coach_facts;
+mod day;
 mod describe;
 mod dish;
 mod food;
