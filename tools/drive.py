@@ -100,9 +100,15 @@ def shot(name):
 
 
 def start():
-    """Opens the app, or brings it back on the screen it was on. `just kill` before it starts anew."""
+    """Opens the app, or brings it back on the screen it was on."""
     shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {ACTIVITY}")
     time.sleep(1.5)
+
+
+def restart():
+    """Opens the app anew, at Today."""
+    shell("am force-stop de.hugin.app.debug")
+    start()
 
 
 if __name__ == "__main__":

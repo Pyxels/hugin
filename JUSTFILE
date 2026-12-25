@@ -5,6 +5,7 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 # Every recipe uses the emulator, only `just phone` a connected phone
 export ANDROID_SERIAL := "emulator-5554"
 
+root := 'adb -s emulator-5554 root > /dev/null; until adb -s emulator-5554 shell true 2> /dev/null; do sleep 0.5; done' # right after a boot the device is offline for a moment
 open := "am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n de.hugin.app.debug/de.hugin.app.MainActivity"
 
 _default:
@@ -146,30 +147,26 @@ hide-keyboard:
 
 # Sets the emulator's clock, such as "2026-12-31 23:59:30"; without a time, or after a restart, it follows the real one again
 clock time="":
-    @adb -s emulator-5554 root > /dev/null
-    @adb -s emulator-5554 wait-for-device
+    @{{ root }}
     @adb -s emulator-5554 shell settings put global auto_time {{ if time == "" { "1" } else { "0" } }}
     @adb -s emulator-5554 shell "date '{{ if time == "" { datetime("%Y-%m-%d %H:%M:%S") } else { time } }}'" > /dev/null
     @adb -s emulator-5554 shell am broadcast -a android.intent.action.TIME_SET > /dev/null
 
 # Turns the emulator's network `on`, `off` or `slow`, which adds 2.5 s to every answer
 network state:
-    @adb -s emulator-5554 root > /dev/null
-    @adb -s emulator-5554 wait-for-device
+    @{{ root }}
     @adb -s emulator-5554 shell "for device in wlan0 eth0; do tc qdisc del dev \$device root 2> /dev/null; {{ if state == "slow" { "tc qdisc add dev \\$device root netem delay 2500ms" } else { "true" } }}; done; svc wifi {{ if state == "off" { "disable" } else { "enable" } }}; svc data {{ if state == "off" { "disable" } else { "enable" } }}"
 
 # Shows what a query finds in the debug app's database on the emulator, while the app runs
 sql query:
-    @adb -s emulator-5554 root > /dev/null
-    @adb -s emulator-5554 wait-for-device
+    @{{ root }}
     @adb -s emulator-5554 shell "sqlite3 -readonly -header -cmd '.timeout 5000' /data/data/de.hugin.app.debug/files/hugin.db" <<< {{ quote(query) }}
 
 # Runs SQL on the debug app's database on the emulator and restarts the app
 seed sql:
+    @{{ root }}
     @adb -s emulator-5554 shell am force-stop com.android.documentsui # a file picker left open would cover the app
     @adb -s emulator-5554 shell am force-stop de.hugin.app.debug
-    @adb -s emulator-5554 root > /dev/null
-    @adb -s emulator-5554 wait-for-device
     @adb -s emulator-5554 shell "test -s /data/data/de.hugin.app.debug/files/hugin.db || { {{ open }} > /dev/null; sleep 3; am force-stop de.hugin.app.debug; }" # the app creates its database
     @adb -s emulator-5554 shell "sqlite3 /data/data/de.hugin.app.debug/files/hugin.db" <<< {{ quote("PRAGMA foreign_keys = ON; " + sql) }}
     @adb -s emulator-5554 shell {{ open }} > /dev/null
