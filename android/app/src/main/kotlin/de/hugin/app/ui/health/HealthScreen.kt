@@ -251,7 +251,7 @@ private fun LocalDateTime.inside(now: LocalDateTime): String {
     val name =
         when {
             isMisleading -> day.shortWithWeekday()
-            day >= today.minusDays(1) -> day.named(today).inside()
+            day in today.minusDays(1)..today -> day.named(today).inside()
             else -> day.named(today)
         }
     return listOf(name, time).joinToString()
