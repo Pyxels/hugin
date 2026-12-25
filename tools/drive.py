@@ -49,6 +49,12 @@ def find(text, n=0):
     return found[n] if -len(found) <= n < len(found) else None
 
 
+def like(start, n=0):
+    """The nth text that begins like this, such as a day of the calendar: `tap(like("Friday, 19 February"))`."""
+    found = [text for text, _ in elements() if text.startswith(start)]
+    return found[n] if n < len(found) else sys.exit(f"Not on screen: {start}")
+
+
 def tap(target, n=0, times=1, wait=0.8):
     """Taps a text or a place (x, y), `times=2` is a double tap. Scrolls down, then up to find a text, but
     not with a dialog or sheet open: that is a second window, which a swipe would close or miss."""

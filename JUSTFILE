@@ -210,6 +210,10 @@ kill:
 rotate side:
     @adb -s emulator-5554 shell "settings put system accelerometer_rotation 0; settings put system user_rotation {{ side }}"
 
+# Sets how many pixels an inch of the emulator has: 480 makes it 360 dp wide, 540 makes it 320 dp, `reset` is normal
+density pixels:
+    @adb -s emulator-5554 shell wm density {{ pixels }} > /dev/null
+
 # Sets the emulator's font size, such as 1.5; 1 is normal
 font scale:
     @adb -s emulator-5554 shell settings put system font_scale {{ scale }}
