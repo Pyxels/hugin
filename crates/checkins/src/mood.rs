@@ -1,6 +1,6 @@
 //! How the ratings move over time, and what goes with good and bad ones.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use hugin_store::{Store, metric};
 use jiff::ToSpan;
@@ -146,8 +146,10 @@ pub fn comparisons(
     let ratings = ratings(store, before.saturating_add(1.day()), today)?;
     let conn = store.conn();
     let sleep = metric::days(conn, metric::SLEEP_MINUTES, before, today)?;
+    // Garmin's 0 means not measured, as on a day with only a nap.
     let sleep = sleep
         .into_iter()
+        .filter(|(_, min)| *min > 0.0)
         .map(|(day, min)| (day, min >= ENOUGH_SLEEP));
     let mut signals = Vec::new();
     for day in ratings.morning.keys() {
@@ -186,7 +188,7 @@ fn workouts(store: &Store, from: Date, to: Date) -> Result<Vec<(Date, bool)>, Ch
 }
 
 /// The tags on offer. An evening without one says so only when it is finished, and for one of the
-/// user's own from the first evening that has it on.
+/// user's own from the first evening that ever had it on.
 fn tagged(store: &Store, from: Date, to: Date) -> Result<Vec<Group>, CheckInError> {
     let mut stmt = store.conn().prepare(
         "SELECT day, id, finished FROM checkin
@@ -200,6 +202,12 @@ fn tagged(store: &Store, from: Date, to: Date) -> Result<Vec<Group>, CheckInErro
     for (day, id, finished) in evenings {
         chosen.push((day, tag::chosen(store.conn(), &id)?, finished));
     }
+    let mut stmt = store.conn().prepare(
+        "SELECT t.tag_id, min(c.day) FROM checkin_chosen_tag t JOIN checkin c ON c.id = t.checkin_id
+         WHERE t.deleted_at IS NULL AND c.deleted_at IS NULL GROUP BY t.tag_id",
+    )?;
+    let first = stmt.query_map((), |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let first = first.collect::<rusqlite::Result<HashMap<String, Date>>>()?;
     let offered = tags(store)?.into_iter().filter(|tag| !tag.hidden);
     Ok(offered
         .map(|tag| {
@@ -210,8 +218,8 @@ fn tagged(store: &Store, from: Date, to: Date) -> Result<Vec<Group>, CheckInErro
                 .map(|(day, has, _)| (day, has))
                 .collect();
             if tag.is_own() {
-                let first = days.iter().position(|(_, has)| *has);
-                days.drain(..first.unwrap_or(days.len()));
+                let first = first.get(&tag.id);
+                days.retain(|(day, _)| first.is_some_and(|first| day >= first));
             }
             Group {
                 topic: Topic::Tag(tag.name),
@@ -440,6 +448,9 @@ mod tests {
             if has_night {
                 let minutes = if is_long { 420 } else { 419 };
                 publish(&store, ago(i), metric::SLEEP_MINUTES, minutes);
+            } else {
+                // Only a nap.
+                publish(&store, ago(i), metric::SLEEP_MINUTES, 0);
             }
             if is_long && has_night {
                 publish(&store, ago(i), metric::WORKOUT, 30);
@@ -456,6 +467,38 @@ mod tests {
         let found = topics(Vec::new());
         assert_eq!(found[1].topic, Topic::Workout);
         assert_eq!((found[1].with.days, found[1].without.days), (15, 9));
+    }
+
+    #[test]
+    fn a_red_or_amber_signal_is_the_side_with_it() {
+        let store = store();
+        for i in 0..14 {
+            let is_short = i % 2 == 0;
+            rated(&store, ago(i), Part::Morning, if is_short { 2 } else { 4 });
+            let minutes = if is_short { 359 } else { 400 };
+            publish(&store, ago(i), metric::SLEEP_MINUTES, minutes);
+        }
+        // All of them slept less than 7 h.
+        let found = comparisons(&store, TODAY, Vec::new()).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].topic, Topic::Signal);
+        let sides = (found[0].with.average, found[0].without.average);
+        assert_eq!(sides, (2.0, 4.0));
+    }
+
+    #[test]
+    fn a_tag_of_the_user_counts_from_its_first_use_ever() {
+        let store = store();
+        let own = add_tag(&store, Uuid::now_v7(), 1, "Late film").unwrap();
+        for i in (1..=40).chain(100..=120) {
+            let has = i <= 10 || i >= 100;
+            rated(&store, ago(i), Part::Evening, 3);
+            rated(&store, ago(i - 1), Part::Morning, if has { 2 } else { 4 });
+            set_tag(&store, Uuid::now_v7(), 1, ago(i), &own, has).unwrap();
+            finish(&store, 1, ago(i), Part::Evening).unwrap();
+        }
+        let found = comparisons(&store, TODAY, Vec::new()).unwrap();
+        assert_eq!((found[0].with.days, found[0].without.days), (10, 30));
     }
 
     #[test]
