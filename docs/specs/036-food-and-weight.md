@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Food and weight
@@ -19,9 +19,9 @@ Monday's question
 
 ## Acceptance
 
-- [ ] Screens 50 to 55, 64 and 74 are there with made-up data, also at 360 dp and a font of 200 %.
-- [ ] The three numbers of a question lead to its target by the formula of 011, limits included, and agree with "Changes" later.
-- [ ] Everything the targets screen could do is still possible, and the formula of 011 gives the same results as before.
+- [x] Screens 50 to 55, 64 and 74 are there with made-up data, also at 360 dp and a font of 200 %.
+- [x] The three numbers of a question lead to its target by the formula of 011, limits included, and agree with "Changes" later.
+- [x] Everything the targets screen could do is still possible, and the formula of 011 gives the same results as before.
 - [x] Stored questions are in the export, and an update keeps all targets.
 - [x] Rust tests cover the pace with gaps and too few days, averages with missing and incomplete days, higher and training days, and the numbers of a question held by a limit.
 
