@@ -5,12 +5,15 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -273,11 +276,16 @@ private fun Hours(
 /** A number with what it is of. */
 @Composable
 fun BigNumber(value: String, about: String, modifier: Modifier = Modifier) {
-    Row(
+    FlowRow(
         modifier.semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(Space.tight),
     ) {
-        Text(value, Modifier.alignByBaseline(), style = MaterialTheme.typography.headlineSmall)
+        // Asks for its whole width, so what does not fit beside it goes below.
+        Text(
+            value,
+            Modifier.alignByBaseline().width(IntrinsicSize.Max),
+            style = MaterialTheme.typography.headlineSmall,
+        )
         Text(
             about,
             Modifier.alignByBaseline(),

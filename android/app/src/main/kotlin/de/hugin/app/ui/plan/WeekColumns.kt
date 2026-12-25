@@ -365,17 +365,17 @@ private fun RowScope.DayColumn(
     onPick: (LocalDate) -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Box(
-        Modifier.weight(1f)
-            .fillMaxHeight()
-            .clip(MaterialTheme.shapes.small)
-            .background(if (isChosen) Palette.ground else Color.Transparent)
-            .selectable(isChosen, role = Role.Button) { onPick(day) },
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
+        // Behind the content, so its round corners do not cut off a wide "50 min+".
+        Box(
+            Modifier.matchParentSize()
+                .clip(MaterialTheme.shapes.small)
+                .background(if (isChosen) Palette.ground else Color.Transparent)
+                .selectable(isChosen, role = Role.Button) { onPick(day) }
+                .semantics { contentDescription = description }
+        )
         Column(
-            Modifier.clearAndSetSemantics { contentDescription = description }
-                .padding(top = Space.gap, bottom = Space.tight),
+            Modifier.clearAndSetSemantics {}.padding(top = Space.gap, bottom = Space.tight),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             content()
@@ -453,6 +453,7 @@ private fun Above(column: PlanColumn, hasPlus: Boolean) {
 private fun Small(text: String, weight: FontWeight, color: Color = Palette.text) {
     Text(
         text,
+        Modifier.wrapContentWidth(unbounded = true),
         color = color,
         fontWeight = weight,
         maxLines = 1,
