@@ -638,6 +638,9 @@
     <string name="claude_key_checking">Asking Claude\u2026</string>
     <string name="claude_key_remove_question">Remove the Claude key? Labels and meals can no longer be read, and the coach no longer answers. What was saved stays, also your conversations.</string>
     <string name="claude_key_unreadable">This phone could not read the stored key. Reopen Hugin, or enter the key again in the settings.</string>
+    <string name="claude_advanced">Advanced</string>
+    <!-- The models: Sonnet 5.6 for food, Opus 5.6 for the coach -->
+    <string name="claude_advanced_line">%1$s for food, %2$s for the coach</string>
     <string name="claude_model">Model for labels and meals</string>
     <string name="claude_sonnet">Sonnet 5.6</string>
     <string name="claude_opus">Opus 5.6</string>
@@ -672,10 +675,10 @@
     <string name="claude_key_rejected">Claude rejects the key. Check it on the Claude website, or enter another one in the settings.</string>
     <string name="claude_no_credit">The credit or the spending limit of your key is used up. Change that on the Claude website, then try again.</string>
     <string name="claude_too_many_requests">Too many requests to Claude. Wait a minute, then try again.</string>
-    <string name="claude_model_unavailable">Your key cannot use this model. Choose another one in the settings.</string>
-    <string name="claude_retention_needed">Your Claude account cannot use this model, because it does not let Anthropic keep data for 30 days. Choose Sonnet in the settings, or allow it on the Claude website.</string>
+    <string name="claude_model_unavailable">Your key cannot use this model. Choose another one under \u201cAdvanced\u201d in the settings of Claude.</string>
+    <string name="claude_retention_needed">Your Claude account cannot use this model, because it does not let Anthropic keep data for 30 days. Choose Sonnet under \u201cAdvanced\u201d in the settings of Claude, or allow it on the Claude website.</string>
     <string name="coach_retention_needed">Your Claude account cannot use this model, because it does not let Anthropic keep data for 30 days.</string>
-    <string name="claude_not_answering">Claude does not answer as expected. Try again in a few minutes, or choose another model in the settings.</string>
+    <string name="claude_not_answering">Claude does not answer as expected. Try again in a few minutes, or choose another model under \u201cAdvanced\u201d in the settings of Claude.</string>
     <string name="claude_unusable">Claude gave no usable answer. Try again.</string>
     <string name="coach">Coach</string>
     <string name="coach_review">Review the week with the coach</string>

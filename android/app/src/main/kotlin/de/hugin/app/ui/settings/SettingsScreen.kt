@@ -64,10 +64,10 @@ fun SettingsScreen(
         isLoaded = listOf(backup, garminLine, claudeLine, targets, reminders).all { it != null },
     ) {
         garminLine?.let {
-            GroupRow(stringResource(R.string.garmin), it.text, onOpenGarmin, it.isError)
+            GroupRow(stringResource(R.string.garmin), it.text, onOpenGarmin, isError = it.isError)
         }
         claudeLine?.let {
-            GroupRow(stringResource(R.string.claude), it.text, onOpenClaude, it.isError)
+            GroupRow(stringResource(R.string.claude), it.text, onOpenClaude, isError = it.isError)
         }
         targets?.let {
             GroupRow(stringResource(R.string.targets), targetLine(it), onOpenTargets)
@@ -103,14 +103,17 @@ private fun targetLine(targets: TargetsScreen): String =
 /** What a [GroupRow] says about its group, or a header about the sync. */
 class GroupLine(val text: String, val isError: Boolean)
 
+/** Leads to a group, or [unfolds] it below. */
 @Composable
 fun GroupRow(
     title: String,
     line: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     isError: Boolean = false,
+    unfolds: Boolean = false,
 ) {
-    HuginCard(onClick = onClick) {
+    HuginCard(modifier, onClick) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(Space.gap),
             verticalAlignment = Alignment.CenterVertically,
@@ -127,7 +130,9 @@ fun GroupRow(
                 )
             }
             Icon(
-                painterResource(R.drawable.ic_chevron_right),
+                painterResource(
+                    if (unfolds) R.drawable.ic_chevron_down else R.drawable.ic_chevron_right
+                ),
                 contentDescription = null,
                 Modifier.size(IconSize.large),
                 tint = Palette.muted,

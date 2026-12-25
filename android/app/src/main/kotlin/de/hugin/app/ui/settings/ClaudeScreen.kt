@@ -1,6 +1,7 @@
 package de.hugin.app.ui.settings
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -12,6 +13,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Claude
 import de.hugin.app.ClaudeKey
@@ -24,6 +28,7 @@ import de.hugin.app.query
 import de.hugin.app.ui.ClaudeNote
 import de.hugin.app.ui.ClaudeSends
 import de.hugin.app.ui.components.About
+import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MainButton
 import de.hugin.app.ui.components.PillFlow
@@ -100,12 +105,6 @@ private fun Cards(
     if (!hasKey) NoKeyCard(state.agreed.isToAll, onAgree = claude::agree, onEnter)
     else {
         KeyRow(state.key == ClaudeKey.UNREADABLE, onEnter, onRemove = claude::removeKey)
-        ModelCard(R.string.claude_model, models.reading, { it.about }) { model ->
-            core.send { it.setClaudeModel(model) }
-        }
-        ModelCard(R.string.coach_model, models.coach, { it.coachAbout }) { model ->
-            core.send { it.setCoachModel(model) }
-        }
     }
     GroupRow(
         stringResource(R.string.coach_page),
@@ -114,6 +113,7 @@ private fun Cards(
     )
     if (hasKey || state.agreed.isToAll) SentRow(state.agreed.isToAll, claude::agree)
     if (hasKey || costs.total > 0) CostCard(costs)
+    if (hasKey) Advanced(core, models)
     if (entering && state.newKey == NewKey.Saved) entering = false
     if (entering) {
         KeySheet(
@@ -194,6 +194,40 @@ private fun KeyRow(isUnreadable: Boolean, onEnter: () -> Unit, onRemove: () -> U
             onClose = { isOpen = false },
         ) {
             if (isUnreadable) About(stringResource(R.string.claude_key_unreadable))
+        }
+    }
+}
+
+/** The models, which few will want to change. Closed it says which they are. */
+@Composable
+private fun Advanced(core: Core, models: Models) {
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    val turn = { isOpen = !isOpen }
+    Column {
+        GroupRow(
+            stringResource(R.string.claude_advanced),
+            stringResource(
+                R.string.claude_advanced_line,
+                stringResource(models.reading.label),
+                stringResource(models.coach.label),
+            ),
+            onClick = turn,
+            Modifier.semantics {
+                val action = {
+                    turn()
+                    true
+                }
+                if (isOpen) collapse(action = action) else expand(action = action)
+            },
+            unfolds = true,
+        )
+        Appearing(isOpen, above = Space.gap) {
+            ModelCard(R.string.claude_model, models.reading, { it.about }) { model ->
+                core.send { it.setClaudeModel(model) }
+            }
+            ModelCard(R.string.coach_model, models.coach, { it.coachAbout }) { model ->
+                core.send { it.setCoachModel(model) }
+            }
         }
     }
 }

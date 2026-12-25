@@ -33,7 +33,7 @@ How it answers
 - It never diagnoses. With lasting or strong pain, or signs of illness, it advises rest and a doctor.
 
 Model and costs
-- Settings has a model for the coach of its own: Opus 5.6 as default, Sonnet 5.6 or Haiku 5.5. If the workspace does not allow Opus 5.6, the error says so and offers Sonnet.
+- "Advanced" in the settings of Claude has a model for the coach of its own: Opus 5.6 as default, Sonnet 5.6 or Haiku 5.5. If the workspace does not allow Opus 5.6, the error says so and offers Sonnet.
 - Each conversation shows what it cost, and the costs in Settings include it. One that has grown until the next question costs clearly more than a new one suggests to start anew.
 
 ## Acceptance
