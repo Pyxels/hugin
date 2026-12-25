@@ -179,6 +179,7 @@ fun AmountRow(
     onAmount: () -> Unit,
     onRemove: () -> Unit,
     onName: (() -> Unit)? = null,
+    pill: Color = Palette.ground,
     extra: (@Composable () -> Unit)? = null,
 ) {
     val title =
@@ -196,7 +197,7 @@ fun AmountRow(
             }
         }
     val numbers: @Composable RowScope.() -> Unit = {
-        AmountPill(stringResource(R.string.amount_change, name), amount, Palette.ground, onAmount)
+        AmountPill(stringResource(R.string.amount_change, name), amount, pill, onAmount)
         if (isLargeFont()) Column(Modifier.weight(1f)) {}
         Text(
             stringResource(R.string.food_kcal_number, kcal),
@@ -401,6 +402,7 @@ private fun Pot(
                 entry.kcal,
                 onAmount = { onEdit(PlateEdit.Entry(entry.id)) },
                 onRemove = { onTakeOff(entry) },
+                pill = Palette.surface,
             )
         }
         ValueRow(
@@ -409,7 +411,10 @@ private fun Pot(
                 ?: stringResource(R.string.dish_weight_add),
             { onEdit(PlateEdit.Weigh(dish.id)) },
         )
-        TextButton({ core.send { it.uncookDish(dish.id) } }) {
+        TextButton(
+            { core.send { it.uncookDish(dish.id) } },
+            contentPadding = PaddingValues(),
+        ) {
             Text(stringResource(R.string.dish_undo))
         }
     }
