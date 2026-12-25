@@ -808,18 +808,20 @@ private fun Screens(
                     },
                     onAddFood = { meal ->
                         val food = Screen.AddFood(MealOnDay(shown.day, meal))
-                        // A reminder can have opened the sheet over that very screen.
-                        if (stack.last() == food) checkIn = null else open(food)
+                        // A reminder can have opened the sheet over that very screen. The second
+                        // tap of a double tap finds it on top too, and leaves the sheet for Back.
+                        if (opened.over == food) checkIn = null else open(food)
                     },
                     onAskCoach =
                         { question: CoachReady ->
                                 val coachScreen = Screen.Coach(question)
-                                if (stack.last() == coachScreen) checkIn = null
+                                if (opened.over == coachScreen) checkIn = null
                                 else open(coachScreen)
                             }
                             .takeIf { access?.key == ClaudeKey.STORED },
                     onOpenPlate = {
-                        if (stack.last() is Screen.Plate) checkIn = null else openPlate()
+                        if (opened.over is Screen.Plate) checkIn = null
+                        else if (stack.last() == opened.over) openPlate()
                     },
                     onClose = { checkIn = null },
                 )
