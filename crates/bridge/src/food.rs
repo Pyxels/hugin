@@ -207,6 +207,8 @@ pub struct FoodEntry {
     pub id: String,
     pub food: FoodId,
     pub is_recipe: bool,
+    /// By Claude, for one meal.
+    pub is_estimate: bool,
     pub name: String,
     pub base: FoodBase,
     pub amount: FoodAmount,
@@ -576,6 +578,7 @@ impl FoodEntry {
         Self {
             id,
             is_recipe: matches!(food.id, FoodId::Recipe(_)),
+            is_estimate: matches!(food.id, FoodId::Estimate(_)),
             name: food.name,
             food: food.id,
             base: food.base.into(),

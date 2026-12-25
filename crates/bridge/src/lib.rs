@@ -37,6 +37,7 @@ mod health_night;
 mod health_value;
 mod health_week;
 mod label;
+mod meals;
 mod plan;
 mod plan_actual;
 mod plan_adapting;
