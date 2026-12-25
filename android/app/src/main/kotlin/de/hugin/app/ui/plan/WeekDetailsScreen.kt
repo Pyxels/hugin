@@ -259,7 +259,8 @@ private fun Goal(number: PlanNumber, bar: PlanBar, day: LocalDate? = null) {
             Modifier.fillMaxWidth(),
             end = {
                 ValueOf(
-                    number.valueText(done ?: bar.planned),
+                    if (done != null) number.valueText(done, bar.lacksDone)
+                    else number.valueText(bar.planned, bar.lacksSome),
                     when {
                         goal != null -> stringResource(R.string.plan_of, number.valueText(goal))
                         done != null -> stringResource(R.string.plan_done_word)

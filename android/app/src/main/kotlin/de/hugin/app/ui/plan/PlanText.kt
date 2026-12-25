@@ -20,6 +20,7 @@ import de.hugin.bridge.PlanBars
 import de.hugin.bridge.PlanDateKind
 import de.hugin.bridge.PlanHint
 import de.hugin.bridge.PlanNumber
+import de.hugin.bridge.PlanOnFoot
 import de.hugin.bridge.PlanShare
 import de.hugin.bridge.PlanWorkout
 import de.hugin.bridge.PlanWorkoutDraft
@@ -197,6 +198,13 @@ fun PlanNumber.valueText(value: UInt): String =
         PlanNumber.WORKOUT_CLIMB ->
             stringResource(R.string.plan_metres, showPlanNumber(this, value).short())
     }
+
+/** At least 50 min, where some of it is not known. */
+@Composable
+fun PlanNumber.valueText(value: UInt, isLeast: Boolean): String =
+    valueText(value).let { if (isLeast) stringResource(R.string.plan_at_least, it) else it }
+
+@Composable fun PlanOnFoot.text(): String = number.valueText(amount, isLeast)
 
 @Composable
 fun PlanHint.text(): String =

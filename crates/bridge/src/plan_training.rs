@@ -98,8 +98,10 @@ pub struct PlanBar {
     pub planned_share: f64,
     /// Where the line of the goal is. None without one, and when it is the end.
     pub goal_share: Option<f64>,
-    /// Something in it has no value, so that it is at least this.
+    /// Something in it has no value, so that `all` is at least this.
     pub lacks_some: bool,
+    /// The same for `done`.
+    pub lacks_done: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -145,6 +147,10 @@ pub enum PlanStatusKind {
     /// More than a tenth below the goal, because of what was missed or without that.
     Missed,
     Short,
+    /// Below its goal, but not every run or hike has a time. `has_some` is whether any has.
+    HoursUnknown {
+        has_some: bool,
+    },
     /// On track in a week marked as easy, with nothing moved.
     EasyWeek {
         goal: u32,
@@ -346,6 +352,7 @@ impl From<training::Bar> for PlanBar {
             planned_share: bar.planned_share,
             goal_share: bar.goal_share,
             lacks_some: bar.lacks_some,
+            lacks_done: bar.lacks_done,
         }
     }
 }
@@ -378,6 +385,7 @@ impl From<training::Status> for PlanStatus {
                 StatusKind::AsPlanned => PlanStatusKind::AsPlanned,
                 StatusKind::Missed => PlanStatusKind::Missed,
                 StatusKind::Short => PlanStatusKind::Short,
+                StatusKind::HoursUnknown { has_some } => PlanStatusKind::HoursUnknown { has_some },
                 StatusKind::EasyWeek(goal) => PlanStatusKind::EasyWeek { goal },
                 StatusKind::AsGoal => PlanStatusKind::AsGoal,
                 StatusKind::OnTrack => PlanStatusKind::OnTrack,

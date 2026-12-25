@@ -17,6 +17,7 @@ Plan
 - A date has a name, a first and last day, a note and one of three kinds: race, time off, or only a note. A race also has a sport and its size, and is the workout of its first day (027).
 - Runs, hikes and races on foot count towards the hours. Climbing also counts touring.
 - A week whose runs and hikes do not all have a time is measured in km if they all have a distance, with its goal for the hours beside it. No time is guessed.
+- A sum that lacks a run is never shown or compared as the whole: it says "at least", or is left out.
 - Past days can be edited too.
 
 Import

@@ -251,7 +251,12 @@ private fun Hours(
                             )
                     else -> done to stringResource(R.string.plan_done_word)
                 }
-            BigNumber(number.valueText(value), about)
+            val isLeast = if (done == null) bar.planned > 0u && bar.lacksSome else bar.lacksDone
+            if (done == null && value == 0u && bar.lacksSome) {
+                BigNumber(stringResource(R.string.plan_no_times), about = "")
+            } else {
+                BigNumber(number.valueText(value, isLeast), about)
+            }
         }
         GoalBar(bar, ChartMark.barLarge)
         val marks =

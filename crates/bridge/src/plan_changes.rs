@@ -5,7 +5,7 @@ use hugin_training as training;
 use jiff::civil::Date;
 
 use crate::plan::{
-    PlanDateDraft, PlanHint, PlanTypicalWeekDraft, PlanTypicalWorkout, PlanWeekDraft,
+    PlanDateDraft, PlanHint, PlanNumber, PlanTypicalWeekDraft, PlanTypicalWorkout, PlanWeekDraft,
     PlanWorkoutDraft, edit,
 };
 use crate::plan_actual::PlanCorrection;
@@ -164,14 +164,44 @@ pub fn plan_typical_picture(
     training::typical_picture(&before.into(), &after.into(), monday).into()
 }
 
+/// The same for what it has on foot. None if nothing is left of that, or some of it is not known.
+#[uniffi::export]
+pub fn plan_typical_change(
+    before: PlanTypicalWeekDraft,
+    after: PlanTypicalWeekDraft,
+) -> Option<PlanSizeChange> {
+    let before = training::TypicalWeekDraft::from(before);
+    before.change_to(&after.into()).map(Into::into)
+}
+
+/// What a week has on foot, in hours, or in km if not all of it has a time.
+#[derive(uniffi::Record)]
+pub struct PlanOnFoot {
+    pub number: PlanNumber,
+    pub amount: u32,
+    /// Whether some of it has no value, so that it is at least this.
+    pub is_least: bool,
+}
+
+/// The same before and after a change, never of a side of which some is not known.
+#[derive(uniffi::Record)]
+pub struct PlanSizeChange {
+    pub number: PlanNumber,
+    pub before: Option<u32>,
+    pub after: Option<u32>,
+}
+
 /// Here and below None before is something new, and None afterwards something deleted.
 #[derive(uniffi::Record)]
 pub struct PlanWeekChange {
     pub monday: Date,
     pub before: Option<PlanWeekSums>,
     pub after: Option<PlanWeekSums>,
-    /// Whether the hours say what happens to it.
-    pub has_hours: bool,
+    /// What says what happens to it: another goal for its hours, else what it has on foot. None if
+    /// neither does.
+    pub size: Option<PlanSizeChange>,
+    /// What it has on foot. None if some of it is not known.
+    pub sums: Option<PlanSizeChange>,
     /// Why it does not get as few hours as chosen. Empty if it does, or does not get fewer.
     pub floors: Vec<PlanFloor>,
 }
@@ -196,11 +226,11 @@ pub struct PlanWeekSums {
     /// Its goals and marks. Another typical week than the usual one has its name here, not its id.
     pub draft: PlanWeekDraft,
     /// What its workouts add up to on foot.
+    pub on_foot: Option<PlanOnFoot>,
+    /// Of those with a time.
     pub minutes: u32,
     /// How much of `minutes` is done.
     pub done: u32,
-    /// Whether a race still to come has no time, which `minutes` then lacks.
-    pub lacks_race: bool,
     pub climb: u32,
     /// Its longest day in metres.
     pub longest: u32,
@@ -341,11 +371,16 @@ impl From<training::Preview> for PlanPreview {
         let pictured = workouts.iter().map(|workout| preview.is_pictured(workout));
         let pictured: Vec<_> = pictured.collect();
         let added_until = preview.added_until();
-        let has_hours: Vec<_> = preview.weeks.iter().map(|w| preview.has_hours(w)).collect();
+        let sizes: Vec<_> = preview
+            .weeks
+            .iter()
+            .map(|w| preview.size_change(w))
+            .collect();
         let pictures = preview.pictures.into_iter().map(Into::into);
-        let weeks = preview.weeks.into_iter().zip(has_hours);
-        let weeks = weeks.map(|(week, has_hours)| PlanWeekChange {
-            has_hours,
+        let weeks = preview.weeks.into_iter().zip(sizes);
+        let weeks = weeks.map(|(week, size)| PlanWeekChange {
+            size: size.map(Into::into),
+            sums: week.sums().map(Into::into),
             floors: week.floors().iter().copied().map(Into::into).collect(),
             monday: week.monday,
             before: week.before.map(Into::into),
@@ -387,6 +422,26 @@ impl From<training::Preview> for PlanPreview {
     }
 }
 
+impl From<training::OnFoot> for PlanOnFoot {
+    fn from(on_foot: training::OnFoot) -> Self {
+        Self {
+            number: on_foot.number.into(),
+            amount: on_foot.amount,
+            is_least: on_foot.is_least,
+        }
+    }
+}
+
+impl From<training::SizeChange> for PlanSizeChange {
+    fn from(change: training::SizeChange) -> Self {
+        Self {
+            number: change.number.into(),
+            before: change.before,
+            after: change.after,
+        }
+    }
+}
+
 impl From<training::Floor> for PlanFloor {
     fn from(floor: training::Floor) -> Self {
         match floor {
@@ -404,10 +459,10 @@ impl From<training::Floor> for PlanFloor {
 impl From<training::WeekSums> for PlanWeekSums {
     fn from(week: training::WeekSums) -> Self {
         Self {
+            on_foot: week.on_foot().map(Into::into),
             draft: week.draft.into(),
             minutes: week.minutes,
             done: week.done,
-            lacks_race: week.lacks_race,
             climb: week.climb,
             longest: week.longest,
             hints: week.hints.into_iter().map(Into::into).collect(),

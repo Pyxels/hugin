@@ -108,8 +108,10 @@ pub struct Bar {
     pub planned_share: f64,
     /// Where the line is. None without a goal, and at the end.
     pub goal_share: Option<f64>,
-    /// Whether something in it has no value, so that it is at least this.
+    /// Whether something in it has no value, so that `all` is at least this.
     pub lacks_some: bool,
+    /// The same for `done`.
+    pub lacks_done: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -150,6 +152,11 @@ pub enum StatusKind {
     /// without that.
     Missed,
     Short,
+    /// It is below its goal, but not every run or hike has a time.
+    HoursUnknown {
+        /// Whether some have one.
+        has_some: bool,
+    },
     /// On track in a week that is marked as easy, with its goal and nothing moved.
     EasyWeek(u32),
     /// On track with just as much planned as the goal.
@@ -488,15 +495,21 @@ impl Known {
             .filter(|(_, o)| *o == Some(Outcome::NotDone));
         let missed = || missed.clone().map(|(workout, _)| workout);
         // Nobody could do what was on time off, or before the week was filled.
+        let missed_off = missed().filter(|w| w.draft.kind.is_on_foot() && is_off(w.draft.day));
+        let missed_off: Vec<_> = missed_off.map(|w| w.draft.minutes).collect();
+        let lacks_some = minutes.lacks_some() || is_this_week && missed_off.contains(&None);
         let excused = if is_this_week {
-            let missed = missed().filter(|w| w.draft.kind.is_on_foot() && is_off(w.draft.day));
-            let missed: u32 = missed.filter_map(|w| w.draft.minutes).sum();
+            let missed: u32 = missed_off.into_iter().flatten().sum();
             missed + minutes_gone(store.conn(), &self.plan, self.today)?
         } else {
             0
         };
         let is_near = |goal: u32| f64::from(all + excused) >= f64::from(goal) * (1.0 - TOLERANCE);
+        let unknown = StatusKind::HoursUnknown { has_some: all > 0 };
         if monday < monday_of(self.today) {
+            if minutes.lacks_done && goal.is_some_and(|goal| all < goal) {
+                return status(unknown, None);
+            }
             let Some((goal, done)) = goal.zip(minutes.done) else {
                 return Ok(None);
             };
@@ -541,20 +554,22 @@ impl Known {
             };
             return status(StatusKind::NothingPlanned, action);
         }
-        // One without a time may be long enough.
-        if is_near(goal) || minutes.lacks_some {
+        if is_near(goal) {
             let is_easy = self.plan.week(monday).is_some_and(|week| week.is_lighter);
             return status(
                 match goal {
                     _ if is_moved => StatusKind::OnTrack,
                     _ if is_easy => StatusKind::EasyWeek(goal),
-                    _ if minutes.planned == goal && !minutes.lacks_some => StatusKind::AsGoal,
+                    _ if minutes.planned == goal && !lacks_some => StatusKind::AsGoal,
                     _ => StatusKind::OnTrack,
                 },
                 undoes,
             );
         }
         match missed {
+            Some(missed) if !is_moved => status(StatusKind::Missed, mark(missed)),
+            // Those without a time may be long enough.
+            _ if lacks_some => status(unknown, undoes),
             Some(missed) => status(StatusKind::Missed, mark(missed)),
             None => status(StatusKind::Short, None),
         }
@@ -830,7 +845,8 @@ impl Bar {
             done_share: part(progress.done.unwrap_or(0)),
             planned_share: part(all - progress.done.unwrap_or(0).min(all)),
             goal_share: goal.filter(|goal| *goal < whole).map(part),
-            lacks_some: progress.lacks_some,
+            lacks_some: progress.lacks_some(),
+            lacks_done: progress.lacks_done,
         }
     }
 }
@@ -1032,6 +1048,70 @@ mod tests {
                 assert_eq!(bars.minutes.goal, goal);
             }
         }
+    }
+
+    #[test]
+    fn hours_that_lack_a_run_are_not_compared_with_the_goal() {
+        let run = |offset, minutes, distance| WorkoutDraft {
+            minutes,
+            distance,
+            ..workout(day(offset), Kind::Run)
+        };
+        let unknown = |has_some| StatusKind::HoursUnknown { has_some };
+        let by_km = |offset| run(offset, None, Some(3000));
+        let mark = |store: &Store, id: &str| {
+            let new_id = uuid::Uuid::now_v7();
+            crate::correct(store, new_id, 1, id, crate::Correction::Mark).unwrap();
+        };
+        let week_of = |minutes| WeekDraft {
+            minutes: Some(minutes),
+            ..WeekDraft::default()
+        };
+        let filled = |runs: Vec<WorkoutDraft>, goal| {
+            let store = store();
+            save_week(&store, &edit(MONDAY), MONDAY, week_of(goal)).unwrap();
+            let ids: Vec<_> = runs
+                .into_iter()
+                .map(|run| add_workout(&store, run))
+                .collect();
+            read_until(&store, MONDAY);
+            (store, ids)
+        };
+        let timed = |minutes| run(4, Some(minutes), None);
+        for (runs, expected) in [
+            (vec![by_km(3)], unknown(false)),
+            (vec![by_km(3), timed(60)], unknown(true)),
+            // It is enough without the other one.
+            (vec![by_km(3), timed(280)], StatusKind::OnTrack),
+            (vec![timed(60)], StatusKind::Short),
+        ] {
+            let (store, _) = filled(runs, 300);
+            assert_eq!(status(&store, moment(MONDAY)).0, expected);
+        }
+        // What was missed still shows.
+        let (store, _) = filled(vec![by_km(0), by_km(3)], 300);
+        read_until(&store, day(2));
+        assert_eq!(status(&store, moment(day(2))), (StatusKind::Missed, true));
+
+        // Two are marked as done, and 30 min were recorded.
+        let (store, ids) = filled(vec![by_km(1), by_km(2)], 300);
+        ids.iter().for_each(|id| mark(&store, id));
+        publish(&store, &done(1, MONDAY, "running", 30, 5000));
+        read_until(&store, day(8));
+        for today in [day(3), day(8)] {
+            let week = at(&store, MONDAY, moment(today)).week;
+            assert_eq!(week.status.unwrap().kind, unknown(true), "{today}");
+            let bars = week.bars.unwrap();
+            assert_eq!(
+                (bars.minutes.done, bars.distance.done),
+                (Some(30), Some(11_000))
+            );
+            assert!(bars.minutes.lacks_done && !bars.distance.lacks_done);
+        }
+        // Once they are enough, they are.
+        publish(&store, &done(1, MONDAY, "running", 310, 5000));
+        let past = at(&store, MONDAY, moment(day(8))).week.status.unwrap();
+        assert_eq!(past.kind, StatusKind::Good(10));
     }
 
     #[test]

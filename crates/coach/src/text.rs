@@ -4,7 +4,7 @@ use jiff::civil::{Date, DateTime};
 
 use crate::facts::{
     Activity, Adapting, Aim, Amount, AvoidGoal, AvoidWeek, CheckIn, Day, Done, Facts, Growth, Hint,
-    HoldBack, KeyDate, Kind, Level, Load, Outcome, Pain, Past, Progress, Sizes, ToAvoid,
+    HoldBack, KeyDate, Kind, Level, Load, Outcome, Pain, Past, Progress, Sizes, ToAvoid, Totals,
     TypicalWeek, TypicalWorkout, Watch, WeekFacts, WeightTrend, Workout,
 };
 
@@ -153,8 +153,13 @@ fn weeks_text(weeks: &[WeekFacts], today: Date) -> Vec<String> {
     let over = weeks.iter().filter(is_over);
     let over: Vec<_> = over.collect();
     // Of the weeks in which it is known, for the others would make the average too low.
-    let together = |name: &str, unit: fn(u32) -> String, of: fn(&Done) -> Option<u32>| {
-        let known: Vec<_> = over.iter().filter_map(|w| of(w.done.as_ref()?)).collect();
+    let together = |name: &str,
+                    unit: fn(u32) -> String,
+                    of: fn(&Done) -> Option<u32>,
+                    in_plan: fn(&Totals) -> Progress| {
+        let is_whole = |w: &&&WeekFacts| w.totals.is_none_or(|t| !in_plan(&t).lacks_done);
+        let known = over.iter().filter(is_whole);
+        let known: Vec<_> = known.filter_map(|w| of(w.done.as_ref()?)).collect();
         let count = known.len() as u32;
         let sum: u32 = known.iter().sum();
         (count > 1).then(|| {
@@ -166,9 +171,9 @@ fn weeks_text(weeks: &[WeekFacts], today: Date) -> Vec<String> {
         })
     };
     let together = [
-        together("on foot", hours, |done| done.minutes),
-        together("distance on foot", km, |done| done.distance),
-        together("climbing", metres, |done| done.climb),
+        together("on foot", hours, |done| done.minutes, |t| t.minutes),
+        together("distance on foot", km, |done| done.distance, |t| t.distance),
+        together("climbing", metres, |done| done.climb, |t| t.climb),
     ];
     let together: Vec<_> = together.into_iter().flatten().collect();
     if !together.is_empty() {
@@ -220,7 +225,7 @@ fn week_text(week: &WeekFacts, today: Date) -> Vec<String> {
         lines.push("Nothing is recorded of what was done.".to_owned());
     }
     let totals = week.totals.as_ref();
-    let has_distance = totals.is_some_and(|t| t.lacks_time && t.distance.planned > 0);
+    let has_distance = totals.is_some_and(|t| t.minutes.lacks_some() && t.distance.planned > 0);
     if let Some(totals) = totals {
         let knows = totals.is_known;
         let ahead = if knows { " still planned" } else { " planned" };
@@ -232,23 +237,17 @@ fn week_text(week: &WeekFacts, today: Date) -> Vec<String> {
         let line = |name: &str, value, unit, ahead| {
             format!("{name}: {}", progress(value, knows, unit, ahead))
         };
-        if totals.lacks_time {
-            // What has no time is not 0, so nothing says that the hours are too few.
-            let off = totals.minutes.off.filter(|off| *off > 0);
-            let minutes = Progress {
-                off,
-                ..totals.minutes
-            };
-            let some = if minutes.planned > 0 { "some of " } else { "" };
-            lines.push(format!(
-                "{}, {some}the runs and hikes{ahead} have no time",
-                line("On foot", minutes, hours, ahead)
-            ));
-        } else {
-            lines.push(line("On foot", totals.minutes, hours, ahead));
-        }
+        // What has no time is not 0, so nothing says that the hours are too few.
+        let off = totals.minutes.off;
+        let minutes = Progress {
+            off: off.filter(|off| *off > 0 || !totals.minutes.lacks_some()),
+            ..totals.minutes
+        };
+        let on_foot = line("On foot", minutes, hours, ahead);
+        lines.push(on_foot + &lacking(minutes, "time", ahead));
         if has_distance {
-            lines.push(line("Distance on foot", totals.distance, km, ahead));
+            let distance = line("Distance on foot", totals.distance, km, ahead);
+            lines.push(distance + &lacking(totals.distance, "distance", ahead));
         }
         lines.push(line("Climbing", totals.climb, metres, ahead));
         lines.push(line("Longest day", totals.longest, km, longest_ahead));
@@ -265,7 +264,9 @@ fn week_text(week: &WeekFacts, today: Date) -> Vec<String> {
     if let Some(done) = week.done {
         let mut parts = Vec::new();
         let distance = done.distance.filter(|metres| *metres > 0 && !has_distance);
-        parts.extend(distance.map(|metres| format!("distance done on foot {}", km(metres))));
+        let is_least = totals.is_some_and(|totals| totals.distance.lacks_done);
+        let least = if is_least { "at least " } else { "" };
+        parts.extend(distance.map(|m| format!("distance done on foot {least}{}", km(m))));
         let load = done.load.filter(|load| *load > 0.0);
         parts.extend(load.map(|load| format!("Garmin training load {load:.0}")));
         parts.extend(week.easy_share.map(|share| {
@@ -317,11 +318,25 @@ fn week_text(week: &WeekFacts, today: Date) -> Vec<String> {
     lines
 }
 
+/// Which runs and hikes have no `value`, after what the others have.
+fn lacking(progress: Progress, value: &str, ahead: &str) -> String {
+    let mut text = String::new();
+    if progress.lacks_planned {
+        let some = if progress.planned > 0 { "some of " } else { "" };
+        text += &format!(", {some}the runs and hikes{ahead} have no {value}");
+    }
+    if progress.lacks_done && progress.done.is_some() {
+        text += &format!(", some of what was done has no {value}");
+    }
+    text
+}
+
 /// `ahead` says what the planned value is.
 fn progress(progress: Progress, is_known: bool, unit: fn(u32) -> String, ahead: &str) -> String {
     let mut parts = Vec::new();
     if is_known {
         parts.push(match progress.done {
+            Some(done) if progress.lacks_done => format!("at least {} done", unit(done)),
             Some(done) => format!("{} done", unit(done)),
             None => "done is not known".to_owned(),
         });
@@ -331,7 +346,9 @@ fn progress(progress: Progress, is_known: bool, unit: fn(u32) -> String, ahead: 
     }
     parts.push(match progress.target {
         Some(target) => {
-            let done = progress.done.filter(|_| is_known && target > 0);
+            let done = progress
+                .done
+                .filter(|_| is_known && target > 0 && !progress.lacks_done);
             let share = done.map(|done| f64::from(done) / f64::from(target) * 100.0);
             let share = share.map_or_else(String::new, |share| format!(" ({share:.0} % done)"));
             format!("target {}{share}", unit(target))
@@ -339,10 +356,10 @@ fn progress(progress: Progress, is_known: bool, unit: fn(u32) -> String, ahead: 
         None => "no target".to_owned(),
     });
     parts.extend(progress.off.map(|off| {
-        let up_to = if off < 0 && progress.lacks_some {
-            "up to "
-        } else {
-            ""
+        let up_to = match progress.lacks_some() {
+            true if off < 0 => "up to ",
+            true => "at least ",
+            false => "",
         };
         let than = if off < 0 { "less" } else { "more" };
         format!(

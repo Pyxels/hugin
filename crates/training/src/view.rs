@@ -78,11 +78,14 @@ pub struct WeekRow {
     pub number: Number,
     /// On foot: the target, or what is planned without one. None if there is neither.
     pub planned: Option<u32>,
+    /// Whether some of it has no value, so that it is at least this.
+    pub planned_is_least: bool,
     pub has_target: bool,
     /// Of the week with the most, planned or done, for the bar. 0 if it is in the other number.
     pub share: f64,
     /// What was done on foot, None in weeks to come and if nothing is known of it.
     pub done: Option<u32>,
+    pub done_is_least: bool,
     /// On the scale of `share`. None if it is in the other number.
     pub done_share: Option<f64>,
     pub note: Option<String>,
@@ -230,6 +233,7 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
             // Of a week that is over the watch says both.
             let is_over = sunday < today && done(lead).is_some();
             let number = if is_over { lead } else { sizes.number(lead) };
+            let [planned, done] = [sizes.on_foot(number), done(number)];
             WeekRow {
                 monday,
                 sunday,
@@ -238,10 +242,12 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
                 is_lighter: week.is_lighter,
                 is_this_week: monday == monday_of(today),
                 number,
-                has_target: number == Number::WeekMinutes && week.minutes.is_some(),
-                planned: sizes.amount(number),
+                has_target: number == Number::WeekMinutes && week.minutes > Some(0),
+                planned: planned.map(|planned| planned.amount),
+                planned_is_least: planned.is_some_and(|planned| planned.is_least),
                 share: 0.0,
-                done: done(number),
+                done: done.map(|done| done.amount),
+                done_is_least: done.is_some_and(|done| done.is_least),
                 done_share: None,
                 note: week.note,
                 phase_until: None,
@@ -448,6 +454,43 @@ mod tests {
                 (by_km, Some(40_000), None, 1.0, None),
             ]
         );
+    }
+
+    #[test]
+    fn a_week_of_the_season_that_lacks_a_run_is_at_least_that() {
+        let store = store();
+        add_weeks(&store, &[MONDAY, day(7), day(14)]);
+        let run = |offset, minutes, distance| WorkoutDraft {
+            minutes,
+            distance,
+            ..workout(day(offset), Kind::Run)
+        };
+        let marked = add_workout(&store, run(0, None, Some(8000)));
+        let mark = crate::Correction::Mark;
+        crate::correct(&store, uuid::Uuid::now_v7(), 1, &marked, mark).unwrap();
+        publish(&store, &done(1, day(1), "running", 30, 5000));
+        add_workout(&store, run(8, Some(50), None));
+        add_workout(&store, run(9, None, Some(20_000)));
+        // For hours to lead.
+        add_workout(&store, run(14, Some(60), None));
+        let no_goal = WeekDraft {
+            minutes: Some(0),
+            ..WeekDraft::default()
+        };
+        save_week(&store, &edit(MONDAY), day(7), no_goal).unwrap();
+        let shown = |today| {
+            let items = overview(&store, today).unwrap().items.into_iter();
+            let weeks = items.map(|item| match item {
+                Item::Week(week) => week,
+                Item::Date(date) => panic!("{date:?}"),
+            });
+            weeks.collect::<Vec<_>>()
+        };
+        let next = &shown(MONDAY)[1];
+        assert_eq!((next.planned, next.planned_is_least), (Some(50), true));
+        assert!(!next.has_target);
+        let done = &shown(day(14))[0];
+        assert_eq!((done.done, done.done_is_least), (Some(30), true));
     }
 
     #[test]

@@ -4,6 +4,7 @@ use hugin_training as training;
 use jiff::civil::Date;
 
 use crate::plan::{PlanTypicalWeekDraft, PlanWorkoutKind};
+use crate::plan_changes::PlanOnFoot;
 
 #[derive(uniffi::Record)]
 pub struct PlanColumn {
@@ -63,10 +64,12 @@ pub fn plan_typical_columns(week: PlanTypicalWeekDraft, monday: Date) -> Vec<Pla
     columns.into_iter().map(Into::into).collect()
 }
 
-/// The time on foot of a usual week as it is being edited. Reads no data either.
+/// What a usual week has on foot as it is being edited. None if it has neither times nor distances.
+/// Reads no data either.
 #[uniffi::export]
-pub fn plan_typical_minutes(week: PlanTypicalWeekDraft) -> u32 {
-    training::TypicalWeekDraft::from(week).minutes_on_foot()
+pub fn plan_typical_on_foot(week: PlanTypicalWeekDraft) -> Option<PlanOnFoot> {
+    let week = training::TypicalWeekDraft::from(week);
+    week.on_foot().map(Into::into)
 }
 
 same_variants!(training::PartState => PlanPartState:

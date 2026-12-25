@@ -86,7 +86,11 @@ fun PlanTraining.statusLook(today: LocalDate): StatusLook? {
                 stringResource(R.string.plan_outcome_waiting),
                 readText(today),
             )
-        is PlanStatusKind.Good -> good(stringResource(R.string.plan_status_good), offText(kind.off))
+        is PlanStatusKind.Good ->
+            good(
+                stringResource(R.string.plan_status_good),
+                offText(kind.off, week.bars?.minutes?.lacksSome == true),
+            )
         is PlanStatusKind.Under ->
             quiet(
                 R.drawable.ic_arrow_down,
@@ -112,7 +116,9 @@ fun PlanTraining.statusLook(today: LocalDate): StatusLook? {
         is PlanStatusKind.AsPlanned ->
             good(
                 stringResource(R.string.plan_status_as_planned),
-                withPlanned.takeIf { week.number != null && bar?.done != null },
+                withPlanned.takeIf {
+                    bar?.done != null && (week.number == PlanNumber.WEEK_DISTANCE || bar.lacksSome)
+                },
             )
         is PlanStatusKind.Missed ->
             quiet(
@@ -122,6 +128,32 @@ fun PlanTraining.statusLook(today: LocalDate): StatusLook? {
             )
         is PlanStatusKind.Short ->
             quiet(R.drawable.ic_arrow_down, stringResource(R.string.plan_status_short), withPlanned)
+        is PlanStatusKind.HoursUnknown ->
+            quiet(
+                R.drawable.ic_note,
+                when {
+                    bar == null || bar.all == 0u -> stringResource(R.string.plan_without_times)
+                    bar.planned == 0u ->
+                        stringResource(
+                            R.string.plan_done_amount,
+                            number.valueText(bar.all, bar.lacksSome),
+                        )
+                    bar.done == null || bar.done == 0u ->
+                        stringResource(
+                            R.string.plan_planned_amount,
+                            number.valueText(bar.planned, bar.lacksSome),
+                        )
+                    else -> withPlanned
+                },
+                movedText()
+                    ?: stringResource(
+                        when {
+                            week.isHeldByRace -> R.string.plan_held_by_race
+                            kind.hasSome -> R.string.plan_status_some_unknown
+                            else -> R.string.plan_status_unknown
+                        }
+                    ),
+            )
         is PlanStatusKind.EasyWeek ->
             quiet(
                 R.drawable.ic_arrow_down,
@@ -139,29 +171,25 @@ fun PlanTraining.statusLook(today: LocalDate): StatusLook? {
                 stringResource(R.string.plan_status_as_goal, all),
             )
         is PlanStatusKind.OnTrack ->
-            // It may be, but nothing says so.
-            if (bar?.all == 0u && !week.isHeldByRace) quiet(R.drawable.ic_note, withPlanned, null)
-            else
-                good(
-                    stringResource(R.string.plan_status_on_track),
-                    movedText()
-                        ?: if (week.isHeldByRace) stringResource(R.string.plan_held_by_race)
-                        else withPlanned,
-                )
+            good(
+                stringResource(R.string.plan_status_on_track),
+                movedText()
+                    ?: if (week.isHeldByRace) stringResource(R.string.plan_held_by_race)
+                    else withPlanned,
+            )
     }
 }
 
-/** 12 min under the goal */
+/** 12 min under the goal, or at least 12 min over it */
 @Composable
-private fun offText(off: Int): String =
-    when {
-        off == 0 -> stringResource(R.string.plan_off_none)
-        else ->
-            stringResource(
-                if (off < 0) R.string.plan_off_under else R.string.plan_off_over,
-                PlanNumber.WEEK_MINUTES.valueText(abs(off).toUInt()),
-            )
-    }
+private fun offText(off: Int, isLeast: Boolean = false): String {
+    if (off == 0 && isLeast) return stringResource(R.string.plan_off_least)
+    if (off == 0) return stringResource(R.string.plan_off_none)
+    return stringResource(
+        if (off < 0) R.string.plan_off_under else R.string.plan_off_over,
+        PlanNumber.WEEK_MINUTES.valueText(abs(off).toUInt(), isLeast),
+    )
+}
 
 /** Last read at 07:12, with its day unless it was today. */
 @Composable

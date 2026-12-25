@@ -9,7 +9,7 @@ One race is one thing, one usual week fills the season, and every change is a ta
 ## Behaviour
 
 Dates
-- A race has a name, first and last day, sport, note and an optional distance, climbing and time. It is entered once and counts as the workout of its first day. Without a time the hours of the week are "up to".
+- A race has a name, first and last day, sport, note and an optional distance, climbing and time. It is entered once and counts as the workout of its first day. Without a time the hours of the week are "at least".
 - Time off has a name, days and a note, and clears everything filled in on them that is not done, today's too. A note is only shown.
 - What exists is joined once, also on import: a race date and the race workout of its first day become one race. A race workout without a date becomes a race named "Race".
 
@@ -36,7 +36,7 @@ Before and after
 - Every change is one step with one Undo, however many days it touched, until something it touched is changed again, done or over. The last 20 are kept, and the last one is offered by its name, such as "Undo: Spring Run added". The Undo of moved time stops catching up until Sunday, also after an import.
 
 Status
-- At most one per week, the first that applies, or that the workouts have no time yet: time off; pain or a red or amber signal, until "Keep"; load above 1.5; waiting for the watch, for today from 18:00 on; no workouts, or no goal, which a week that was filled without one does not need; more than a tenth short of the goal, because of what was missed or without that; on track. What fell on time off or before the week was filled is not short. A past week says whether it was within that tenth. Each has one sentence, one reason and at most one action.
+- At most one per week, the first that applies, or that the goal can't be compared while runs have no time: time off; pain or a red or amber signal, until "Keep"; load above 1.5; waiting for the watch, for today from 18:00 on; no workouts, or no goal, which a week that was filled without one does not need; more than a tenth short of the goal, because of what was missed or without that; on track. What fell on time off or before the week was filled is not short. A past week says whether it was within that tenth. Each has one sentence, one reason and at most one action.
 
 ## Acceptance
 

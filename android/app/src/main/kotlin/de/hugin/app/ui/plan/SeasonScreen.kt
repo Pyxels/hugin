@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -360,22 +361,23 @@ private fun WeekRow(
             stringResource(R.string.plan_easy_mark).takeIf { week.isLighter },
             stringResource(R.string.plan_big_mark).takeIf { week.isKey },
         )
-    val size =
-        when {
-            done != null && !week.isThisWeek -> week.number.valueText(done)
-            else -> planned?.let { week.number.valueText(it) }
-        }
+    val isOver = done != null && !week.isThisWeek
+    val shown = if (isOver) done else planned
+    val isLeast = if (isOver) week.doneIsLeast else week.plannedIsLeast
     val description =
         listOfNotNull(
                 stringResource(R.string.plan_week_spoken, weekRange(week.monday, today)),
                 done?.let {
-                    stringResource(R.string.plan_done_amount, week.number.valueText(it))
+                    stringResource(
+                        R.string.plan_done_amount,
+                        week.number.valueText(it, week.doneIsLeast),
+                    )
                 },
                 planned?.let {
                     stringResource(
                         if (week.hasTarget) R.string.plan_goal_amount
                         else R.string.plan_planned_amount,
-                        week.number.valueText(it),
+                        week.number.valueText(it, week.plannedIsLeast),
                     )
                 },
                 timeOff?.let { timeOffSpoken(it.name) },
@@ -425,19 +427,24 @@ private fun WeekRow(
             return@Row
         }
         val doneShare = week.doneShare?.takeIf { it > 0 }
-        val isOver = done != null && !week.isThisWeek
         val length = maxOf(week.share, doneShare ?: 0.0)
         val measurer = rememberTextMeasurer()
         val sizeStyle = MaterialTheme.typography.labelLarge
         val wordStyle = MaterialTheme.typography.bodySmall
         val word = words.joinToString(DOT)
-        val (sizeWidth, wordWidth) =
-            with(LocalDensity.current) {
-                measurer.measure(size.orEmpty(), sizeStyle).size.width.toDp() to
-                    measurer.measure(word, wordStyle).size.width.toDp()
-            }
+        val density = LocalDensity.current
+        val widthOf = { text: String, style: TextStyle ->
+            with(density) { measurer.measure(text, style).size.width.toDp() }
+        }
+        val long = shown?.let { week.number.valueText(it, isLeast) }.orEmpty()
+        val short = shown?.let { week.number.valueText(it) }.orEmpty()
+        val shortLeast = stringResource(R.string.plan_at_least_short, short)
+        val wordWidth = widthOf(word, wordStyle)
         BoxWithConstraints(Modifier.weight(1f).height(SeasonMark.row)) {
             val lane = maxWidth
+            val size =
+                if (isLeast && widthOf(long, sizeStyle) > lane - Space.gap) shortLeast else long
+            val sizeWidth = widthOf(size, sizeStyle)
             Lane(length, if (isOver) Palette.track else Palette.accentSoft)
             doneShare?.let { Lane(it, Palette.accent) }
             Row(
@@ -452,17 +459,19 @@ private fun WeekRow(
                 val isBehind =
                     dark < Space.gap + sizeWidth ||
                         week.isThisWeek && (doneShare ?: 0.0) < length / 2
-                val room = lane - Space.gap - sizeWidth
+                val room = (lane - Space.gap - sizeWidth).coerceAtLeast(0.dp)
                 val before = if (isBehind) dark.coerceAtMost(room) else 0.dp
                 val inside = lane * length.toFloat() - before - Space.gap
                 val isLong = length > LONG_BAR
                 val number = if (isLong) sizeWidth else maxOf(inside, sizeWidth)
+                // Where there is no room behind it either, it lies on a ground of its own.
+                val ground = if (isBehind && dark > before) Palette.surface else Color.Transparent
                 Box(Modifier.padding(start = before).widthIn(min = if (isLong) 0.dp else inside)) {
                     Text(
-                        size.orEmpty(),
+                        size,
+                        Modifier.background(ground, RoundedCornerShape(WeekMark.corner)),
                         color =
-                            if (doneShare != null && before == 0.dp) Palette.onAccent
-                            else Palette.text,
+                            if (doneShare != null && !isBehind) Palette.onAccent else Palette.text,
                         maxLines = 1,
                         softWrap = false,
                         style = sizeStyle,

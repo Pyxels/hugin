@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::edit::written;
 use crate::plan::{Kind, Source, WorkoutDraft, filled, monday_of};
 use crate::refill::{Edit, OwnChanges, refill};
-use crate::size::Sizes;
+use crate::size::{self, OnFoot, SizeChange, Sizes};
 use crate::{Number, TrainingError};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -68,10 +68,15 @@ mod weekday {
 }
 
 impl TypicalWeekDraft {
-    /// What its workouts on foot add up to.
-    pub fn minutes_on_foot(&self) -> u32 {
-        let on_foot = self.workouts.iter().filter(|w| w.kind.is_on_foot());
-        on_foot.filter_map(|workout| workout.minutes).sum()
+    /// What its workouts on foot add up to. None if they have neither times nor distances.
+    pub fn on_foot(&self) -> Option<OnFoot> {
+        let sizes = self.sizes();
+        sizes.on_foot(sizes.number(Number::WeekMinutes))
+    }
+
+    /// From this one to `after`, as long as something is left there.
+    pub fn change_to(&self, after: &Self) -> Option<SizeChange> {
+        size::change(Some(self.sizes()), Some(after.sizes())).filter(|c| c.after > Some(0))
     }
 
     pub(crate) fn sizes(&self) -> Sizes {

@@ -151,7 +151,9 @@ private fun PlanWeekChange.sums(today: LocalDate): CardRow? {
     val sums =
         line(
             stringResource(R.string.coach_card_sums, range(today)),
-            part(before, after) { PlanNumber.WEEK_MINUTES.valueText(it.minutes) },
+            sums?.let { size ->
+                part(size.before, size.after) { size.number.valueText(it) }
+            } ?: Part(null, null),
             part(before, after) { week ->
                 week.climb
                     .takeIf { it > 0u }

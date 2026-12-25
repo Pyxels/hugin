@@ -54,7 +54,7 @@ import de.hugin.bridge.PlanTypicalWeekDraft
 import de.hugin.bridge.PlanTypicalWorkout
 import de.hugin.bridge.PlanWorkoutKind
 import de.hugin.bridge.planTypicalColumns
-import de.hugin.bridge.planTypicalMinutes
+import de.hugin.bridge.planTypicalOnFoot
 import de.hugin.bridge.stepPlanNumber
 import java.io.Serializable
 import java.time.DayOfWeek
@@ -242,10 +242,10 @@ private fun Form(
                     error = null
                 }
             }
-            val minutes = planTypicalMinutes(draft)
-            if (minutes > 0u || draft.workouts.isEmpty()) {
+            val onFoot = planTypicalOnFoot(draft)
+            if (onFoot != null || draft.workouts.isEmpty()) {
                 BigNumber(
-                    PlanNumber.WEEK_MINUTES.valueText(minutes),
+                    onFoot?.text() ?: PlanNumber.WEEK_MINUTES.valueText(0u),
                     stringResource(R.string.plan_on_foot_word),
                 )
             }
@@ -436,8 +436,7 @@ fun UsualWeeksScreen(core: Core, snackbar: SnackbarHostState, actions: TrainingA
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(week.draft.name, style = MaterialTheme.typography.titleMedium)
-                            val minutes = planTypicalMinutes(week.draft)
-                            if (minutes > 0u) Caption(PlanNumber.WEEK_MINUTES.valueText(minutes))
+                            planTypicalOnFoot(week.draft)?.let { Caption(it.text()) }
                         }
                         Chevron()
                     }

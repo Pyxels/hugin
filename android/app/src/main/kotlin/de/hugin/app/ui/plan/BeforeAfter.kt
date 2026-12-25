@@ -41,15 +41,17 @@ import de.hugin.bridge.PlanFloor
 import de.hugin.bridge.PlanNumber
 import de.hugin.bridge.PlanPicture
 import de.hugin.bridge.PlanPreview
-import de.hugin.bridge.PlanWeekChange
+import de.hugin.bridge.PlanSizeChange
 import de.hugin.bridge.PlanWeekSums
-import de.hugin.bridge.planTypicalMinutes
+import de.hugin.bridge.planTypicalChange
 import de.hugin.bridge.planTypicalPicture
 import java.time.LocalDate
 
-/** The hours of a week before and after a change, or that nothing is left of them. */
+/** The hours or km of a week before and after a change, or that nothing is left of them. */
 @Composable
-fun HoursChange(before: UInt?, after: UInt?, about: String?) {
+private fun SizeChange(size: PlanSizeChange, about: String?) {
+    val before = size.before
+    val after = size.after
     StartAndEnd(
         Modifier.fillMaxWidth(),
         end = {
@@ -63,7 +65,7 @@ fun HoursChange(before: UInt?, after: UInt?, about: String?) {
             val style = MaterialTheme.typography.headlineSmall
             if (before != null && before != after) {
                 Text(
-                    PlanNumber.WEEK_MINUTES.valueText(before),
+                    size.number.valueText(before),
                     color = Palette.muted,
                     fontWeight = FontWeight.Normal,
                     style = style,
@@ -77,22 +79,14 @@ fun HoursChange(before: UInt?, after: UInt?, about: String?) {
             }
             Text(
                 if (after == null || after == 0u) stringResource(R.string.plan_free)
-                else PlanNumber.WEEK_MINUTES.valueText(after),
+                else size.number.valueText(after),
                 style = style,
             )
         }
     }
 }
 
-/** The hours that are planned on foot, where a goal says nothing about a change. */
-private fun PlanWeekChange.hours(): Pair<UInt?, UInt?> {
-    val old = before?.draft?.minutes
-    val new = after?.draft?.minutes
-    return if (old != new && old != null && new != null) old to new
-    else before?.minutes to after?.minutes
-}
-
-/** The first week that changes, before and after, with its hours over it. */
+/** The first week that changes, before and after, with its hours or km over it. */
 @Composable
 fun WeekPicture(
     preview: PlanPreview,
@@ -103,13 +97,9 @@ fun WeekPicture(
     val picture = preview.pictures.firstOrNull() ?: return
     val week = preview.weeks.find { it.monday == picture.monday }
     val range = weekRange(picture.monday, today)
-    if (week?.hasHours == true) {
-        val (before, after) = week.hours()
-        val more =
-            if (week.after?.lacksRace == true) stringResource(R.string.plan_and_race_in, range)
-            else range
-        HoursChange(before, after, about ?: more)
-    } else {
+    val size = week?.size
+    if (size != null) SizeChange(size, about ?: range)
+    else {
         Label(range)
         about?.let { About(it) }
     }
@@ -148,10 +138,9 @@ private fun PlanWeekSums.leastText(floors: List<PlanFloor>): String {
 @Composable
 private fun TypicalPicture(change: PlanTypicalChange, today: LocalDate) {
     val picture = planTypicalPicture(change.before, change.after, mondayOf(weekPage(today)))
-    val after = planTypicalMinutes(change.after)
+    val size = planTypicalChange(change.before, change.after)
     val freed = picture.freedDay?.let { stringResource(R.string.plan_day_off, it.dayOfWeek.long()) }
-    if (after > 0u) HoursChange(planTypicalMinutes(change.before), after, freed)
-    else freed?.let { About(it) }
+    if (size != null) SizeChange(size, freed) else freed?.let { About(it) }
     Days(picture, today = null, ColumnLook.Tall)
 }
 

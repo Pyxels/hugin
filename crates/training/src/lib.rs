@@ -65,6 +65,7 @@ pub use screen::{
     StatusAction, StatusKind, Training, TrainingDay, TrainingWeek, asks_today, keep_today,
     longest_on, move_days, training,
 };
+pub use size::{OnFoot, SizeChange};
 pub use typical::{TypicalWeek, TypicalWeekDraft, TypicalWorkout, can_be_long, typical_weeks};
 pub use view::{
     Item, Overview, Race, WeekPage, WeekRow, WeekState, days_ahead, has_plan, key_date, next_race,

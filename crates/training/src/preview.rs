@@ -7,6 +7,7 @@ use jiff::ToSpan;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
+use crate::Number;
 use crate::TrainingError;
 use crate::actual::{Actual, Completing, Outcome, Progress, own_without_climb};
 use crate::adapt::{Condition, adapt};
@@ -16,6 +17,7 @@ use crate::plan::{
     DateDraft, Kind, Plan, Source, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
 };
 use crate::refill::set_by_hand;
+use crate::size::{self, OnFoot, SizeChange, Sizes};
 use crate::typical::{TypicalWeek, TypicalWeekDraft, TypicalWorkout};
 use crate::undo::{Rows, Undo};
 
@@ -130,19 +132,21 @@ pub struct WeekSums {
     pub draft: WeekDraft,
     /// What is done and still planned on foot, as the week shows it.
     pub minutes: u32,
+    /// Whether something in it has no time, so that it is at least this.
+    #[serde(default)]
+    pub lacks_time: bool,
+    /// The same in metres.
+    #[serde(default)]
+    pub distance: u32,
+    #[serde(default)]
+    pub lacks_distance: bool,
     /// How much of `minutes` is done.
     #[serde(default)]
     pub done: u32,
-    /// Whether `minutes` is only that, for what is still planned on foot has no time.
-    #[serde(default)]
-    pub is_only_done: bool,
     /// On foot and touring.
     pub climb: u32,
     /// The longest day on foot in metres.
     pub longest: u32,
-    /// Whether a race still to come has no time, which `minutes` then lacks.
-    #[serde(default)]
-    pub lacks_race: bool,
     /// Why the hours do not get less.
     #[serde(default)]
     pub floors: Vec<Floor>,
@@ -166,7 +170,31 @@ pub enum Floor {
     Half,
 }
 
+impl WeekSums {
+    fn sizes(&self) -> Sizes {
+        Sizes::of_sums(
+            (self.minutes, self.lacks_time),
+            (self.distance, self.lacks_distance),
+        )
+    }
+
+    /// What is done and planned on foot. None if that has neither times nor distances.
+    pub fn on_foot(&self) -> Option<OnFoot> {
+        let sizes = self.sizes();
+        sizes.on_foot(sizes.number(Number::WeekMinutes))
+    }
+}
+
 impl WeekPreview {
+    /// What is done and planned on foot, before and after.
+    pub fn sums(&self) -> Option<SizeChange> {
+        let [before, after] = [&self.before, &self.after];
+        size::change(
+            before.as_ref().map(WeekSums::sizes),
+            after.as_ref().map(WeekSums::sizes),
+        )
+    }
+
     /// Why it does not get as few hours as chosen. None if it does, or does not get fewer.
     pub fn floors(&self) -> &[Floor] {
         let Some((before, after)) = self.before.as_ref().zip(self.after.as_ref()) else {
@@ -191,20 +219,28 @@ impl Preview {
             .map(|w| sunday_of(w.monday))
     }
 
-    /// Whether the hours say what happens to one of its weeks: it has some afterwards that are not
-    /// only what was done, or they are gone with all of its workouts.
-    pub fn has_hours(&self, week: &WeekPreview) -> bool {
-        let [before, after] = [&week.before, &week.after];
-        let minutes = |sums: &Option<WeekSums>| sums.as_ref().map_or(0, |sums| sums.minutes);
+    /// What says what happens to one of its weeks: another goal for its hours, else what it has on
+    /// foot. None if that says nothing: some of it is not known, or it has nothing while other
+    /// workouts stay.
+    pub fn size_change(&self, week: &WeekPreview) -> Option<SizeChange> {
         let goal = |sums: &Option<WeekSums>| sums.as_ref().and_then(|sums| sums.draft.minutes);
-        let has_other_goal = goal(before)
-            .zip(goal(after))
-            .is_some_and(|(old, new)| old != new);
+        let goals = [goal(&week.before), goal(&week.after)];
+        if let [Some(old), Some(new)] = goals
+            && old != new
+        {
+            let [before, after] = goals;
+            return Some(SizeChange {
+                number: Number::WeekMinutes,
+                before,
+                after,
+            });
+        }
         let mut pictures = self.pictures.iter();
         let picture = pictures.find(|picture| picture.monday == week.monday);
         let is_free = picture.is_none_or(|picture| picture.after.iter().all(is_free));
-        let is_only_done = after.as_ref().is_some_and(|sums| sums.is_only_done);
-        has_other_goal || (minutes(after) > 0 && !is_only_done) || (minutes(before) > 0 && is_free)
+        let has_some = |amount: Option<u32>| amount > Some(0);
+        let sums = week.sums();
+        sums.filter(|sums| has_some(sums.after) || (has_some(sums.before) && is_free))
     }
 
     /// Whether the first of the pictures shows all there is to see of a changed workout: it lies in
@@ -445,7 +481,7 @@ impl Known {
         );
         let open = self.shown.workouts.iter();
         let open = open.filter(|w| monday_of(w.draft.day) == monday && self.open.contains(&w.id));
-        let mut floors: Vec<_> = open.clone().filter_map(|w| self.floor(w)).collect();
+        let mut floors: Vec<_> = open.filter_map(|w| self.floor(w)).collect();
         if totals.minutes.done > Some(0) {
             floors.push(Floor::Done);
         }
@@ -456,13 +492,12 @@ impl Known {
         Some(WeekSums {
             draft,
             minutes: sum(totals.minutes),
+            lacks_time: totals.minutes.lacks_some(),
+            distance: sum(totals.distance),
+            lacks_distance: totals.distance.lacks_some(),
             done: totals.minutes.done.unwrap_or(0),
-            is_only_done: totals.lacks_time && totals.minutes.planned == 0,
             climb: sum(totals.climb),
             longest: longest.done.unwrap_or(0).max(longest.planned),
-            lacks_race: open
-                .clone()
-                .any(|w| w.race.is_some() && w.draft.minutes.is_none()),
             floors,
             hints: hints(&self.planned, monday),
         })

@@ -125,7 +125,7 @@ impl Stock {
             .iter()
             .filter(is_open)
             .filter_map(|w| minutes(&w.draft));
-        let all = done.unwrap_or(0) + ahead.sum::<u32>();
+        let all = done.map_or(0, |done| done.amount) + ahead.sum::<u32>();
         Ok(Self {
             before: None,
             open_races: actual.open_races(&shown, &completing, today),

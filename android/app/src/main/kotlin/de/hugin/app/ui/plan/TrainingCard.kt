@@ -333,8 +333,9 @@ private fun WeekLine(number: PlanNumber, bars: PlanBars) {
     val bar = bars.of(number)
     val goal = bar.goal ?: bar.all
     if (goal == 0u) return
-    val done = number.valueText(bar.done ?: 0u)
-    val text = stringResource(R.string.plan_of_this_week, done, number.valueText(goal))
+    val done = number.valueText(bar.done ?: 0u, bar.lacksDone && bar.done != null)
+    val whole = number.valueText(goal, bar.goal == null && bar.lacksSome)
+    val text = stringResource(R.string.plan_of_this_week, done, whole.inside())
     val words =
         @Composable {
             Text(

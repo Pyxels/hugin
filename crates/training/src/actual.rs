@@ -15,6 +15,7 @@ use crate::activity::{Activity, activities, whole_minutes};
 use crate::fill::{CLIMB_STEP, MINUTES_STEP};
 use crate::load::{EasyShare, easy_share, is_mostly_above_easy};
 use crate::plan::{Kind, Plan, WORKOUTS, Workout, WorkoutDraft, monday_of, sunday_of};
+use crate::size::OnFoot;
 use crate::view::share;
 use crate::{Number, TrainingError};
 
@@ -112,8 +113,6 @@ pub struct Totals {
     pub longest: Progress,
     /// All the distance on foot, without a target.
     pub distance: Progress,
-    /// Whether something planned on foot has no time. Then `minutes` is more than it says.
-    pub lacks_time: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -134,8 +133,17 @@ pub struct Progress {
     /// In a week with a typical week that is not over: how much more than the target both are
     /// together, less below 0. None if it fits. Never for the longest day.
     pub off: Option<i32>,
-    /// Whether something in it has no value, so that it may be more than it says.
-    pub lacks_some: bool,
+    /// Whether something that is planned has no value, so that it is more than it says.
+    pub lacks_planned: bool,
+    /// The same for something that is done, also if nothing of it has one.
+    pub lacks_done: bool,
+}
+
+impl Progress {
+    /// Whether all of it is at least what it says, so that nobody can say that it is too little.
+    pub fn lacks_some(&self) -> bool {
+        self.lacks_planned || self.lacks_done
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -653,18 +661,17 @@ impl Actual {
         let efforts: Vec<_> = ahead.iter().map(|w| Effort::planned(&w.draft)).collect();
         let planned = Sums::of(&efforts);
         let can_be_off = plan.typical_of(&week).is_some() && sunday_of(monday) >= today;
-        let add = |target: Option<u32>, done: Option<u32>, planned: u32, step, lacks_some| {
+        let add = |target: Option<u32>, done: Option<u32>, planned: u32, step| {
             let total = done.unwrap_or(0) + planned;
             // Less than a step is only rounding.
             let off = target.filter(|target| can_be_off && total.abs_diff(*target) >= step);
             Progress {
                 off: off.map(|target| total.cast_signed() - target.cast_signed()),
-                lacks_some: lacks_some || (is_known && done.is_none()),
+                lacks_done: is_known && done.is_none(),
                 ..progress(target, done, planned, total)
             }
         };
         let lacks_time = |w: &&Workout| w.draft.kind.is_on_foot() && w.draft.minutes.is_none();
-        let lacks_time = ahead.iter().any(lacks_time);
         let lacks_distance = |w: &&Workout| w.draft.kind.is_on_foot() && w.draft.distance.is_none();
         let lacks_climb = |w: &&Workout| w.draft.kind.climbs() && no_climb.contains(&w.id);
         let days_ahead = planned.distances.iter();
@@ -673,34 +680,41 @@ impl Actual {
         let known = |done, is_measured: bool| (is_known && is_measured).then_some(done);
         Totals {
             is_known,
-            minutes: add(
-                week.minutes,
-                known(done.minutes(), has_time),
-                planned.minutes(),
-                MINUTES_STEP,
-                lacks_time,
-            ),
-            climb: add(
-                week.climb,
-                known(done.climb(), has_climb),
-                planned.climb(),
-                CLIMB_STEP,
-                ahead.iter().any(lacks_climb),
-            ),
+            minutes: Progress {
+                lacks_planned: ahead.iter().any(lacks_time),
+                lacks_done: is_known && done.lacks_time,
+                ..add(
+                    week.minutes,
+                    known(done.minutes(), has_time),
+                    planned.minutes(),
+                    MINUTES_STEP,
+                )
+            },
+            climb: Progress {
+                lacks_planned: ahead.iter().any(lacks_climb),
+                ..add(
+                    week.climb,
+                    known(done.climb(), has_climb),
+                    planned.climb(),
+                    CLIMB_STEP,
+                )
+            },
             longest: progress(
                 week.longest,
                 known(longest_done, has_distance),
                 longest,
                 longest.max(longest_done),
             ),
-            distance: add(
-                None,
-                known(done.distance(), has_distance),
-                planned.distance(),
-                0,
-                ahead.iter().any(lacks_distance),
-            ),
-            lacks_time,
+            distance: Progress {
+                lacks_planned: ahead.iter().any(lacks_distance),
+                lacks_done: is_known && done.lacks_distance,
+                ..add(
+                    None,
+                    known(done.distance(), has_distance),
+                    planned.distance(),
+                    0,
+                )
+            },
         }
     }
 
@@ -745,18 +759,22 @@ impl Actual {
         workouts: &[Workout],
         completing: &Completing<'_>,
         today: Date,
-    ) -> Option<u32> {
+    ) -> Option<OnFoot> {
         if monday > today {
             return None;
         }
         let efforts = self.efforts(monday, workouts, completing, today);
         let done = Sums::of(&efforts);
         let [has_time, _, has_distance] = done.is_measured;
-        let (is_measured, done) = match number {
-            Number::WeekDistance => (has_distance, done.distance()),
-            _ => (has_time, done.minutes()),
+        let (is_measured, amount, is_least) = match number {
+            Number::WeekDistance => (has_distance, done.distance(), done.lacks_distance),
+            _ => (has_time, done.minutes(), done.lacks_time),
         };
-        (self.is_known(monday, &efforts, today) && is_measured).then_some(done)
+        (self.is_known(monday, &efforts, today) && is_measured).then_some(OnFoot {
+            number,
+            amount,
+            is_least,
+        })
     }
 }
 
@@ -787,7 +805,8 @@ fn progress(target: Option<u32>, done: Option<u32>, planned: u32, total: u32) ->
             .zip(done_share)
             .map(|(all, done)| all - done),
         off: None,
-        lacks_some: false,
+        lacks_planned: false,
+        lacks_done: false,
     }
 }
 
@@ -845,6 +864,9 @@ struct Sums {
     distances: BTreeMap<Date, f64>,
     /// For the time, the climbing and the distance: false if all that could have it lack it.
     is_measured: [bool; 3],
+    /// Whether some on foot lack it.
+    lacks_time: bool,
+    lacks_distance: bool,
 }
 
 impl Sums {
@@ -864,6 +886,8 @@ impl Sums {
             seconds: on_foot().filter_map(|e| e.seconds).sum(),
             climb: climbing().filter_map(|e| e.climb).sum(),
             distances,
+            lacks_time: on_foot().any(|e| e.seconds.is_none()),
+            lacks_distance: on_foot().any(|e| e.metres.is_none()),
             is_measured: [
                 has_any(on_foot().map(|e| e.seconds).collect()),
                 has_any(climbing().map(|e| e.climb).collect()),
@@ -1514,7 +1538,7 @@ mod tests {
         save_week(&store, &edit(day(-1)), MONDAY, build(260)).unwrap();
         let lacks = |today| {
             let totals = week_actual(&store, MONDAY, today).unwrap().totals.unwrap();
-            [totals.minutes, totals.climb].map(|progress| progress.lacks_some)
+            [totals.minutes, totals.climb].map(|progress| progress.lacks_some())
         };
         assert_eq!(lacks(MONDAY), [false, false]);
         add_workout(&store, planned(1, Kind::Run, 30));

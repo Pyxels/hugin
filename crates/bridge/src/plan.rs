@@ -103,12 +103,15 @@ pub struct PlanWeekRow {
     pub number: PlanNumber,
     /// On foot: the target, or what is planned without one. None if there is neither.
     pub planned: Option<u32>,
+    /// Whether some of it has no value, so that it is at least this.
+    pub planned_is_least: bool,
     /// Whether `planned` is a target.
     pub has_target: bool,
     /// The length of the bar, 0 to 1. 0 if most weeks are in the other number.
     pub share: f64,
     /// What was done on foot, None in weeks to come and if nothing is known of it.
     pub done: Option<u32>,
+    pub done_is_least: bool,
     /// The length of its bar, on the same scale.
     pub done_share: Option<f64>,
     pub note: Option<String>,
@@ -509,9 +512,11 @@ impl From<training::WeekRow> for PlanWeekRow {
             is_this_week: week.is_this_week,
             number: week.number.into(),
             planned: week.planned,
+            planned_is_least: week.planned_is_least,
             has_target: week.has_target,
             share: week.share,
             done: week.done,
+            done_is_least: week.done_is_least,
             done_share: week.done_share,
             note: week.note,
             phase_until: week.phase_until,

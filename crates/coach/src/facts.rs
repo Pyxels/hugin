@@ -74,8 +74,6 @@ pub struct Totals {
     pub climb: Progress,
     pub longest: Progress,
     pub distance: Progress,
-    /// Whether something planned on foot has no time.
-    pub lacks_time: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -86,8 +84,16 @@ pub struct Progress {
     /// How much more than the target both are together, less below 0. None if it fits, is over or
     /// was never to fit.
     pub off: Option<i32>,
-    /// Whether something in it has no value, so that it may be more than it says.
-    pub lacks_some: bool,
+    /// Whether something that is planned has no value, so that it is more than it says.
+    pub lacks_planned: bool,
+    /// The same for something that is done, also if nothing of it has one.
+    pub lacks_done: bool,
+}
+
+impl Progress {
+    pub(crate) fn lacks_some(&self) -> bool {
+        self.lacks_planned || self.lacks_done
+    }
 }
 
 /// In whole percent of the time on foot.

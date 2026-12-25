@@ -580,19 +580,12 @@ private fun RaceInSeason(core: Core, day: LocalDate, preview: PlanPreview?, toda
         StartAndEnd(
             Modifier.fillMaxWidth(),
             end = {
-                // A race without its time adds nothing to say.
-                sums
-                    ?.takeIf { it.minutes > 0u }
-                    ?.let {
-                        Caption(
-                            stringResource(
-                                if (it.lacksRace) R.string.plan_and_race
-                                else R.string.plan_with_race,
-                                PlanNumber.WEEK_MINUTES.valueText(it.minutes),
-                            ),
-                            Modifier.padding(start = Space.gap),
-                        )
-                    }
+                sums?.onFoot?.let {
+                    Caption(
+                        stringResource(R.string.plan_with_race, it.text()),
+                        Modifier.padding(start = Space.gap),
+                    )
+                }
             },
         ) {
             Text(
