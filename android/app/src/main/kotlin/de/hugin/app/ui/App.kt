@@ -14,8 +14,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -215,10 +217,13 @@ data class HabitOnDay(val id: String, val day: LocalDate) : Serializable
 private data class EntryOnDay(val id: String, val day: LocalDate) : Serializable
 
 /**
- * A screen at its [depth] in the stack. The [key] keeps its state, and is a new one each time the
- * screen is opened anew: the one before may still be on its way out.
+ * A screen in the stack. The [key] keeps its state, and is a new one each time the screen is opened
+ * anew: the one before may still be below it or on its way out. A tab keeps its own.
  */
-private data class ShownScreen(val screen: Screen, val key: String, val depth: Int)
+private data class OpenScreen(val screen: Screen, val key: Int) : Serializable
+
+/** A screen at its [depth] in the stack. */
+private data class ShownScreen(val screen: Screen, val key: Int, val depth: Int)
 
 /** The check-in in the sheet. Add food can cover it: it comes back with the screen it is [over]. */
 private data class OpenCheckIn(val checkIn: CheckInOnDay, val over: Screen) : Serializable
@@ -321,7 +326,8 @@ private fun Screens(
     // The pages of Health wait until it is known whether there is a key.
     val moment = garminState?.let { HealthMoment(today, now, it.expiresOn != null) }
 
-    var stack by rememberSaveable { mutableStateOf<List<Screen>>(listOf(Screen.Today)) }
+    var openScreens by rememberSaveable { mutableStateOf(listOf(OpenScreen(Screen.Today, 0))) }
+    val stack by remember { derivedStateOf { openScreens.map { it.screen } } }
     var adding by rememberSaveable { mutableStateOf(false) }
     // What was picked in Add food or on its plate, for both. Kept until Add food opens anew.
     var mealPick by rememberSaveable { mutableStateOf<MealPick?>(null) }
@@ -357,21 +363,27 @@ private fun Screens(
     }
     // Keeps the scroll position and choices of the screens under the current one, and of the tabs.
     val states = rememberSaveableStateHolder()
-    val timesLeft = rememberSaveable { HashMap<String, Int>() }
-    fun shownAt(depth: Int): ShownScreen {
-        val screen = stack[depth]
-        return ShownScreen(screen, "$screen ${timesLeft[screen.toString()] ?: 0}", depth)
-    }
-    /** Lets a [screen] start anew the next time. */
-    fun forget(screen: Screen) {
-        val name = screen.toString()
-        val times = timesLeft[name] ?: 0
-        states.removeState("$name $times")
-        timesLeft[name] = times + 1
+    var lastKey by rememberSaveable { mutableIntStateOf(0) }
+    val tabKeys = rememberSaveable { hashMapOf<Screen, Int>(Screen.Today to 0) }
+    fun shownAt(depth: Int) = openScreens[depth].let { ShownScreen(it.screen, it.key, depth) }
+
+    /** Those of [next] that stay keep their key, in the order of the stack. */
+    fun keyed(next: List<Screen>): List<OpenScreen> {
+        var rest = openScreens
+        return next.map { screen ->
+            if (screen.isTab())
+                return@map OpenScreen(screen, tabKeys.getOrPut(screen) { ++lastKey })
+            val at = rest.indexOfFirst { it.screen == screen }
+            if (at < 0) return@map OpenScreen(screen, ++lastKey)
+            rest[at].also { rest = rest.drop(at + 1) }
+        }
     }
 
     fun show(next: List<Screen>) {
-        (stack - next.toSet()).filterNot { it.isTab() }.forEach(::forget)
+        val opened = keyed(next)
+        (openScreens - opened.toSet())
+            .filterNot { it.screen.isTab() }
+            .forEach { states.removeState(it.key) }
         // What was logged or saved is only news on the screen it was done from or led to.
         if (stack.last() != next.last()) {
             foodLogger.clear()
@@ -382,7 +394,7 @@ private fun Screens(
         if (checkIn?.over !in next) checkIn = null
         val addFood = next.lastOrNull { it is Screen.AddFood }
         if (addFood != null && addFood != stack.lastOrNull { it is Screen.AddFood }) mealPick = null
-        stack = next
+        openScreens = opened
     }
     fun open(screen: Screen) {
         if (stack.last() != screen) show(stack + screen)
@@ -396,6 +408,11 @@ private fun Screens(
                 Tab.Health -> listOf(Screen.Today, Screen.Health)
             }
         )
+    /** The cards that lead there are about today, whatever day the tab showed before. */
+    fun openFoodToday() {
+        tabKeys.remove(Screen.Food)?.let(states::removeState)
+        openTab(Tab.Food)
+    }
     val goBack = { if (stack.size > 1) show(stack.dropLast(1)) }
     // The plate is logged from Add food on, which closes with all that is over it.
     val logged = foodLogger.message as? LogMessage.Logged
@@ -465,9 +482,9 @@ private fun Screens(
     // The second of two taps on "Log" must not reach what is revealed.
     Box(Modifier.ignoringTaps(isLogSettling)) {
         MovingScreens(
-            remember(stack) { shownAt(top) },
+            remember(openScreens) { shownAt(top) },
             previous =
-                remember(stack) { if (top > 0) shownAt(top - 1) else null }
+                remember(openScreens) { if (top > 0) shownAt(top - 1) else null }
                     .takeIf { foodSheet == null },
             onBack = goBack,
             id = { it.key },
@@ -477,7 +494,7 @@ private fun Screens(
             },
         ) { (screen, key) ->
             // What a screen still writes when it is left must not lead anywhere.
-            val isOpen = { stack.last() == screen }
+            val isOpen = { openScreens.last().key == key }
             val back = { if (isOpen()) goBack() }
             states.SaveableStateProvider(key) {
                 when (screen) {
@@ -488,11 +505,7 @@ private fun Screens(
                             timer = timer,
                             now = now,
                             bottomBar = { bottomBar(Tab.Today) },
-                            onOpenFood = {
-                                // The card is about today, whatever day the tab showed before.
-                                forget(Screen.Food)
-                                openTab(Tab.Food)
-                            },
+                            onOpenFood = ::openFoodToday,
                             onOpenPlate = ::openPlate,
                             onOpenTraining = { open(Screen.Training(setsUp = it)) },
                             onOpenHealth = { openTab(Tab.Health) },
@@ -735,10 +748,7 @@ private fun Screens(
                             onBack = back,
                             onImport = openData,
                             onOpenCoach = { open(Screen.Coach(week = it)) },
-                            onOpenFood = {
-                                forget(Screen.Food)
-                                openTab(Tab.Food)
-                            },
+                            onOpenFood = ::openFoodToday,
                         )
                     is Screen.Coach ->
                         CoachScreen(
