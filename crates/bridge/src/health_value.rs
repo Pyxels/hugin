@@ -25,6 +25,8 @@ pub struct HealthValuePage {
     pub chart: HealthChart,
     /// None without any value.
     pub scale: Option<HealthScale>,
+    /// From the lowest to the highest value shown.
+    pub reach: Option<HealthScale>,
     /// Of the days shown, over a year of the last four weeks.
     pub average: Option<f64>,
     /// Over a year: of the same four weeks a year ago.
@@ -125,6 +127,7 @@ impl From<health::ValuePage> for HealthValuePage {
             latest: page.latest.map(Into::into),
             chart: page.chart.into(),
             scale: page.scale.map(Into::into),
+            reach: page.reach.map(Into::into),
             average: page.average,
             year_ago: page.year_ago,
             change: page.change,

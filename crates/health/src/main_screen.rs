@@ -50,7 +50,7 @@ pub enum Values {
     Learning {
         nights: u32,
         of: u32,
-        rows: Vec<Row>,
+        rows: Vec<Dots>,
     },
     /// The watch was not worn, so the four are empty.
     NotWorn {
@@ -65,6 +65,13 @@ pub enum Values {
         /// Where the first of three rows and more began, if that is one of their days.
         began: Option<Date>,
     },
+}
+
+/// A value with where those of the last 14 days lie between their ends, from 0 to 1.
+#[derive(Debug, PartialEq)]
+pub struct Dots {
+    pub judged: Judged,
+    pub dots: Vec<f64>,
 }
 
 /// How the last morning with a night was.
@@ -109,7 +116,7 @@ pub fn main_screen(history: &History) -> Option<Main> {
             nights: known.nights,
             of: LEARNING_NIGHTS,
             rows: ALWAYS
-                .map(|measure| history.row(measure, day).without_range())
+                .map(|measure| history.row(measure, day).into_dots())
                 .into(),
         }
     } else if missing == Some(Gap::NotWorn) {
@@ -178,16 +185,23 @@ impl History {
 }
 
 impl Row {
-    fn without_range(mut self) -> Self {
-        self.judged.normal = None;
-        self.judged.gauge = None;
-        self.judged.streak = None;
-        for point in &mut self.points {
-            point.normal = None;
-            point.outside = None;
+    fn into_dots(self) -> Dots {
+        let values = || self.points.iter().filter_map(|point| point.value);
+        let share = |scale: Scale, value| match scale.high - scale.low {
+            0.0 => 0.5,
+            _ => scale.share(value),
+        };
+        Dots {
+            dots: Scale::of(values())
+                .map(|scale| values().map(|value| share(scale, value)).collect())
+                .unwrap_or_default(),
+            judged: Judged {
+                normal: None,
+                gauge: None,
+                streak: None,
+                ..self.judged
+            },
         }
-        self.scale = Scale::of_points(&self.points);
-        self
     }
 }
 
@@ -360,16 +374,20 @@ mod tests {
 
     #[test]
     fn the_first_14_nights_have_no_ranges() {
-        let mut history = normal(|day, _| day.readings[1] = hrv(44.0));
+        let mut history = normal(|day, days_ago| {
+            day.readings[1] = hrv([44.0, 52.0, 60.0][days_ago.min(2) as usize]);
+        });
         for (nights, is_learning) in [(1, true), (14, true), (15, false)] {
             history.known.nights = nights;
             let main = main_screen(&history).unwrap();
             match main.values {
                 Values::Learning { rows, .. } => {
                     assert!(is_learning);
-                    let mut points = rows.iter().flat_map(|row| &row.points);
-                    assert!(points.all(|p| p.normal.is_none() && p.outside.is_none()));
+                    assert!(rows.iter().all(|row| row.judged.normal.is_none()));
                     assert_eq!(rows[1].judged.value, Some(44.0));
+                    // All alike, and falling to the lowest.
+                    assert!(rows[0].dots.iter().all(|dot| *dot == 0.5));
+                    assert_eq!(rows[1].dots[11..], [1.0, 0.5, 0.0]);
                 }
                 _ => assert!(!is_learning),
             }

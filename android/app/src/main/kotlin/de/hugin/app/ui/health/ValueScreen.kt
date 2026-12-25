@@ -72,6 +72,7 @@ import de.hugin.bridge.HealthEffort
 import de.hugin.bridge.HealthGap
 import de.hugin.bridge.HealthMeasure
 import de.hugin.bridge.HealthMoment
+import de.hugin.bridge.HealthScale
 import de.hugin.bridge.HealthSide
 import de.hugin.bridge.HealthSpan
 import de.hugin.bridge.HealthTimeOutside
@@ -180,25 +181,26 @@ private fun ChartCard(
     val isYear = page.chart is HealthChart.Weeks
     // The nights of sleep hang from what they needed.
     val isSleep = measure == HealthMeasure.SLEEP
-    var chosen by rememberSaveable { mutableStateOf<Int?>(null) }
+    var chosen by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     val withValue = points.indices.filter { points[it].band.value != null }
-    val point = chosen?.let { points.getOrNull(it) }
+    val chosenAt = withValue.find { points[it].first == chosen }
+    val point = chosenAt?.let { points[it] }
     val end = if (isSleep) 0.dp else scaleWidth()
     HuginCard {
         Head(measure, page, isYear, today)
-        val description = chartText(measure, span, points)
+        val description = chartText(measure, span, page.reach)
         if (isSleep) Caption(stringResource(R.string.health_more_than_needed))
         val picking =
             Modifier.picksPoint(
                 description,
                 withValue,
-                chosen,
+                chosenAt,
                 x = { size, index -> columnX(size.width.toFloat(), index, points.size, end) },
             ) {
-                chosen = it
+                chosen = points[it].first
             }
         if (isSleep) {
-            NeedBars(points.map { it.need }, ChartMark.plot, picking, chosen)
+            NeedBars(points.map { it.need }, ChartMark.plot, picking, chosenAt)
             Caption(stringResource(R.string.health_less_than_needed))
         } else if (scale != null) {
             BandChart(
@@ -214,7 +216,7 @@ private fun ChartCard(
                     },
                 end = measure.ends(),
                 before = (page.chart as? HealthChart.Weeks)?.yearBefore.orEmpty(),
-                chosen = chosen,
+                chosen = chosenAt,
             )
         }
         ChartAxis(points.size, points.marks(span, today), end = end)
@@ -243,6 +245,8 @@ private fun Head(
         when {
             isYear && average != null ->
                 measure.text(average) to stringResource(R.string.health_average_of_weeks)
+            needed != null && needed.minutes == 0L ->
+                stringResource(R.string.health_enough) to needed.nightsText()
             needed != null -> {
                 val nights = needed.nights.toInt()
                 duration(abs(needed.minutes).toUInt()) to
@@ -297,21 +301,20 @@ private fun Head(
 private fun chartText(
     measure: HealthMeasure,
     span: HealthSpan,
-    points: List<ChartPoint>,
+    reach: HealthScale?,
 ): String {
-    val values = points.mapNotNull { it.band.value }
     val name =
         stringResource(
             R.string.health_over,
             stringResource(measure.label),
             stringResource(span.label).inside(),
         )
-    if (values.isEmpty()) return name
+    if (reach == null) return name
     return stringResource(
         R.string.health_chart,
         name,
-        measure.text(values.min()),
-        measure.text(values.max()),
+        measure.text(reach.low),
+        measure.text(reach.high),
     )
 }
 

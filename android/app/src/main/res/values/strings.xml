@@ -844,6 +844,7 @@
     <!-- A time: 1 h 05 short -->
     <string name="health_more_amount">%1$s more than needed</string>
     <string name="health_short_amount">%1$s short</string>
+    <string name="health_enough">Slept enough</string>
     <string name="health_more_than_needed">more than needed</string>
     <string name="health_less_than_needed">less than needed</string>
     <string name="health_short">short</string>

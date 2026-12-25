@@ -53,7 +53,7 @@ pub enum HealthValues {
     Learning {
         nights: u32,
         of: u32,
-        rows: Vec<HealthRow>,
+        rows: Vec<HealthDots>,
     },
     /// Four without a value.
     NotWorn {
@@ -68,6 +68,13 @@ pub enum HealthValues {
         /// The day of the dotted line, one of those of the rows.
         began: Option<Date>,
     },
+}
+
+/// A value with where those of the last 14 days lie, from 0 to 1.
+#[derive(uniffi::Record)]
+pub struct HealthDots {
+    pub judged: HealthJudged,
+    pub dots: Vec<f64>,
 }
 
 /// A value with its last 14 days.
@@ -158,7 +165,13 @@ impl From<health::Values> for HealthValues {
             health::Values::Learning { nights, of, rows } => Self::Learning {
                 nights,
                 of,
-                rows: drawn(rows),
+                rows: rows
+                    .into_iter()
+                    .map(|row| HealthDots {
+                        judged: row.judged.into(),
+                        dots: row.dots,
+                    })
+                    .collect(),
             },
             health::Values::NotWorn { rows, before } => Self::NotWorn {
                 rows: judged(rows),

@@ -152,13 +152,15 @@ fun HealthOutside.text(): String =
         stringResource(measure.label),
     )
 
-/** 1 h 45 short, or how much more it was than needed */
+/** 1 h 45 short, how much more it was than needed, or that it was enough */
 @Composable
-fun shortText(minutes: Long): String =
-    stringResource(
+fun shortText(minutes: Long): String {
+    if (minutes == 0L) return stringResource(R.string.health_enough)
+    return stringResource(
         if (minutes < 0) R.string.health_more_amount else R.string.health_short_amount,
         duration(abs(minutes).toUInt()),
     )
+}
 
 /** Load too fast */
 @get:StringRes

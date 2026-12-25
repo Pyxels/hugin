@@ -49,6 +49,8 @@ pub struct ValuePage {
     pub chart: Chart,
     /// Of the values and the ranges, also of the year before.
     pub scale: Option<Scale>,
+    /// From the lowest to the highest value shown.
+    pub reach: Option<Scale>,
     /// Of the days shown, over a year of the last four weeks.
     pub average: Option<f64>,
     /// Over a year: the average of the same four weeks a year ago.
@@ -127,6 +129,7 @@ pub fn value(history: &History, measure: Measure, span: Span) -> ValuePage {
     ValuePage {
         latest: latest.map(|day| history.judged(measure, day)),
         scale: chart.scale(),
+        reach: Scale::of(chart.values()),
         chart,
         change: average
             .zip(year_ago)
@@ -255,6 +258,13 @@ impl History {
 }
 
 impl Chart {
+    fn values(&self) -> Vec<f64> {
+        match self {
+            Self::Days(points) => points.iter().filter_map(|point| point.value).collect(),
+            Self::Weeks { weeks, .. } => weeks.iter().filter_map(|week| week.value).collect(),
+        }
+    }
+
     fn scale(&self) -> Option<Scale> {
         match self {
             Self::Days(points) => Scale::of_points(points),
@@ -341,6 +351,9 @@ mod tests {
         assert_eq!(numbers, (Some(58.0), Some(50.0), Some(8.0)));
         let scale = page.scale.unwrap();
         assert_eq!((scale.low, scale.high), (40.0, 90.0));
+        // Without the ranges and the year before.
+        let reach = page.reach.unwrap();
+        assert_eq!((reach.low, reach.high), (55.0, 60.5));
     }
 
     #[test]

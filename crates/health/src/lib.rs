@@ -18,7 +18,7 @@ pub use after::After;
 pub use chart::{Gauge, Scale};
 pub use history::{Day, Gap, History, Judged, Known, Point, Streak};
 pub use main_screen::{
-    Before, Main, Row, Values, body_battery_shows, main_needs_from, main_screen,
+    Before, Dots, Main, Row, Values, body_battery_shows, main_needs_from, main_screen,
 };
 pub use needed::{NeedBar, Short, SleepNeeded};
 pub use night::{BedBar, BedTimes, Middle, Night, NightBar, NightPage, Stage, StageRow, night};

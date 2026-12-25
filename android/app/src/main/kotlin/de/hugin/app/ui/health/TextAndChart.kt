@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,14 +84,17 @@ fun SleepNeededRow(needed: HealthSleepNeeded, onClick: () -> Unit) {
         stringResource(
             if (needed.minutes < 0) R.string.health_more_than_needed else R.string.health_short
         )
+    val isEnough = needed.minutes == 0L
+    val enough = stringResource(R.string.health_enough)
     val nights = needed.nightsText()
     val name = stringResource(R.string.sleep_needed)
     TextAndChart(
-        listOf(name, "$amount $word", nights).joinToString(),
+        listOf(name, if (isEnough) enough else "$amount $word", nights).joinToString(),
         onClick,
         text = {
             CardLabel(R.drawable.ic_moon, name)
-            BigNumber(amount, word)
+            if (isEnough) Text(enough, style = MaterialTheme.typography.titleLarge)
+            else BigNumber(amount, word)
             Caption(nights)
         },
     ) {
@@ -105,7 +110,7 @@ fun SleepNeededRow(needed: HealthSleepNeeded, onClick: () -> Unit) {
 
 /** Last 7 nights, or how many of them there are, with the nap */
 @Composable
-private fun HealthSleepNeeded.nightsText(): String {
+fun HealthSleepNeeded.nightsText(): String {
     val count = nights.toInt()
     val text =
         when {

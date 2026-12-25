@@ -122,6 +122,9 @@ fun CheckInSheet(
             ?.value
     val sheet = loaded?.sheet
     val question = loaded?.question
+    // Whether there was one to delete when the sheet opened. A face on the card begins it.
+    var wasThere by rememberSaveable { mutableStateOf(if (rating == null) null else false) }
+    if (wasThere == null) wasThere = sheet?.let { it.checkIn != null }
     val snackbar = remember { SnackbarHostState() }
     val changes = rememberPlanChanges(core, snackbar)
     val state = rememberHuginSheetState()
@@ -289,7 +292,10 @@ fun CheckInSheet(
                                 sheet.checkIn?.rating?.toInt(),
                                 onRate = { onAnswer(CheckInAnswer.Rating(it.toUByte())) },
                                 onNext = onSkip,
-                                onDelete = { isDeleting = true }.takeIf { sheet.checkIn != null },
+                                onDelete =
+                                    { isDeleting = true }.takeIf {
+                                        wasThere == true && sheet.checkIn != null
+                                    },
                             ) {
                                 if (part == CheckInPart.MORNING) {
                                     HurtButton(hurts) {

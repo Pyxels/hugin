@@ -109,6 +109,7 @@ fun DayScreen(
     val shown = dayOf(pager.currentPage)
     val first = core.query(shown, moment) { it.healthDay(shown, moment) }
     val scope = rememberCoroutineScope()
+    val scroll = rememberScrollState()
     fun turnTo(target: LocalDate) {
         val page = dayPage(target).coerceIn(0, last)
         scope.launch { pager.animateScrollToPage(page, animationSpec = Motion.change()) }
@@ -118,7 +119,7 @@ fun DayScreen(
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(vertical = Space.screen),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
@@ -147,7 +148,12 @@ fun DayScreen(
                     if (story == null) return@Column
                     Story(story, onOpenNight, onOpenActivity, onOpenCheckIn)
                     story.after?.let { after ->
-                        HuginCard(onClick = { turnTo(after.day) }) {
+                        val onTurn = {
+                            turnTo(after.day)
+                            scope.launch { scroll.animateScrollTo(0, Motion.change()) }
+                            Unit
+                        }
+                        HuginCard(onClick = onTurn) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(

@@ -244,22 +244,9 @@ private fun Learning(
     )
     About(stringResource(R.string.health_learning_about))
     Tiles(values.rows.map { it.judged }, today, onOpen) { judged ->
-        val row = values.rows.first { it.judged == judged }
-        val scale = row.scale
-        DotStrip(
-            if (scale == null) emptyList()
-            else
-                row.points
-                    .mapNotNull { it.value }
-                    .map {
-                        val span = scale.high - scale.low
-                        if (span > 0) (it - scale.low) / span else HALF
-                    }
-        )
+        DotStrip(values.rows.first { it.judged == judged }.dots)
     }
 }
-
-private const val HALF = 0.5
 
 /** Dashes, and how the last morning with a night was. */
 @Composable

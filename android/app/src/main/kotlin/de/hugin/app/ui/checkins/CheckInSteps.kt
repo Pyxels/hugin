@@ -118,7 +118,6 @@ internal fun RatingStep(
 ) {
     // Not for the answer just given: it goes on by itself.
     val wasAnswered = remember { rating != null }
-    val wasThere = remember { onDelete != null }
     RatingAnswers(rating, onRate)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Space.tight).clearAndSetSemantics {},
@@ -133,7 +132,7 @@ internal fun RatingStep(
         }
     }
     more()
-    if (onDelete != null && wasThere) {
+    if (onDelete != null) {
         Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
             DeleteButton(onClick = onDelete)
             SkipButton(isAnswered = wasAnswered, onNext, Modifier.weight(1f))
