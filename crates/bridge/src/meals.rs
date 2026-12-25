@@ -352,12 +352,11 @@ impl Hugin {
         let store = self.adapted(today)?;
         let table = Table::read(&store, today, today, at)?;
         let place = log::place_at(at);
-        let is_offered = table.plate.is_empty() && log::is_empty(&store, place)?;
-        let offer = if is_offered {
-            table.offers(meals::last(&store, place, 1)?).pop()
-        } else {
-            None
-        };
+        let next = meals::next(&store, place, &table.plate)?;
+        let offer = next.map(|(offer, leaves)| {
+            let when = offer.when(place.day, today);
+            meal_offer(offer, when, leaves)
+        });
         let (training, training_workout) = table.training(&store)?;
         Ok(FoodNow {
             totals: table.balance.eaten.into(),
@@ -576,20 +575,9 @@ impl Table {
     }
 
     fn offer(&self, offer: meals::Offer) -> MealOffer {
-        let (base, amount) = offer.single.clone().unzip();
-        MealOffer {
-            when: offer.when(self.day, self.today).into(),
-            leaves: self.balance.leaves(offer.kcal),
-            is_other_meal: offer.is_other_meal,
-            entries: offer.entries,
-            names: offer.names.into(),
-            amount: amount.map(Into::into),
-            base: base.map(Into::into),
-            day: offer.place.day,
-            meal: offer.place.meal.into(),
-            kcal: offer.kcal,
-            protein: offer.protein,
-        }
+        let when = offer.when(self.day, self.today);
+        let leaves = self.balance.leaves(offer.kcal);
+        meal_offer(offer, when, leaves)
     }
 
     fn training(&self, store: &Store) -> Result<(i32, Option<PlanWorkout>), BridgeError> {
@@ -600,6 +588,23 @@ impl Table {
             training::longest_on(store, self.day)?
         };
         Ok((training, workout.map(Into::into)))
+    }
+}
+
+fn meal_offer(offer: meals::Offer, when: meals::When, leaves: Option<i32>) -> MealOffer {
+    let (base, amount) = offer.single.unzip();
+    MealOffer {
+        when: when.into(),
+        leaves,
+        is_other_meal: offer.is_other_meal,
+        entries: offer.entries,
+        names: offer.names.into(),
+        amount: amount.map(Into::into),
+        base: base.map(Into::into),
+        day: offer.place.day,
+        meal: offer.place.meal.into(),
+        kcal: offer.kcal,
+        protein: offer.protein,
     }
 }
 

@@ -6,8 +6,10 @@ use hugin_store::Store;
 use jiff::ToSpan;
 use jiff::civil::Date;
 
+use crate::balance::Balance;
 use crate::food::{Amount, Base, FoodError, FoodId, key};
 use crate::log::{self, Entry, Meal, MealLog, Place};
+use crate::plan::TargetError;
 use crate::plate::Plate;
 use crate::recipe::Ingredient;
 use crate::search::{self, Found, Query};
@@ -195,6 +197,23 @@ pub fn last(store: &Store, place: Place, most: usize) -> Result<Offers, FoodErro
     Ok(Offers { offers, has_more })
 }
 
+/// What to eat at `clock`, the meal of the time, and the kcal it leaves of the day it is logged to.
+/// None once that meal is logged or while something is on the plate.
+pub fn next(
+    store: &Store,
+    clock: Place,
+    plate: &Plate,
+) -> Result<Option<(Offer, Option<i32>)>, TargetError> {
+    if !plate.is_empty() || !log::is_empty(store, clock)? {
+        return Ok(None);
+    }
+    let Some(offer) = last(store, clock, 1)?.offers.pop() else {
+        return Ok(None);
+    };
+    let leaves = Balance::of(store, clock.day, plate, clock)?.leaves(offer.kcal);
+    Ok(Some((offer, leaves)))
+}
+
 /// Only whole meals, none for snacks: the single foods are listed below them.
 pub fn last_meals(store: &Store, place: Place, most: usize) -> Result<Offers, FoodError> {
     if place.meal == Meal::Snacks {
@@ -323,7 +342,8 @@ mod tests {
     use crate::fixture::{Fixture, day};
     use crate::food::{self, Draft, Values};
     use crate::plate::{self, Adding, Answer, First};
-    use crate::{dish, recipe};
+    use crate::target::{Choice, Goal};
+    use crate::{dish, plan, recipe};
     use uuid::Uuid;
 
     const TODAY: i32 = 100;
@@ -452,6 +472,28 @@ mod tests {
         assert_eq!((of(2).offers.len(), of(2).has_more), (2, true));
         assert_eq!(lines(&of(9))[3], "40 Bread Cheese");
         assert!(!of(4).has_more);
+    }
+
+    #[test]
+    fn at_night_the_next_meal_is_measured_against_the_evening_before() {
+        let k = Kitchen::new();
+        plan::set_expenditure(&k.f.store, Uuid::now_v7, 1, day(0), 2000.0).unwrap();
+        k.f.weigh(0, 80.0);
+        k.f.choose(0, Choice::new(Goal::Hold));
+        k.eat(98, Meal::Dinner, &[("Bread", 500.0)]);
+        k.eat(99, Meal::Lunch, &[("Nuts", 600.0)]);
+        k.eat(TODAY, Meal::Lunch, &[("Oats", 100.0)]);
+        let next = |hour| {
+            let clock = log::place_at(day(TODAY).at(hour, 0, 0, 0));
+            let plate = plate::read(&k.f.store).unwrap();
+            let next = next(&k.f.store, clock, &plate).unwrap();
+            next.map(|(offer, leaves)| (offer.names.names.join(" "), leaves))
+        };
+        assert_eq!(next(1), Some(("Bread".into(), Some(900))));
+        assert_eq!(next(20), Some(("Bread".into(), Some(1400))));
+        assert_eq!(next(13), None);
+        k.put(place(TODAY, Meal::Dinner), &[("Skyr", 100.0)]);
+        assert_eq!(next(20), None);
     }
 
     #[test]
