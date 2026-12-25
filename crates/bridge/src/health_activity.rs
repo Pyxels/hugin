@@ -34,6 +34,8 @@ pub struct HealthDone {
 #[derive(uniffi::Record)]
 pub struct HealthPlanned {
     pub id: String,
+    /// Another one than of the activity if it was linked by hand.
+    pub day: Date,
     pub kind: PlanWorkoutKind,
     pub is_hard: bool,
     /// Whether it is called a long one.
@@ -197,6 +199,7 @@ impl From<training::InPlan> for HealthInPlan {
                     kind: workout.draft.kind.into(),
                     is_hard: workout.draft.is_hard,
                     id: workout.id,
+                    day: workout.draft.day,
                     race: workout.race,
                     is_shorter,
                     is_faster,

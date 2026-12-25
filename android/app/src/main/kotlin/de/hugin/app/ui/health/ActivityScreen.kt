@@ -108,7 +108,7 @@ private fun PlanCard(
     val activity = page.done.activity
     val plan = page.done.plan
     val workout = (plan as? HealthInPlan.Planned)?.workout
-    HuginCard(onClick = workout?.let { { onOpenWorkout(it.id, activity.day) } }) {
+    HuginCard(onClick = workout?.let { { onOpenWorkout(it.id, it.day) } }) {
         val text = plan.text()
         if (workout != null) {
             Row(
