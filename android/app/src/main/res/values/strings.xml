@@ -820,6 +820,120 @@
     <string name="health_of">of %1$,d</string>
     <string name="health_day_and">%1$s \u00B7 %2$s</string>
     <string name="health_unit_bpm">bpm</string>
+    <string name="health_load">Load</string>
+    <string name="health_load_value">%1$.2f</string>
+    <string name="health_load_steady">Load steady</string>
+    <string name="health_load_rising">Load rising</string>
+    <string name="health_load_too_fast">Load too fast</string>
+    <!-- 16 below your usual -->
+    <string name="health_below_usual">%1$s below your usual</string>
+    <string name="health_above_usual">%1$s above your usual</string>
+    <!-- HRV low -->
+    <string name="health_is_low">%1$s low</string>
+    <string name="health_is_high">%1$s high</string>
+    <plurals name="health_low_for">
+        <item quantity="one">Low for %d day</item>
+        <item quantity="other">Low for %d days</item>
+    </plurals>
+    <plurals name="health_high_for">
+        <item quantity="one">High for %d day</item>
+        <item quantity="other">High for %d days</item>
+    </plurals>
+    <!-- A time: 1 h 05 short -->
+    <string name="health_more_amount">%1$s more than needed</string>
+    <string name="health_short_amount">%1$s short</string>
+    <string name="health_more_than_needed">more than needed</string>
+    <string name="health_less_than_needed">less than needed</string>
+    <string name="health_short">short</string>
+    <string name="health_needed">needed</string>
+    <string name="health_of_nights">%1$s of %2$s nights</string>
+    <plurals name="health_last_nights">
+        <item quantity="one">Last %d night</item>
+        <item quantity="other">Last %d nights</item>
+    </plurals>
+    <plurals name="health_nights_so_far">
+        <item quantity="one">%d night so far</item>
+        <item quantity="other">%d nights so far</item>
+    </plurals>
+    <string name="health_with_nap">%1$s, with the nap</string>
+    <string name="health_not_worn">Watch not worn</string>
+    <string name="health_this_morning">This morning</string>
+    <string name="health_this_morning_inside">this morning</string>
+    <string name="health_yesterday_normal">Yesterday, all in your normal</string>
+    <string name="health_all_normal">All in your normal</string>
+    <string name="health_all_normal_inside">all in your normal</string>
+    <string name="health_in_normal">In your normal</string>
+    <string name="health_outside">Outside your normal</string>
+    <string name="health_none_outside">Nothing in this time</string>
+    <string name="health_with_normal">your normal</string>
+    <string name="health_two_weeks">2 weeks ago</string>
+    <string name="health_learning">Learning your normal</string>
+    <string name="health_learning_about">Then Hugin shows what is unusual for you. Importing your history makes it faster.</string>
+    <string name="health_no_signal">So there is no signal today.</string>
+    <string name="health_up_to">Up to %1$s</string>
+    <string name="health_times_usual">times usual</string>
+    <string name="health_load_about">Your last 7 days against your usual</string>
+    <string name="health_hrv_about">Average of the night</string>
+    <string name="health_resting_hr_about">Average of the day</string>
+    <string name="health_sleep_about">Against the sleep needed</string>
+    <string name="health_score_about">From Garmin, out of 100</string>
+    <string name="health_battery_about">When you woke up</string>
+    <string name="health_four_weeks">4 weeks</string>
+    <string name="health_a_year">A year</string>
+    <string name="health_four_weeks_short">4 w</string>
+    <string name="health_three_months_short">3 m</string>
+    <string name="health_a_year_short">1 y</string>
+    <string name="health_none_in_span">No data in this time</string>
+    <string name="health_average_of_weeks">average of the last 4 weeks</string>
+    <plurals name="health_short_in_nights">
+        <item quantity="one">short in %d night</item>
+        <item quantity="other">short in %d nights</item>
+    </plurals>
+    <plurals name="health_more_in_nights">
+        <item quantity="one">more than needed in %d night</item>
+        <item quantity="other">more than needed in %d nights</item>
+    </plurals>
+    <!-- Read aloud for a chart: HRV over 4 weeks, from 44 ms to 66 ms -->
+    <string name="health_over">%1$s over %2$s</string>
+    <string name="health_chart">%1$s, from %2$s to %3$s</string>
+    <string name="health_this_year">This year</string>
+    <string name="health_year_before">The year before</string>
+    <string name="health_week_points">Each point is the average of a week</string>
+    <string name="health_your_usual">Your usual</string>
+    <string name="health_your_normal">Your normal</string>
+    <string name="health_sleep_need">Needed</string>
+    <string name="health_year_ago">A year ago</string>
+    <string name="health_change">Change</string>
+    <string name="health_no_change">None</string>
+    <string name="health_higher">%1$s higher</string>
+    <string name="health_lower">%1$s lower</string>
+    <string name="health_under">Under %1$s</string>
+    <plurals name="health_nights">
+        <item quantity="one">%d night</item>
+        <item quantity="other">%d nights</item>
+    </plurals>
+    <plurals name="health_short_nights">
+        <item quantity="one">%d short night</item>
+        <item quantity="other">%d short nights</item>
+    </plurals>
+    <plurals name="health_days_low">
+        <item quantity="one">%d day low</item>
+        <item quantity="other">%d days low</item>
+    </plurals>
+    <plurals name="health_days_high">
+        <item quantity="one">%d day high</item>
+        <item quantity="other">%d days high</item>
+    </plurals>
+    <plurals name="health_mornings">
+        <item quantity="one">%d morning</item>
+        <item quantity="other">%d mornings</item>
+    </plurals>
+    <string name="health_morning_after">The morning after</string>
+    <string name="health_last_three_months">last 3 months</string>
+    <string name="health_rest_day">Rest day</string>
+    <string name="health_easy_day">Easy day</string>
+    <string name="health_hard_day">Hard day</string>
+    <string name="health_long_day">Long day</string>
     <string name="day_yesterday">Yesterday</string>
     <string name="duration_minutes">%1$d min</string>
     <string name="duration_full_hours">%1$d\u00A0h</string>
@@ -831,6 +945,18 @@
     <string name="sleep_light">Light</string>
     <string name="sleep_rem">REM</string>
     <string name="sleep_awake">Awake</string>
+    <string name="sleep_stages">Stages</string>
+    <string name="sleep_of_needed">of %1$s needed</string>
+    <string name="sleep_with_nap">with a nap of %1$s</string>
+    <string name="sleep_in_bed">In bed at %1$s</string>
+    <string name="sleep_as_usual">as usual</string>
+    <!-- A time: 1 h 37 later than usual -->
+    <string name="sleep_later">%1$s later than usual</string>
+    <string name="sleep_earlier">%1$s earlier than usual</string>
+    <string name="sleep_usual_times">Usually in bed %1$s to %2$s, up %3$s to %4$s</string>
+    <string name="night_to">Night to %1$s</string>
+    <string name="night_before">Night before</string>
+    <string name="night_after">Night after</string>
     <string name="sleep_deep_short">Deep %1$s</string>
     <string name="sleep_rem_short">REM %1$s</string>
     <string name="sleep_needed">Sleep needed</string>
