@@ -530,7 +530,10 @@ internal fun ResultStep(
     Column(
         // The signal comes with a sync and brings offers, and each choice puts another in its
         // place.
-        Modifier.ignoringTapsAfter(Triple(signal?.level, plan, changes.isWriting), SETTLE_MILLIS),
+        Modifier.ignoringTapsAfter(
+            listOf(signal?.level, plan, onAskCoach == null, changes.isWriting),
+            SETTLE_MILLIS,
+        ),
         verticalArrangement = Arrangement.spacedBy(Space.gap),
     ) {
         if (signal != null) {
@@ -551,7 +554,7 @@ internal fun ResultStep(
             )
         }
         plan?.let { TodaysTraining(it, changes) }
-        if (isToday && onAskCoach != null) {
+        if (onAskCoach != null) {
             LineButton(stringResource(R.string.coach_ask), onAskCoach, Modifier.fillMaxWidth())
         }
         if (sheet.habits.isEmpty()) {

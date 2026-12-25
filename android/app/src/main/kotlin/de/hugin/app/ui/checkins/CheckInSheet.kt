@@ -49,6 +49,7 @@ import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.ignoringTapsAfter
 import de.hugin.app.ui.components.rememberHuginSheetState
 import de.hugin.app.ui.habits.TimerControls
+import de.hugin.app.ui.plan.DayOfPlan
 import de.hugin.app.ui.plan.planDay
 import de.hugin.app.ui.plan.rememberPlanChanges
 import de.hugin.app.ui.text
@@ -61,6 +62,7 @@ import de.hugin.bridge.BridgeException
 import de.hugin.bridge.CheckInAnswer
 import de.hugin.bridge.CheckInPain
 import de.hugin.bridge.CheckInPart
+import de.hugin.bridge.CheckInSheet
 import de.hugin.bridge.CheckInStep
 import de.hugin.bridge.CoachReady
 import de.hugin.bridge.Hugin
@@ -71,6 +73,14 @@ import kotlinx.coroutines.launch
 
 /** Long enough for the second tap of a double tap, short enough to answer at once. */
 private const val SETTLE_MILLIS = 200L
+
+/** What the sheet shows, read for [step]. */
+private data class Loaded(
+    val sheet: CheckInSheet,
+    val plan: DayOfPlan?,
+    val question: CoachReady?,
+    val step: CheckInStep?,
+)
 
 /**
  * Asks one question at a time. An answer is saved with its tap, then the core names the next step,
@@ -101,15 +111,16 @@ fun CheckInSheet(
         core
             .query(day, part, visited, now) {
                 val hasOffers = part == CheckInPart.MORNING && day == today
-                Triple(
+                Loaded(
                     it.checkInSheet(day, part, visited, now),
                     if (hasOffers) it.planDay(today, now) else null,
+                    if (hasOffers) it.coachMorningQuestion(today) else null,
                     step,
                 )
             }
             ?.value
-    val sheet = loaded?.first
-    val question = core.query(today) { it.coachMorningQuestion(today) }?.value
+    val sheet = loaded?.sheet
+    val question = loaded?.question
     val snackbar = remember { SnackbarHostState() }
     val changes = rememberPlanChanges(core, snackbar)
     val state = rememberHuginSheetState()
@@ -166,7 +177,7 @@ fun CheckInSheet(
 
     val questions = sheet?.steps.orEmpty()
     // The step they were read for, which the shown one is ahead of for a moment.
-    val readStep = loaded?.third
+    val readStep = loaded?.step
     val position =
         if (readStep == CheckInStep.RESULT) questions.size else questions.indexOf(readStep)
     val hurts = sheet?.checkIn?.pain.let { it != null && it != CheckInPain.NONE }
@@ -326,7 +337,7 @@ fun CheckInSheet(
                                 garmin,
                                 timer,
                                 sheet,
-                                loaded.second,
+                                loaded.plan,
                                 changes,
                                 if (question == null || onAskCoach == null) null
                                 else ({ onAskCoach(question) }),
