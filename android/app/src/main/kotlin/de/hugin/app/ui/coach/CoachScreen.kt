@@ -33,15 +33,16 @@ data class Draft(val text: String = "", val ready: CoachReady? = null) : Seriali
 }
 
 /**
- * The chat with the coach, and over it the list of conversations. With [isReview] it opens with the
- * question to review the week in the field. The next question is about the [week], if there is one.
+ * The chat with the coach, and over it the list of conversations. With a [question] it opens with
+ * that in the field, in a new conversation unless it reviews a week that was asked about. The next
+ * question is about the [week], if there is one.
  */
 @Composable
 fun CoachScreen(
     core: Core,
     coach: Coach,
     today: LocalDate,
-    isReview: Boolean,
+    question: CoachReady?,
     week: LocalDate?,
     onBack: () -> Unit,
     onOpenClaude: () -> Unit,
@@ -53,13 +54,15 @@ fun CoachScreen(
     var isChosen by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf(Draft()) }
     var askedWeek by rememberSaveable { mutableStateOf(week) }
-    val review = stringResource(CoachReady.REVIEW_WEEK.text)
+    val asked = question?.let { Draft(stringResource(it.text), it) }
     LaunchedEffect(Unit) {
         if (isChosen) return@LaunchedEffect
         coach.taken()
         val open =
             try {
-                core.read { it.coachConversationToOpen(isReview, LocalDateTime.now()) }
+                val isReview = question == CoachReady.REVIEW_WEEK
+                if (question != null && !isReview) null
+                else core.read { it.coachConversationToOpen(isReview, LocalDateTime.now()) }
             } catch (e: BridgeException) {
                 ensureActive()
                 core.fail(e)
@@ -67,7 +70,7 @@ fun CoachScreen(
             }
         ensureActive()
         conversation = open
-        if (open == null && isReview) draft = Draft(review, CoachReady.REVIEW_WEEK)
+        if (open == null && asked != null) draft = asked
         isChosen = true
     }
     LaunchedEffect(coach.started) {

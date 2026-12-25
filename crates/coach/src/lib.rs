@@ -33,7 +33,7 @@ pub use facts::{
     WeightTrend, Workout,
 };
 pub use model::{Model, model, set_model};
-pub use moment::{Moment, Ready, dismiss_review, is_review_due, ready};
+pub use moment::{Flag, Moment, Ready, dismiss_review, is_review_due, morning_question, ready};
 pub use tool::Period;
 
 /// `instructions`, `tools` and `schema`, that of an answer, are what a conversation began with:

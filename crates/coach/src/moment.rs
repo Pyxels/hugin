@@ -5,7 +5,7 @@ use jiff::ToSpan;
 use jiff::civil::{Date, DateTime, Weekday};
 
 use crate::CoachError;
-use crate::facts::{Growth, Kind, Level, Pain};
+use crate::facts::{Growth, Kind, Pain};
 
 /// The hour of Sunday from which the week can be reviewed.
 const REVIEW_FROM: i8 = 18;
@@ -24,8 +24,11 @@ pub enum Ready {
     ReviewWeek,
     /// Today's check-in names noticeable pain.
     Pain,
-    /// This morning's signal is amber or red.
-    BadMorning,
+    /// This and the next three: what stands out in this morning's signal, amber or red.
+    BadNight,
+    LowHrv,
+    HighHeartRate,
+    LowBattery,
     HardTomorrow,
     TooMuch,
     LessTime,
@@ -36,6 +39,34 @@ pub enum Ready {
     Progress,
 }
 
+/// The value of a morning that stands out most. A green signal has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flag {
+    /// Short, or with a low score.
+    Night,
+    Hrv,
+    HeartRate,
+    BodyBattery,
+}
+
+impl Flag {
+    fn question(self) -> Ready {
+        match self {
+            Self::Night => Ready::BadNight,
+            Self::Hrv => Ready::LowHrv,
+            Self::HeartRate => Ready::HighHeartRate,
+            Self::BodyBattery => Ready::LowBattery,
+        }
+    }
+}
+
+/// The question about a morning whose signal is amber or red.
+pub fn morning_question(flag: Option<Flag>, pain: Option<Pain>) -> Option<Ready> {
+    let flag = flag?;
+    let hurts = pain == Some(Pain::Noticeable);
+    Some(if hurts { Ready::Pain } else { flag.question() })
+}
+
 /// What the ready questions depend on.
 #[derive(Debug, Clone)]
 pub struct Moment {
@@ -44,7 +75,7 @@ pub struct Moment {
     /// Whether Garmin has any activity.
     pub has_activities: bool,
     /// Of this morning.
-    pub signal: Option<Level>,
+    pub flag: Option<Flag>,
     pub pain: Option<Pain>,
     pub growth: Option<Growth>,
     /// The workouts of tomorrow that are not done, each with whether it is hard.
@@ -65,22 +96,18 @@ pub fn ready(moment: &Moment) -> Vec<Ready> {
     // On Sunday evening the running week leaves nothing to fit.
     let is_week_open = today.weekday() != Weekday::Sunday;
     let all = [
-        (moment.pain == Some(Pain::Noticeable), Ready::Pain),
-        (is_review, Ready::ReviewWeek),
-        (
-            matches!(moment.signal, Some(Level::Amber | Level::Red)),
-            Ready::BadMorning,
-        ),
-        (moment.tomorrow.iter().any(is_hard), Ready::HardTomorrow),
-        (moment.growth == Some(Growth::TooFast), Ready::TooMuch),
-        (!moment.has_plan, Ready::Start),
-        (moment.has_plan && is_week_open, Ready::LessTime),
-        (is_race_near, Ready::NextRace),
-        (has_week && !is_review, Ready::ReviewWeek),
-        (has_week, Ready::Progress),
+        (moment.pain == Some(Pain::Noticeable)).then_some(Ready::Pain),
+        is_review.then_some(Ready::ReviewWeek),
+        moment.flag.map(Flag::question),
+        (moment.tomorrow.iter().any(is_hard)).then_some(Ready::HardTomorrow),
+        (moment.growth == Some(Growth::TooFast)).then_some(Ready::TooMuch),
+        (!moment.has_plan).then_some(Ready::Start),
+        (moment.has_plan && is_week_open).then_some(Ready::LessTime),
+        is_race_near.then_some(Ready::NextRace),
+        (has_week && !is_review).then_some(Ready::ReviewWeek),
+        has_week.then_some(Ready::Progress),
     ];
-    let fitting = all.into_iter().filter(|(fits, _)| *fits);
-    fitting.map(|(_, ready)| ready).take(MOST_READY).collect()
+    all.into_iter().flatten().take(MOST_READY).collect()
 }
 
 /// The Monday of the week to look back at, from Sunday 18:00 through Monday.
@@ -142,7 +169,7 @@ mod tests {
             now,
             has_plan: true,
             has_activities: true,
-            signal: Some(Level::Green),
+            flag: None,
             pain: Some(Pain::None),
             growth: Some(Growth::Steady),
             tomorrow: vec![(Kind::Run, false)],
@@ -181,25 +208,32 @@ mod tests {
     }
 
     #[test]
+    fn a_bad_morning_is_asked_about_by_its_reason() {
+        let night = Some(Flag::Night);
+        let asked = morning_question(night, Some(Pain::Minor));
+        assert_eq!(asked, Some(Ready::BadNight));
+        let asked = morning_question(night, Some(Pain::Noticeable));
+        assert_eq!(asked, Some(Ready::Pain));
+        assert_eq!(morning_question(None, Some(Pain::Noticeable)), None);
+    }
+
+    #[test]
     fn ready_questions_fit_the_moment() {
         use Ready::{
-            BadMorning, HardTomorrow, LessTime, NextRace, Progress, ReviewWeek, Start, TooMuch,
+            HardTomorrow, LessTime, LowHrv, NextRace, Progress, ReviewWeek, Start, TooMuch,
         };
         let wednesday = moment(at(2, 9));
         assert_eq!(ready(&wednesday), [LessTime, ReviewWeek, Progress]);
         assert_eq!(ready(&moment(at(6, 19))), [ReviewWeek, Progress]);
         assert_eq!(ready(&moment(at(6, 9))), [ReviewWeek, Progress]);
         let hard = Moment {
-            signal: Some(Level::Amber),
+            flag: Some(Flag::Hrv),
             pain: Some(Pain::Noticeable),
             growth: Some(Growth::TooFast),
             tomorrow: vec![(Kind::Run, false), (Kind::Race, false)],
             ..wednesday.clone()
         };
-        assert_eq!(
-            ready(&hard),
-            [Ready::Pain, BadMorning, HardTomorrow, TooMuch]
-        );
+        assert_eq!(ready(&hard), [Ready::Pain, LowHrv, HardTomorrow, TooMuch]);
         let race = |days: i32| Moment {
             race: Some(at(2 + days, 0).date()),
             ..wednesday.clone()
@@ -209,7 +243,7 @@ mod tests {
         let nothing = Moment {
             has_plan: false,
             has_activities: false,
-            signal: None,
+            flag: None,
             pain: None,
             growth: None,
             tomorrow: Vec::new(),

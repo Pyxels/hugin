@@ -99,6 +99,7 @@ import de.hugin.app.ui.weight.WeightScreen
 import de.hugin.app.ui.weight.WeightSheet
 import de.hugin.bridge.Adjusted
 import de.hugin.bridge.BridgeException
+import de.hugin.bridge.CoachReady
 import de.hugin.bridge.Food
 import de.hugin.bridge.FoodBase
 import de.hugin.bridge.FoodLookup
@@ -123,8 +124,8 @@ private sealed interface Screen : Serializable {
     /** Opens at [day], else at today, and with the usual week over it when it [setsUp] a plan. */
     data class Training(val day: LocalDate? = null, val setsUp: Boolean = false) : Screen
 
-    /** [isReview] opens it with the question to review the week, [week] to ask about that one. */
-    data class Coach(val isReview: Boolean, val week: LocalDate? = null) : Screen
+    /** Opens with the [question] in the field, if there is one, and to ask about the [week]. */
+    data class Coach(val question: CoachReady? = null, val week: LocalDate? = null) : Screen
 
     data object CoachAbout : Screen
 
@@ -619,7 +620,7 @@ private fun Screens(
                             onOpenGarmin = { open(Screen.Garmin) },
                             onOpenActivities = { open(Screen.Activities) },
                             onOpenTraining = { open(Screen.Training(setsUp = it)) },
-                            onReviewWeek = { open(Screen.Coach(isReview = true)) },
+                            onReviewWeek = { open(Screen.Coach(CoachReady.REVIEW_WEEK)) },
                         )
                     is Screen.Training ->
                         TrainingScreen(
@@ -629,7 +630,7 @@ private fun Screens(
                             setsUp = screen.setsUp,
                             onBack = back,
                             onImport = openData,
-                            onOpenCoach = { open(Screen.Coach(isReview = false, week = it)) },
+                            onOpenCoach = { open(Screen.Coach(week = it)) },
                             onOpenFood = {
                                 forget(Screen.Food)
                                 openTab(Tab.Food)
@@ -640,7 +641,7 @@ private fun Screens(
                             core = core,
                             coach = coach,
                             today = today,
-                            isReview = screen.isReview,
+                            question = screen.question,
                             week = screen.week,
                             onBack = back,
                             onOpenClaude = { open(Screen.Claude) },
@@ -810,6 +811,13 @@ private fun Screens(
                         // A reminder can have opened the sheet over that very screen.
                         if (stack.last() == food) checkIn = null else open(food)
                     },
+                    onAskCoach =
+                        { question: CoachReady ->
+                                val coachScreen = Screen.Coach(question)
+                                if (stack.last() == coachScreen) checkIn = null
+                                else open(coachScreen)
+                            }
+                            .takeIf { access?.key == ClaudeKey.STORED },
                     onOpenPlate = {
                         if (stack.last() is Screen.Plate) checkIn = null else openPlate()
                     },

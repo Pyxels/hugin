@@ -28,6 +28,7 @@ Morning
 - The check-in never waits for Garmin: the watch has often not synced yet. Everything can be answered and finished without it, and yesterday's values never stand in for last night's.
 - Without last night's sleep and HRV there is no signal. After finishing, the card shrinks to a line, "Last night is not here yet", with a sync button and one that opens Garmin Connect as on Health (006). Once the data arrives it shows the signal, until 12:00. After that it is in the history. Without a Garmin key none of this shows.
 - Noticeable pain shows a line to take it easy, whatever the signal says.
+- An amber or red signal has "Ask the coach": a new chat (022) with a question about what stands out in the field, pain first. Only with a Claude key.
 - Below it the habits due today.
 
 Evening

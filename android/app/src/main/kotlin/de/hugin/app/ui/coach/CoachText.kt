@@ -11,7 +11,10 @@ val CoachReady.text: Int
         when (this) {
             CoachReady.REVIEW_WEEK -> R.string.coach_ready_review_week
             CoachReady.PAIN -> R.string.coach_ready_pain
-            CoachReady.BAD_MORNING -> R.string.coach_ready_bad_morning
+            CoachReady.BAD_NIGHT -> R.string.coach_ready_bad_night
+            CoachReady.LOW_HRV -> R.string.coach_ready_low_hrv
+            CoachReady.HIGH_HEART_RATE -> R.string.coach_ready_high_heart_rate
+            CoachReady.LOW_BATTERY -> R.string.coach_ready_low_battery
             CoachReady.HARD_TOMORROW -> R.string.coach_ready_hard_tomorrow
             CoachReady.TOO_MUCH -> R.string.coach_ready_too_much
             CoachReady.LESS_TIME -> R.string.coach_ready_less_time

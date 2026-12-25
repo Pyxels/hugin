@@ -255,14 +255,13 @@ pub(crate) fn moment(store: &Store, now: DateTime) -> Result<coach::Moment, Brid
     let workouts = workouts.flat_map(|day| day.workouts);
     let is_ahead =
         |w: &training::WorkoutActual| matches!(w.outcome, Some(training::Outcome::Ahead));
-    let check_ins = checkins::day(store, today)?;
-    let pain = check_ins.morning.and_then(|morning| morning.pain);
+    let (flag, pain) = morning(store, today)?;
     Ok(coach::Moment {
         now,
         has_plan: training::has_plan(store)?,
         has_activities: hugin_garmin::has_data(store)?,
-        signal: check_ins.signal.map(|signal| level(signal.level)),
-        pain: pain.map(self::pain),
+        flag,
+        pain,
         growth: training::load(store, today)?.map(|load| growth(load.growth)),
         tomorrow: workouts
             .filter(is_ahead)
@@ -270,6 +269,24 @@ pub(crate) fn moment(store: &Store, now: DateTime) -> Result<coach::Moment, Brid
             .collect(),
         race: training::next_race(store, today)?.map(|race| race.first_day),
     })
+}
+
+/// What stands out first in the signal of `day`, and the pain.
+pub(crate) fn morning(
+    store: &Store,
+    day: Date,
+) -> Result<(Option<coach::Flag>, Option<coach::Pain>), BridgeError> {
+    let found = checkins::day(store, day)?;
+    let readings = found.signal.into_iter().flat_map(|signal| signal.readings);
+    let flagged = readings.into_iter().find(|reading| reading.flagged);
+    let flag = flagged.map(|reading| match reading.measure {
+        checkins::Measure::SleepMinutes | checkins::Measure::SleepScore => coach::Flag::Night,
+        checkins::Measure::Hrv => coach::Flag::Hrv,
+        checkins::Measure::RestingHeartRate => coach::Flag::HeartRate,
+        checkins::Measure::BodyBattery => coach::Flag::BodyBattery,
+    });
+    let pain = found.morning.and_then(|morning| morning.pain);
+    Ok((flag, pain.map(self::pain)))
 }
 
 /// A function that maps an enum to one with the same plain variants. Neither is of this crate, so

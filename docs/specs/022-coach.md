@@ -10,6 +10,7 @@ Ask Claude about your training and get an answer that knows your plan, your data
 
 Chat
 - Opens from Training, with the week shown there: the question names it unless it is this one. It needs the key from spec 012; without one it says so and leads to Settings.
+- The result of an amber or red morning (015) opens a new chat with a question that names the reason.
 - Above the empty field are ready questions that fit the moment, such as "Review my week", "Is tomorrow too much?", "I have less time this week". A tap puts the question in the field; nothing is sent without Send.
 - From Sunday 18:00 through Monday Health shows "Review the week with the coach", until that week was reviewed or the line is dismissed. It counts as reviewed once a question begun as "Review my week" is answered in that time.
 - The answer appears as a whole, in the language of the question. The question can be cancelled while waiting. Without an answer it stays open, to be asked again or replaced by the next one. Leaving the chat keeps the request running; if Android ends the app, the question stays and can be sent again. Offline and errors as in spec 012.

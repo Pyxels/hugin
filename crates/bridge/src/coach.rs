@@ -26,8 +26,11 @@ pub enum CoachReady {
     ReviewWeek,
     /// This morning's check-in names noticeable pain.
     Pain,
-    /// This morning's signal is amber or red.
-    BadMorning,
+    /// This and the next three: what stands out in this morning's signal, amber or red.
+    BadNight,
+    LowHrv,
+    HighHeartRate,
+    LowBattery,
     HardTomorrow,
     /// The load rises too fast.
     TooMuch,
@@ -144,6 +147,13 @@ impl Hugin {
         let store = self.adapted(now.date())?;
         let moment = coach_facts::moment(&store, now)?;
         Ok(coach::ready(&moment).into_iter().map(Into::into).collect())
+    }
+
+    /// The question that the result of today's morning check-in leads to. None unless its signal is
+    /// amber or red.
+    pub fn coach_morning_question(&self, today: Date) -> Result<Option<CoachReady>, BridgeError> {
+        let (flag, pain) = coach_facts::morning(&self.store(), today)?;
+        Ok(coach::morning_question(flag, pain).map(Into::into))
     }
 
     /// Whether the plan card asks to review the week.
@@ -376,8 +386,8 @@ impl From<CoachError> for BridgeError {
 same_variants!(ClaudeModel => coach::Model: Sonnet Opus Haiku);
 same_variants!(coach::Model => ClaudeModel: Sonnet Opus Haiku);
 same_variants!(coach::Decision => CoachDecision: Open Outdated Accepted Declined);
-same_variants!(coach::Ready => CoachReady: ReviewWeek Pain BadMorning HardTomorrow TooMuch LessTime
-    NextRace Start Progress);
+same_variants!(coach::Ready => CoachReady: ReviewWeek Pain BadNight LowHrv HighHeartRate LowBattery
+    HardTomorrow TooMuch LessTime NextRace Start Progress);
 
 fn of_conversation(
     store: &Store,

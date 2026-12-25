@@ -62,6 +62,7 @@ import de.hugin.bridge.CheckInAnswer
 import de.hugin.bridge.CheckInPain
 import de.hugin.bridge.CheckInPart
 import de.hugin.bridge.CheckInStep
+import de.hugin.bridge.CoachReady
 import de.hugin.bridge.Hugin
 import de.hugin.bridge.Meal
 import java.time.LocalDateTime
@@ -73,8 +74,8 @@ private const val SETTLE_MILLIS = 200L
 
 /**
  * Asks one question at a time. An answer is saved with its tap, then the core names the next step,
- * which goes to [onStep]; without one the sheet closes. A [message] shows at the top, where it
- * moves no answers.
+ * which goes to [onStep]; without one the sheet closes. [onAskCoach] is null without a key. A
+ * [message] shows at the top, where it moves no answers.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,6 +88,7 @@ fun CheckInSheet(
     message: @Composable () -> Unit,
     onStep: (CheckInStep) -> Unit,
     onAddFood: (Meal) -> Unit,
+    onAskCoach: ((CoachReady) -> Unit)?,
     onOpenPlate: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -107,6 +109,7 @@ fun CheckInSheet(
             }
             ?.value
     val sheet = loaded?.first
+    val question = core.query(today) { it.coachMorningQuestion(today) }?.value
     val snackbar = remember { SnackbarHostState() }
     val changes = rememberPlanChanges(core, snackbar)
     val state = rememberHuginSheetState()
@@ -325,6 +328,8 @@ fun CheckInSheet(
                                 sheet,
                                 loaded.second,
                                 changes,
+                                if (question == null || onAskCoach == null) null
+                                else ({ onAskCoach(question) }),
                                 day,
                                 today,
                             )

@@ -63,6 +63,7 @@ import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.Label
+import de.hugin.app.ui.components.LineButton
 import de.hugin.app.ui.components.MainButton
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SETTLE_MILLIS
@@ -517,6 +518,7 @@ internal fun ResultStep(
     sheet: CheckInSheet,
     plan: DayOfPlan?,
     changes: PlanChanges,
+    onAskCoach: (() -> Unit)?,
     day: LocalDate,
     today: LocalDate,
 ) {
@@ -549,6 +551,9 @@ internal fun ResultStep(
             )
         }
         plan?.let { TodaysTraining(it, changes) }
+        if (isToday && onAskCoach != null) {
+            LineButton(stringResource(R.string.coach_ask), onAskCoach, Modifier.fillMaxWidth())
+        }
         if (sheet.habits.isEmpty()) {
             About(
                 stringResource(
