@@ -557,22 +557,20 @@ impl Known {
         week.is_some_and(|week| self.plan.typical_of(week).is_some())
     }
 
-    /// Whether a race to come has no time, and what is filled around it stays below the goal for it.
+    /// Whether what is filled stays below the goal for want of the time of a race.
     fn is_held_by_race(
         &self,
         monday: Date,
         minutes: Progress,
         completing: &Completing<'_>,
     ) -> bool {
-        let days = monday.series(1.day()).take(7);
-        let mut races = days.flat_map(|day| self.of_day(day));
+        let races = self
+            .actual
+            .open_races(&self.plan.workouts, completing, self.today);
         let week = self.plan.week(monday);
         week.is_some_and(|week| self.plan.typical_of(week).is_some())
             && minutes.target.is_some_and(|goal| minutes.total < goal)
-            && races.any(|w| {
-                let is_ahead = self.outcome(w, completing) == Some(Outcome::Ahead);
-                w.race.is_some() && w.draft.minutes.is_none() && is_ahead
-            })
+            && races.contains(&monday)
     }
 
     /// None once the training is kept.

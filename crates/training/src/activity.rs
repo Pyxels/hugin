@@ -7,7 +7,7 @@ use jiff::civil::Date;
 use rusqlite::Connection;
 use uuid::Uuid;
 
-use crate::plan::Kind;
+use crate::plan::{Kind, Workout, WorkoutDraft};
 use crate::{Number, TrainingError};
 
 /// Climbing entered by hand. An incline is kept as it is, so the metres follow a corrected distance.
@@ -42,6 +42,18 @@ pub struct Activity {
 }
 
 impl Activity {
+    /// The workout as it was done with this: as long, far and high, where that is known.
+    pub(crate) fn size_of(&self, workout: &Workout) -> WorkoutDraft {
+        let draft = &workout.draft;
+        WorkoutDraft {
+            kind: self.kind,
+            minutes: self.minutes().or(draft.minutes),
+            distance: self.distance().or(draft.distance),
+            climb: self.climb().or(draft.climb),
+            ..draft.clone()
+        }
+    }
+
     fn new(a: activity::Activity, entered: Option<Climb>) -> Self {
         let has_zones = a.zones.iter().any(|zone| zone.is_some_and(|s| s > 0.0));
         let kind = kind_of(a.kind.as_deref().unwrap_or_default());

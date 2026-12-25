@@ -325,6 +325,8 @@ impl Entry {
 struct Week {
     is_put_back: bool,
     is_off: bool,
+    /// Whether nothing gets longer before a race, as for filling.
+    is_held: bool,
     entries: Vec<Entry>,
 }
 
@@ -360,6 +362,9 @@ impl Week {
         });
         Ok(Some(Self {
             is_off: plan.is_off(today),
+            is_held: actual
+                .open_races(&shown, &completing, today)
+                .contains(&monday),
             entries: entries.collect(),
             is_put_back: conn.query_row(
                 "SELECT is_put_back OR full_minutes IS NOT NULL FROM plan_week WHERE monday = ?1",
@@ -454,7 +459,12 @@ pub fn adapt(
             .map(|(entry, size)| Amount::of(size).less(planned(entry)))
             .collect()
     };
-    let mut sizes = make_up(&open, missing);
+    let spread = if week.is_held {
+        Amount::default()
+    } else {
+        missing
+    };
+    let mut sizes = make_up(&open, spread);
     let mut left_out = missing.less(Amount::sum(taken(&sizes).into_iter()));
     // Where nothing takes any of it, there is nothing to hold back.
     let is_as_planned = week.is_put_back || week.is_off;
@@ -1474,6 +1484,37 @@ mod tests {
         let week = adapted(&store, WED);
         assert_eq!(week.left_out, amount(45, 0));
         assert_eq!(sizes(&store), [[45, 0, 0], [60, 0, 0]]);
+    }
+
+    #[test]
+    fn nothing_is_made_up_for_before_a_race_without_a_time() {
+        const SUN: Date = date(2027, 1, 3);
+        // What Thursday and Saturday then have, and what is left out.
+        for (goal, minutes, is_skipped, easy, left) in [
+            (340, None, false, [60, 80], 40),
+            (260, None, false, [60, 80], 40),
+            (340, Some(100), false, [75, 105], 0),
+            (340, None, true, [75, 105], 0),
+        ] {
+            let store = planned_for(goal, WED);
+            let race = DateDraft {
+                minutes,
+                ..date_of(DateKind::Race, SUN)
+            };
+            save_date(&store, &before(), "race", race).unwrap();
+            assert_eq!(on(&store, 2), [40]);
+            if is_skipped {
+                let skip = Change::SkipWorkout("race".to_owned());
+                make_change(&store, &edit(WED), FINE, skip, "it").unwrap();
+            }
+            let week = adapted(&store, WED);
+            let shown = Plan::adapted(store.conn()).unwrap().workouts;
+            let sizes = [2, 4].map(|index: usize| shown[index].draft.minutes.unwrap());
+            let case = format!("{goal} {minutes:?} {is_skipped}");
+            assert_eq!(sizes, easy, "{case}");
+            let missing = (week.missed.len(), week.left_out.minutes);
+            assert_eq!(missing, (1, left), "{case}");
+        }
     }
 
     #[test]

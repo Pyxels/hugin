@@ -100,6 +100,14 @@ fun WeekCard(
         }
         if (inPlan == null) return@HuginCard
         val look = training.statusLook(today)
+        if (look == null && !week.hasHours) {
+            HorizontalDivider(sides, color = Palette.track)
+            StatusRow(
+                quiet(R.drawable.ic_note, stringResource(R.string.plan_week_details), null),
+                onDetails,
+                sides,
+            )
+        }
         if (look != null) {
             HorizontalDivider(sides, color = Palette.track)
             StatusRow(look, onDetails, sides)

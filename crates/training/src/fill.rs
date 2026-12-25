@@ -33,6 +33,8 @@ pub(crate) struct Week<'a> {
     pub planned: Vec<(&'a str, &'a WorkoutDraft)>,
     /// What the goals were before, if they are what changes.
     pub before: Option<&'a WeekDraft>,
+    /// Whether nothing gets longer than usual, for nobody knows yet how much a race adds.
+    pub is_held: bool,
     /// For a week that catches nothing up, which holds its hours.
     pub real: Option<Real>,
 }
@@ -157,11 +159,6 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
             && !is_marked(day, DateKind::Race)
             && !is_marked(day, DateKind::TimeOff)
     };
-    // Nobody knows how much a race without its time adds, so no other run gets longer for the goal.
-    let has_open_race = week.own.iter().any(|own| {
-        let size = own.done.unwrap_or(own.planned);
-        own.is_race && size.minutes.is_none()
-    });
     let mut own = week.own.iter();
     let has_long = own.any(|own| week.long.is_like(own.planned, own.is_race));
     let placed = week
@@ -175,7 +172,7 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
     for (typical, long) in filled.iter_mut().filter(|(typical, _)| typical.is_long) {
         let is_longer = |longest| typical.distance.is_some_and(|usual| longest > usual);
         let longest = week.targets.longest.filter(|longest| *longest > 0);
-        if let Some(longest) = longest.filter(|l| !(has_open_race && is_longer(*l))) {
+        if let Some(longest) = longest.filter(|l| !(week.is_held && is_longer(*l))) {
             if let (Some(minutes), Some(distance @ 1..)) = (long.minutes, long.distance) {
                 long.minutes = Some(scaled(
                     minutes,
@@ -215,7 +212,7 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
         )
         .into_iter()
         .for_each(|(workout, minutes)| {
-            let usual = workout.minutes.filter(|_| has_open_race);
+            let usual = workout.minutes.filter(|_| week.is_held);
             workout.resize(usual.map_or(minutes, |usual| minutes.min(usual)));
         });
     }
@@ -357,7 +354,7 @@ impl DateDraft {
 
 #[cfg(test)]
 mod tests {
-    use hugin_store::Store;
+    use hugin_store::{Store, activity, metric};
     use jiff::civil::{Weekday, date};
 
     use super::*;
@@ -560,25 +557,24 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let usual = [(2, 40), (3, 60), (5, 60)];
-        for (goal, longest, distance, minutes, expected) in [
+        let longer = [(2, 50), (3, 60), (5, 80)];
+        let run = Kind::Run;
+        for (sport, goal, longest, distance, minutes, expected) in [
             // The usual goal, a higher and a lower one, and one for the longest day.
-            (260, None, None, None, usual),
-            (260, None, Some(10_000), None, usual),
-            (400, None, None, None, usual),
-            (130, None, None, None, [(2, 30), (3, 60), (5, 40)]),
-            (400, Some(20_000), None, None, usual),
+            (run, 260, None, None, None, usual),
+            (run, 260, None, Some(10_000), None, usual),
+            (run, 400, None, None, None, usual),
+            (run, 130, None, None, None, [(2, 30), (3, 60), (5, 40)]),
+            (run, 400, Some(20_000), None, None, usual),
             // With its time the others take what is left.
-            (
-                260,
-                None,
-                Some(10_000),
-                Some(70),
-                [(2, 50), (3, 60), (5, 80)],
-            ),
+            (run, 260, None, Some(10_000), Some(70), longer),
+            // One that is not on foot adds nothing to the hours anyway.
+            (Kind::Bike, 190, None, None, None, longer),
         ] {
             let store = store();
             add_build_week(&store);
             let race = DateDraft {
+                sport: Some(sport),
                 distance,
                 minutes,
                 ..date_of(DateKind::Race, sunday)
@@ -589,7 +585,7 @@ mod tests {
                 ..build(goal)
             };
             save(&store, BEFORE, draft);
-            assert_eq!(on_foot(&store), expected, "{goal} {distance:?} {minutes:?}");
+            assert_eq!(on_foot(&store), expected, "{sport:?} {goal} {minutes:?}");
             let now = crate::Moment {
                 now: BEFORE.at(8, 0, 0, 0),
                 read: None,
@@ -597,8 +593,31 @@ mod tests {
                 last: crate::Condition::default(),
             };
             let week = crate::training(&store, MONDAY, now).unwrap().unwrap().week;
-            let is_held = minutes.is_none() && goal >= 260;
+            let is_held = sport == run && minutes.is_none() && goal >= 260;
             assert_eq!(week.is_held_by_race, is_held, "{goal} {minutes:?}");
+        }
+        // On Monday it holds the week until it is done, then with its 30 min, skipped or missed.
+        for (what, friday) in [("open", 60), ("done", 70), ("skipped", 90), ("missed", 90)] {
+            let store = store();
+            add_build_week(&store);
+            let race = date_of(DateKind::Race, MONDAY);
+            save_date(&store, &edit(BEFORE), "race", race).unwrap();
+            let wednesday = date(2026, 12, 30);
+            match what {
+                "done" => publish(&store, &done(1, MONDAY, "running", 30, 5000)),
+                "skipped" => {
+                    let skip = crate::Change::SkipWorkout("race".to_owned());
+                    let last = crate::Condition::default();
+                    crate::make_change(&store, &edit(MONDAY), last, skip, "it").unwrap();
+                }
+                "missed" => {
+                    let days = BEFORE..wednesday;
+                    metric::set_complete(store.conn(), activity::COMPLETE, days).unwrap();
+                }
+                _ => {}
+            }
+            save(&store, wednesday, build(300));
+            assert!(minutes(&store, MONDAY).contains(&(5, friday)), "{what}");
         }
         // The long run beside it does not grow with the longest day either.
         let store = store();

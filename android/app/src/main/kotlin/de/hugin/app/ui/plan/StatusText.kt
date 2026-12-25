@@ -30,7 +30,7 @@ class StatusLook(
 private fun good(title: String, text: String?) =
     StatusLook(R.drawable.ic_check, Palette.signalGreen, Palette.surface, title, text)
 
-private fun quiet(@DrawableRes icon: Int, title: String, text: String?) =
+fun quiet(@DrawableRes icon: Int, title: String, text: String?) =
     StatusLook(icon, Palette.track, Palette.text, title, text)
 
 /** How the week stands, first of all what needs an answer. */

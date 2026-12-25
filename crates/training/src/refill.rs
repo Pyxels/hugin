@@ -63,6 +63,8 @@ struct Stock {
     called_off: HashSet<String>,
     /// Those that time off took from today and no longer covers.
     called_on: HashSet<String>,
+    /// The Mondays of [`Actual::open_races`].
+    open_races: HashSet<Date>,
     /// The Mondays of the weeks that catch nothing up.
     put_back: HashSet<Date>,
     /// Of the week of today.
@@ -76,10 +78,19 @@ impl Stock {
         today: Date,
         own_changes: OwnChanges,
     ) -> Result<Self, TrainingError> {
-        let entries = entries(conn)?;
+        let mut entries = entries(conn)?;
         let shown = Plan::adapted(conn)?.workouts;
         let actual = Actual::load(conn)?;
         let completing = actual.completing(&shown);
+        // The time of a race that had none counts once it is done.
+        for entry in &mut entries {
+            let race = &entry.workout;
+            if race.race.is_some() && race.draft.minutes.is_none() && entry.done.is_none() {
+                let activity = completing.get(race.id.as_str());
+                entry.done = activity.map(|activity| activity.size_of(race));
+            }
+        }
+        let entries = entries;
         let outcome = |workout: &Workout| actual.outcome(workout, &completing, today);
         let is_done = |workout: &Workout| matches!(outcome(workout), Some(Outcome::Done { .. }));
         let is_missed = |workout: &Workout| {
@@ -117,6 +128,7 @@ impl Stock {
         let all = done.unwrap_or(0) + ahead.sum::<u32>();
         Ok(Self {
             before: None,
+            open_races: actual.open_races(&shown, &completing, today),
             called_off: called_off.map(|w| w.id.clone()).collect(),
             called_on: called_on.map(|e| e.workout.id.clone()).collect(),
             real: Real {
@@ -376,6 +388,7 @@ impl<'a> Filling<'a> {
                 .collect(),
             fixed: others.into_iter().map(Entry::size).collect(),
             dates: stock.dates.iter().collect(),
+            is_held: stock.open_races.contains(&monday),
             real: stock.put_back.contains(&monday).then(|| {
                 let is_this_week = monday == monday_of(today);
                 if is_this_week {

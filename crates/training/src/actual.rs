@@ -475,14 +475,29 @@ impl Actual {
             return None;
         };
         let activity = self.activities.iter().find(|a| a.id == *id)?;
-        let draft = &workout.draft;
-        (draft.kind != Kind::Rest).then(|| WorkoutDraft {
-            kind: activity.kind,
-            minutes: activity.minutes().or(draft.minutes),
-            distance: activity.distance().or(draft.distance),
-            climb: activity.climb().or(draft.climb),
-            ..draft.clone()
-        })
+        (workout.draft.kind != Kind::Rest).then(|| activity.size_of(workout))
+    }
+
+    /// The Mondays of the weeks that are not over and have a race on foot whose time nobody knows
+    /// yet: it has none, and was neither done nor missed nor skipped. In them nothing else on foot
+    /// gets longer. `shown` is what `completing` is for.
+    pub fn open_races(
+        &self,
+        shown: &[Workout],
+        completing: &Completing<'_>,
+        today: Date,
+    ) -> HashSet<Date> {
+        let races = shown.iter().filter(|w| w.race.is_some());
+        let races = races.filter(|w| w.draft.kind.is_on_foot() && w.draft.minutes.is_none());
+        let is_open = |w: &&Workout| {
+            let outcome = self.outcome(w, completing, today);
+            matches!(
+                outcome,
+                Some(Outcome::Ahead | Outcome::Waiting | Outcome::Unknown)
+            )
+        };
+        let mondays = races.filter(is_open).map(|w| monday_of(w.draft.day));
+        mondays.filter(|m| sunday_of(*m) >= today).collect()
     }
 
     /// First what is linked by hand. Then on each day the longest activity goes to the longest
