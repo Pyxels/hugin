@@ -3,12 +3,12 @@
 use std::collections::BTreeSet;
 
 use hugin_store::Store;
-use hugin_store::day::MORNING;
+use hugin_store::day::{self, MORNING};
 use jiff::ToSpan;
 use jiff::civil::{Date, DateTime, Time};
 
 use crate::card::{self, NOON};
-use crate::{CheckInError, Due, Part, day_of};
+use crate::{CheckInError, Due, Part};
 
 /// An instant with what the phone's clock shows at it. Only the instant tells whether it has come:
 /// a new time zone moves the clock.
@@ -75,7 +75,7 @@ fn is_of_morning(at: DateTime) -> bool {
 
 /// The next morning reminder after `now`: `minutes` after the alarm of its day, without one at
 /// `fixed`, but not before `minutes` after an alarm was turned off early. `settled` are the
-/// days that need none.
+/// days that need none. No morning begins before 4:00, so a `fixed` time before that waits for it.
 pub fn next_morning(
     now: DateTime,
     alarms: Alarms,
@@ -83,24 +83,23 @@ pub fn next_morning(
     fixed: Time,
     settled: &BTreeSet<Date>,
 ) -> Option<DateTime> {
-    let at = |day| alarms.reminder(day, minutes, fixed);
-    next(now, Part::Morning, at, settled)
+    let fixed = fixed.max(Time::constant(MORNING, 0, 0, 0));
+    next(now, |day| alarms.reminder(day, minutes, fixed), settled)
 }
 
 /// The next evening reminder after `now`. A `fixed` time before 4:00 is of the day before.
 pub fn next_evening(now: DateTime, fixed: Time, settled: &BTreeSet<Date>) -> Option<DateTime> {
-    next(now, Part::Evening, |day| day.to_datetime(fixed), settled)
+    next(now, |day| day.to_datetime(fixed), settled)
 }
 
 fn next(
     now: DateTime,
-    part: Part,
     at: impl Fn(Date) -> DateTime,
     settled: &BTreeSet<Date>,
 ) -> Option<DateTime> {
     let days = now.date().series(1.day());
     days.map(at)
-        .find(|at| *at > now && !settled.contains(&day_of(part, *at)))
+        .find(|at| *at > now && !settled.contains(&day::of(*at)))
 }
 
 /// The days since `from` whose check-in is finished or dismissed, which silences the reminder.
@@ -125,7 +124,7 @@ pub fn needs_reminder(
     let is_in_time = if is_late {
         card::due(now) == Some(due)
     } else {
-        day_of(due.part, now) == due.day
+        day::of(now) == due.day
     };
     Ok(is_in_time && !settled(store, due.part, due.day)?.contains(&due.day))
 }
@@ -196,6 +195,10 @@ mod tests {
         assert!(needs(Part::Evening, at(20, 18, 0), false));
         assert!(!needs(Part::Evening, at(20, 18, 0), true));
 
+        // It stays until its day is over.
+        assert!(needs(Part::Morning, at(21, 3, 59), false));
+        assert!(!needs(Part::Morning, at(21, 4, 0), false));
+
         dismiss(&store, TODAY, Part::Morning).unwrap();
         assert!(!needs(Part::Morning, at(20, 8, 0), true));
         assert!(!needs(Part::Morning, at(20, 8, 0), false));
@@ -220,6 +223,9 @@ mod tests {
             let next = next_morning(now, alarm(at(20, 6, 30)), minutes, FIXED, &none);
             assert_eq!(next, Some(expected));
         }
+        let early = time(3, 30, 0, 0);
+        let next = next_morning(at(20, 1, 0), Alarms::default(), 30, early, &none);
+        assert_eq!(next, Some(at(20, 4, 0)));
     }
 
     #[test]

@@ -61,27 +61,9 @@ pub(crate) fn due(at: DateTime) -> Option<Due> {
         _ => Part::Evening,
     };
     Some(Due {
-        day: day_of(part, at),
+        day: day::of(at),
         part,
     })
-}
-
-/// The day a check-in done at `at` counts for.
-pub fn day_of(part: Part, at: DateTime) -> Date {
-    match part {
-        Part::Morning => at.date(),
-        Part::Evening => day::of_evening(at),
-    }
-}
-
-/// The day as of which the habits of a check-in are due. That is its own while a check-in done at
-/// `at` still counts for it, else that of `at`, as for any past day.
-pub fn due_as_of(due: Due, at: DateTime) -> Date {
-    if day_of(due.part, at) == due.day {
-        due.day
-    } else {
-        at.date()
-    }
 }
 
 /// The card on Today at a local time. Without a Garmin key nobody waits for the night.
@@ -141,24 +123,6 @@ mod tests {
         ] {
             let due = due(TODAY.at(hour, minute, 0, 0)).map(|due| (due.day, due.part));
             assert_eq!(due, expected, "{hour}:{minute}");
-        }
-    }
-
-    #[test]
-    fn habits_are_due_as_of_the_day_until_its_check_in_is_over() {
-        let tomorrow = TODAY.tomorrow().unwrap();
-        let as_of = |part, at| due_as_of(Due { day: TODAY, part }, at);
-        for (at, evening) in [
-            (TODAY.at(15, 0, 0, 0), TODAY),
-            (TODAY.at(23, 59, 0, 0), TODAY),
-            (tomorrow.at(0, 0, 0, 0), TODAY),
-            (tomorrow.at(3, 59, 0, 0), TODAY),
-            // From here on it is added later.
-            (tomorrow.at(4, 0, 0, 0), tomorrow),
-            (tomorrow.at(23, 0, 0, 0), tomorrow),
-        ] {
-            assert_eq!(as_of(Part::Evening, at), evening, "{at}");
-            assert_eq!(as_of(Part::Morning, at), at.date(), "{at}");
         }
     }
 

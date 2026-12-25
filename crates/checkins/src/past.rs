@@ -104,18 +104,13 @@ pub fn nights(store: &Store, today: Date) -> Result<Option<Nights>, CheckInError
     )?)
 }
 
-/// Whether the morning check-in of `today` is on offer at the local time `at`, neither finished nor
-/// dismissed: the signal shows only after that.
-pub fn is_morning_open(
-    store: &Store,
-    today: Date,
-    at: DateTime,
-    has_key: bool,
-) -> Result<bool, CheckInError> {
+/// Whether the morning check-in is on offer at the local time `at`, neither finished nor dismissed:
+/// the signal shows only after that.
+pub fn is_morning_open(store: &Store, at: DateTime, has_key: bool) -> Result<bool, CheckInError> {
     let card = card(store, at, has_key)?;
     Ok(card.is_some_and(|card| {
         let is_open = matches!(card.state, CardState::NotBegun | CardState::Begun);
-        is_open && card.due.part == Part::Morning && card.due.day == today
+        is_open && card.due.part == Part::Morning
     }))
 }
 
@@ -225,28 +220,19 @@ mod tests {
 
     #[test]
     fn a_morning_is_open_until_it_is_finished_dismissed_or_over() {
-        let is_open = |store: &Store, today, hour| {
-            is_morning_open(store, today, TODAY.at(hour, 0, 0, 0), true).unwrap()
-        };
+        let is_open =
+            |store: &Store, hour| is_morning_open(store, TODAY.at(hour, 0, 0, 0), true).unwrap();
         let store = store();
-        for (today, hour, expected) in [
-            (TODAY, 8, true),
-            (TODAY, 11, true),
-            (TODAY, 12, false),
-            (TODAY, 20, false),
-            // Before 4:00 it may still be the day before.
-            (ago(1), 2, false),
-            (TODAY, 2, false),
-        ] {
-            assert_eq!(is_open(&store, today, hour), expected, "{hour}");
+        for (hour, expected) in [(3, false), (4, true), (11, true), (12, false), (20, false)] {
+            assert_eq!(is_open(&store, hour), expected, "{hour}");
         }
         rated(&store, TODAY, Part::Morning, 3);
-        assert!(is_open(&store, TODAY, 8), "begun");
+        assert!(is_open(&store, 8), "begun");
         finish(&store, 1, TODAY, Part::Morning).unwrap();
-        assert!(!is_open(&store, TODAY, 8), "awaits its night");
+        assert!(!is_open(&store, 8), "awaits its night");
         delete(&store, 1, TODAY, &[Part::Morning]).unwrap();
-        assert!(is_open(&store, TODAY, 8));
+        assert!(is_open(&store, 8));
         dismiss(&store, TODAY, Part::Morning).unwrap();
-        assert!(!is_open(&store, TODAY, 8));
+        assert!(!is_open(&store, 8));
     }
 }

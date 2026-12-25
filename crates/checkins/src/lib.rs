@@ -21,7 +21,7 @@ pub use answer::{
     CheckIn, Pain, bring_back, check_in, delete, dismiss, finish, pass, places, set_note, set_pain,
     set_place, set_rating, set_tag,
 };
-pub use card::{Card, CardState, Due, Part, card, day_of, due_as_of};
+pub use card::{Card, CardState, Due, Part, card};
 pub use condition::{Condition, condition, last_condition};
 pub use history::{Day, MonthDay, day, month};
 pub use mood::{
