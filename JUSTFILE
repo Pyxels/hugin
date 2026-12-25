@@ -185,7 +185,7 @@ try-seed:
     HUGIN_DB="$PWD/target/seed.db" cargo test --quiet -p hugin-bridge --lib -- --ignored new_database > /dev/null
     sqlite3 -bail target/seed.db < tools/seed-year.sql
     cp target/seed.db target/seed-week.db
-    sqlite3 -bail -cmd "PRAGMA foreign_keys = ON" target/seed-week.db < tools/seed-week.sql
+    (echo "PRAGMA foreign_keys = ON;"; cat tools/seed-week.sql) | sqlite3 -bail target/seed-week.db # with -bail and -cmd together it reads no input
     sqlite3 target/seed.db "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name" | while read -r table; do echo "$table $(sqlite3 target/seed.db "SELECT count(*) FROM \"$table\"")"; done | column -t
 
 # Asks the coach a question about the data of `just try-seed` with the key in the file $HUGIN_CLAUDE_KEY, and shows what it looks up, answers, proposes and costs: `just ask <question> sonnet`. $HUGIN_NOW, such as 2026-12-23T18:30:00, is the time it is asked at, else now. `after` goes on with the last conversation: `go-on`, or `accept`, `decline` or `take-back` for its cards first
