@@ -125,6 +125,18 @@ def restart():
     start()
 
 
+def kill():
+    """Ends the app in the background as the system does, and opens it on the screen it was on."""
+    just("kill")
+    time.sleep(1.5)
+
+
+def tab(name):
+    """Opens a tab, such as Food. `tap("Food")` can hit a button in a card."""
+    places = (place for text, place in elements() if text == name)
+    tap(max(places, key=lambda place: place[1], default=name))
+
+
 def size(dp=None, font=1):
     """Sets the width of the screen and the font, such as `size(360, 2)`. `size()` is normal again."""
     just("density", str(1080 * 160 // dp) if dp else "reset")
