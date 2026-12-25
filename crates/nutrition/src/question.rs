@@ -266,16 +266,15 @@ pub fn changes(store: &Store, today: Date) -> Result<Vec<Change>, TargetError> {
     for (day, basis) in &targets {
         let (kcal, limit) = basis.kcal();
         let old = before.replace(basis);
-        let change = old.map_or(0, |old| kcal as i32 - old.kcal().0 as i32);
-        if old.is_some() && change == 0 {
-            continue;
-        }
-        let is_answer = |question: &Question| {
-            question.answer == Some(Answer::Accepted)
-                && question.answered == Some(*day)
-                && question.kcal == kcal
-        };
-        if questions.iter().any(is_answer) {
+        // The target of a day is what was set last: another one than that of the question it was
+        // accepted with came after it.
+        let accepted = questions.iter().find(|question| {
+            question.answer == Some(Answer::Accepted) && question.answered == Some(*day)
+        });
+        let kcal_before = accepted.map(|question| question.kcal);
+        let kcal_before = kcal_before.or(old.map(|old| old.kcal().0));
+        let change = kcal_before.map_or(0, |before| kcal as i32 - before as i32);
+        if kcal_before.is_some() && change == 0 {
             continue;
         }
         let decided = course.iter().rev().find(|e| e.day <= *day);
@@ -288,7 +287,7 @@ pub fn changes(store: &Store, today: Date) -> Result<Vec<Change>, TargetError> {
             Some(_) => Cause::Unknown,
         };
         let burned = tens(basis.expenditure) as u32;
-        changes.push(Change::Set(Set {
+        let set = Set {
             day: *day,
             kcal,
             change,
@@ -296,13 +295,16 @@ pub fn changes(store: &Store, today: Date) -> Result<Vec<Change>, TargetError> {
             burned,
             for_goal: kcal as i32 - burned as i32,
             limit,
-        }));
+        };
+        changes.push((*day, accepted.is_some(), Change::Set(set)));
     }
-    changes.extend(questions.into_iter().map(Change::Asked));
-    // A question comes after what was set the same day.
-    changes.sort_by_key(Change::day);
+    // Any other question comes after what was set the same day.
+    for change in questions.into_iter().map(Change::Asked) {
+        changes.push((change.day(), false, change));
+    }
+    changes.sort_by_key(|(day, is_after, _)| (*day, *is_after));
     changes.reverse();
-    Ok(changes)
+    Ok(changes.into_iter().map(|(_, _, change)| change).collect())
 }
 
 fn goal(basis: &Basis) -> (crate::target::Goal, u32) {
@@ -457,6 +459,18 @@ mod tests {
             told(&f, 26)[..2],
             ["2026-03-27 Goal 2500 +440", "2026-03-26 Typed 2060 +160"]
         );
+
+        // The same day, and back to the target from before.
+        let f = Fixture::checked();
+        accept(&f, 23);
+        plan::set_expenditure(&f.store, Uuid::now_v7, 1, day(23), 2400.0).unwrap();
+        let accepted = "2026-03-23 Some(Accepted) 1900 from 1960";
+        assert_eq!(told(&f, 23), ["2026-03-25 Typed 1960 +60", accepted, first]);
+        f.choose(23, Choice::new(Goal::Hold));
+        assert_eq!(told(&f, 23)[0], "2026-03-25 Goal 2400 +500");
+        assert_eq!(told(&f, 23)[1..], [accepted, first]);
+        let since = sum(&f.store, day(23)).unwrap().unwrap().since;
+        assert!(matches!(since, Some(Change::Set(set)) if set.kcal == 2400));
 
         let f = Fixture::checked();
         plan::keep(&f.store, 1, day(22)).unwrap();
