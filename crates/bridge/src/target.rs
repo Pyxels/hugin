@@ -169,15 +169,7 @@ pub enum TargetsScreen {
         learning: LearningState,
         /// Whether water weight can still shift the expenditure.
         is_goal_new: bool,
-        /// The outlook is that of the target before it.
-        proposal: Option<TargetProposal>,
-        /// With the question whether calories should follow training, once there is no proposal and
-        /// until it is answered.
-        training_suggestion: Vec<TrainingDay>,
-        /// The answer, which is the switch.
-        follows_training: Option<bool>,
-        /// The days of this week that follow it.
-        training_week: Vec<TrainingDay>,
+        follows_training: bool,
     },
 }
 
@@ -258,7 +250,7 @@ impl Hugin {
     pub fn targets_screen(&self, today: Date) -> Result<TargetsScreen, BridgeError> {
         let store = self.adapted(today)?;
         if let Some(screen) = plan::screen(&store, today)? {
-            return targets(&store, today, screen);
+            return targets(&store, screen);
         }
         let setup = plan::setup(&store, today)?;
         Ok(TargetsScreen::Setup {
@@ -266,15 +258,6 @@ impl Hugin {
             expenditure: setup.expenditure.map(Into::into),
             choice: Choice::new(Goal::LOSE_DEFAULT).into(),
         })
-    }
-
-    /// What `choose_target` would lead to.
-    pub fn target_preview(
-        &self,
-        choice: TargetChoice,
-        today: Date,
-    ) -> Result<TargetOutlook, BridgeError> {
-        Ok(plan::preview(&self.store(), today, choice.into())?.into())
     }
 
     pub fn choose_target(&self, choice: TargetChoice, today: Date) -> Result<(), BridgeError> {
@@ -454,9 +437,8 @@ impl From<plan::Outlook> for TargetOutlook {
     }
 }
 
-fn targets(store: &Store, today: Date, screen: plan::Screen) -> Result<TargetsScreen, BridgeError> {
+fn targets(store: &Store, screen: plan::Screen) -> Result<TargetsScreen, BridgeError> {
     let expenditure = screen.expenditure;
-    let (proposal, training_suggestion) = questions(store, today)?;
     Ok(TargetsScreen::Targets {
         choice: screen.choice.into(),
         outlook: Box::new(screen.outlook.into()),
@@ -471,10 +453,7 @@ fn targets(store: &Store, today: Date, screen: plan::Screen) -> Result<TargetsSc
         },
         learning: screen.hold.into(),
         is_goal_new: screen.is_goal_new,
-        proposal,
-        training_suggestion,
-        follows_training: hugin_nutrition::training::follows(store)?,
-        training_week: training_calories::week(store, today)?,
+        follows_training: hugin_nutrition::training::follows(store)? == Some(true),
     })
 }
 

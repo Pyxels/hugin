@@ -1,10 +1,13 @@
 package de.hugin.app.ui.targets
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -17,7 +20,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
@@ -32,17 +37,24 @@ import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.Label
-import de.hugin.app.ui.components.PillPicker
+import de.hugin.app.ui.components.Segments
+import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.StepButton
+import de.hugin.app.ui.components.TwoButtons
 import de.hugin.app.ui.components.WeekdayPicker
+import de.hugin.app.ui.components.asFooter
 import de.hugin.app.ui.components.rememberSheetWriter
 import de.hugin.app.ui.components.selected
 import de.hugin.app.ui.short
 import de.hugin.app.ui.text
+import de.hugin.app.ui.theme.ChartMark
+import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
+import de.hugin.bridge.GoalPreview
 import de.hugin.bridge.TargetChoice
 import de.hugin.bridge.TargetGoal
+import de.hugin.bridge.TargetLimit
 import de.hugin.bridge.TargetNumber
 import de.hugin.bridge.TargetOutlook
 import de.hugin.bridge.aimTarget
@@ -50,7 +62,6 @@ import de.hugin.bridge.stepTarget
 import de.hugin.bridge.toggleHigherDay
 import java.time.DayOfWeek
 import java.time.LocalDate
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val ChoiceSaver =
@@ -79,7 +90,7 @@ private val ChoiceSaver =
         },
     )
 
-/** To lose, hold or gain, how fast, and what no target goes below. */
+/** To lose, hold or gain, and how fast. */
 @Composable
 fun GoalSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () -> Unit) {
     ChoiceSheet(
@@ -89,42 +100,121 @@ fun GoalSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () ->
         today,
         onClose,
         fields = { draft, outlook, onChange ->
-            Column {
-                PillPicker(
-                    TargetGoal.entries,
-                    draft.goal,
-                    label = { stringResource(it.label) },
-                    onPick = { if (it != draft.goal) onChange(aimTarget(draft, it)) },
-                )
-                Appearing(draft.takeIf { it.goal != TargetGoal.HOLD }, above = Space.gap) {
-                    Stepper(
-                        R.string.target_rate,
-                        // Without what the first goal needs there is no weight.
-                        outlook?.let { stringResource(R.string.target_kg, abs(it.goalKg).short()) },
-                        it,
-                        TargetNumber.WEEKLY_PERCENT,
-                        onChange,
-                        about = percentOfWeight(it.weeklyPercent),
-                    )
-                }
-            }
+            Segments(
+                TargetGoal.entries,
+                draft.goal,
+                label = { stringResource(it.label) },
+                onPick = { if (it != draft.goal) onChange(aimTarget(draft, it)) },
+                ground = Palette.ground,
+            )
+            Stepper(
+                R.string.target_rate,
+                // Without what the first goal needs there is no weight.
+                outlook?.let { goalText(draft.goal, it.goalKg, isExact = true) },
+                draft,
+                TargetNumber.WEEKLY_PERCENT,
+                onChange,
+                about =
+                    if (draft.goal == TargetGoal.HOLD) null
+                    else percentOfWeight(draft.weeklyPercent),
+                hasLabel = false,
+            )
+        },
+        result = { draft, preview ->
+            Differences(draft, preview)
+            LimitRoom(preview.outlook)
+        },
+    )
+}
+
+/** What no target goes below. */
+@Composable
+fun FloorSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () -> Unit) {
+    ChoiceSheet(
+        core,
+        R.string.target_floor,
+        choice,
+        today,
+        onClose,
+        fields = { draft, _, onChange ->
+            About(stringResource(R.string.target_floor_about))
             Stepper(
                 R.string.target_floor,
                 stringResource(R.string.food_kcal, draft.floor.toDouble()),
                 draft,
                 TargetNumber.FLOOR,
                 onChange,
+                hasLabel = false,
             )
         },
-        result = { draft, outlook ->
-            Label(stringResource(draft.dailyLabel))
-            Text(
-                stringResource(R.string.food_kcal, outlook.kcal.toDouble()),
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            if (outlook.isOffGoal) OffGoal(outlook, isExact = true)
+        result = { draft, preview ->
+            Differences(draft, preview)
+            LimitRoom(preview.outlook)
         },
     )
+}
+
+/** What the target would be, and how much more or less than now. */
+@Composable
+private fun Differences(draft: TargetChoice, preview: GoalPreview) {
+    val outlook = preview.outlook
+    val change = preview.change
+    Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
+        Difference(
+            stringResource(draft.dailyLabel),
+            stringResource(R.string.food_kcal, outlook.kcal.toDouble()),
+            change?.kcal,
+        )
+        Difference(
+            stringResource(R.string.food_protein),
+            stringResource(R.string.food_grams_whole, outlook.protein.toDouble()),
+            change?.protein,
+        )
+        Difference(
+            stringResource(R.string.food_carbs),
+            stringResource(R.string.food_grams_whole, outlook.carbs.toDouble()),
+            change?.carbs,
+        )
+        Difference(
+            stringResource(R.string.food_fat),
+            stringResource(R.string.food_grams_whole, outlook.fat.toDouble()),
+            change?.fat,
+        )
+    }
+}
+
+/** Calorie target 2,200 kcal, 90 more */
+@Composable
+private fun Difference(name: String, value: String, change: Int?) {
+    StartAndEnd(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        end = {
+            Text(value, style = MaterialTheme.typography.labelLarge)
+            change?.let {
+                Caption(
+                    changeText(it),
+                    Modifier.widthIn(min = ChartMark.valueWidth),
+                    TextAlign.End,
+                )
+            }
+        },
+    ) {
+        Label(name)
+    }
+}
+
+/** Why the target does not lead to the goal. Its room is always there: nothing else may move. */
+@Composable
+private fun LimitRoom(outlook: TargetOutlook) {
+    Box {
+        TargetLimit.entries.forEach { limit ->
+            Column(Modifier.alpha(0f).clearAndSetSemantics {}) {
+                About(stringResource(R.string.target_off_goal_less, "0.00"))
+                About(stringResource(limit.text))
+            }
+        }
+        if (outlook.isOffGoal) OffGoal(outlook, isExact = true)
+    }
 }
 
 /** How much protein and fat. */
@@ -154,7 +244,7 @@ fun MacrosSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () 
             )
             About(stringResource(R.string.target_carbs_rest))
         },
-        result = { _, outlook -> Macros(outlook) },
+        result = { _, preview -> Macros(preview.outlook) },
     )
 }
 
@@ -186,7 +276,8 @@ fun HigherDaysSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose:
                 }
             }
         },
-        result = { _, outlook ->
+        result = { _, preview ->
+            val outlook = preview.outlook
             outlook.higherLimitText()?.let { About(it) }
             WeekBars(outlook)
             HigherAndOthers(outlook)
@@ -195,7 +286,7 @@ fun HigherDaysSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose:
 }
 
 /** What the choice of a sheet would lead to, or why it cannot be made. */
-private class Preview(val outlook: TargetOutlook?, val problem: BridgeException?)
+private class Preview(val result: GoalPreview?, val problem: BridgeException?)
 
 /** Changes a draft of the [choice] with [fields], shows what it leads to and saves it. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -207,7 +298,7 @@ private fun ChoiceSheet(
     today: LocalDate,
     onClose: () -> Unit,
     fields: @Composable (TargetChoice, TargetOutlook?, onChange: (TargetChoice) -> Unit) -> Unit,
-    result: @Composable (TargetChoice, TargetOutlook) -> Unit,
+    result: @Composable (TargetChoice, GoalPreview) -> Unit,
 ) {
     var draft by rememberSaveable(stateSaver = ChoiceSaver) { mutableStateOf(choice) }
     val writer = rememberSheetWriter(core, onClose)
@@ -215,7 +306,7 @@ private fun ChoiceSheet(
         core
             .query(draft, today) { hugin ->
                 try {
-                    Preview(hugin.targetPreview(draft, today), null)
+                    Preview(hugin.goalPreview(draft, today), null)
                 } catch (e: BridgeException.TargetWithoutWeight) {
                     Preview(null, e)
                 } catch (e: BridgeException.TargetWithoutExpenditure) {
@@ -223,22 +314,32 @@ private fun ChoiceSheet(
                 }
             }
             ?.value ?: return
-    HuginSheet(onClose, writer.state) {
+    HuginSheet(
+        onClose,
+        writer.state,
+        footer = {
+            val saved = draft
+            TwoButtons(
+                stringResource(R.string.cancel),
+                onNo = onClose,
+                stringResource(R.string.save),
+                onYes = { writer.writeAndClose { it.chooseTarget(saved, today) } },
+                Modifier.asFooter(),
+                canAccept = preview.result != null,
+            )
+        },
+    ) {
         SheetTitle(title)
-        fields(draft, preview.outlook) {
+        fields(draft, preview.result?.outlook) {
             // What is saved stays in the sheet while it closes.
             if (!writer.isWriting) {
                 draft = it
                 writer.error = null
             }
         }
-        preview.outlook?.let { result(draft, it) }
+        preview.result?.let { result(draft, it) }
         (writer.error ?: preview.problem)?.let {
             ErrorText(it.text(), Modifier.fillMaxWidth(), TextAlign.Center)
-        }
-        SaveButton(enabled = preview.outlook != null) {
-            val saved = draft
-            writer.writeAndClose { it.chooseTarget(saved, today) }
         }
     }
 }
@@ -320,11 +421,12 @@ private fun Stepper(
     number: TargetNumber,
     onChange: (TargetChoice) -> Unit,
     about: String? = null,
+    hasLabel: Boolean = true,
 ) {
     val label = stringResource(name)
     val less = stepTarget(draft, number, false)
     val more = stepTarget(draft, number, true)
-    Label(label)
+    if (hasLabel) Label(label)
     Row(verticalAlignment = Alignment.CenterVertically) {
         StepButton(
             R.drawable.ic_minus,

@@ -16,8 +16,8 @@ pub struct TrainingDay {
 
 #[uniffi::export]
 impl Hugin {
-    /// Answers whether calories should follow training, for good, and is the switch on the targets
-    /// screen. Targets change from `today` on.
+    /// Answers whether calories should follow training, for good, and is the switch on Food and
+    /// weight. Targets change from `today` on.
     pub fn set_calories_follow_training(
         &self,
         follows: bool,

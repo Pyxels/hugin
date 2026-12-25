@@ -23,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
@@ -133,7 +135,14 @@ private fun WeightRange.label() =
 
 @Composable
 private fun TrendChart(chart: WeightChart) {
-    LineChart(chart.trend, chart.entries)
+    val values = chart.trend.values
+    val fromTo =
+        stringResource(
+            R.string.chart_from_to,
+            stringResource(R.string.weight_kg, values.first()),
+            stringResource(R.string.weight_kg, values.last()),
+        )
+    LineChart(chart.trend, chart.entries, Modifier.semantics { contentDescription = fromTo })
     ChartDays(chart.start, chart.end)
 }
 

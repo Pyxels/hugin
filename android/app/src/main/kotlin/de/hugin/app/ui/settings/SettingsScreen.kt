@@ -50,7 +50,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenGarmin: () -> Unit,
     onOpenClaude: () -> Unit,
-    onOpenTargets: () -> Unit,
+    onOpenFoodAndWeight: () -> Unit,
     onOpenData: () -> Unit,
     onOpenFoodData: () -> Unit,
     onOpenCheckIns: () -> Unit,
@@ -75,7 +75,7 @@ fun SettingsScreen(
             GroupRow(stringResource(R.string.claude), it.text, onOpenClaude, isError = it.isError)
         }
         targets?.let {
-            GroupRow(stringResource(R.string.targets), targetLine(it), onOpenTargets)
+            GroupRow(stringResource(R.string.food_and_weight), targetLine(it), onOpenFoodAndWeight)
         }
         val isReminding = reminders?.run { isMorningOn || isEveningOn } == true
         GroupRow(

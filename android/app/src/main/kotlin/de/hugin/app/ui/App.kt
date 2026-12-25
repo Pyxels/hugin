@@ -104,7 +104,8 @@ import de.hugin.app.ui.settings.FoodDataScreen
 import de.hugin.app.ui.settings.GarminScreen
 import de.hugin.app.ui.settings.SettingsScreen
 import de.hugin.app.ui.settings.YourDataScreen
-import de.hugin.app.ui.targets.TargetsScreen
+import de.hugin.app.ui.targets.FoodAndWeightScreen
+import de.hugin.app.ui.targets.TargetChangesScreen
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.today.TodayScreen
 import de.hugin.app.ui.weight.WeightOnDay
@@ -193,7 +194,9 @@ private sealed interface Screen : Serializable {
 
     data class Adjust(val target: ToAdjust) : Screen
 
-    data object Targets : Screen
+    data object FoodAndWeight : Screen
+
+    data object TargetChanges : Screen
 
     data object Weight : Screen
 
@@ -481,7 +484,7 @@ private fun Screens(
             onBarcode = { if (isOpen()) show(stack + Screen.AddFood(it) + Screen.Barcode) },
             onDescribe = { if (isOpen()) describe(it) },
             onOpenPlate = { open(Screen.Plate) },
-            onOpenWeek = { open(Screen.Targets) },
+            onOpenWeek = { open(Screen.FoodAndWeight) },
             onLogWeight = logWeight,
             onOpenTraining = { open(Screen.Training(it)) },
             onSaveAsRecipe = { open(Screen.RecipeForm(null, it)) },
@@ -530,7 +533,7 @@ private fun Screens(
                             onOpenPlate = { open(Screen.Plate) },
                             onOpenTraining = { open(Screen.Training(setsUp = it)) },
                             onOpenHealth = { openTab(Tab.Health) },
-                            onOpenFoodAndWeight = { open(Screen.Targets) },
+                            onOpenFoodAndWeight = { open(Screen.FoodAndWeight) },
                             onLogWeight = logWeight,
                             onOpenHabit = { id, day -> habitSheet = HabitOnDay(id, day) },
                             onOpenHabits = { openTab(Tab.Habits) },
@@ -800,13 +803,17 @@ private fun Screens(
                             onBack = back,
                             onOpen = { open(Screen.HealthActivity(it)) },
                         )
-                    Screen.Targets ->
-                        TargetsScreen(
+                    Screen.FoodAndWeight ->
+                        FoodAndWeightScreen(
                             core = core,
                             today = today,
                             onBack = back,
                             onLogWeight = logWeight,
+                            onOpenDay = { open(Screen.FoodDay(it)) },
+                            onOpenChanges = { open(Screen.TargetChanges) },
+                            onOpenWeighIns = { open(Screen.Weight) },
                         )
+                    Screen.TargetChanges -> TargetChangesScreen(core, today, onBack = back)
                     Screen.Weight ->
                         WeightScreen(
                             core = core,
@@ -824,7 +831,7 @@ private fun Screens(
                             onBack = back,
                             onOpenGarmin = { open(Screen.Garmin) },
                             onOpenClaude = { open(Screen.Claude) },
-                            onOpenTargets = { open(Screen.Targets) },
+                            onOpenFoodAndWeight = { open(Screen.FoodAndWeight) },
                             onOpenData = openData,
                             onOpenFoodData = { open(Screen.FoodData) },
                             onOpenCheckIns = { open(Screen.CheckInSettings) },

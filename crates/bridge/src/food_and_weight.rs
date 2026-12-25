@@ -67,8 +67,9 @@ pub struct FoodAndWeight {
     pub sum: Option<TargetSum>,
     /// All that can be set, and how the learning goes.
     pub targets: TargetsScreen,
-    /// None without a weigh-in.
-    pub trend_kg: Option<f64>,
+    /// The Mondays of the first week there is, and of the one to open with.
+    pub first_week: Date,
+    pub opening_week: Date,
 }
 
 /// "2,550 you burn, less 440 for the goal, is 2,110 to eat."
@@ -181,7 +182,6 @@ pub struct TargetDifference {
 pub struct FoodWeek {
     /// Its Monday.
     pub start: Date,
-    pub end: Date,
     /// From Monday on.
     pub days: Vec<FoodWeekDay>,
     /// The mean kcal of the finished days that count.
@@ -190,8 +190,6 @@ pub struct FoodWeek {
     pub target: Option<u32>,
     pub counted: u32,
     pub weight: Option<WeekWeight>,
-    pub has_previous: bool,
-    pub has_next: bool,
 }
 
 #[derive(uniffi::Enum)]
@@ -239,22 +237,19 @@ impl Hugin {
     pub fn food_and_weight(&self, today: Date) -> Result<FoodAndWeight, BridgeError> {
         let targets = self.targets_screen(today)?;
         let store = self.store();
+        let weeks = week::weeks(&store, today)?;
         Ok(FoodAndWeight {
             pace: pace::read(&store, today)?.into(),
             sum: question::sum(&store, today)?.map(Into::into),
-            trend_kg: plan::setup(&store, today)?.trend_kg,
+            first_week: weeks.first,
+            opening_week: weeks.opening,
             targets,
         })
     }
 
-    /// The week of `day`, or the one to open with.
-    pub fn food_week(&self, day: Option<Date>, today: Date) -> Result<FoodWeek, BridgeError> {
+    pub fn food_week(&self, monday: Date, today: Date) -> Result<FoodWeek, BridgeError> {
         let store = self.adapted(today)?;
-        let day = match day {
-            Some(day) => day,
-            None => week::opening(&store, today)?,
-        };
-        Ok(week::read(&store, day, today)?.into())
+        Ok(week::read(&store, monday, today)?.into())
     }
 
     /// The latest first.
@@ -389,14 +384,11 @@ impl From<week::Week> for FoodWeek {
     fn from(week: week::Week) -> Self {
         Self {
             start: week.days[0].day,
-            end: week.days[6].day,
             days: into_all(week.days.into()),
             eaten: week.eaten,
             target: week.target,
             counted: week.counted,
             weight: week.weight.map(Into::into),
-            has_previous: week.has_previous,
-            has_next: week.has_next,
         }
     }
 }

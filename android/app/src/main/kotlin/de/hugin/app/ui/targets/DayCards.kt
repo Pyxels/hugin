@@ -73,10 +73,7 @@ fun NewTarget(kcal: UInt, change: Int) {
         )
         if (change != 0) {
             Text(
-                stringResource(
-                    if (change < 0) R.string.proposal_less else R.string.proposal_more,
-                    abs(change).toDouble(),
-                ),
+                changeText(change),
                 Modifier.alignByBaseline(),
                 style = MaterialTheme.typography.bodyLarge,
             )

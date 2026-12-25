@@ -77,9 +77,9 @@ fun Density.columnX(width: Float, index: Int, count: Int, end: Dp): Float =
 /**
  * Values over time as a line over the band of what was normal, broken where a day has none. A cross
  * stands for days without the watch. [end] says what the ends of the band are, for the latest one.
- * [before] is the year before, dashed. A dotted line stands at [since], a full one at [chosen].
- * [number] gives what is written above a point, or below one that is too low: then each day stands
- * for itself, and none is marked as the latest.
+ * [before] is the year before, or a goal, dashed. [singles] are what a trend comes from. A dotted
+ * line stands at [since], a full one at [chosen]. [number] gives what is written above a point, or
+ * below one that is too low: then each day stands for itself, and none is marked as the latest.
  */
 @Composable
 fun BandChart(
@@ -90,6 +90,7 @@ fun BandChart(
     dots: BandDots = BandDots.ALL,
     end: ((Double) -> String)? = null,
     before: List<Double?> = emptyList(),
+    singles: List<Double?> = emptyList(),
     since: Int? = null,
     chosen: Int? = null,
     isOld: Boolean = false,
@@ -133,6 +134,11 @@ fun BandChart(
             drawLine(Palette.outline, Offset(x, 0f), Offset(x, size.height), ChartMark.line.toPx())
         }
         drawValues(plot, before, Palette.outline, dashes(ChartMark.dot))
+        singles.forEachIndexed { index, value ->
+            if (value == null) return@forEachIndexed
+            val at = Offset(plot.x(index), plot.y(value))
+            drawCircle(Palette.outline, ChartMark.dot.toPx() / 2, at)
+        }
         val color = if (dots == BandDots.LATEST) Palette.text else Palette.outline
         drawValues(plot, points.map { it.value }, color)
         drawCrosses(plot, points, isEach = number != null)

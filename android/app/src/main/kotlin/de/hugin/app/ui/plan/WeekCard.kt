@@ -175,17 +175,18 @@ private fun WeekTitle(
 }
 
 /**
- * Turn the week, up to one that [hasNext]. They stand still over the weeks that move, for every one
- * of several fast taps.
+ * Turn the week, as far as one [hasPrevious] or [hasNext]. They stand still over the weeks that
+ * move, for every one of several fast taps.
  */
 @Composable
 fun WeekArrows(
     onTurn: (weeks: Int) -> Unit,
     modifier: Modifier = Modifier,
+    hasPrevious: Boolean = true,
     hasNext: Boolean = true,
 ) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Turn(R.drawable.ic_chevron_left, R.string.plan_week_previous) { onTurn(-1) }
+        Turn(R.drawable.ic_chevron_left, R.string.plan_week_previous, hasPrevious) { onTurn(-1) }
         Turn(R.drawable.ic_chevron_right, R.string.plan_week_next, hasNext) { onTurn(1) }
     }
 }

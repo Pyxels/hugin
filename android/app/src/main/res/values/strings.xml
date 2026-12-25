@@ -120,7 +120,7 @@
     <string name="target_fat_below_least">Fat is %1$,d g instead of %2$,d g. Your weight needs even more, but the calories do not allow it.</string>
     <string name="target_carbs_rest">Carbs are what is left.</string>
     <string name="target_higher">Higher days</string>
-    <string name="target_higher_off">Every day is the same</string>
+    <string name="target_higher_off">None</string>
     <string name="target_higher_on">%1$s: %2$d %% more</string>
     <string name="target_higher_about">Pick up to three days that get more. The others give up the same amount, so the week stays the same.</string>
     <string name="target_higher_percent">More on these days</string>
@@ -311,6 +311,65 @@
     <string name="pace_faster">Faster than planned</string>
     <string name="pace_away">Not in the direction of your goal</string>
     <string name="weigh_ins">All weigh-ins</string>
+    <string name="food_and_weight">Food and weight</string>
+    <string name="food_week_last">Last week</string>
+    <string name="food_week_a_day">kcal a day</string>
+    <string name="food_week_target">target %1$,.0f</string>
+    <string name="food_week_none">No finished day with food yet</string>
+    <string name="food_week_not_logged">nothing logged</string>
+    <string name="food_week_left_out">left out</string>
+    <!-- Beside a day and its target, which it is a part of. -->
+    <string name="food_week_for_training">%1$+,.0f for training</string>
+    <!-- 80.0 kg, 0.25 less in the week -->
+    <string name="food_week_less">%1$s, %2$s less in the week</string>
+    <string name="food_week_more">%1$s, %2$s more in the week</string>
+    <string name="food_week_same">%1$s, the same all week</string>
+    <string name="food_week_counted">%1$s of %2$s days counted</string>
+    <string name="food_week_leaves_out">Average and target leave out %1$s.</string>
+    <string name="food_legend_eaten">eaten</string>
+    <string name="food_legend_over">over</string>
+    <string name="food_legend_target">target</string>
+    <string name="food_legend_trend">trend</string>
+    <string name="food_legend_target_and_trend">target, and trend</string>
+    <string name="food_legend_goal">goal</string>
+    <string name="target_card">Calorie target</string>
+    <string name="target_mean">average of the week</string>
+    <string name="target_sum_burned">you burn</string>
+    <string name="target_sum_less">less</string>
+    <string name="target_sum_more">plus</string>
+    <string name="target_sum_goal">for the goal</string>
+    <string name="target_sum_is">is</string>
+    <string name="target_sum_eat">to eat</string>
+    <!-- 110 less since 22 February. You burn less than estimated. -->
+    <string name="target_since_question">%1$s since %2$s. %3$s</string>
+    <string name="target_since_goal">From the goal you set on %1$s.</string>
+    <string name="target_since_typed">From what you entered as burned on %1$s.</string>
+    <string name="target_same">same</string>
+    <string name="target_macros_value">%1$s g per kg, %2$s %%</string>
+    <string name="target_floor_about">Hugin never proposes less than this for a day.</string>
+    <string name="target_changes">Changes</string>
+    <string name="target_changes_title">Changes of the target</string>
+    <string name="target_changes_training">More calories on training days are no change of the target. They stand on the day itself.</string>
+    <!-- 22 February, 110 less -->
+    <string name="target_change_on">%1$s, %2$s</string>
+    <string name="target_change_kept">kept %1$,.0f</string>
+    <string name="target_change_open">not answered</string>
+    <string name="target_change_first">first target</string>
+    <string name="target_accepted">Accepted.</string>
+    <string name="target_kept">You kept %1$,.0f.</string>
+    <string name="target_not_answered">Not answered.</string>
+    <string name="target_first_garmin">First target, from what Garmin measured.</string>
+    <string name="target_first_typed">First target, from what you entered.</string>
+    <string name="target_first_learned">First target, from your food and weight.</string>
+    <string name="target_cause_goal">You changed your goal.</string>
+    <string name="target_cause_typed">You entered what you burn.</string>
+    <string name="target_burn_less">You burn %1$,.0f, less %2$,.0f for the goal.</string>
+    <string name="target_burn_more">You burn %1$,.0f, plus %2$,.0f for the goal.</string>
+    <string name="target_burn_hold">You burn %1$,.0f and eat as much.</string>
+    <string name="pace_over_weeks">%1$s, over the last 4 weeks</string>
+    <string name="pace_water">Water can move your weight at first.</string>
+    <!-- From 2,400 kcal to 2,550 kcal -->
+    <string name="chart_from_to">From %1$s to %2$s</string>
     <string name="question_eaten">eaten a day</string>
     <string name="question_lost">lost a week, %1$s</string>
     <string name="question_gained">gained a week, %1$s</string>

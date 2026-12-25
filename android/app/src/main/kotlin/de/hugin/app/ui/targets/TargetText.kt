@@ -10,7 +10,6 @@ import de.hugin.app.ui.components.About
 import de.hugin.app.ui.oneDecimal
 import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.Space
-import de.hugin.bridge.DayTarget
 import de.hugin.bridge.ExpenditureOrigin
 import de.hugin.bridge.LearningState
 import de.hugin.bridge.ProposalReason
@@ -19,11 +18,6 @@ import de.hugin.bridge.TargetGoal
 import de.hugin.bridge.TargetLimit
 import de.hugin.bridge.TargetOutlook
 import kotlin.math.abs
-
-/** 930 left, or 120 over */
-@get:StringRes
-val DayTarget.leftText: Int
-    get() = if (left < 0) R.string.target_over else R.string.target_left
 
 @get:StringRes
 val TargetGoal.label: Int
@@ -40,10 +34,21 @@ private fun roughly(weeklyKg: Double): String {
     return if (kg < 0.05) kg.short() else kg.oneDecimal()
 }
 
-/** Lose 0.4 kg a week */
+/** Lose 0.4 kg a week, to 0.01 kg if it [isExact] */
 @Composable
-fun goalText(goal: TargetGoal, weeklyKg: Double): String =
-    goalText(goal, stringResource(R.string.target_kg, roughly(weeklyKg)))
+fun goalText(goal: TargetGoal, weeklyKg: Double, isExact: Boolean = false): String {
+    val kg = if (isExact) abs(weeklyKg).short() else roughly(weeklyKg)
+    return goalText(goal, stringResource(R.string.target_kg, kg))
+}
+
+/** 110 less, 60 more or same */
+@Composable
+fun changeText(change: Int): String =
+    when {
+        change < 0 -> stringResource(R.string.proposal_less, -change.toDouble())
+        change > 0 -> stringResource(R.string.proposal_more, change.toDouble())
+        else -> stringResource(R.string.target_same)
+    }
 
 /** Lose 0.5 % of your weight a week, where the weight is not at hand. */
 @Composable

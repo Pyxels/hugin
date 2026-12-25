@@ -25,8 +25,6 @@ pub struct Week {
     pub counted: u32,
     /// None without a weigh-in up to its end.
     pub weight: Option<Weight>,
-    pub has_previous: bool,
-    pub has_next: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,15 +77,22 @@ pub struct Weight {
     pub high: f64,
 }
 
-/// The Monday to open with: on Mondays that of the week before, if it has anything.
-pub fn opening(store: &Store, today: Date) -> Result<Date, TargetError> {
+/// The Mondays of the weeks there are, up to this one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Weeks {
+    /// Of the first week with food or a weigh-in, else this one.
+    pub first: Date,
+    /// The one to open with: on Mondays that of the week before, if it has anything.
+    pub opening: Date,
+}
+
+pub fn weeks(store: &Store, today: Date) -> Result<Weeks, TargetError> {
     let this = monday(today);
-    let is_new = first_day(&Counted::load(store)?, &weight::entries(store)?)
-        .is_none_or(|first| first >= this);
-    Ok(if is_new {
-        this
-    } else {
-        monday(today.saturating_sub(1.days()))
+    let first = first_day(&Counted::load(store)?, &weight::entries(store)?);
+    let first = first.map_or(this, monday).min(this);
+    Ok(Weeks {
+        first,
+        opening: monday(today.saturating_sub(1.days())).max(first),
     })
 }
 
@@ -139,8 +144,6 @@ pub fn read(store: &Store, start: Date, today: Date) -> Result<Week, TargetError
         target: mean(targets.sum()),
         counted: of_mean.len() as u32,
         weight: weight_of(store, &entries, start, today)?,
-        has_previous: first_day(&counted, &entries).is_some_and(|first| first < start),
-        has_next: start.saturating_add(7.days()) <= today,
         days: std::array::from_fn(|at| days[at].clone()),
     })
 }
@@ -344,22 +347,18 @@ mod tests {
     #[test]
     fn it_opens_with_the_week_before_on_mondays() {
         let f = Fixture::empty_store();
-        let open = |today| opening(&f.store, day(today)).unwrap();
-        assert_eq!((open(7), open(9)), (day(7), day(7)));
+        let open = |today| {
+            let weeks = weeks(&f.store, day(today)).unwrap();
+            (weeks.first, weeks.opening)
+        };
+        let this = (day(7), day(7));
+        assert_eq!([open(7), open(9)], [this, this]);
         f.eat(7, 100.0);
-        assert_eq!(open(7), day(7));
+        assert_eq!(open(7), this);
         f.eat(3, 100.0);
         assert_eq!(
             [open(7), open(8), open(13), open(14)],
-            [day(0), day(7), day(7), day(7)]
-        );
-        let has = |start, today| {
-            let week = week(&f, start, today);
-            (week.has_previous, week.has_next)
-        };
-        assert_eq!(
-            [has(0, 7), has(7, 13), has(7, 14)],
-            [(false, true), (true, false), (true, true)]
+            [0, 7, 7, 7].map(|opening| (day(0), day(opening)))
         );
     }
 }
