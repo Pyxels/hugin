@@ -171,6 +171,8 @@ fn week(
             minutes: progress(totals.minutes),
             climb: progress(totals.climb),
             longest: progress(totals.longest),
+            distance: progress(totals.distance),
+            lacks_time: totals.lacks_time,
         }),
         done: actual.done.map(|done| coach::Done {
             minutes: done.minutes,

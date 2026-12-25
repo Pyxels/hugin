@@ -73,6 +73,9 @@ pub struct Totals {
     pub minutes: Progress,
     pub climb: Progress,
     pub longest: Progress,
+    pub distance: Progress,
+    /// Whether something planned on foot has no time.
+    pub lacks_time: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]

@@ -209,6 +209,11 @@ fn a_question_comes_with_the_data_and_its_sums() {
             ..progress(400, 300, 0)
         },
         longest: progress(20_000, 15_000, 18_000),
+        distance: Progress {
+            target: None,
+            ..progress(0, 15_000, 14_000)
+        },
+        lacks_time: false,
     });
     second.done = Some(Done {
         minutes: Some(100),
@@ -275,6 +280,7 @@ fn a_question_comes_with_the_data_and_its_sums() {
         }],
     }];
     let unknown = week(date(2026, 11, 30));
+    let totals = second.totals;
     facts.past.weeks = vec![unknown, first, second, third];
     for (day, minutes) in [(19, 480.0), (20, 420.0)] {
         let day = date(2026, 12, day);
@@ -329,11 +335,29 @@ fn a_question_comes_with_the_data_and_its_sums() {
         signal: Some((Level::Red, date(2026, 12, 21))),
         ..Adapting::default()
     });
+    // One week has only km, the other a run with its time as well.
+    for (monday, planned) in [(date(2026, 12, 28), 0), (date(2027, 1, 4), 60)] {
+        let mut ahead = week(monday);
+        ahead.totals = totals.map(|totals| Totals {
+            minutes: Progress {
+                off: Some(-100),
+                lacks_some: true,
+                ..progress(300, 60, planned)
+            },
+            lacks_time: true,
+            ..totals
+        });
+        facts.past.weeks.push(ahead);
+    }
     let id = ask_about(&store, None, " How was it? ");
     let asked = prepared(&store, &id, &facts);
     let (_, requests) = exchange(&asked, vec![says("Fine.")]);
     let text = last_texts(&requests[0]).join("\n");
     for part in [
+        "On foot: 1 h done, target 5 h (20 % done), the runs and hikes still planned have no time\n\
+         Distance on foot: 15 km done, 14 km still planned, no target\nClimbing",
+        "On foot: 1 h done, 1 h still planned, target 5 h (20 % done), some of the runs and hikes \
+         still planned have no time\nDistance on foot: 15 km",
         "On foot: 1 h 40 done, 1 h 45 still planned, target 3 h 20 (50 % done), in all 5 min \
          more than the target",
         "Climbing: 300 m done, target 400 m (75 % done), in all up to 100 m less than the target",

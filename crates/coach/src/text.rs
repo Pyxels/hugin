@@ -219,7 +219,9 @@ fn week_text(week: &WeekFacts, today: Date) -> Vec<String> {
     if days_ago >= 0 && week.done.is_none() {
         lines.push("Nothing is recorded of what was done.".to_owned());
     }
-    if let Some(totals) = &week.totals {
+    let totals = week.totals.as_ref();
+    let has_distance = totals.is_some_and(|t| t.lacks_time && t.distance.planned > 0);
+    if let Some(totals) = totals {
         let knows = totals.is_known;
         let ahead = if knows { " still planned" } else { " planned" };
         let longest_ahead = if knows {
@@ -227,13 +229,29 @@ fn week_text(week: &WeekFacts, today: Date) -> Vec<String> {
         } else {
             ahead
         };
-        for (name, value, unit, ahead) in [
-            ("On foot", totals.minutes, hours as fn(u32) -> String, ahead),
-            ("Climbing", totals.climb, metres, ahead),
-            ("Longest day", totals.longest, km, longest_ahead),
-        ] {
-            lines.push(format!("{name}: {}", progress(value, knows, unit, ahead)));
+        let line = |name: &str, value, unit, ahead| {
+            format!("{name}: {}", progress(value, knows, unit, ahead))
+        };
+        if totals.lacks_time {
+            // What has no time is not 0, so nothing says that the hours are too few.
+            let off = totals.minutes.off.filter(|off| *off > 0);
+            let minutes = Progress {
+                off,
+                ..totals.minutes
+            };
+            let some = if minutes.planned > 0 { "some of " } else { "" };
+            lines.push(format!(
+                "{}, {some}the runs and hikes{ahead} have no time",
+                line("On foot", minutes, hours, ahead)
+            ));
+        } else {
+            lines.push(line("On foot", totals.minutes, hours, ahead));
         }
+        if has_distance {
+            lines.push(line("Distance on foot", totals.distance, km, ahead));
+        }
+        lines.push(line("Climbing", totals.climb, metres, ahead));
+        lines.push(line("Longest day", totals.longest, km, longest_ahead));
     } else if let Some(done) = &week.done {
         let of = |value: Option<u32>, unit: fn(u32) -> String| {
             value.map_or_else(|| "not known".to_owned(), unit)
@@ -246,7 +264,7 @@ fn week_text(week: &WeekFacts, today: Date) -> Vec<String> {
     }
     if let Some(done) = week.done {
         let mut parts = Vec::new();
-        let distance = done.distance.filter(|metres| *metres > 0);
+        let distance = done.distance.filter(|metres| *metres > 0 && !has_distance);
         parts.extend(distance.map(|metres| format!("distance done on foot {}", km(metres))));
         let load = done.load.filter(|load| *load > 0.0);
         parts.extend(load.map(|load| format!("Garmin training load {load:.0}")));
