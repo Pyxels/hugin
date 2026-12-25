@@ -15,7 +15,8 @@ Settings is a list of groups: a card each with title, a short state line (`error
 | Screen | File |
 | --- | --- |
 | Today | `screens/today` |
-| Food, the day's log | `screens/food` |
+| Food, the day's log as it is built | `screens/food.html` |
+| Food to come: meals, plate, dishes, Food and weight (034 to 036) | `screens/food/` |
 | Add food | `screens/add-food` |
 | Habits | `screens/habits` |
 | Health as it is built | `screens/health.html` |
