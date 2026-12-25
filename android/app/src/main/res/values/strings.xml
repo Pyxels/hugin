@@ -44,10 +44,6 @@
     <string name="food_kcal">%1$,.0f kcal</string>
     <string name="food_kcal_number">%1$,.0f</string>
     <string name="food_kcal_unit">kcal</string>
-    <string name="food_grams_number">%1$,.0f</string>
-    <string name="food_protein_grams">g protein</string>
-    <string name="food_carbs_grams">g carbs</string>
-    <string name="food_fat_grams">g fat</string>
     <string name="food_protein">Protein</string>
     <string name="food_carbs">Carbs</string>
     <string name="food_fat">Fat</string>

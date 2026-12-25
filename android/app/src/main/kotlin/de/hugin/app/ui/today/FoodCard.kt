@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import de.hugin.app.FoodLogger
 import de.hugin.app.R
@@ -90,6 +89,9 @@ fun FoodCard(
                     }
                 }
                 Progress(balance)
+                Appearing(balance.kcal.leftAfter, above = Space.gap) {
+                    Text(afterPlateText(it), style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
         if (food.plate != null || food.offer != null) {
@@ -180,13 +182,6 @@ private fun Ring(kcal: FoodPart, size: Dp) {
                     if (kcal.left < 0) R.string.target_kcal_over else R.string.target_kcal_left
                 )
             )
-            kcal.leftAfter?.let {
-                Caption(
-                    afterPlateText(it),
-                    Modifier.padding(horizontal = Space.gap),
-                    textAlign = TextAlign.Center,
-                )
-            }
         }
     }
 }

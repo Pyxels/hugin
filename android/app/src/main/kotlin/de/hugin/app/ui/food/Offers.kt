@@ -77,7 +77,7 @@ fun OpenMealCard(
                 Caption(stringResource(R.string.offers_title))
             }
         }
-        Column {
+        Column(Modifier.padding(bottom = Space.gap)) {
             open.offers.forEachIndexed { index, offer ->
                 if (index > 0) HorizontalDivider(color = Palette.track)
                 OfferRow(offer, isToday, onAdd = { onAdd(offer) })

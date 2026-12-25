@@ -55,14 +55,14 @@ object ApartWithGap : Arrangement.Horizontal by Arrangement.SpaceBetween {
 @Composable
 fun MacroGrams(protein: Double, carbs: Double, fat: Double) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = ApartWithGap) {
-        Grams(protein, R.string.food_protein_grams, Palette.protein)
-        Grams(carbs, R.string.food_carbs_grams, Palette.carbs)
-        Grams(fat, R.string.food_fat_grams, Palette.fat)
+        Grams(protein, R.string.food_legend_protein, Palette.protein)
+        Grams(carbs, R.string.food_legend_carbs, Palette.carbs)
+        Grams(fat, R.string.food_legend_fat, Palette.fat)
     }
 }
 
 @Composable
-private fun Grams(grams: Double, @StringRes unit: Int, color: Color) {
+private fun Grams(grams: Double, @StringRes name: Int, color: Color) {
     Row(
         Modifier.semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(Space.tight),
@@ -70,11 +70,11 @@ private fun Grams(grams: Double, @StringRes unit: Int, color: Color) {
     ) {
         Dot(color)
         Text(
-            stringResource(R.string.food_grams_number, grams),
+            stringResource(R.string.food_grams_whole, grams),
             style = MaterialTheme.typography.labelLarge,
         )
         Text(
-            stringResource(unit),
+            stringResource(name),
             color = Palette.muted,
             style = MaterialTheme.typography.bodyMedium,
         )
