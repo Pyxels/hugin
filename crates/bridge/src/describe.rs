@@ -1,12 +1,12 @@
 //! Meals from a photo or a text: the list that Claude makes of one.
 
 use hugin_nutrition::food::{self, FoodId};
-use hugin_nutrition::{describe, recipe};
+use hugin_nutrition::{describe, recipe, typed};
 use jiff::civil::Date;
 use uuid::Uuid;
 
 use crate::claude::ClaudeAgreed;
-use crate::food::FoodSheet;
+use crate::food::{FoodSheet, FoundFood};
 use crate::recipe::{Ingredient, into_all};
 use crate::{BridgeError, Hugin};
 
@@ -68,6 +68,20 @@ impl Hugin {
         };
         sheet.amount = describe::swap(&store, &old.into(), &id)?.amount;
         Ok(Some(sheet.into()))
+    }
+
+    /// Like `search_foods`, for a food that takes the place of `old`. Each has the amount of `old` as
+    /// `typed`, or the one in the text.
+    pub fn search_swap(
+        &self,
+        old: Ingredient,
+        text: String,
+    ) -> Result<Vec<FoundFood>, BridgeError> {
+        Ok(into_all(typed::search_for(
+            &self.store(),
+            &old.into(),
+            &text,
+        )?))
     }
 }
 

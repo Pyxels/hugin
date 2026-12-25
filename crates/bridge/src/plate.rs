@@ -59,8 +59,8 @@ impl Hugin {
         let plate = plate::read(&self.store())?;
         let foods = plate.foods().into_iter();
         let foods = foods.map(|(food, count)| FoodOnPlate { food, count });
-        Ok((!plate.entries.is_empty()).then(|| PlateBar {
-            count: plate.entries.len() as u32,
+        Ok((!plate.is_empty()).then(|| PlateBar {
+            count: plate.count(),
             kcal: plate.totals.kcal,
             foods: foods.collect(),
         }))

@@ -3,7 +3,7 @@
 use hugin_checkins as checkins;
 use hugin_nutrition::code::Code;
 use hugin_nutrition::food::{self, FoodError, FoodId};
-use hugin_nutrition::{days, log, plan, plate, search};
+use hugin_nutrition::{days, log, plan, plate, search, typed};
 use hugin_training as training;
 use jiff::civil::{Date, DateTime};
 use uuid::Uuid;
@@ -120,6 +120,8 @@ pub struct FoundFood {
     pub shares: MacroShares,
     /// What Plus puts on the plate. None if it has to ask for the amount.
     pub last: Option<LastAmount>,
+    /// What it puts there instead: the amount in the text, or that of the food to swap.
+    pub typed: Option<LastAmount>,
 }
 
 #[derive(uniffi::Record)]
@@ -556,6 +558,21 @@ impl From<search::Found> for FoundFood {
             kcal: food.values.kcal,
             shares: food.values.shares().into(),
             last,
+            typed: None,
+        }
+    }
+}
+
+impl From<typed::Hit> for FoundFood {
+    fn from(hit: typed::Hit) -> Self {
+        let values = hit.typed_values();
+        let typed = hit.typed.zip(values).map(|(amount, values)| LastAmount {
+            amount: amount.into(),
+            kcal: values.kcal,
+        });
+        Self {
+            typed,
+            ..hit.found.into()
         }
     }
 }

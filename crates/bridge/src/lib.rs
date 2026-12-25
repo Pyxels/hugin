@@ -24,6 +24,7 @@ mod coach;
 mod coach_cards;
 mod coach_facts;
 mod describe;
+mod dish;
 mod food;
 mod garmin;
 mod habit_timer;

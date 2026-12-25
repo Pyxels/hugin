@@ -3,12 +3,13 @@
 use hugin_nutrition::balance::{self, Balance};
 use hugin_nutrition::food::FoodId;
 use hugin_nutrition::plate::{self, Adding, Answer};
-use hugin_nutrition::{days, log, meals, plan};
+use hugin_nutrition::{days, log, meals, plan, typed};
 use hugin_store::Store;
 use hugin_training as training;
 use jiff::civil::{Date, DateTime};
 use uuid::Uuid;
 
+use crate::dish::PlateDish;
 use crate::food::{
     AmountValues, Food, FoodAmount, FoodBase, FoodEntry, FoodPlace, FoodTotals, FoundFood, Meal,
     amount_values,
@@ -107,10 +108,15 @@ pub struct PlateView {
     /// What it is logged to.
     pub day: Date,
     pub meal: Meal,
-    /// How many foods it has.
+    /// How many foods it has, a dish as one.
     pub count: u32,
     pub names: FoodNames,
+    pub dishes: Vec<PlateDish>,
+    /// Those in no dish.
     pub entries: Vec<FoodEntry>,
+    /// Whether to ask "Cooked for more than one?".
+    pub can_cook: bool,
+    /// Of what is eaten.
     pub totals: FoodTotals,
     /// Each food once, for the lists that show what is on the plate.
     pub foods: Vec<FoodOnPlate>,
@@ -196,6 +202,14 @@ pub struct AddFoodStart {
     /// Whether "All" shows more of them.
     pub has_more: bool,
     /// Those logged most often at this meal first.
+    pub foods: Vec<FoundFood>,
+}
+
+/// What Add food finds.
+#[derive(uniffi::Record)]
+pub struct FoundMeals {
+    /// First, with their own amounts.
+    pub meals: Vec<MealOffer>,
     pub foods: Vec<FoundFood>,
 }
 
@@ -380,6 +394,29 @@ impl Hugin {
         Ok(table.offers(meals::last_meals(&store, place, usize::MAX)?))
     }
 
+    /// Meals and foods by a text, which can also name an amount: "150 lachs", "Ei, 2 Stück".
+    pub fn search_food(
+        &self,
+        text: String,
+        place: FoodPlace,
+        today: Date,
+        at: DateTime,
+    ) -> Result<FoundMeals, BridgeError> {
+        let (store, place) = (self.adapted(today)?, log::Place::from(place));
+        let hits = typed::search(&store, place, &text)?;
+        let meals = if hits.meals.is_empty() {
+            Vec::new()
+        } else {
+            let table = Table::read(&store, place.day, today, at)?;
+            let meals = hits.meals.into_iter();
+            meals.map(|meal| table.offer(meal)).collect()
+        };
+        Ok(FoundMeals {
+            meals,
+            foods: into_all(hits.foods),
+        })
+    }
+
     /// Puts something on the plate for a meal. While the plate waits for another meal it changes
     /// nothing without `first`.
     pub fn add_for_meal(
@@ -493,7 +530,7 @@ impl Hugin {
         let values = amount_values(food, amount);
         let kcal = values.values.kcal;
         Ok(AmountEffect {
-            left: balance::left_with(&store, &balance, kcal, replaces.as_deref())?,
+            left: balance::left_with(&store, &balance, &plate, kcal, replaces.as_deref())?,
             values,
         })
     }
@@ -573,6 +610,8 @@ fn view(
         names: plate.names().into(),
         foods: foods.collect(),
         balance: balance(&day),
+        can_cook: plate.can_cook(),
+        dishes: into_all(plate.dishes),
         totals: plate.totals.into(),
         entries: into_all(plate.entries),
     }))
