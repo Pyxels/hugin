@@ -633,6 +633,39 @@ mod tests {
     }
 
     #[test]
+    fn the_time_that_is_done_is_not_what_a_week_without_times_has() {
+        let store = store();
+        let usual = |distance| Change::SaveTypicalWeek {
+            id: None,
+            draft: TypicalWeekDraft {
+                name: "Build".to_owned(),
+                workouts: vec![crate::TypicalWorkout {
+                    minutes: None,
+                    distance: Some(distance),
+                    ..crate::fixture::typical(jiff::civil::Weekday::Friday, Kind::Run, 0, 0, 0)
+                }],
+            },
+        };
+        make_change(&store, &edit(MONDAY), LAST, usual(12_000), "it").unwrap();
+        publish(&store, &done(1, MONDAY, "running", 30, 5000));
+        let friday = crate::fixture::workouts(&store, MONDAY).remove(0);
+        for (minutes, has_hours) in [(None, false), (Some(80), true)] {
+            let draft = WorkoutDraft {
+                distance: Some(14_000),
+                minutes,
+                ..friday.draft.clone()
+            };
+            let change = Change::SaveWorkout {
+                id: Some(friday.id.clone()),
+                start: None,
+                draft,
+            };
+            let preview = try_change(&store, &edit(day(1)), LAST, change).unwrap();
+            assert_eq!(preview.has_hours(&preview.weeks[0]), has_hours);
+        }
+    }
+
+    #[test]
     fn a_missed_workout_can_be_marked_and_that_undone() {
         let store = filled();
         metric::set_complete(

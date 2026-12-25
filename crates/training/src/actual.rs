@@ -112,6 +112,8 @@ pub struct Totals {
     pub longest: Progress,
     /// All the distance on foot, without a target.
     pub distance: Progress,
+    /// Whether something planned on foot has no time. Then `minutes` is more than it says.
+    pub lacks_time: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -662,6 +664,7 @@ impl Actual {
             }
         };
         let lacks_time = |w: &&Workout| w.draft.kind.is_on_foot() && w.draft.minutes.is_none();
+        let lacks_time = ahead.iter().any(lacks_time);
         let lacks_distance = |w: &&Workout| w.draft.kind.is_on_foot() && w.draft.distance.is_none();
         let lacks_climb = |w: &&Workout| w.draft.kind.climbs() && no_climb.contains(&w.id);
         let days_ahead = planned.distances.iter();
@@ -675,7 +678,7 @@ impl Actual {
                 known(done.minutes(), has_time),
                 planned.minutes(),
                 MINUTES_STEP,
-                ahead.iter().any(lacks_time),
+                lacks_time,
             ),
             climb: add(
                 week.climb,
@@ -697,6 +700,7 @@ impl Actual {
                 0,
                 ahead.iter().any(lacks_distance),
             ),
+            lacks_time,
         }
     }
 

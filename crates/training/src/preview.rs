@@ -133,6 +133,9 @@ pub struct WeekSums {
     /// How much of `minutes` is done.
     #[serde(default)]
     pub done: u32,
+    /// Whether `minutes` is only that, for what is still planned on foot has no time.
+    #[serde(default)]
+    pub is_only_done: bool,
     /// On foot and touring.
     pub climb: u32,
     /// The longest day on foot in metres.
@@ -188,8 +191,8 @@ impl Preview {
             .map(|w| sunday_of(w.monday))
     }
 
-    /// Whether the hours say what happens to one of its weeks: it has some afterwards, or they are
-    /// gone with all of its workouts.
+    /// Whether the hours say what happens to one of its weeks: it has some afterwards that are not
+    /// only what was done, or they are gone with all of its workouts.
     pub fn has_hours(&self, week: &WeekPreview) -> bool {
         let [before, after] = [&week.before, &week.after];
         let minutes = |sums: &Option<WeekSums>| sums.as_ref().map_or(0, |sums| sums.minutes);
@@ -200,7 +203,8 @@ impl Preview {
         let mut pictures = self.pictures.iter();
         let picture = pictures.find(|picture| picture.monday == week.monday);
         let is_free = picture.is_none_or(|picture| picture.after.iter().all(is_free));
-        has_other_goal || minutes(after) > 0 || (minutes(before) > 0 && is_free)
+        let is_only_done = after.as_ref().is_some_and(|sums| sums.is_only_done);
+        has_other_goal || (minutes(after) > 0 && !is_only_done) || (minutes(before) > 0 && is_free)
     }
 
     /// Whether the first of the pictures shows all there is to see of a changed workout: it lies in
@@ -453,6 +457,7 @@ impl Known {
             draft,
             minutes: sum(totals.minutes),
             done: totals.minutes.done.unwrap_or(0),
+            is_only_done: totals.lacks_time && totals.minutes.planned == 0,
             climb: sum(totals.climb),
             longest: longest.done.unwrap_or(0).max(longest.planned),
             lacks_race: open
