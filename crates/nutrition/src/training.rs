@@ -226,6 +226,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+    use crate::balance::target;
     use crate::fixture::{Fixture, day as date};
     use crate::target::{Choice, Goal};
 
@@ -273,7 +274,7 @@ mod tests {
     fn targets(f: &Fixture, monday: i32) -> [u32; 7] {
         std::array::from_fn(|offset| {
             let day = date(monday + offset as i32);
-            plan::day(&f.store, day).unwrap().unwrap().target.kcal
+            target(&f.store, day).unwrap().unwrap().kcal
         })
     }
 
@@ -289,7 +290,7 @@ mod tests {
         accept(&f, 0);
         assert_eq!(targets(&f, 0), [2000, 2080, 2160, 2000, 2000, 2650, 2000]);
         assert_eq!((suggested(&f, 0), targets(&f, 7)), (vec![], [2000; 7]));
-        let saturday = plan::day(&f.store, date(5)).unwrap().unwrap().target;
+        let saturday = target(&f.store, date(5)).unwrap().unwrap();
         // Protein and fat are those of 2000 kcal, and 650 / 4 = 162.5 g go to the carbs.
         let macros = [saturday.protein, saturday.carbs, saturday.fat];
         assert_eq!((macros, saturday.training), ([144, 368, 67], 650));
@@ -502,7 +503,7 @@ mod tests {
         f.choose(2, Choice::new(Goal::Hold));
         assert_eq!(suggested(&f, 2).len(), 2);
         accept(&f, 2);
-        assert_eq!(plan::day(&f.store, date(0)).unwrap(), None);
+        assert_eq!(target(&f.store, date(0)).unwrap(), None);
 
         let f = holding(2000.0);
         plan_week(&f, 0, HARD, USUAL);

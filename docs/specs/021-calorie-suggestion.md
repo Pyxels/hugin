@@ -22,10 +22,10 @@ Which days
 - It comes on top of the day's target, higher days included. Each day is rounded to 10. Protein and fat stay, carbs take the difference.
 
 Following
-- The first time there is something to change, Today and the targets screen ask: "Should calories follow training?", with the days of this week. After a yes they follow in every week, more or fewer, within the limits above; after a no it never asks again. Who had accepted the last weekly suggestion has said yes. The targets screen has the switch.
+- The first time there is something to change, Today asks: "Should calories follow training?", with the days of this week. After a yes they follow in every week, more or fewer, within the limits above; after a no it never asks again. Who had accepted the last weekly suggestion has said yes. Food and weight (036) has the switch.
 - It counts from the day of the answer. When workouts are moved, changed, skipped or refitted (018, 020, 027), today and the days to come are worked out anew. Past days never change. Switched off, the normal targets return from today on.
 - A new goal, target or expenditure keeps it, on top of the new numbers.
-- Today and Training say "+350 kcal" on such a day, Food also for which workout. The switch on the targets screen names the days of this week.
+- Today and Training say "+350 kcal" on such a day, Food also for which workout. The week on Food and weight marks these days.
 - Without a goal or a plan for the week none of this shows.
 
 ## Acceptance
@@ -41,4 +41,4 @@ Following
 
 ## Design
 
-- Derived from the proposal card and the targets screen (011). `training` publishes the planned burn per day through `store`, as `garmin` does its activities (019).
+- Derived from the proposal card (036). `training` publishes the planned burn per day through `store`, as `garmin` does its activities (019).

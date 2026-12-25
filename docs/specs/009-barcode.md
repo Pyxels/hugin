@@ -39,4 +39,4 @@ Network
 
 ## Design
 
-- `screens/add-food`. Camera and warnings: derived.
+- `screens/food/`. Camera and warnings: derived.

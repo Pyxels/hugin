@@ -260,6 +260,7 @@ pub fn problem(error: &TargetError) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::balance;
     use crate::fixture::{Fixture, day};
 
     fn accepted(f: &Fixture, n: i32, percent: f64) -> String {
@@ -267,8 +268,8 @@ mod tests {
     }
 
     fn kcal(f: &Fixture, n: i32) -> Option<u32> {
-        let target = plan::day(&f.store, day(n)).unwrap();
-        target.map(|day| day.target.kcal)
+        let target = balance::target(&f.store, day(n)).unwrap();
+        target.map(|target| target.kcal)
     }
 
     fn back(f: &Fixture, n: i32, undo: &str) -> bool {

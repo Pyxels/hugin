@@ -14,10 +14,11 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 
 ### Nutrition
 
-- A food log per day with energy and macros. Foods are collected on a plate first and logged together. An empty meal can start from that of the day before.
+- A food log per day with energy and macros. Food offers the last different meals to eat again. Foods are collected on a plate for one meal and logged together. A dish is cooked on the plate: put its foods there, say how much of it you eat, and the rest is offered again.
 - Foods come from a barcode scan or name search in Open Food Facts (kept on the phone), the bundled BLS 4.0 generic foods (German names), own foods and recipes, and AI logging: a photo or text sent to the Claude API with the user's own key.
-- Body weight is entered by hand. Hugin shows a smoothed trend weight.
+- Body weight is entered by hand. Hugin shows a smoothed trend weight and its pace over four weeks.
 - Adaptive expenditure: estimated from logged intake and the weight trend; the calorie target follows it weekly.
+- Food and weight shows on one page the pace against the goal, each week's eating against its targets, and how the calorie target comes about.
 - After one yes, calories follow the training: more in a week clearly harder than usual, fewer in a lighter one.
 - The app credits the Max Rubner-Institut for the BLS data (CC BY 4.0) and Open Food Facts (ODbL).
 

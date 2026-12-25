@@ -26,4 +26,4 @@ Describe or photograph a meal, check the list Claude makes of it, and add it to 
 
 ## Design
 
-- `screens/add-food`. Input and list: derived.
+- `screens/food/` 26 and 27. Input: derived.

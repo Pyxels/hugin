@@ -4,8 +4,6 @@ use std::ops::RangeInclusive;
 
 use jiff::civil::Weekday;
 
-use crate::food;
-
 /// What a kilogram more or less a week is in kcal a day: 7700 / 7.
 pub(crate) const KCAL_PER_WEEKLY_KG: f64 = 1100.0;
 
@@ -210,14 +208,6 @@ pub struct Target {
     pub is_higher: bool,
     /// How many of the kcal are for training, below 0 when they are fewer than without it.
     pub training: i32,
-}
-
-impl Target {
-    /// The parts of the bar of protein, carbs and fat.
-    pub fn shares(&self) -> [f64; 3] {
-        let [protein, carbs, fat] = [self.protein, self.carbs, self.fat].map(f64::from);
-        food::energy_shares(protein, carbs, fat)
-    }
 }
 
 /// A target, as what it was decided with.

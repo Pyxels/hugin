@@ -1,7 +1,6 @@
 //! The food log: what was eaten on a day, by meal, and the day's totals.
 
 use hugin_store::{Holding, Store, day};
-use jiff::ToSpan;
 use jiff::civil::{Date, DateTime, Time, time};
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 use rusqlite::{Connection, OptionalExtension, Params, Row};
@@ -10,7 +9,6 @@ use uuid::Uuid;
 
 use crate::food::{self, Amount, Food, FoodError, FoodId, Portion, Values};
 use crate::kept::LOG;
-use crate::plate;
 use crate::recipe::{self, Ingredient, RecipeError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -190,9 +188,6 @@ pub struct MealLog {
     pub totals: Totals,
     /// In the order they were logged.
     pub entries: Vec<Entry>,
-    /// Whether it is empty, was not on the day before, and has nothing on the plate for it yet, for
-    /// [`plate::repeat`].
-    pub can_repeat: bool,
 }
 
 impl MealLog {
@@ -215,16 +210,11 @@ pub fn day(store: &Store, day: Date) -> Result<Day, FoodError> {
             }
         }
     }
-    let before = of_day_before(store.conn(), day)?;
-    let on_plate = plate::meals_for(store.conn(), day)?;
     Ok(Day {
         totals: Totals::of(&all),
         meals: meals.map(|(meal, entries, foods)| MealLog {
             meal,
             totals: Totals::of(&foods),
-            can_repeat: entries.is_empty()
-                && !on_plate.contains(&meal)
-                && before.iter().any(|entry| entry.meal == meal),
             entries,
         }),
     })
@@ -464,10 +454,6 @@ pub(crate) fn place(conn: &Connection, id: &str) -> Result<Option<Place>, FoodEr
     Ok(place.optional()?)
 }
 
-pub(crate) fn of_day_before(conn: &Connection, day: Date) -> Result<Vec<Entry>, FoodError> {
-    of_day(conn, day.saturating_sub(1.day()))
-}
-
 pub(crate) fn one(conn: &Connection, id: &str) -> Result<Option<Entry>, FoodError> {
     Ok(query(conn, "id = ?1", [id])?.pop())
 }
@@ -516,8 +502,8 @@ pub struct New {
 /// Logs a food as the app does: by an empty plate.
 #[cfg(test)]
 pub fn add(store: &Store, id: Uuid, now: i64, today: Date, new: &New) -> Result<(), FoodError> {
-    plate::add(store, Uuid::now_v7(), now, &new.food, &new.amount)?;
-    plate::log(store, || id, now, today, new.day, new.meal)?;
+    crate::plate::add(store, Uuid::now_v7(), now, &new.food, &new.amount)?;
+    crate::plate::log(store, || id, now, today, new.day, new.meal)?;
     Ok(())
 }
 

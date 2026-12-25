@@ -1,4 +1,4 @@
-//! The targets on Food and Today, the targets screen, and which days they are learned from.
+//! The targets on Food and Today, what can be set about them, and which days they are learned from.
 
 use hugin_nutrition::days::{self, Mark};
 use hugin_nutrition::expenditure::{self, Hold, Origin};
@@ -8,31 +8,9 @@ use hugin_store::Store;
 use jiff::civil::{Date, Weekday};
 use uuid::Uuid;
 
-use crate::food::MacroShares;
 use crate::training_calories::{self, TrainingDay};
 use crate::weight::ChartLine;
 use crate::{BridgeError, Hugin, now};
-
-/// The target of a day beside what was eaten.
-#[derive(uniffi::Record)]
-pub struct DayTarget {
-    pub kcal: u32,
-    /// Below 0 when more was eaten.
-    pub left: i32,
-    /// How much of the target is eaten, from 0 to 1.
-    pub share: f64,
-    /// How many of the kcal are for training: "+600 for training". Below 0 for fewer, 0 for none.
-    pub training: i32,
-    pub protein: MacroTarget,
-    pub carbs: MacroTarget,
-    pub fat: MacroTarget,
-}
-
-#[derive(uniffi::Record)]
-pub struct MacroTarget {
-    pub grams: u32,
-    pub share: f64,
-}
 
 #[derive(uniffi::Enum)]
 pub enum TargetGoal {
@@ -81,7 +59,6 @@ pub struct TargetOutlook {
     pub protein: u32,
     pub carbs: u32,
     pub fat: u32,
-    pub shares: MacroShares,
     pub limit: Option<TargetLimit>,
     /// What the goal means at the weight of today, below 0 for a loss.
     pub goal_kg: f64,
@@ -346,22 +323,6 @@ impl From<TargetError> for BridgeError {
     }
 }
 
-impl From<plan::Day> for DayTarget {
-    fn from(day: plan::Day) -> Self {
-        let [protein, carbs, fat] = day.macro_shares;
-        let of = |grams, share| MacroTarget { grams, share };
-        Self {
-            kcal: day.target.kcal,
-            left: day.left,
-            share: day.share,
-            training: day.target.training,
-            protein: of(day.target.protein, protein),
-            carbs: of(day.target.carbs, carbs),
-            fat: of(day.target.fat, fat),
-        }
-    }
-}
-
 /// With its weekly percent, 0 to hold.
 pub(crate) fn goal(goal: Goal) -> (TargetGoal, f64) {
     match goal {
@@ -424,7 +385,6 @@ impl From<plan::Outlook> for TargetOutlook {
             protein: outlook.mean.protein,
             carbs: outlook.mean.carbs,
             fat: outlook.mean.fat,
-            shares: outlook.mean.shares().into(),
             limit: outlook.limit.map(Into::into),
             goal_kg: outlook.goal_kg,
             is_off_goal: outlook.is_off_goal,

@@ -8,7 +8,6 @@ use uuid::Uuid;
 
 use crate::expenditure::{self, Expenditure, Hold, KCAL, Origin};
 use crate::food::FoodError;
-use crate::log::{self, Totals};
 use crate::pace::hundredths;
 use crate::question::{self, Answer};
 use crate::target::{Basis, Choice, GivenUp, Goal, KCAL_PER_WEEKLY_KG, Limit, Target, weekly_kg};
@@ -166,57 +165,6 @@ pub fn set_expenditure(
     Ok(tx.commit()?)
 }
 
-/// A day on Food and Today.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Day {
-    pub target: Target,
-    /// In kcal, below 0 when more was eaten.
-    pub left: i32,
-    /// How much of the target is eaten, from 0 to 1.
-    pub share: f64,
-    /// The same of protein, carbs and fat.
-    pub macro_shares: [f64; 3],
-}
-
-/// None before the first goal.
-pub fn day(store: &Store, day: Date) -> Result<Option<Day>, TargetError> {
-    day_with(store, day, None)
-}
-
-/// The day as if `plate` were logged to it.
-pub fn day_after(store: &Store, day: Date, plate: &Totals) -> Result<Option<Day>, TargetError> {
-    day_with(store, day, Some(*plate))
-}
-
-fn day_with(store: &Store, day: Date, more: Option<Totals>) -> Result<Option<Day>, TargetError> {
-    let Some(basis) = basis(store.conn(), day)? else {
-        return Ok(None);
-    };
-    let training = training::kcal(store.conn(), day)?;
-    let target = basis.with_training(day.weekday(), training);
-    let eaten = [log::summary(store, day)?, more];
-    let sum = |value: fn(&Totals) -> f64| eaten.iter().flatten().map(value).fold(0.0, |a, b| a + b);
-    let (kcal, protein) = (sum(|t| t.kcal), sum(|t| t.protein));
-    let (carbs, fat) = (sum(|t| t.carbs), sum(|t| t.fat));
-    Ok(Some(Day {
-        target,
-        left: target.kcal as i32 - kcal.round() as i32,
-        share: share_of(kcal, target.kcal),
-        macro_shares: [
-            share_of(protein, target.protein),
-            share_of(carbs, target.carbs),
-            share_of(fat, target.fat),
-        ],
-    }))
-}
-
-fn share_of(eaten: f64, target: u32) -> f64 {
-    if target == 0 {
-        return if eaten > 0.0 { 1.0 } else { 0.0 };
-    }
-    (eaten / f64::from(target)).min(1.0)
-}
-
 /// The weight the target of `today` was decided with, in kg. None before the first goal.
 pub fn target_kg(store: &Store, today: Date) -> Result<Option<f64>, TargetError> {
     Ok(basis(store.conn(), today)?.map(|basis| basis.kg))
@@ -272,7 +220,7 @@ impl Outlook {
     }
 }
 
-/// The targets screen.
+/// For Food and weight.
 #[derive(Debug, PartialEq)]
 pub struct Screen {
     pub choice: Choice,
@@ -503,10 +451,11 @@ fn bit(day: Weekday) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::balance::target;
     use crate::fixture::{Fixture, day as date};
 
     fn kcal(f: &Fixture, n: i32) -> u32 {
-        day(&f.store, date(n)).unwrap().unwrap().target.kcal
+        target(&f.store, date(n)).unwrap().unwrap().kcal
     }
 
     fn proposed_kcal(f: &Fixture, today: i32) -> Option<u32> {
@@ -539,7 +488,7 @@ mod tests {
         f.weigh(19, 90.0);
         f.catch_up(23);
         assert_eq!(proposed_kcal(&f, 23), None);
-        assert_eq!(day(&f.store, date(-1)).unwrap(), None);
+        assert_eq!(target(&f.store, date(-1)).unwrap(), None);
     }
 
     #[test]
@@ -638,7 +587,7 @@ mod tests {
     }
 
     #[test]
-    fn past_days_keep_their_target_and_the_eaten_is_taken_off() {
+    fn past_days_keep_their_target() {
         let f = Fixture::checked();
         let mut choice = Choice::new(Goal::Lose(0.5));
         choice.higher_days = vec![Weekday::Tuesday];
@@ -646,12 +595,6 @@ mod tests {
         // Tuesday and Wednesday, a week before and now: 1960 * (7 - 1.2) / 6 = 1894.7.
         let week = [15, 16, 22, 23].map(|n| kcal(&f, n));
         assert_eq!(week, [1960, 1960, 2350, 1890]);
-        let left = |n| day(&f.store, date(n)).unwrap().unwrap().left;
-        assert_eq!((left(15), left(22)), (-340, 2350));
-        let share = |n| day(&f.store, date(n)).unwrap().unwrap().share;
-        assert_eq!((share(15), share(22)), (1.0, 0.0));
-        assert_eq!((share_of(50.0, 200), share_of(0.0, 0)), (0.25, 0.0));
-        assert_eq!(share_of(1.0, 0), 1.0);
         assert!(has_goal(&f.store, date(0)).unwrap() && !has_goal(&f.store, date(-1)).unwrap());
     }
 
@@ -692,7 +635,7 @@ mod tests {
             (outlook.given_up, outlook.higher_limit),
             (GivenUp::default(), None)
         );
-        let today = day(&f.store, date(21)).unwrap().unwrap().target;
+        let today = target(&f.store, date(21)).unwrap().unwrap();
         assert_eq!(outlook.week[0].1, today);
         assert_eq!(at(21).hold, None);
 

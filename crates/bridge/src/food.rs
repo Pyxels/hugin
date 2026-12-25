@@ -3,15 +3,14 @@
 use hugin_checkins as checkins;
 use hugin_nutrition::code::Code;
 use hugin_nutrition::food::{self, FoodError, FoodId};
-use hugin_nutrition::{days, log, plan, plate, search, typed};
+use hugin_nutrition::{log, search, typed};
 use hugin_store::Store;
 use hugin_training as training;
 use jiff::civil::{Date, DateTime};
 use uuid::Uuid;
 
-use crate::plan::PlanWorkout;
 use crate::plan_adapting::of_body;
-use crate::target::{self, DayDoubt, DayMark, DayTarget, TargetProposal};
+use crate::target::{self, TargetProposal};
 use crate::training_calories::TrainingDay;
 use crate::{BridgeError, Hugin, now};
 
@@ -160,51 +159,6 @@ pub struct FoodDraft {
     pub values: FoodValues,
 }
 
-/// The food of the day on Today.
-#[derive(uniffi::Record)]
-pub struct FoodCard {
-    /// None without entries.
-    pub totals: Option<FoodTotals>,
-    /// None without a goal.
-    pub target: Option<DayTarget>,
-    /// None as long as the training of a bad morning asks.
-    pub proposal: Option<TargetProposal>,
-    /// With the question whether calories should follow training, once nothing else asks and until
-    /// it is answered.
-    pub training_suggestion: Vec<TrainingDay>,
-    /// How many foods are on the plate, not logged yet.
-    pub on_plate: u32,
-}
-
-#[derive(uniffi::Record)]
-pub struct FoodDay {
-    pub totals: FoodTotals,
-    /// None on days before the first goal.
-    pub target: Option<DayTarget>,
-    pub has_goal: bool,
-    /// What the calories for training are for, if the target has some.
-    pub training: Option<PlanWorkout>,
-    /// The day to ask about here.
-    pub doubt: Option<DayDoubt>,
-    pub mark: Option<DayMark>,
-    /// How many foods are on the plate, not logged yet, whatever day this is.
-    pub on_plate: u32,
-    /// All four, also without entries.
-    pub meals: Vec<MealLog>,
-}
-
-#[derive(uniffi::Record)]
-pub struct MealLog {
-    pub meal: Meal,
-    pub kcal: f64,
-    pub shares: MacroShares,
-    /// Whether to offer the foods it had the day before, by `repeat_meal`.
-    pub can_repeat: bool,
-    /// Whether to offer saving it as a recipe.
-    pub makes_recipe: bool,
-    pub entries: Vec<FoodEntry>,
-}
-
 /// A food in a meal or on the plate.
 #[derive(uniffi::Record)]
 pub struct FoodEntry {
@@ -295,38 +249,6 @@ pub fn step_amount(base: FoodBase, amount: FoodAmount, up: bool) -> Option<FoodA
 
 #[uniffi::export]
 impl Hugin {
-    pub fn food_card(&self, today: Date) -> Result<FoodCard, BridgeError> {
-        let store = self.adapted(today)?;
-        let (proposal, training_suggestion) = questions(&store, today)?;
-        Ok(FoodCard {
-            totals: log::summary(&store, today)?.map(Into::into),
-            target: plan::day(&store, today)?.map(Into::into),
-            proposal,
-            training_suggestion,
-            on_plate: plate::count(&store)?,
-        })
-    }
-
-    pub fn food_day(&self, day: Date, today: Date) -> Result<FoodDay, BridgeError> {
-        let store = self.adapted(today)?;
-        let log = log::day(&store, day)?;
-        let target = plan::day(&store, day)?;
-        let training = match &target {
-            Some(target) if target.target.training != 0 => training::longest_on(&store, day)?,
-            _ => None,
-        };
-        Ok(FoodDay {
-            totals: log.totals.into(),
-            target: target.map(Into::into),
-            training: training.map(Into::into),
-            has_goal: plan::has_goal(&store, today)?,
-            doubt: days::question(&store, today, day)?.map(Into::into),
-            mark: days::marked(&store, day)?.map(Into::into),
-            on_plate: plate::count(&store)?,
-            meals: log.meals.into_iter().map(Into::into).collect(),
-        })
-    }
-
     /// The foods that match `text`, the best first; without a text, the ones logged last.
     pub fn search_foods(&self, text: String) -> Result<Vec<FoundFood>, BridgeError> {
         let found = search::search(&self.store(), &text)?;
@@ -591,19 +513,6 @@ impl From<typed::Hit> for FoundFood {
         Self {
             typed,
             ..hit.found.into()
-        }
-    }
-}
-
-impl From<log::MealLog> for MealLog {
-    fn from(log: log::MealLog) -> Self {
-        Self {
-            meal: log.meal.into(),
-            kcal: log.totals.kcal,
-            shares: log.totals.shares().into(),
-            can_repeat: log.can_repeat,
-            makes_recipe: log.makes_recipe(),
-            entries: log.entries.into_iter().map(Into::into).collect(),
         }
     }
 }

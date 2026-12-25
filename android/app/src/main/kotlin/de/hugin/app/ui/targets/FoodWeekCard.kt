@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -57,7 +58,6 @@ import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.NoneText
 import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.YearLine
-import de.hugin.app.ui.components.mondayOf
 import de.hugin.app.ui.components.weekPage
 import de.hugin.app.ui.long
 import de.hugin.app.ui.plan.BigNumber
@@ -82,23 +82,39 @@ import java.time.LocalDate
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
-/** What was eaten and weighed, one week a page. It takes the whole width, for turning them. */
+/** One page for each week there is, the first one shown is that to open with. */
+@Composable
+fun rememberWeekPager(page: FoodAndWeight, today: LocalDate): PagerState {
+    val opening = weekPage(page.openingWeek) - weekPage(page.firstWeek)
+    return rememberPagerState(opening) { weekPage(today) - weekPage(page.firstWeek) + 1 }
+}
+
+/**
+ * What was eaten and weighed, one week a page of [pager] from the [first] on. It takes the whole
+ * width, for turning them. [shown] is there at once when coming back, or the screen would forget
+ * how far it was scrolled.
+ */
 @Composable
 fun FoodWeeks(
     core: Core,
-    page: FoodAndWeight,
+    pager: PagerState,
+    first: LocalDate,
+    shown: FoodWeek,
     today: LocalDate,
     modifier: Modifier,
     onOpenDay: (LocalDate) -> Unit,
 ) {
-    val first = weekPage(page.firstWeek)
-    val last = weekPage(today) - first
-    val pager = rememberPagerState(weekPage(page.openingWeek) - first) { last + 1 }
+    val last = pager.pageCount - 1
     val scope = rememberCoroutineScope()
     Box(Modifier.semantics { isTraversalGroup = true }) {
-        HorizontalPager(pager, key = { it + first }, verticalAlignment = Alignment.Top) { at ->
-            val monday = mondayOf(at + first)
-            val week = core.query(monday, today) { it.foodWeek(monday, today) }?.value
+        HorizontalPager(
+            pager,
+            key = { weekPage(first) + it },
+            verticalAlignment = Alignment.Top,
+        ) { at ->
+            val monday = first.plusWeeks(at.toLong())
+            val read = core.query(monday, today) { it.foodWeek(monday, today) }?.value
+            val week = read ?: shown.takeIf { it.start == monday }
             Box(modifier) { if (week != null) WeekCard(week, today, onOpenDay) }
         }
         WeekArrows(

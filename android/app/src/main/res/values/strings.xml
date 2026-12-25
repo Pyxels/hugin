@@ -23,10 +23,6 @@
     <string name="weight_trend">Weight trend</string>
     <string name="weight_none">No weight logged yet</string>
     <string name="weight_kg">%1$.1f kg</string>
-    <string name="weight_change">%1$.1f kg per week</string>
-    <string name="weight_change_up">Up</string>
-    <string name="weight_change_down">Down</string>
-    <string name="weight_change_steady">Steady</string>
     <string name="weight_range_month">1 month</string>
     <string name="weight_range_three_months">3 months</string>
     <string name="weight_range_year">1 year</string>
@@ -67,17 +63,13 @@
     <string name="food_more_values">Show fibre, sugar and salt</string>
     <string name="food_fewer_values">Hide fibre, sugar and salt</string>
     <string name="target_set_goal">Set a goal</string>
-    <string name="target_change">Change calorie target</string>
-    <string name="target_of">of %1$,.0f kcal</string>
     <string name="target_left">%1$,.0f left</string>
     <string name="target_over">%1$,.0f over</string>
     <string name="target_kcal_left">kcal left</string>
     <string name="target_kcal_over">kcal over</string>
-    <string name="target_macro">%1$,.0f / %2$,.0f g</string>
     <string name="target_without_weight">Log your weight first, the calorie target follows from it</string>
     <string name="target_without_expenditure">Enter what you burn a day first, the calorie target follows from it</string>
     <string name="expenditure_out_of_range">Enter between %1$,.0f and %2$,.0f kcal</string>
-    <string name="targets">Calorie target</string>
     <string name="targets_about">Hugin turns your goal into calories and macros for each day. It learns what you burn from what you log and weigh, and proposes a new calorie target when that changes.</string>
     <string name="targets_weight">Your weight</string>
     <string name="targets_weight_missing">Log it once to start</string>
@@ -101,7 +93,6 @@
     <string name="target_off_goal_less">Your calorie target leads to about %1$s kg less a week.</string>
     <string name="target_off_goal_more">Your calorie target leads to about %1$s kg more a week.</string>
     <string name="target_off_goal_same">With your calorie target, your weight stays about the same.</string>
-    <string name="target_rate_before_proposal">A new calorie target is proposed above.</string>
     <string name="target_percent">%1$s %%</string>
     <string name="target_limit_weekly_loss">The calorie target is a bit higher than your goal needs: Hugin aims for 1 kg a week at most.</string>
     <string name="target_limit_share">The calorie target is higher than your goal needs: it is never more than a quarter below what you burn.</string>
@@ -159,7 +150,6 @@
     <string name="training_kcal">%1$+,.0f\u00A0kcal</string>
     <!-- Saturday +350 kcal -->
     <string name="training_of_day">%1$s\u00A0%2$s</string>
-    <string name="training_not_in">Without what training adds or takes away</string>
     <string name="doubt">Did you log everything on %1$s?</string>
     <string name="doubt_about">%1$,.0f kcal is much less than on your other days. An incomplete day would make Hugin think you burn less.</string>
     <string name="doubt_incomplete">No, leave it out</string>
@@ -172,8 +162,6 @@
     <string name="step_more">%1$s: more</string>
     <string name="food_previous_day">Previous day</string>
     <string name="food_next_day">Next day</string>
-    <string name="meal_repeat_yesterday">Same as yesterday</string>
-    <string name="meal_repeat_day_before">Same as the day before</string>
     <string name="meal_more">More for %1$s</string>
     <string name="meal_breakfast">Breakfast</string>
     <string name="meal_lunch">Lunch</string>
@@ -189,7 +177,6 @@
     <string name="food_none_recent">Foods you log are listed here. Search for the first one.</string>
     <string name="food_none_found">No food found. Try another word.</string>
     <string name="food_source">%1$s \u00b7 per %2$s</string>
-    <string name="food_source_last">%1$s \u00b7 last %2$s</string>
     <string name="food_source_bls">German food table</string>
     <string name="food_source_products">Open Food Facts</string>
     <string name="food_source_estimate">Estimated by Claude</string>
@@ -389,10 +376,6 @@
     <string name="plate_add">Add to plate</string>
     <string name="plate_add_one">Add %1$s to the plate</string>
     <string name="plate_added">Added %1$s</string>
-    <plurals name="plate_added_foods">
-        <item quantity="one">Added %1$d food to the plate</item>
-        <item quantity="other">Added %1$d foods to the plate</item>
-    </plurals>
     <string name="plate_changed">Changed %1$s to %2$s</string>
     <string name="plate_taken_off">Took %1$s off the plate</string>
     <plurals name="food_count">
@@ -410,14 +393,11 @@
     <string name="meal_yesterday">%1$s, yesterday</string>
     <string name="meal_on_day">%1$s, %2$s</string>
     <string name="plate_logged">Logged to %1$s</string>
-    <string name="plate_left">Leaves %1$,.0f kcal of the day\u2019s calorie target</string>
-    <string name="plate_over">%1$,.0f kcal over the day\u2019s calorie target</string>
     <string name="plate_clear">Clear</string>
     <string name="plate_clear_question">Take all foods off the plate? None of them is logged.</string>
     <string name="food_entry_delete_question">Delete \u201c%1$s\u201d from this day?</string>
     <string name="food_own">My food</string>
     <string name="food_own_all">My foods</string>
-    <string name="food_own_by_name">Foods and recipes</string>
     <string name="food_own_none">No foods or recipes of your own yet. Save a food, a dish or a usual meal once and add it in one tap.</string>
     <string name="food_own_add">New</string>
     <string name="food_own_new">New food</string>
@@ -444,7 +424,6 @@
     <string name="recipe_save_meal">Save as recipe</string>
     <string name="recipe_saved">Saved as a recipe</string>
     <string name="recipe_open">Open</string>
-    <string name="recipe_entry">%1$s \u00b7 recipe</string>
     <string name="recipe_portions">Portions</string>
     <string name="recipe_portions_missing">Enter how many portions the recipe makes, more than 0</string>
     <string name="recipe_weight">Finished weight</string>
@@ -964,7 +943,6 @@
     <string name="describe_answer_lost">Hugin was closed before Claude answered. Ask again.</string>
     <string name="describe_nothing_found">Claude finds no food in this. Describe the meal in other words, or photograph it closer and in good light.</string>
     <string name="describe_check">Is this right?</string>
-    <string name="describe_foods">Foods</string>
     <string name="describe_none">Add a food to this meal</string>
     <string name="describe_called">Claude said \u201c%1$s\u201d</string>
     <string name="describe_doubtful">Claude\u2019s calories do not fit its protein, carbs and fat. Check this food.</string>
@@ -972,7 +950,6 @@
     <string name="describe_swap">Swap %1$s</string>
     <string name="describe_swap_done">Use this food</string>
     <string name="describe_use_estimate">Use Claude\u2019s estimate</string>
-    <string name="describe_total">In this meal</string>
     <string name="describe_cost">Cost of the request: %1$s</string>
     <string name="describe_discard_question">Discard this meal without adding it to the plate?</string>
 
@@ -1457,7 +1434,6 @@
     <string name="training">Training</string>
     <string name="training_question_about">Hard weeks get more, light weeks a little less. This week: %1$s</string>
     <string name="training_follows_about">Hard weeks get more, light weeks a little less.</string>
-    <string name="training_follows_week">This week: %1$s</string>
     <string name="training_for">%1$+,.0f kcal for the %2$s</string>
     <string name="training_for_race">%1$+,.0f kcal for %2$s</string>
     <string name="training_for_week">%1$+,.0f kcal for the training of this week</string>

@@ -29,4 +29,4 @@ Save a dish or a usual meal once and add it to the plate in one tap.
 
 ## Design
 
-- `screens/add-food`, `screens/food`. Recipe form and adjusting: derived.
+- `screens/food/`. Recipe form and adjusting: derived.

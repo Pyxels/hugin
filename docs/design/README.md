@@ -15,14 +15,12 @@ Settings is a list of groups: a card each with title, a short state line (`error
 | Screen | File |
 | --- | --- |
 | Today | `screens/today` |
-| Food, the day's log as it is built | `screens/food.html` |
-| Food to come: meals, plate, dishes, Food and weight (034 to 036) | `screens/food/` |
-| Add food | `screens/add-food` |
+| Food: meals, plate, dishes, Add food, Food and weight | `screens/food/` |
 | Habits | `screens/habits` |
 | Health: main, week, day, values | `screens/health/` |
 | Training: week, season, changes, states | `screens/training/` |
 
-Other screens, such as Settings, Weight and Targets, are derived from these.
+Other screens, such as Settings and All weigh-ins, are derived from these.
 
 ## Patterns
 
@@ -30,6 +28,7 @@ Other screens, such as Settings, Weight and Targets, are derived from these.
 - What is normal for you is a `track` band behind the values, with its ends as numbers. A larger dot is outside it, a cross a night without the watch, a grey ring a value of an earlier day.
 - Every number has a mark that reads at a glance: a ring or bar for progress to a target, a sparkline for a trend, a split bar for a mix, seven dots for a habit's last week.
 - The accent is for progress, the current tab and actions. It never encodes a category.
+- What is on the plate is in the soft tone of its colour. Over a target the bar goes on in grey beyond a tick at the target.
 - Macros are always protein, carbs, fat in that order and in their own colours, with the name beside the mark.
 - Sleep stages are one blue from dark (deep) to light (REM), awake is grey, always with a legend. A mark across a night's bar is the sleep needed.
 - Effort is one purple from light (easy) to dark (hard), always with a legend. A mark across a bar is the target.

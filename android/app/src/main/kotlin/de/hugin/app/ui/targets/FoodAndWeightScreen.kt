@@ -78,6 +78,10 @@ fun FoodAndWeightScreen(
     val page = core.query(today) { it.foodAndWeight(today) }?.value
     Scaffold { padding ->
         if (page == null) return@Scaffold
+        val pager = rememberWeekPager(page, today)
+        val monday = page.firstWeek.plusWeeks(pager.currentPage.toLong())
+        val week = core.query(monday, today) { it.foodWeek(monday, today) }?.value
+        if (week == null) return@Scaffold
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -95,7 +99,7 @@ fun FoodAndWeightScreen(
                         GoalCard(page.pace, targets, onLogWeight, onOpen = { sheet = Sheet.Goal })
                 }
             }
-            FoodWeeks(core, page, today, sides, onOpenDay)
+            FoodWeeks(core, pager, page.firstWeek, week, today, sides, onOpenDay)
             val sum = page.sum
             Box(sides) {
                 if (targets is TargetsScreen.Targets && sum != null) {

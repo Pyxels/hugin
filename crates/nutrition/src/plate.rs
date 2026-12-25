@@ -172,14 +172,6 @@ pub fn sheet(store: &Store, id: &str) -> Result<Option<Sheet>, FoodError> {
     Ok(Some(Sheet { entry, portions }))
 }
 
-/// The meals of a day that something on the plate was repeated for or logged to before.
-pub(crate) fn meals_for(conn: &Connection, day: Date) -> Result<Vec<Meal>, FoodError> {
-    let sql = "SELECT DISTINCT meal FROM plate_entry WHERE deleted_at IS NULL AND day = ?1";
-    let mut stmt = conn.prepare_cached(sql)?;
-    let meals = stmt.query_map([day], |row| row.get(0))?;
-    Ok(meals.collect::<Result<_, _>>()?)
-}
-
 /// What [`put`] puts on the plate.
 pub enum Adding<'a> {
     /// With the values it has now.
@@ -572,28 +564,6 @@ pub fn undo_log(
     Ok(())
 }
 
-/// Puts what `meal` was on the day before `day` on the plate too, as it was logged, all or nothing.
-/// Returns the entries on the plate.
-pub fn repeat(
-    store: &Store,
-    mut new_id: impl FnMut() -> Uuid,
-    now: i64,
-    day: Date,
-    meal: Meal,
-) -> Result<Vec<String>, FoodError> {
-    let tx = store.transaction()?;
-    let mut entries = Vec::new();
-    for entry in log::of_day_before(&tx, day)? {
-        if entry.meal == meal {
-            let id = new_id();
-            copy_logged(&tx, id, now, &entry.id, Place { day, meal })?;
-            entries.push(id.to_string());
-        }
-    }
-    tx.commit()?;
-    Ok(entries)
-}
-
 /// Puts an entry of the log on the plate as it is there, for a meal.
 fn copy_logged(
     conn: &Connection,
@@ -616,11 +586,9 @@ fn copy_logged(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixture::{Fixture, day as nth};
     use crate::food::{Base, Draft};
     use crate::log::Sum;
-    use crate::target::{Choice, Goal};
-    use crate::{days, plan, search};
+    use crate::{days, search};
     use jiff::civil::date;
 
     const TODAY: Date = date(2026, 3, 1);
@@ -800,79 +768,6 @@ mod tests {
     }
 
     #[test]
-    fn a_meal_comes_again_as_it_was_logged_the_day_before() {
-        let store = store();
-        let skyr = own(&store, "Skyr", Base::Gram, 60.0, None);
-        let bun = own(&store, "Bun", Base::Portion, 200.0, None);
-        let part = |id: &FoodId, quantity| Ingredient {
-            food: food::sheet(&store, id).unwrap().unwrap().food,
-            amount: plain(quantity),
-        };
-        let recipe = recipe::Draft {
-            name: "Bowl".to_owned(),
-            ingredients: vec![part(&skyr, 100.0)],
-            portions: 1.0,
-            weight: None,
-        };
-        let bowl = recipe::create(&store, Uuid::now_v7(), 1, &recipe).unwrap();
-        let more = Adjustment {
-            ingredients: vec![part(&skyr, 200.0), part(&bun, 1.0)],
-            updates_recipe: false,
-        };
-        put(&store, &skyr, plain(150.0));
-        add_adjusted(&store, Uuid::now_v7(), 1, &bowl, &plain(1.0), &more).unwrap();
-        let yesterday = date(2026, 2, 28);
-        super::log(&store, Uuid::now_v7, 2, TODAY, yesterday, Meal::Lunch).unwrap();
-        put(&store, &bun, plain(1.0));
-        super::log(&store, Uuid::now_v7, 2, TODAY, yesterday, Meal::Dinner).unwrap();
-        food::update(&store, 3, &skyr, &draft("New", Base::Gram, 500.0, None)).unwrap();
-        recipe::delete(&store, 3, &bowl).unwrap();
-
-        let offered = |day| {
-            let meals = log::day(&store, day).unwrap().meals;
-            meals.map(|meal| meal.can_repeat)
-        };
-        assert_eq!(offered(TODAY), [false, true, true, false]);
-        // That day has the meal itself, and none before it.
-        assert_eq!(offered(yesterday), [false; 4]);
-        let again = |meal| repeat(&store, Uuid::now_v7, 4, TODAY, meal).unwrap();
-        assert!(again(Meal::Breakfast).is_empty());
-
-        // Added to what is there, in the order and with the values of the day before.
-        put(&store, &bun, plain(2.0));
-        let added = again(Meal::Lunch);
-        let bowl = ("Bowl".to_owned(), 1.0, 320.0);
-        // Not twice, also when some were taken off.
-        assert_eq!(offered(TODAY), [false, false, true, false]);
-        let on = [
-            ("Bun".to_owned(), 2.0, 400.0),
-            ("Skyr".to_owned(), 150.0, 90.0),
-            bowl.clone(),
-        ];
-        assert_eq!(on_plate(&store), on);
-        assert_eq!(read(&store).unwrap().totals.kcal, 810.0);
-        remove(&store, 5, &added[..1]).unwrap();
-        assert!(!offered(TODAY)[1]);
-        let logged = log_to(&store, Meal::Lunch);
-        let there = log::sheet(&store, &logged[1]).unwrap().unwrap();
-        assert_eq!(
-            (there.entry.food.name, there.ingredients.len()),
-            (bowl.0, 2)
-        );
-        // Nothing left the day before, and the meal is no longer empty.
-        let before = log::day(&store, yesterday).unwrap().totals.kcal;
-        assert_eq!((before, offered(TODAY)[1]), (610.0, false));
-        // Undone it is empty again, but its foods are on the plate until they are taken off.
-        undo(&store, &logged);
-        assert_eq!(offered(TODAY), [false, false, true, false]);
-        // Also when they went to another meal than the plate was for.
-        undo(&store, &log_to(&store, Meal::Dinner));
-        assert_eq!(offered(TODAY), [false, false, true, false]);
-        clear(&store, 6).unwrap();
-        assert_eq!(offered(TODAY), [false, true, true, false]);
-    }
-
-    #[test]
     fn a_food_taken_off_can_be_put_back_in_its_place() {
         let store = store();
         let skyr = own(&store, "Skyr", Base::Gram, 60.0, None);
@@ -934,31 +829,6 @@ mod tests {
         assert_eq!(back.totals.kcal, 300.0);
         assert_eq!(portions(&back.entries[0].id), [gram]);
         assert_eq!(original(&PLATE, &back.entries[0].id), 2);
-    }
-
-    #[test]
-    fn the_target_shows_what_is_left_after_the_plate_and_ignores_it_otherwise() {
-        let f = Fixture::empty_store();
-        let after = |f: &Fixture| {
-            let totals = read(&f.store).unwrap().totals;
-            let day = plan::day_after(&f.store, nth(0), &totals).unwrap();
-            day.map(|day| day.left)
-        };
-        let bun = own(&f.store, "Bun", Base::Portion, 300.4, None);
-        put(&f.store, &bun, plain(1.0));
-        assert_eq!(after(&f), None);
-
-        let f = Fixture::new(2400.0);
-        f.weigh(0, 80.0);
-        f.choose(0, Choice::new(Goal::Hold));
-        f.eat(0, 2000.4);
-        let bun = own(&f.store, "Bun", Base::Portion, 300.4, None);
-        put(&f.store, &bun, plain(1.0));
-        let day = plan::day(&f.store, nth(0)).unwrap().unwrap();
-        // 2300.8 of 2400 kcal: rounded once, not each part.
-        assert_eq!((day.left, after(&f)), (400, Some(99)));
-        put(&f.store, &bun, plain(1.0));
-        assert_eq!(after(&f), Some(-201));
     }
 
     #[test]

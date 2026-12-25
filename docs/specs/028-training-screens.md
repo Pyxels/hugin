@@ -29,7 +29,7 @@ Add and changes
 - The coach's cards use the same picture of before and after, under one sentence, with Decline and Accept directly below; the sums are behind "Details". What the picture cannot show stays a row, without striking through more than a word.
 
 Calories
-- Once, when 021 first has something to suggest, Today asks "Should calories follow training?". After a yes they follow within the limits of 021 without asking again; after a no it never asks again. The switch is on the targets screen. Today, Food and the day say "+350 kcal".
+- Once, when 021 first has something to suggest, Today asks "Should calories follow training?". After a yes they follow within the limits of 021 without asking again; after a no it never asks again. The switch is on Food and weight. Today, Food and the day say "+350 kcal".
 - Today shows one question at a time; the bad morning goes first, then a proposal of 011, then this one.
 
 Words

@@ -168,7 +168,8 @@ fn left(target: u32, eaten: f64) -> i32 {
     target as i32 - eaten.round() as i32
 }
 
-pub(crate) fn target(store: &Store, day: Date) -> Result<Option<Target>, TargetError> {
+/// None before the first goal.
+pub fn target(store: &Store, day: Date) -> Result<Option<Target>, TargetError> {
     let Some(basis) = plan::basis(store.conn(), day)? else {
         return Ok(None);
     };

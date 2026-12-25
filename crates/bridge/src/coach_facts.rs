@@ -6,7 +6,7 @@ use hugin_checkins as checkins;
 use hugin_coach as coach;
 use hugin_habits as habits;
 use hugin_nutrition::target::Goal;
-use hugin_nutrition::{days, log, plan as nutrition, training as calories, weight};
+use hugin_nutrition::{balance, days, log, plan as nutrition, training as calories, weight};
 use hugin_store::Store;
 use hugin_training as training;
 use jiff::ToSpan;
@@ -239,7 +239,7 @@ fn day(
         evening: check_ins.evening.map(check_in),
         signal: check_ins.signal.map(|signal| level(signal.level)),
         kcal: log::summary(store, day)?.map(|totals| totals.kcal),
-        kcal_target: nutrition::day(store, day)?.map(|day| day.target.kcal),
+        kcal_target: balance::target(store, day)?.map(|target| target.kcal),
         is_log_incomplete: mark == Some(days::Mark::Incomplete),
         is_fasted: mark == Some(days::Mark::Fasted),
         habits: habits.collect(),

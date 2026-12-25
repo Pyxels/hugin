@@ -23,18 +23,14 @@ Logging
 - "+" offers weight or food. Food opens "Add to <meal>", chosen by the time: breakfast until 11:00, lunch until 15:00, snacks until 17:30, then dinner. Tapping the title changes the meal. The plus on a meal card uses that meal and the day shown.
 - An open Add food follows the clock with its day and meal until a meal is picked. From a meal card it keeps the day and meal of the card. A day that is not today is named.
 - The centre "+" logs to today, whatever day the Food screen shows. From midnight until 4:00 it offers Yesterday and Today instead, starting with dinner of yesterday; today starts with breakfast. Adding to a meal of today on the Food screen offers both too, with Today and that meal selected; on another day there is no choice. "Log" writes to what is picked.
-- Foods are collected on the plate of spec 026 and logged from there.
+- Foods are collected on the plate of 034 and logged from there.
 - Plus on a food adds its last logged amount to the plate and shows Undo. The row shows that amount and its calories ("last 40 g"); a food without one, and any in the ingredient search, shows them for 100 g or one portion ("per 100 g"). The first time, and when tapping the row, a sheet asks for the amount in grams or a portion, with the resulting calories and macros.
 - A log entry keeps the values it was logged with: changing or deleting a food later does not change past days.
 
 Food screen
-- The bottom bar gets the Food tab: the day's totals, then the four meals with their entries. Arrows go to other days, not into the future.
-- Tapping an entry changes its amount or meal, or deletes it. A tap on the totals shows fibre, sugar and salt: "at least 3.1 g" when a food lacks the value, "not known" when all do. An empty meal is only its name and a plus.
-- An empty meal that had foods the day before the shown one offers "Same as yesterday", on a past day "Same as the day before". It adds them to the plate and opens it for that meal, with Undo.
-- Targets are in their own spec.
-
-Today
-- A card with the day's calories and macros opens Food.
+- It is a tab of the bottom bar. Arrows go to other days, not into the future.
+- Tapping an entry changes its amount or meal, or deletes it. A tap on the totals shows fibre, sugar and salt: "at least 3.1 g" when a food lacks the value, "not known" when all do.
+- What it shows of the day, its meals and the last ones is in 034, targets in 011.
 
 ## Acceptance
 
@@ -44,8 +40,8 @@ Today
 
 ## Out of scope
 
-- Barcode, Open Food Facts, recipes, AI, targets (own specs), copying other meals than that of the day before.
+- Barcode, Open Food Facts, recipes, AI, targets (own specs).
 
 ## Design
 
-- `screens/food`, `screens/add-food`, `screens/today` without the parts above. Amount sheet, own food form and "+" choice: derived.
+- `screens/food/`. Amount sheet, own food form and "+" choice: derived.
