@@ -13,8 +13,8 @@ use crate::question::Change;
 use crate::recipe::{self, Ingredient};
 use crate::{MIGRATIONS, balance, dish, expenditure, food, log, plan, plate, question, search};
 
-/// The steps of version 0.2.0, and those before the plate had a meal.
-const RELEASED: usize = 5;
+/// The steps of tag v0.2.0, and those before the plate had a meal.
+const RELEASED: usize = 6;
 const WITH_PLATE: usize = 8;
 
 /// Deleted with it.
