@@ -396,6 +396,7 @@ private fun Double.clock(): String {
 
 @Composable
 private fun LoadBars(days: List<HealthWeekDay>) {
+    val isLarge = isLargeFont()
     DayCells(days) { day ->
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -404,7 +405,8 @@ private fun LoadBars(days: List<HealthWeekDay>) {
             val training = day.training
             val load = training.load
             if (load != null) Number(load.roundToInt().toString())
-            else if (training.isRest) Number(stringResource(R.string.plan_rest), Palette.muted)
+            else if (training.isRest && !isLarge)
+                Number(stringResource(R.string.plan_rest), Palette.muted)
             DayBar(training.column(), LoadLook)
         }
     }
@@ -444,11 +446,14 @@ private fun WeekLine(points: List<HealthPoint>, scale: HealthScale?, measure: He
         Spacer(Modifier.height(Space.touchTarget))
         return
     }
+    val text = measure.ends()
+    // Next to each other, large numbers have no room.
+    val isLarge = isLargeFont()
     BandChart(
         points.map { it.inBand() },
         scale,
-        ChartMark.weekLine,
-        number = measure.ends(),
+        ChartMark.weekLine * LocalDensity.current.fontScale,
+        number = { point -> point.value?.takeIf { point.isOutside || !isLarge }?.let(text) },
     )
 }
 
@@ -539,11 +544,18 @@ private fun Charts(
             HealthMeasure.LOAD,
             load?.let { stringResource(R.string.health_of_week, it) },
             days,
+            today,
             onOpenValue,
         ) {
             LoadBars(days)
         }
-        WeekChart(HealthMeasure.SLEEP, week.short?.let { shortText(it) }, days, onOpenValue) {
+        WeekChart(
+            HealthMeasure.SLEEP,
+            week.short?.let { shortText(it) },
+            days,
+            today,
+            onOpenValue,
+        ) {
             NeedBars(days.map { NeedBar(it.short, it.gap) }, ChartMark.needs)
         }
         WeekChart(
@@ -552,6 +564,7 @@ private fun Charts(
                 ?.let { HealthMeasure.HRV.text(it) }
                 ?.let { stringResource(R.string.signal_normal, it) },
             days,
+            today,
             onOpenValue,
         ) {
             WeekLine(days.map { it.hrv }, week.hrvScale, HealthMeasure.HRV)
@@ -562,6 +575,7 @@ private fun Charts(
                 ?.let { HealthMeasure.RESTING_HEART_RATE.text(it) }
                 ?.let { stringResource(R.string.signal_normal, it) },
             days,
+            today,
             onOpenValue,
         ) {
             WeekLine(
@@ -583,6 +597,7 @@ private fun WeekChart(
     measure: HealthMeasure,
     about: String?,
     days: List<HealthWeekDay>,
+    today: LocalDate,
     onOpen: (HealthMeasure) -> Unit,
     chart: @Composable () -> Unit,
 ) {
@@ -597,7 +612,7 @@ private fun WeekChart(
         Text(name, style = MaterialTheme.typography.titleMedium)
         about?.let { Caption(it) }
         chart()
-        DayLetters(days.map { it.day })
+        DayLetters(days.map { it.day }, strong = today)
     }
 }
 

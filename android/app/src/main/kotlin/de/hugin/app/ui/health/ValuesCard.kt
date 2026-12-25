@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,6 +42,7 @@ import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.ProgressBar
 import de.hugin.app.ui.components.RangeRow
+import de.hugin.app.ui.components.RangeTitle
 import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.inBand
 import de.hugin.app.ui.components.scaleWidth
@@ -72,10 +74,9 @@ fun ValuesCard(
     HuginCard {
         when (val values = main.values) {
             is HealthValues.Open -> {
-                CardTitle(
+                RangeTitle(
                     if (main.day == today) stringResource(R.string.health_this_morning)
-                    else main.day.named(today),
-                    stringResource(R.string.health_with_normal),
+                    else main.day.named(today)
                 )
                 values.rows.forEach { row ->
                     MeasureRow(row, hasIcon = true, isOld = row.day != today) {
@@ -270,7 +271,8 @@ private fun NotWorn(
             .clickable(role = Role.Button) {
                 onOpen(outside.firstOrNull()?.measure ?: HealthMeasure.SLEEP, before.day)
             }
-            .heightIn(min = Space.touchTarget),
+            .heightIn(min = Space.touchTarget)
+            .wrapContentHeight(),
         end = {
             Text(
                 if (outside.isEmpty()) stringResource(R.string.health_all_normal_inside)
@@ -279,7 +281,9 @@ private fun NotWorn(
             )
         },
     ) {
-        About(stringResource(R.string.health_up_to, before.day.named(today)))
+        val day = before.day
+        val name = if (day == today.minusDays(1)) day.dayOfWeek.long() else day.named(today)
+        About(stringResource(R.string.health_up_to, name))
     }
 }
 

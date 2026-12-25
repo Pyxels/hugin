@@ -117,6 +117,7 @@ object ChartMark {
     val gauge = 10.dp
     val gaugeLine = 3.dp
     val gaugeWidth = 84.dp
+    val nameWidth = 96.dp
     val valueWidth = 64.dp
     val loads = 100.dp
     val nights = 130.dp

@@ -286,7 +286,7 @@ private fun Hours(
     }
 }
 
-/** A number with what it is of. */
+/** A number with what it is of, below it where that does not fit. */
 @Composable
 fun BigNumber(value: String, about: String, modifier: Modifier = Modifier) {
     FlowRow(

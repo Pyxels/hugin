@@ -41,6 +41,7 @@ import de.hugin.app.ui.components.DayLetters
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.NoneText
 import de.hugin.app.ui.components.RangeRow
+import de.hugin.app.ui.components.RangeTitle
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.columnX
@@ -261,11 +262,8 @@ private fun NightBar(bar: HealthNightBar, short: String?) {
 @Composable
 private fun StagesCard(stages: List<HealthStageRow>) {
     HuginCard {
-        CardTitle(
-            stringResource(R.string.sleep_stages),
-            if (stages.any { it.gauge != null }) stringResource(R.string.health_with_normal)
-            else null,
-        )
+        val title = stringResource(R.string.sleep_stages)
+        if (stages.any { it.gauge != null }) RangeTitle(title) else CardTitle(title)
         stages.forEach { row ->
             val (name, color) =
                 when (row.stage) {

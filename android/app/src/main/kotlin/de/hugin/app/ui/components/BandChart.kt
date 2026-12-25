@@ -78,7 +78,8 @@ fun Density.columnX(width: Float, index: Int, count: Int, end: Dp): Float =
  * Values over time as a line over the band of what was normal, broken where a day has none. A cross
  * stands for days without the watch. [end] says what the ends of the band are, for the latest one.
  * [before] is the year before, dashed. A dotted line stands at [since], a full one at [chosen].
- * [number] gives what is written above a point, or below one that is too low.
+ * [number] gives what is written above a point, or below one that is too low: then each day stands
+ * for itself, and none is marked as the latest.
  */
 @Composable
 fun BandChart(
@@ -92,7 +93,7 @@ fun BandChart(
     since: Int? = null,
     chosen: Int? = null,
     isOld: Boolean = false,
-    number: ((Double) -> String)? = null,
+    number: ((BandPoint) -> String?)? = null,
 ) {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.bodySmall.copy(color = Palette.muted)
@@ -101,9 +102,7 @@ fun BandChart(
     Canvas(modifier.fillMaxWidth().height(height)) {
         val texts = number?.let { text ->
             points.map { point ->
-                point.value?.let {
-                    measurer.measure(text(it), if (point.isOutside) strong else style)
-                }
+                text(point)?.let { measurer.measure(it, if (point.isOutside) strong else style) }
             }
         }
         val inset =
@@ -136,14 +135,19 @@ fun BandChart(
         drawValues(plot, before, Palette.outline, dashes(ChartMark.dot))
         val color = if (dots == BandDots.LATEST) Palette.text else Palette.outline
         drawValues(plot, points.map { it.value }, color)
-        drawCrosses(plot, points)
+        drawCrosses(plot, points, isEach = number != null)
         val latest = points.indexOfLast { it.value != null }
         points.forEachIndexed { index, point ->
             val at = Offset(plot.x(index), plot.y(point.value ?: return@forEachIndexed))
             when {
-                index == latest -> drawDot(at, ChartMark.latest, Palette.text, isOld)
+                index == latest && number == null ->
+                    drawDot(at, ChartMark.latest, Palette.text, isOld)
                 point.isOutside && dots != BandDots.LATEST ->
-                    drawDot(at, ChartMark.outside, Palette.text)
+                    drawDot(
+                        at,
+                        if (number == null) ChartMark.outside else ChartMark.latest,
+                        Palette.text,
+                    )
                 dots == BandDots.ALL -> drawCircle(Palette.outline, ChartMark.dot.toPx() / 2, at)
             }
             texts?.get(index)?.let { drawNumber(it, at, isBelow = plot.isLow(point)) }
@@ -261,18 +265,18 @@ private fun DrawScope.drawValues(
     )
 }
 
-/** One in the middle of days in a row. */
-private fun DrawScope.drawCrosses(plot: BandPlot, points: List<BandPoint>) {
+/** One for [isEach] day, or in the middle of days in a row. */
+private fun DrawScope.drawCrosses(plot: BandPlot, points: List<BandPoint>, isEach: Boolean) {
     var from: Int? = null
     for (index in 0..points.size) {
         val isOff = points.getOrNull(index)?.isWatchOff == true
         val first = from
-        if (isOff && first == null) from = index
-        if (!isOff && first != null) {
+        if (first != null && (isEach || !isOff)) {
             val x = (plot.x(first) + plot.x(index - 1)) / 2
             drawCross(Offset(x, plot.area.center.y))
             from = null
         }
+        if (isOff && from == null) from = index
     }
 }
 
@@ -299,7 +303,7 @@ private fun DrawScope.drawNumber(text: TextLayoutResult, at: Offset, isBelow: Bo
 
 /**
  * What stands below the columns of a chart, by their index: the first and the last, and between
- * them what has room with a [gap]. The last one is strong.
+ * them what has room with a [gap]. The one [strongAt] stands out.
  */
 @Composable
 fun ChartAxis(
@@ -308,12 +312,13 @@ fun ChartAxis(
     modifier: Modifier = Modifier,
     end: Dp = 0.dp,
     gap: Dp = Space.gap,
+    strongAt: Int = count - 1,
 ) {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.bodySmall.copy(color = Palette.muted)
     val strong = style.copy(color = Palette.text, fontWeight = FontWeight.ExtraBold)
-    val texts = marks.mapIndexed { index, (at, text) ->
-        at to measurer.measure(text, if (index == marks.lastIndex) strong else style)
+    val texts = marks.map { (at, text) ->
+        at to measurer.measure(text, if (at == strongAt) strong else style)
     }
     val height = texts.maxOfOrNull { it.second.size.height } ?: 0
     Canvas(
@@ -340,11 +345,11 @@ fun ChartAxis(
     }
 }
 
-/** The letters of the weekdays below [days] in columns. */
+/** The letters of the weekdays below [days] in columns, where the [strong] one stands out. */
 @Composable
-fun DayLetters(days: List<LocalDate>, end: Dp = 0.dp) {
+fun DayLetters(days: List<LocalDate>, end: Dp = 0.dp, strong: LocalDate? = days.lastOrNull()) {
     val letters = days.mapIndexed { index, day -> index to day.dayOfWeek.letter() }
-    ChartAxis(days.size, letters, end = end, gap = 0.dp)
+    ChartAxis(days.size, letters, end = end, gap = 0.dp, strongAt = days.indexOf(strong))
 }
 
 /** One of the lines of a chart over a year, for its legend. */

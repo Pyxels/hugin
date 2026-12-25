@@ -41,7 +41,9 @@ fun GaugeBar(gauge: HealthGauge?, modifier: Modifier = Modifier, isOld: Boolean 
 fun DotStrip(values: List<Double>, modifier: Modifier = Modifier) {
     Canvas(modifier.fillMaxWidth().height(ChartMark.gauge + ChartMark.line)) {
         drawTrack()
-        values.dropLast(1).forEach { drawValue(it, ChartMark.dot, isOld = false, Palette.outline) }
+        values.dropLast(1).forEach {
+            drawValue(it, ChartMark.outside, isOld = false, Palette.outline)
+        }
         values.lastOrNull()?.let { drawValue(it, ChartMark.gauge, isOld = false) }
     }
 }
