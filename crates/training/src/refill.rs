@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::actual::{Actual, Outcome};
 use crate::adapt::forget;
+use crate::column::usual_minutes;
 use crate::edit::write_workout;
 use crate::fill::{Gone, Limit, LongDay, Own, Real, Week, fill};
 use crate::plan::{
@@ -59,7 +60,7 @@ struct Stock {
     own_changes: OwnChanges,
     /// What the goals of the week that changes were.
     before: Option<WeekDraft>,
-    /// How large that week may get.
+    /// How large the workouts of that week may get.
     limit: Limit,
     /// What is not done of today and on time off.
     called_off: HashSet<String>,
@@ -69,6 +70,8 @@ struct Stock {
     open_races: HashSet<Date>,
     /// The Mondays of the weeks that catch nothing up.
     put_back: HashSet<Date>,
+    /// Those of them that were made smaller.
+    smaller: HashSet<Date>,
     /// Of the week of today.
     real: Real,
 }
@@ -111,22 +114,38 @@ impl Stock {
         });
         let is_open = |w: &&Workout| is_open(w) && !is_off;
 
+        let mondays = |of: &str| -> rusqlite::Result<HashSet<Date>> {
+            let sql = format!("SELECT monday FROM plan_week WHERE {of}");
+            conn.prepare(&sql)?
+                .query_map((), |row| row.get(0))?
+                .collect()
+        };
+        let smaller = mondays("full_minutes IS NOT NULL")?;
         let monday = monday_of(today);
+        let is_guessed = smaller.contains(&monday);
         let minutes =
             |workout: &WorkoutDraft| workout.minutes.filter(|_| workout.kind.is_on_foot());
-        let counted = |counts: &dyn Fn(&Workout) -> bool| -> u32 {
-            let in_week = entries.iter().filter(|e| monday_of(e.day()) == monday);
-            let counted = in_week.filter(|entry| {
-                let mut shown = shown.iter();
-                shown.any(|shown| shown.id == entry.workout.id && counts(shown))
-            });
-            counted.filter_map(|entry| minutes(entry.size())).sum()
-        };
+        let counted =
+            |counts: &dyn Fn(&Workout) -> bool, size: &dyn Fn(&Entry) -> Option<u32>| -> u32 {
+                let in_week = entries.iter().filter(|e| monday_of(e.day()) == monday);
+                let counted = in_week.filter(|entry| {
+                    let mut shown = shown.iter();
+                    shown.any(|shown| shown.id == entry.workout.id && counts(shown))
+                });
+                counted.filter_map(size).sum()
+            };
         let done = actual.done_on_foot(monday, Number::WeekMinutes, &shown, &completing, today);
         let ahead = shown
             .iter()
             .filter(is_open)
             .filter_map(|w| minutes(&w.draft));
+        let known = |entry: &Entry| minutes(entry.size());
+        // It counts the same as in what stays.
+        let as_counted = |entry: &Entry| {
+            let is_guessed = is_guessed && entry.workout.race.is_none();
+            let guess = Some(usual_minutes(entry.size()));
+            known(entry).or(guess.filter(|_| is_guessed && entry.kind().is_on_foot()))
+        };
         let all = done.map_or(0, |done| done.amount) + ahead.sum::<u32>();
         Ok(Self {
             before: None,
@@ -135,15 +154,11 @@ impl Stock {
             called_off: called_off.map(|w| w.id.clone()).collect(),
             called_on: called_on.map(|e| e.workout.id.clone()).collect(),
             real: Real {
-                extra: all.saturating_sub(counted(&|w| is_done(w) || is_open(&w))),
-                missed: counted(&|w| w.draft.day < today && is_missed(w)),
+                extra: all.saturating_sub(counted(&|w| is_done(w) || is_open(&w), &known)),
+                missed: counted(&|w| w.draft.day < today && is_missed(w), &as_counted),
             },
-            put_back: conn
-                .prepare(
-                    "SELECT monday FROM plan_week WHERE is_put_back OR full_minutes IS NOT NULL",
-                )?
-                .query_map((), |row| row.get(0))?
-                .collect::<Result<_, _>>()?,
+            put_back: mondays("is_put_back OR full_minutes IS NOT NULL")?,
+            smaller,
             dates: plan.dates.iter().map(|date| date.draft.clone()).collect(),
             own_changes,
             entries,
@@ -379,7 +394,10 @@ impl<'a> Filling<'a> {
                 .filter_map(|entry| Some((entry.stands_for(monday)?.0, &entry.workout.draft)))
                 .collect(),
             before: stock.before.as_ref(),
-            limit: stock.limit,
+            limit: match stock.limit {
+                Limit::None if stock.smaller.contains(&monday) => Limit::Usual,
+                limit => limit,
+            },
             typical: unplaced,
             long: LongDay::new(monday, targets, typical),
             own: own

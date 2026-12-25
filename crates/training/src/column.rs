@@ -89,10 +89,9 @@ fn minutes(draft: &WorkoutDraft) -> (u32, bool) {
     }
 }
 
-/// The time it has, or what its distance usually takes. None if it has neither.
-pub(crate) fn usual_minutes(draft: &WorkoutDraft) -> Option<u32> {
-    let has_size = draft.minutes.is_some() || draft.distance > Some(0);
-    has_size.then(|| minutes(draft).0)
+/// The time it has, else a guess.
+pub(crate) fn usual_minutes(draft: &WorkoutDraft) -> u32 {
+    minutes(draft).0
 }
 
 fn part(workout: &Workout, outcome: Option<Outcome>) -> ColumnPart {

@@ -113,7 +113,7 @@ fn write_goals(
         let is_smaller = is_eased || hours.is_some_and(|(new, old)| new < old);
         limit = match growing {
             Growing::IfLarger if is_smaller && before.source == draft.source => Limit::Planned,
-            Growing::IfRaised if draft.minutes > before.minutes => Limit::Usual,
+            Growing::IfRaised if draft.minutes > before.minutes => Limit::Raised,
             Growing::IfRaised => Limit::Kept,
             _ => Limit::None,
         };

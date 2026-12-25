@@ -1473,7 +1473,7 @@
     <string name="plan_least">%1$s is the least: %2$s.</string>
     <!-- While some have no time -->
     <string name="plan_least_left">At least %1$s are left: %2$s.</string>
-    <string name="plan_least_km">It does not get shorter: %1$s.</string>
+    <string name="plan_least_km">It does not get any shorter: %1$s.</string>
     <string name="plan_floor_done">%1$s are done</string>
     <string name="plan_floor_race">the race stays</string>
     <string name="plan_floor_own">your own runs stay</string>

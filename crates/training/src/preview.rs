@@ -77,11 +77,15 @@ impl Picture {
         kept
     }
 
-    /// What is done and planned on foot afterwards, with a guess for what has no time.
+    /// What is done and planned on foot afterwards, with a guess for what has no time but a race, as
+    /// filling counts it.
     fn usual_minutes(&self) -> u32 {
         let parts = self.after.iter().flat_map(|column| &column.parts);
         let is_left = |part: &&ColumnPart| {
-            part.kind.is_on_foot() && !matches!(part.state, PartState::Missed | PartState::Skipped)
+            let is_open_race = part.is_race && part.is_guess;
+            part.kind.is_on_foot()
+                && !is_open_race
+                && !matches!(part.state, PartState::Missed | PartState::Skipped)
         };
         parts.filter(is_left).map(|part| part.minutes).sum()
     }
@@ -267,7 +271,10 @@ impl Preview {
             .zip(week.smaller_goal())
             .is_some_and(|(picture, new)| {
                 let mut both = picture.before.iter().zip(&picture.after);
-                both.all(|(old, new)| old.parts == new.parts) && picture.usual_minutes() <= new
+                let mut parts = picture.after.iter().flat_map(|column| &column.parts);
+                both.all(|(old, new)| old.parts == new.parts)
+                    && !parts.any(|part| part.is_race && part.is_guess)
+                    && (1..=new).contains(&picture.usual_minutes())
             })
     }
 
@@ -554,7 +561,8 @@ impl Known {
 
     /// Why one still to come takes the time it does.
     fn floor(&self, workout: &Workout) -> Option<Floor> {
-        if !workout.draft.kind.is_on_foot() || usual_minutes(&workout.draft).unwrap_or(0) == 0 {
+        let is_open_race = workout.race.is_some() && workout.draft.minutes.is_none();
+        if !workout.draft.kind.is_on_foot() || is_open_race || usual_minutes(&workout.draft) == 0 {
             return None;
         }
         Some(match workout {

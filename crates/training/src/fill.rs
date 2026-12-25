@@ -42,18 +42,20 @@ pub(crate) struct Week<'a> {
     pub real: Option<Real>,
 }
 
-/// How large the workouts of a week may get for its goals. With any limit, what has only a distance
-/// counts with its usual time and stays without one.
+/// How large the workouts of a week may get for its goals. With any limit, what has no time counts
+/// with its usual one, stays without, and gets no larger than usual.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Limit {
     None,
-    /// Not longer than planned, but for a longest day whose goal is raised.
-    Planned,
-    /// Not longer than planned, and as planned if the hours have room for that, whatever the other
-    /// goals are.
-    Kept,
-    /// Km grow up to their usual size, the long workout up to its goal. Neither gets shorter.
+    /// It was made smaller before.
     Usual,
+    /// Nothing gets smaller than planned.
+    Raised,
+    /// Nothing gets longer than planned, but for a longest day whose goal is raised.
+    Planned,
+    /// Nothing gets longer than planned, and all stays as planned if the hours have room for that,
+    /// whatever the other goals are.
+    Kept,
 }
 
 /// The time of [`Week::gone`] on foot.
@@ -93,16 +95,22 @@ impl Week<'_> {
         self.has_open_race || all.any(|w| w.kind.is_on_foot() && w.minutes.is_none())
     }
 
-    /// What stays, as it counts.
+    fn time_of(&self, workout: &WorkoutDraft) -> Option<u32> {
+        match self.limit {
+            Limit::None => workout.minutes,
+            _ => Some(usual_minutes(workout)),
+        }
+    }
+
+    /// What stays, with the time it counts as.
     fn staying(&self) -> impl Iterator<Item = WorkoutDraft> {
         let own = self.own.iter().map(|own| {
-            let guess = usual_minutes(own.planned);
-            let guess = guess.filter(|_| self.limit != Limit::None && !own.is_race);
-            let own = self.long.counted(own);
-            WorkoutDraft {
-                minutes: own.minutes.or(guess),
-                ..own
-            }
+            let counted = self.long.counted(own);
+            let minutes = match own.is_race {
+                true => counted.minutes,
+                false => self.time_of(&counted),
+            };
+            WorkoutDraft { minutes, ..counted }
         });
         let fixed = self.fixed.iter().map(|fixed| WorkoutDraft {
             minutes: self.time_of(fixed),
@@ -111,35 +119,10 @@ impl Week<'_> {
         own.chain(fixed)
     }
 
-    fn time_of(&self, workout: &WorkoutDraft) -> Option<u32> {
-        match self.limit {
-            Limit::None => workout.minutes,
-            _ => usual_minutes(workout),
-        }
-    }
-
     fn planned_for(&self, typical: &TypicalWorkout) -> Option<&WorkoutDraft> {
         let mut planned = self.planned.iter();
         let planned = planned.find(|(id, _)| typical.id.as_deref() == Some(id));
         planned.map(|(_, planned)| *planned)
-    }
-
-    /// What the days to come may take together with [`Self::staying`].
-    fn room(&self, target: u32) -> u32 {
-        let Real { extra, missed } = self.real.unwrap_or_default();
-        (target + missed).saturating_sub(extra)
-    }
-
-    /// Whether all as it is planned takes no more than the goal for the hours.
-    fn fits(&self, today: Date) -> bool {
-        let filled = self.placed(today);
-        let ahead = filled
-            .iter()
-            .map(|(typical, usual)| self.planned_for(typical).unwrap_or(usual).clone());
-        let on_foot = self.staying().chain(ahead).filter(|w| w.kind.is_on_foot());
-        let all: u32 = on_foot.filter_map(|w| self.time_of(&w)).sum();
-        let target = self.targets.minutes;
-        target.is_some_and(|target| all <= self.room(target))
     }
 
     /// How much a goal has grown. None where there was none.
@@ -226,62 +209,58 @@ impl TypicalWorkout {
     }
 }
 
-impl<'a> Week<'a> {
-    /// The new workouts in their usual size.
-    fn placed(&self, today: Date) -> Vec<(&'a TypicalWorkout, WorkoutDraft)> {
-        let week = self;
-        let day_of = |workout: &TypicalWorkout| workout.day_in(week.monday);
-        let is_marked = |day: Date, kind| {
-            let mut dates = week.dates.iter().filter(|date| date.kind == kind);
-            dates.any(|date| date.covers(day))
-        };
-        let has_place = |workout: &TypicalWorkout| {
-            let day = day_of(workout);
-            // What the user entered there takes the place of what is alike.
-            let mut entered = week.own.iter().filter(|own| own.is_entered);
-            let is_taken = entered.any(|own| {
-                let other = own.planned;
-                other.day == day && other.kind.is_like(workout.kind)
-            });
-            day > today
-                && !is_taken
-                && !is_marked(day, DateKind::Race)
-                && !is_marked(day, DateKind::TimeOff)
-        };
-        let mut own = week.own.iter();
-        let has_long = own.any(|own| week.long.is_like(own.planned, own.is_race));
-        let placed = week
-            .typical
-            .iter()
-            .filter(|w| has_place(w) && !(w.is_long && has_long));
-        placed
-            .map(|workout| (*workout, workout.on(day_of(workout))))
-            .collect()
-    }
-}
-
 /// Each new workout with the typical one it is from. Only days after `today` get any.
 pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout, WorkoutDraft)> {
-    let mut filled = week.placed(today);
+    let day_of = |workout: &TypicalWorkout| workout.day_in(week.monday);
+    let is_marked = |day: Date, kind| {
+        let mut dates = week.dates.iter().filter(|date| date.kind == kind);
+        dates.any(|date| date.covers(day))
+    };
+    let has_place = |workout: &TypicalWorkout| {
+        let day = day_of(workout);
+        // What the user entered there takes the place of what is alike.
+        let mut entered = week.own.iter().filter(|own| own.is_entered);
+        let is_taken = entered.any(|own| {
+            let other = own.planned;
+            other.day == day && other.kind.is_like(workout.kind)
+        });
+        day > today
+            && !is_taken
+            && !is_marked(day, DateKind::Race)
+            && !is_marked(day, DateKind::TimeOff)
+    };
+    let mut own = week.own.iter();
+    let has_long = own.any(|own| week.long.is_like(own.planned, own.is_race));
+    let placed = week
+        .typical
+        .iter()
+        .filter(|w| has_place(w) && !(w.is_long && has_long));
+    let mut filled: Vec<_> = placed
+        .map(|workout| (*workout, workout.on(day_of(workout))))
+        .collect();
+
     let is_smaller = matches!(week.limit, Limit::Planned | Limit::Kept);
-    let fits = is_smaller && week.fits(today);
+    let is_raised = week.targets.longest > week.before.and_then(|before| before.longest);
     let limit = |typical: &TypicalWorkout| {
-        let is_raised = typical.is_long && week.raise(|week| week.longest) > Some(0);
+        let is_free = typical.is_long && is_raised && week.limit == Limit::Planned;
         let planned = week.planned_for(typical);
-        planned.filter(|_| is_smaller && !(is_raised && week.limit == Limit::Planned))
+        planned.filter(|_| is_smaller && !is_free)
     };
-    let in_km = |typical: &TypicalWorkout| {
-        let planned = week.planned_for(typical);
-        let planned = planned.filter(|_| week.limit != Limit::None);
-        planned.filter(|w| w.kind.is_on_foot() && w.minutes.is_none() && w.distance > Some(0))
+    let has_no_time = |typical: &TypicalWorkout, workout: &WorkoutDraft| {
+        let planned = week.planned_for(typical).unwrap_or(workout);
+        let unit = match week.limit {
+            Limit::None => return false,
+            Limit::Usual => workout,
+            _ => planned,
+        };
+        workout.kind.is_on_foot() && unit.minutes.is_none()
     };
-    let is_held = week.lacks_time(&filled) || filled.iter().any(|(w, _)| in_km(w).is_some());
-    for (typical, workout) in &mut filled {
-        if let Some(planned) = in_km(typical) {
-            workout.minutes = None;
-            workout.distance = workout.distance.filter(|d| *d > 0).or(planned.distance);
-            workout.minutes = usual_minutes(workout);
-        }
+    let guessed: Vec<_> = filled.iter().map(|(t, w)| has_no_time(t, w)).collect();
+    let is_held = week.lacks_time(&filled) || guessed.contains(&true);
+    for ((typical, workout), _) in filled.iter_mut().zip(&guessed).filter(|(_, is)| **is) {
+        let planned = week.planned_for(typical).and_then(|w| w.distance);
+        workout.distance = workout.distance.filter(|d| *d > 0).or(planned);
+        workout.minutes = None;
     }
 
     for (typical, long) in filled.iter_mut().filter(|(typical, _)| typical.is_long) {
@@ -306,11 +285,28 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
     let gone = |counted: &dyn Fn(&WorkoutDraft) -> Option<u32>| -> u32 {
         week.gone.iter().filter_map(counted).sum()
     };
+    for ((_, workout), _) in filled.iter_mut().zip(&guessed).filter(|(_, is)| **is) {
+        // Without any size it only takes its time from the others.
+        workout.minutes = workout.distance.map(|_| usual_minutes(workout));
+    }
+    let Real { extra, missed } = week.real.unwrap_or_default();
+    let room = |target: u32| (target + missed).saturating_sub(extra);
+    let on_foot = week.staying().filter(|w| w.kind.is_on_foot());
+    let fixed: u32 = on_foot.filter_map(|w| w.minutes).sum();
+    let ahead = filled
+        .iter()
+        .map(|(typical, w)| limit(typical).unwrap_or(w));
+    let ahead = ahead.filter(|w| w.kind.is_on_foot()).map(usual_minutes);
+    let all = fixed + ahead.sum::<u32>();
+    let fits = is_smaller
+        && week
+            .targets
+            .minutes
+            .is_some_and(|target| all <= room(target));
     if let Some(target) = week.targets.minutes.filter(|_| !fits) {
-        let missed = week.real.unwrap_or_default().missed;
         let takes = |typical: &TypicalWorkout, w: &WorkoutDraft| {
             let is_running = matches!(w.kind, Kind::Run | Kind::Hike);
-            is_running && !w.is_hard && !typical.is_long
+            is_running && !w.is_hard && !typical.is_long && w.minutes.is_some()
         };
         let counted = |w: &WorkoutDraft| week.time_of(w).filter(|_| w.kind.is_on_foot());
         let most = |_: &WorkoutDraft| None;
@@ -318,7 +314,8 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
             week,
             &mut filled,
             Goal {
-                target: week.room(target),
+                target: room(target),
+                fixed,
                 step: MINUTES_STEP,
                 gone: missed + gone(&counted),
                 raise: week.raise(|week| week.minutes),
@@ -333,33 +330,23 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
             workout.resize(usual.map_or(minutes, |usual| minutes.min(usual)));
         });
     }
-    for (typical, workout) in &mut filled {
+    for ((typical, workout), is_guessed) in filled.iter_mut().zip(guessed) {
         let size = |workout: &WorkoutDraft| (usual_minutes(workout), workout.distance);
         let is_kept = fits && (week.limit == Limit::Kept || !typical.is_long);
-        let stays = |planned: &&WorkoutDraft| is_kept || size(workout) > size(planned);
-        if let Some(planned) = limit(typical).filter(stays) {
+        let stays = |planned: &WorkoutDraft| match week.limit {
+            Limit::None | Limit::Usual => false,
+            _ if planned.minutes.is_none() && planned.distance.is_none() => true,
+            Limit::Raised => size(workout) < size(planned),
+            _ => limit(typical).is_some() && (is_kept || size(workout) > size(planned)),
+        };
+        if let Some(planned) = week.planned_for(typical).filter(|planned| stays(planned)) {
             (workout.minutes, workout.distance) = (planned.minutes, planned.distance);
-        } else if let Some(planned) = in_km(typical) {
+        } else if is_guessed {
             workout.minutes = None;
-            let usual = typical.distance.filter(|_| !typical.is_long);
-            workout.distance = workout
-                .distance
-                .map(|km| usual.map_or(km, |usual| km.min(usual)));
-            if week.limit == Limit::Usual {
-                workout.distance = workout.distance.max(planned.distance);
-            }
-        } else if let Some(planned) = week.planned_for(typical)
-            && week.limit == Limit::Usual
-            && typical.is_long
-            && size(workout) < size(planned)
-        {
-            (workout.minutes, workout.distance) = (planned.minutes, planned.distance);
         }
     }
-    let same_climb = week
-        .before
-        .is_some_and(|before| before.climb == week.targets.climb);
-    if fits && (same_climb || week.limit == Limit::Kept) {
+    let is_same = |before: &WeekDraft| before.climb == week.targets.climb;
+    if fits && (week.limit == Limit::Kept || week.before.is_some_and(is_same)) {
         for (typical, workout) in &mut filled {
             let planned = week.planned_for(typical);
             workout.climb = planned.map_or(workout.climb, |planned| planned.climb);
@@ -374,6 +361,7 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
         let goal = Goal {
             target,
             step: CLIMB_STEP,
+            fixed: week.staying().filter_map(|w| counted(&w)).sum(),
             gone: gone(&counted),
             raise: week.raise(|week| week.climb),
         };
@@ -381,11 +369,10 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
             .into_iter()
             .for_each(|(workout, climb)| workout.climb = Some(climb));
     }
-    if week.limit == Limit::Usual {
+    if week.limit == Limit::Raised {
         for (typical, workout) in &mut filled {
-            if let Some(planned) = in_km(typical) {
-                workout.climb = workout.climb.max(planned.climb);
-            }
+            let planned = week.planned_for(typical).and_then(|planned| planned.climb);
+            workout.climb = workout.climb.max(planned);
         }
     }
     for (_, long) in filled.iter_mut().filter(|(typical, _)| typical.is_long) {
@@ -400,6 +387,8 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
 struct Goal {
     target: u32,
     step: u32,
+    /// Of what stays.
+    fixed: u32,
     /// Of what is gone or missed. The others do not grow for it.
     gone: u32,
     /// How much more it is than before, None if there was none.
@@ -414,6 +403,7 @@ fn fit<'f>(
     Goal {
         target,
         step,
+        fixed,
         gone,
         raise,
     }: Goal,
@@ -421,7 +411,6 @@ fn fit<'f>(
     counted: impl Fn(&WorkoutDraft) -> Option<u32>,
     most: impl Fn(&WorkoutDraft) -> Option<u32>,
 ) -> Vec<(&'f mut WorkoutDraft, u32)> {
-    let fixed: u32 = week.staying().filter_map(|w| counted(&w)).sum();
     let (taking, others): (Vec<_>, Vec<_>) = filled
         .iter_mut()
         .partition(|(typical, w)| takes(typical, w) && counted(w).is_some_and(|usual| usual > 0));
@@ -430,7 +419,10 @@ fn fit<'f>(
         .iter()
         .map(|(typical, w)| Part {
             usual: counted(w).unwrap_or_default(),
-            least: None,
+            least: week
+                .planned_for(typical)
+                .filter(|_| week.limit == Limit::Raised)
+                .and_then(&counted),
             is_limited: !typical.is_long,
             most: most(w).filter(|_| typical.is_long),
         })

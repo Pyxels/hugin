@@ -736,6 +736,121 @@ mod tests {
         assert_eq!(hours(360), longer);
     }
 
+    /// A week filled from easy runs, each with its day, minutes and metres.
+    fn of_runs(goals: WeekDraft, runs: &[(i32, Option<u32>, Option<u32>)]) -> Store {
+        let store = store();
+        let run = |(offset, minutes, distance): &(i32, _, _)| crate::TypicalWorkout {
+            minutes: *minutes,
+            distance: *distance,
+            climb: None,
+            ..crate::fixture::typical(day(*offset).weekday(), Kind::Run, 0, 0, 0)
+        };
+        let workouts = runs.iter().map(run).collect();
+        crate::fixture::add_typical_week(&store, "Build", workouts);
+        save_week(&store, &edit(day(-1)), MONDAY, goals).unwrap();
+        store
+    }
+
+    fn less(minutes: u32) -> Change {
+        Change::ResizeWeek {
+            day: MONDAY,
+            size: WeekSize::Less,
+            minutes: Some(minutes),
+        }
+    }
+
+    #[test]
+    fn a_smaller_week_in_km_stays_small_when_it_is_filled_again() {
+        let runs: Vec<_> = (0..7).map(|offset| (offset, None, Some(8000))).collect();
+        let store = of_runs(build(360), &runs);
+        let now = edit(day(-1));
+        make_change(&store, &now, LAST, less(180), "it").unwrap();
+        crate::fixture::add_date(&store, "Flu", DateKind::TimeOff, MONDAY, MONDAY);
+        // Half an hour for each of the six that are left.
+        for draft in drafts(&store) {
+            assert_eq!((draft.minutes, draft.distance), (None, Some(5000)));
+        }
+        assert_eq!(drafts(&store).len(), 6);
+    }
+
+    #[test]
+    fn what_was_missed_in_km_takes_nothing_from_the_days_to_come() {
+        let runs = [(1, 20_000), (4, 10_000), (6, 10_000)].map(|(d, km)| (d, None, Some(km)));
+        let store = of_runs(build(240), &runs);
+        let before = drafts(&store);
+        let thursday = edit(day(3));
+        let read = day(-60)..day(3);
+        metric::set_complete(store.conn(), hugin_store::activity::COMPLETE, read).unwrap();
+        let preview = try_change(&store, &thursday, LAST, less(150)).unwrap();
+        assert!(preview.fits(&preview.weeks[0]));
+        make_change(&store, &thursday, LAST, less(150), "it").unwrap();
+        assert_eq!(drafts(&store), before);
+    }
+
+    #[test]
+    fn a_farther_longest_day_counts_in_the_smaller_week() {
+        for longest in [None, Some(15_000)] {
+            let store = filled();
+            let week = |minutes, longest| WeekDraft {
+                longest,
+                ..build(minutes)
+            };
+            save_week(&store, &edit(day(-1)), MONDAY, week(500, longest)).unwrap();
+            let far = week(330, Some(25_000));
+            crate::edit::propose_week(&store, &edit(day(-1)), MONDAY, far).unwrap();
+            let on_foot = drafts(&store).into_iter().filter(|w| w.kind.is_on_foot());
+            assert_eq!(on_foot.filter_map(|w| w.minutes).sum::<u32>(), 330);
+        }
+    }
+
+    #[test]
+    fn more_time_makes_nothing_smaller() {
+        let km = Some(20_000);
+        let runs = [
+            (0, None, km),
+            (2, Some(60), Some(9000)),
+            (4, None, km),
+            (6, Some(60), None),
+        ];
+        let store = of_runs(build(300), &runs);
+        let before = drafts(&store);
+        make_change(&store, &edit(day(-1)), LAST, less(330), "it").unwrap();
+        assert_eq!(drafts(&store), before);
+        // Also not the climbing after a step that fitted.
+        let goals = WeekDraft {
+            climb: Some(700),
+            ..build(500)
+        };
+        let store = filled();
+        save_week(&store, &edit(day(-1)), MONDAY, goals).unwrap();
+        let mut climb = 0;
+        for goal in [420, 430] {
+            make_change(&store, &edit(day(-1)), LAST, less(goal), "it").unwrap();
+            let all = drafts(&store).into_iter().filter_map(|w| w.climb).sum();
+            assert!(all >= climb, "{goal}");
+            climb = all;
+        }
+    }
+
+    #[test]
+    fn a_run_without_a_size_counts_an_hour_and_stays_without() {
+        let runs = [(1, None, None), (3, Some(60), None), (5, Some(60), None)];
+        let store = of_runs(build(300), &runs);
+        let before = drafts(&store);
+        for (goal, fits) in [(180, true), (120, false)] {
+            let preview = try_change(&store, &edit(day(-1)), LAST, less(goal)).unwrap();
+            assert_eq!(preview.fits(&preview.weeks[0]), fits);
+        }
+        make_change(&store, &edit(day(-1)), LAST, less(120), "it").unwrap();
+        let after = drafts(&store);
+        assert_eq!(after[0], before[0]);
+        assert_eq!([after[1].minutes, after[2].minutes], [Some(30); 2]);
+        // Nothing fits where there is nothing.
+        let empty = of_runs(build(300), &[]);
+        let preview = try_change(&empty, &edit(day(-1)), LAST, less(240)).unwrap();
+        assert!(!preview.fits(&preview.weeks[0]));
+    }
+
     #[test]
     fn a_week_without_a_usual_one_stays_as_it_is_and_says_why() {
         let store = store();
