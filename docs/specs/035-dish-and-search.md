@@ -1,5 +1,5 @@
 ---
-status: ready
+status: in-progress
 ---
 
 # Dishes from the plate, amounts in the search
