@@ -57,6 +57,7 @@ fun ClaudeSends() {
         Sent(R.drawable.ic_camera, R.string.claude_sends_food, R.string.claude_sends_food_about)
         Sent(R.drawable.ic_coach, R.string.claude_sends_coach, R.string.claude_sends_coach_about)
         Sent(R.drawable.ic_note, R.string.claude_sends_words, R.string.claude_sends_words_about)
+        Sent(R.drawable.ic_sync, R.string.claude_sends_again, R.string.claude_sends_again_about)
         Sent(R.drawable.ic_lock, R.string.claude_sends_never, R.string.claude_sends_never_about)
         Sent(R.drawable.ic_timer, R.string.claude_keeps, R.string.claude_keeps_about)
     }

@@ -271,7 +271,7 @@ pub(crate) fn moment(store: &Store, now: DateTime) -> Result<coach::Moment, Brid
     })
 }
 
-/// What stands out first in the signal of `day`, and the pain.
+/// The first value out of its normal range in the signal of `day`, and the pain.
 pub(crate) fn morning(
     store: &Store,
     day: Date,

@@ -26,7 +26,8 @@ pub enum CoachReady {
     ReviewWeek,
     /// This morning's check-in names noticeable pain.
     Pain,
-    /// This and the next three: what stands out in this morning's signal, amber or red.
+    /// This and the next three: the first value out of its normal range in this morning's signal,
+    /// amber or red.
     BadNight,
     LowHrv,
     HighHeartRate,

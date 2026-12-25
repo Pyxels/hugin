@@ -664,11 +664,13 @@
     <string name="claude_sends_food">When you photograph or describe food</string>
     <string name="claude_sends_food_about">The photo of the label or meal and what you write about it, nothing about you. The photo is never saved.</string>
     <string name="claude_sends_coach">When you ask the coach</string>
-    <string name="claude_sends_coach_about">Your health data and training: your plan and what you did, sleep, HRV, resting heart rate, check-ins, weight, calories and habits of the last four weeks. Older days too if your question needs them, and the answer says so.</string>
+    <string name="claude_sends_coach_about">Your health data and training: the whole plan with races and time off, what you did with its heart rate and load, sleep, HRV, resting heart rate, check-ins with pain, weight, calories eaten and burnt, your goal, and habits, also those to avoid. The days are those of the last four weeks, and older ones if your question needs them, which the answer then says. The date and time go along.</string>
     <string name="claude_sends_words">With it, word for word</string>
-    <string name="claude_sends_words_about">What you wrote about yourself, notes, tags, pain places, and the names of races, phases and habits.</string>
+    <string name="claude_sends_words_about">Your question, what the coach knows about you, all your notes, tags and pain places, and the names of races, time off, notes in the plan, phases, usual weeks and habits.</string>
+    <string name="claude_sends_again">When you go on in the same chat</string>
+    <string name="claude_sends_again_about">All earlier questions and answers of that chat again, and whether you accepted what the coach suggested there.</string>
     <string name="claude_sends_never">Never</string>
-    <string name="claude_sends_never_about">Your name, your location and the titles of your activities. The coach gets no photos and no single foods.</string>
+    <string name="claude_sends_never_about">Your name and your location, unless you write them yourself, and the titles of your activities. The coach gets no photos and no single foods.</string>
     <string name="claude_keeps">How long Anthropic keeps it</string>
     <string name="claude_keeps_about">As a rule it is deleted within 30 days. Opus requires that it may be kept that long.</string>
     <string name="claude_offline">No connection to Claude. Check that the phone is online, then try again.</string>

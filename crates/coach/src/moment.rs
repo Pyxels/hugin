@@ -24,7 +24,8 @@ pub enum Ready {
     ReviewWeek,
     /// Today's check-in names noticeable pain.
     Pain,
-    /// This and the next three: what stands out in this morning's signal, amber or red.
+    /// This and the next three: the first value out of its normal range in this morning's signal,
+    /// amber or red.
     BadNight,
     LowHrv,
     HighHeartRate,
@@ -39,7 +40,8 @@ pub enum Ready {
     Progress,
 }
 
-/// The value of a morning that stands out most. A green signal has none.
+/// The first value out of its normal range in the signal of a morning, in the order below. A green
+/// one has none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Flag {
     /// Short, or with a low score.

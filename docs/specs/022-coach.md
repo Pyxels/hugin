@@ -19,6 +19,7 @@ Chat
 What Claude gets
 - Only with a question: the plan from four weeks back to its end, what was done (019), how this week adapts (020), sleep, HRV, resting heart rate, load, check-ins with tags and notes, weight trend, calories, goal, the calories for this week's training whether accepted or only suggested (021), habits of the last four weeks, the habits to avoid (025) with goal, marks, streak and days since, named as such, and the page about you. All as numbers and words from Hugin's own calculations, so Claude does not work out sums itself.
 - For older days it can ask Hugin for a period, which is sent without another tap. The answer names what was looked up.
+- A further question sends the whole conversation again, with what became of its proposals. Whatever is sent is named in the list of spec 012.
 - Never sent: keys, name, location, photos, single foods. The user agreed to it as in spec 012, and a new conversation says in one sentence that health data is sent.
 
 The page about you, titled "What the coach knows about you"
