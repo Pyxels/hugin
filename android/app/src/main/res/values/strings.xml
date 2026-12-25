@@ -173,7 +173,6 @@
     <string name="food_results">Foods</string>
     <string name="food_none_recent">Foods you log are listed here. Search for the first one.</string>
     <string name="food_none_found">No food found. Try another word.</string>
-    <string name="food_source">%1$s \u00b7 per %2$s</string>
     <string name="food_source_bls">German food table</string>
     <string name="food_source_products">Open Food Facts</string>
     <string name="food_source_estimate">Estimated by Claude</string>
