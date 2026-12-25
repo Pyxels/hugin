@@ -24,7 +24,7 @@ Ticking
 - The circle completes the day: yes/no is done, counted and timed get the full target. Tapping it again brings back the amount or skip from before, also after a restart, unless the amount was changed since. Without one it clears the day, as for any other done circle.
 - Counted habits have a plus in their row on Today and the Habits screen, where timed ones have play. It adds one, also above the target, but not on a future day or when Garmin fills the habit.
 - Tapping the row opens the habit's sheet for that day: the circle, the amount (counted and timed), saved with every change, and an edit button. The keyboard opens only when the number is tapped. Below the target is partial, above it is allowed.
-- The sheet keeps its day when midnight passes.
+- The sheet keeps its day when a new one begins, at 4:00 (030).
 - Any past day can be changed, never a future one.
 
 Habits screen
@@ -41,7 +41,7 @@ Today
 ## Acceptance
 
 - [x] Each type can be created with each schedule, ticked, partly done, cleared, edited, archived and deleted.
-- [x] Today and the Habits screen always agree, also after midnight and a restart.
+- [x] Today and the Habits screen always agree, also when a new day begins and after a restart.
 - [x] Rust tests cover what is due for each schedule, late and backfilled "every n days", the week boundary, days before creation, and rule changes keeping past days.
 
 ## Out of scope

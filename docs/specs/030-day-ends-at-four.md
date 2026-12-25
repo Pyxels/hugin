@@ -1,5 +1,5 @@
 ---
-status: ready
+status: in-progress
 ---
 
 # The day ends at 4:00

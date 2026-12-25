@@ -9,7 +9,7 @@ Start and close the day with a few taps: how you feel, what your body says, and 
 ## Behaviour
 
 Cards on Today
-- Morning card until 12:00, evening card from 19:00. After midnight the evening card stays until 4:00 and counts for the day before; the morning card comes after that.
+- Morning card until 12:00, evening card from 19:00. The day ends at 4:00 (030): until then the evening card stays, then the morning card comes.
 - A card goes away once its check-in is finished or dismissed for the day, except while the morning signal is missing. Dismissing shows a short message with Undo. A missed one is never chased or counted.
 
 One question at a time
@@ -34,7 +34,7 @@ Morning
 Evening
 - Steps: how the day was, 1 to 5; what happened of the habits to avoid (025); tags and an optional note on one screen, which ends with "Done"; and only if something is still open, that: habits, a waiting plate (026) and meals without an entry. Then the button before it says "Next".
 - What is open can be done there: due habits, and breakfast, lunch and dinner without an entry, which open Add food. With a calorie goal, "Not everything is logged" from spec 011 is offered too. A day marked as fasted has neither open meals nor that switch.
-- Due means as of the check-in's own day, also after midnight until 4:00: a habit due n times a week stays open. In one added later it means as of today, as on the Habits screen: there such a habit is listed only if it was done that day.
+- Due means as of today, as on the Habits screen: a habit due n times a week stays open. In a check-in added later such a habit is listed only if it was done that day.
 - Tags start as alcohol, late meal, stress, sick, travel, social. Own ones can be added, and any can be hidden. A tap on the name of an own one in Settings renames or deletes it, not of the others. Past days follow a new name, and keep a hidden or deleted tag. Adding a deleted one again brings it back.
 
 History
@@ -43,7 +43,7 @@ History
 
 Reminders
 - Settings has one for the morning and one for the evening, both off by default.
-- Morning: 30 minutes after the phone's alarm clock (or 15 or 60), if it rings between 4:00 and 12:00. Snoozing or a second alarm moves it along. Without such an alarm it comes at a set time, 9:30 until changed. Alarms on the watch cannot be seen, and Settings says so.
+- Morning: 30 minutes after the phone's alarm clock (or 15 or 60), if it rings between 4:00 and 12:00. Snoozing or a second alarm moves it along. Without such an alarm it comes at a set time, 9:30 until changed, but not before 4:00. Alarms on the watch cannot be seen, and Settings says so.
 - Evening: at a set time, 21:30 until changed.
 - Tapping one opens its sheet. A finished or dismissed check-in is not reminded of. One missed while the phone was off comes late, as long as its card is shown.
 
@@ -52,7 +52,7 @@ Data
 
 ## Acceptance
 
-- [x] Both check-ins can be done, dismissed, added later, changed and deleted; the cards come and go at their times, also over midnight and a time change.
+- [x] Both check-ins can be done, dismissed, added later, changed and deleted; the cards come and go at their times, also over 4:00 and a time change.
 - [x] Reminders come on time after a restart, and stay silent when done. The morning one follows an alarm that is set, moved, snoozed or removed.
 - [x] A morning without pain and with the weight logged takes one tap to the result.
 - [x] Before the watch has synced, the morning check-in can be finished; the signal follows by itself after a sync.

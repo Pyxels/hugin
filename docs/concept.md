@@ -1,6 +1,6 @@
 # Hugin concept
 
-Personal dashboard for one person on one Android phone. English, metric, 24 h clock. All data stays on the phone.
+Personal dashboard for one person on one Android phone. English, metric, 24 h clock. A day ends at 4:00: until then everything counts for the day before. All data stays on the phone.
 
 ## MVP
 

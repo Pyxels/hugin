@@ -2,7 +2,7 @@
 
 ## Layout
 
-- `crates/store`: the SQLite connection, the migration runner, the end of an evening (4:00) and the tables modules publish to.
+- `crates/store`: the SQLite connection, the migration runner, the rule for which day it is (`day::of`) and the tables modules publish to.
 - `crates/garmin`, `crates/nutrition`, `crates/habits`, `crates/checkins`, `crates/training`: one crate per module with its tables, logic and, where needed, network client.
 - `crates/coach`: the conversations with the coach, what goes with a question, its instructions (`instructions.txt`), the page about the user and the cards with proposed changes.
 - `crates/health`: what Health says about values, nights and days, as pure functions without tables or a clock.
@@ -15,6 +15,10 @@
 ## A call
 
 Screen → `Core.read/write` (off the main thread) → generated bindings → `bridge` → module crate → SQLite. A write makes `Core.changes` emit and screens query again.
+
+## Which day it is
+
+A day begins at 4:00. `hugin_store::day::of` alone says so: the bridge asks it for calls that take the time, Kotlin through `dayAt` and `currentDay()`. Only Garmin's sync and the days of its key go by the calendar, so at night `daily_metric` and `activity` already hold the day after today.
 
 ## Files
 
