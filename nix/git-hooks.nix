@@ -46,6 +46,14 @@ git-hooks.lib.${system}.run {
       '');
       files = "^crates/.*\\.rs$";
     };
+    day-of-app = {
+      enable = true;
+      name = "no calendar day in the app, a day ends at 4:00";
+      entry = toString (pkgs.writeShellScript "day-of-app" ''
+        ! ${pkgs.gnugrep}/bin/grep -n 'LocalDate\.now' /dev/null "$@"
+      '');
+      files = "^android/.*\\.kt$";
+    };
     # Conventional Commits, which release-please reads
     commitizen.enable = true;
     no-session = {
