@@ -18,6 +18,7 @@ import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.QuietButton
 import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.plan.Chevron
+import de.hugin.app.ui.plan.isLargeFont
 import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
@@ -72,6 +73,11 @@ fun PaceVerdict.text(): String =
 /** The pace on Food, which leads to Food and weight, and to the scale after a long pause. */
 @Composable
 fun PaceCard(pace: WeightPace, hasGoal: Boolean, onOpen: () -> Unit, onLogWeight: () -> Unit) {
+    val isLarge = isLargeFont()
+    val setGoal =
+        @Composable { modifier: Modifier ->
+            QuietButton(stringResource(R.string.target_set_goal), onOpen, modifier)
+        }
     HuginCard(onClick = onOpen) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(Space.gap),
@@ -87,13 +93,7 @@ fun PaceCard(pace: WeightPace, hasGoal: Boolean, onOpen: () -> Unit, onLogWeight
                 Modifier.weight(1f),
                 end = {
                     if (hasGoal) Chevron()
-                    else {
-                        QuietButton(
-                            stringResource(R.string.target_set_goal),
-                            onOpen,
-                            Modifier.padding(start = Space.tight),
-                        )
-                    }
+                    else if (!isLarge) setGoal(Modifier.padding(start = Space.tight))
                 },
             ) {
                 Text(pace.state.text(), style = MaterialTheme.typography.bodyLarge)
@@ -103,6 +103,7 @@ fun PaceCard(pace: WeightPace, hasGoal: Boolean, onOpen: () -> Unit, onLogWeight
                 about?.let { Caption(it) }
             }
         }
+        if (!hasGoal && isLarge) setGoal(Modifier)
         if (pace.state == PaceState.Paused) LogWeight(onLogWeight)
     }
 }

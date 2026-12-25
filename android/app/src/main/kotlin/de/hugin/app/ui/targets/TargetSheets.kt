@@ -196,7 +196,7 @@ private fun Difference(name: String, value: String, change: Int?) {
             change?.let {
                 Caption(
                     changeText(it),
-                    Modifier.widthIn(min = ChartMark.valueWidth),
+                    Modifier.padding(start = Space.tight).widthIn(min = ChartMark.valueWidth),
                     TextAlign.End,
                 )
             }
