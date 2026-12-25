@@ -245,6 +245,7 @@ fun FoodSearch(
                             Modifier.movingRow(this),
                             onPlate = plate.count(food),
                             isFirst = index == 0 && !hasTitle,
+                            hasLine = index > 0,
                             isOwn = isOwn,
                         )
                     }
@@ -274,17 +275,19 @@ private fun LazyListScope.meals(
     if (offers.isEmpty()) return
     if (!isShort) {
         item("meals") {
-            ListTitle(if (isSearch) stringResource(R.string.food_meals) else meals.title) {
-                if (!isSearch && shown.hasMore) {
-                    TextButton({ meals.onShowAll(!meals.showsAll) }) {
-                        Text(
-                            stringResource(
-                                if (meals.showsAll) R.string.offers_fewer else R.string.offers_all
-                            )
+            val all: @Composable RowScope.() -> Unit = {
+                TextButton({ meals.onShowAll(!meals.showsAll) }) {
+                    Text(
+                        stringResource(
+                            if (meals.showsAll) R.string.offers_fewer else R.string.offers_all
                         )
-                    }
+                    )
                 }
             }
+            ListTitle(
+                if (isSearch) stringResource(R.string.food_meals) else meals.title,
+                all.takeIf { !isSearch && shown.hasMore },
+            )
         }
     }
     itemsIndexed(offers, key = { _, offer -> "meal ${offer.entries.first()}" }) { index, offer ->
@@ -494,7 +497,7 @@ fun NoFoods(text: String, onNew: (() -> Unit)? = null) {
 
 /** The title of the card of a list, with an [action] at the end. */
 @Composable
-fun ListTitle(text: String, action: @Composable RowScope.() -> Unit = {}) {
+fun ListTitle(text: String, action: (@Composable RowScope.() -> Unit)? = null) {
     Column(
         Modifier.fillMaxWidth()
             .cardRow(isFirst = true, isLast = false)
@@ -502,7 +505,8 @@ fun ListTitle(text: String, action: @Composable RowScope.() -> Unit = {}) {
             .padding(top = Space.tight)
     ) {
         Row(
-            Modifier.heightIn(min = Space.touchTarget),
+            Modifier.heightIn(min = if (action == null) 0.dp else Space.touchTarget)
+                .padding(vertical = if (action == null) Space.tight else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -511,7 +515,7 @@ fun ListTitle(text: String, action: @Composable RowScope.() -> Unit = {}) {
                 color = Palette.muted,
                 style = MaterialTheme.typography.bodyMedium,
             )
-            action()
+            action?.invoke(this)
         }
         HorizontalDivider(color = Palette.track)
     }
@@ -531,42 +535,52 @@ fun FoodRow(
     modifier: Modifier = Modifier,
     onPlate: Int = 0,
     isFirst: Boolean = false,
+    hasLine: Boolean = false,
     isOwn: Boolean = false,
 ) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .cardRow(isFirst, isLast)
-            .clickable(onClick = onClick)
-            .padding(horizontal = Space.card, vertical = Space.tight)
-            .padding(
-                top = if (isFirst) Space.tight else 0.dp,
-                bottom = if (isLast) Space.tight else 0.dp,
-            ),
-        horizontalArrangement = Arrangement.spacedBy(Space.gap),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val kcal = stringResource(R.string.food_kcal, (food.typed ?: food.last)?.kcal ?: food.kcal)
-        Column(Modifier.weight(1f)) {
-            Text(food.name, style = MaterialTheme.typography.bodyLarge)
-            About(food, onPlate, isOwn)
-            if (isLargeFont()) Text(kcal, style = MaterialTheme.typography.labelLarge)
-        }
-        if (!isLargeFont()) Text(kcal, style = MaterialTheme.typography.labelLarge)
-        if (onAdd == null) return@Row
-        IconButton(
-            onAdd,
-            // The plus lines up with the edge of the card, not its touch target.
-            Modifier.offset(x = (Space.touchTarget - IconSize.circle) / 2).size(Space.touchTarget),
-        ) {
-            Icon(
-                painterResource(
-                    if (onPlate > 0) R.drawable.ic_check_circle else R.drawable.ic_plus_circle
+    // The plus lines up with the edge of the card, not its touch target.
+    val beyond = (Space.touchTarget - IconSize.circle) / 2
+    Column(modifier.fillMaxWidth().cardRow(isFirst, isLast)) {
+        if (hasLine)
+            HorizontalDivider(Modifier.padding(horizontal = Space.card), color = Palette.track)
+        Row(
+            Modifier.clickable(onClick = onClick)
+                .padding(horizontal = Space.card, vertical = Space.tight)
+                .padding(
+                    top = if (isFirst) Space.tight else 0.dp,
+                    bottom = if (isLast) Space.tight else 0.dp,
                 ),
-                stringResource(R.string.plate_add_one, food.name),
-                Modifier.size(IconSize.circle),
-                tint = Palette.accent,
-            )
+            horizontalArrangement = Arrangement.spacedBy(Space.gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val kcal =
+                stringResource(R.string.food_kcal, (food.typed ?: food.last)?.kcal ?: food.kcal)
+            Column(Modifier.weight(1f)) {
+                Text(food.name, style = MaterialTheme.typography.bodyLarge)
+                About(food, onPlate, isOwn)
+                if (isLargeFont()) Text(kcal, style = MaterialTheme.typography.labelLarge)
+            }
+            if (!isLargeFont()) {
+                Text(
+                    kcal,
+                    if (onAdd == null) Modifier else Modifier.offset(x = beyond * 2),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            if (onAdd == null) return@Row
+            IconButton(
+                onAdd,
+                Modifier.offset(x = beyond).size(Space.touchTarget),
+            ) {
+                Icon(
+                    painterResource(
+                        if (onPlate > 0) R.drawable.ic_check_circle else R.drawable.ic_plus_circle
+                    ),
+                    stringResource(R.string.plate_add_one, food.name),
+                    Modifier.size(IconSize.circle),
+                    tint = Palette.accent,
+                )
+            }
         }
     }
 }
