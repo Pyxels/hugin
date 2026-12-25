@@ -11,7 +11,10 @@ use crate::Number;
 use crate::TrainingError;
 use crate::actual::{Actual, Completing, Outcome, Progress, own_without_climb};
 use crate::adapt::{Condition, adapt};
-use crate::column::{Column, ColumnPart, PartState, columns, scale, typical_columns};
+use crate::column::{
+    Column, ColumnPart, PartState, columns, scale, typical_columns, usual_minutes,
+};
+use crate::fill::MINUTES_STEP;
 use crate::hint::{Hint, hints};
 use crate::plan::{
     DateDraft, Kind, Plan, Source, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
@@ -72,6 +75,15 @@ impl Picture {
             }
         }
         kept
+    }
+
+    /// What is done and planned on foot afterwards, with a guess for what has no time.
+    fn usual_minutes(&self) -> u32 {
+        let parts = self.after.iter().flat_map(|column| &column.parts);
+        let is_left = |part: &&ColumnPart| {
+            part.kind.is_on_foot() && !matches!(part.state, PartState::Missed | PartState::Skipped)
+        };
+        parts.filter(is_left).map(|part| part.minutes).sum()
     }
 
     fn scale(&mut self) {
@@ -200,17 +212,17 @@ impl WeekPreview {
         )
     }
 
-    /// Why it does not get as few hours as chosen. None if it does, or does not get fewer.
-    pub fn floors(&self) -> &[Floor] {
-        let Some((before, after)) = self.before.as_ref().zip(self.after.as_ref()) else {
-            return &[];
-        };
-        let mut goals = after.draft.minutes.zip(before.draft.minutes).into_iter();
-        if goals.any(|(new, old)| new < old && after.minutes > new) {
-            &after.floors
-        } else {
-            &[]
-        }
+    /// The hours that are left in spite of a smaller goal, as far as it has times.
+    pub fn least(&self) -> Option<u32> {
+        let after = self.after.as_ref()?;
+        Some(after.minutes).filter(|minutes| after.draft.minutes.is_some_and(|new| *minutes > new))
+    }
+
+    /// The new goal for its hours if it is a smaller one.
+    fn smaller_goal(&self) -> Option<u32> {
+        let goal = |sums: &Option<WeekSums>| sums.as_ref()?.draft.minutes;
+        let (old, new) = goal(&self.before).zip(goal(&self.after))?;
+        (new < old).then_some(new)
     }
 }
 
@@ -240,8 +252,7 @@ impl Preview {
                 after,
             });
         }
-        let mut pictures = self.pictures.iter();
-        let picture = pictures.find(|picture| picture.monday == week.monday);
+        let picture = self.picture_of(week.monday);
         let is_free = picture.is_none_or(|picture| picture.after.iter().all(is_free));
         let has_some = |amount: Option<u32>| amount > Some(0);
         let sums = week.sums();
@@ -251,22 +262,34 @@ impl Preview {
     /// Whether a week gets a smaller goal for its hours that has room for all as it is, km with the
     /// time they usually take.
     pub fn fits(&self, week: &WeekPreview) -> bool {
-        let goal = |sums: &Option<WeekSums>| sums.as_ref().and_then(|sums| sums.draft.minutes);
-        let Some((old, new)) = goal(&week.before).zip(goal(&week.after)) else {
-            return false;
+        let picture = self.picture_of(week.monday);
+        picture
+            .zip(week.smaller_goal())
+            .is_some_and(|(picture, new)| {
+                let mut both = picture.before.iter().zip(&picture.after);
+                both.all(|(old, new)| old.parts == new.parts) && picture.usual_minutes() <= new
+            })
+    }
+
+    /// Why it does not get as few hours as chosen, km again with their usual time. Empty if it does,
+    /// or does not get fewer.
+    pub fn floors<'a>(&self, week: &'a WeekPreview) -> &'a [Floor] {
+        let Some((new, after)) = week.smaller_goal().zip(week.after.as_ref()) else {
+            return &[];
         };
-        let mut pictures = self.pictures.iter();
-        let picture = pictures.find(|picture| picture.monday == week.monday);
-        picture.filter(|_| new < old).is_some_and(|picture| {
-            let both = picture.before.iter().zip(&picture.after);
-            let is_same = both.clone().all(|(old, new)| old.parts == new.parts);
-            let parts = picture.after.iter().flat_map(|column| &column.parts);
-            let is_left = |part: &&ColumnPart| {
-                part.kind.is_on_foot()
-                    && !matches!(part.state, PartState::Missed | PartState::Skipped)
-            };
-            is_same && parts.filter(is_left).map(|part| part.minutes).sum::<u32>() <= new
-        })
+        let usual = self.picture_of(week.monday).map(Picture::usual_minutes);
+        // Km are not rounded to whole steps of time.
+        if week.least().is_some() || usual > Some(new + MINUTES_STEP) {
+            &after.floors
+        } else {
+            &[]
+        }
+    }
+
+    fn picture_of(&self, monday: Date) -> Option<&Picture> {
+        self.pictures
+            .iter()
+            .find(|picture| picture.monday == monday)
     }
 
     /// Whether the first of the pictures shows all there is to see of a changed workout: it lies in
@@ -531,7 +554,7 @@ impl Known {
 
     /// Why one still to come takes the time it does.
     fn floor(&self, workout: &Workout) -> Option<Floor> {
-        if !workout.draft.kind.is_on_foot() || workout.draft.minutes.unwrap_or(0) == 0 {
+        if !workout.draft.kind.is_on_foot() || usual_minutes(&workout.draft).unwrap_or(0) == 0 {
             return None;
         }
         Some(match workout {

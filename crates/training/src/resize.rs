@@ -40,12 +40,27 @@ pub(crate) fn resized(
     size: WeekSize,
     minutes: Option<u32>,
 ) -> Result<Option<WeekDraft>, TrainingError> {
-    Ok(resize(
-        &Plan::load(store.conn())?,
-        monday_of(day),
-        size,
-        minutes,
-    ))
+    let (plan, monday) = (Plan::load(store.conn())?, monday_of(day));
+    let Some(mut draft) = resize(&plan, monday, size, minutes) else {
+        return Ok(None);
+    };
+    let own = plan.week(monday).and_then(|week| week.minutes);
+    let mut in_week = plan.workouts.iter().filter(|w| {
+        let (kind, day) = (w.draft.kind, w.draft.day);
+        kind.is_on_foot() && monday_of(day) == monday
+    });
+    let has_km = in_week.any(|w| w.draft.minutes.is_none() && w.draft.distance.is_some());
+    if size != WeekSize::Big && draft.minutes > own && has_km {
+        // The other goals get no higher than they were before it was made smaller.
+        let sql = "SELECT full_minutes FROM plan_week WHERE monday = ?1 AND deleted_at IS NULL";
+        let mut full = store.conn().prepare(sql)?;
+        let full: Option<u32> = full.query_row([monday], |row| row.get(0))?;
+        let most = draft.minutes.min(full.max(own));
+        if let Some(least) = resize(&plan, monday, WeekSize::Less, most) {
+            (draft.climb, draft.longest) = (least.climb, least.longest);
+        }
+    }
+    Ok(Some(draft))
 }
 
 pub(crate) fn resize(
@@ -74,9 +89,10 @@ pub(crate) fn resize(
         _ if proposed < usual => proposed,
         _ => usual.saturating_sub(1) / STEP * STEP,
     };
-    // Only a big week raises the goals it has.
+    // Only a big week, or one with more hours than it has, raises its goals.
+    let is_raised = size == WeekSize::Big || minutes > week.minutes;
     let least = |new: Option<u32>, own: Option<u32>| match new.zip(own) {
-        Some((new, own)) if size != WeekSize::Big => Some(new.min(own)),
+        Some((new, own)) if !is_raised => Some(new.min(own)),
         _ => new,
     };
     let proposed = least(Some(proposed), week.minutes).unwrap_or(proposed);

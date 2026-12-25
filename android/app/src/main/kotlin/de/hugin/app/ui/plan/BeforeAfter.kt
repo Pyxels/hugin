@@ -105,16 +105,16 @@ fun WeekPicture(
     }
     Days(picture, today, look)
     if (week != null && week.floors.isNotEmpty()) {
-        week.after?.let { FactRow(R.drawable.ic_check, it.leastText(week.floors)) }
+        week.after?.let { FactRow(R.drawable.ic_check, it.leastText(week.least, week.floors)) }
     } else if (week != null && week.fits) {
         val goal = week.after?.draft?.minutes?.let { PlanNumber.WEEK_MINUTES.valueText(it) }
         goal?.let { FactRow(R.drawable.ic_check, stringResource(R.string.plan_week_fits, it)) }
     }
 }
 
-/** 3 h 17 is the least, or at least 3 h 17 are left, and why. */
+/** 3 h 17 is the least, at least 3 h 17 are left, or it does not get shorter, and why. */
 @Composable
-private fun PlanWeekSums.leastText(floors: List<PlanFloor>): String {
+private fun PlanWeekSums.leastText(least: UInt?, floors: List<PlanFloor>): String {
     val reasons = floors.map {
         when (it) {
             PlanFloor.DONE ->
@@ -130,9 +130,10 @@ private fun PlanWeekSums.leastText(floors: List<PlanFloor>): String {
             PlanFloor.HALF -> stringResource(R.string.plan_floor_half)
         }
     }
+    if (least == null) return stringResource(R.string.plan_least_km, listed(reasons))
     return stringResource(
         if (lacksTime) R.string.plan_least_left else R.string.plan_least,
-        PlanNumber.WEEK_MINUTES.valueText(minutes),
+        PlanNumber.WEEK_MINUTES.valueText(least),
         listed(reasons),
     )
 }
