@@ -78,7 +78,12 @@ fun PlateSheets(
     var first by remember(edit) { mutableStateOf<PlateView?>(null) }
     if (first == null) first = plate
     val opened = first ?: return
-    fun dish(id: String) = opened.dishes.find { it.id == id }
+    val dish = edit.dish?.let { id -> opened.dishes.find { it.id == id } }
+    if (edit.dish != null && dish == null) {
+        // It went while Android had ended the app.
+        LaunchedEffect(edit) { onClose() }
+        return
+    }
     key(edit) {
         when (edit) {
             PlateEdit.Place -> PlatePlaceSheet(core, opened, today, onClose)
@@ -90,9 +95,9 @@ fun PlateSheets(
                     action = stringResource(R.string.plate_clear),
                 )
             is PlateEdit.Entry -> PlateEntrySheet(core, logger, edit.id, opened.day, now, onClose)
-            is PlateEdit.Eat -> dish(edit.dish)?.let { EatSheet(core, it, now, onClose) }
-            is PlateEdit.Weigh -> dish(edit.dish)?.let { WeighDialog(core, it, onClose) }
-            is PlateEdit.Rename -> dish(edit.dish)?.let { RenameDialog(core, it, onClose) }
+            is PlateEdit.Eat -> dish?.let { EatSheet(core, it, now, onClose) }
+            is PlateEdit.Weigh -> dish?.let { WeighDialog(core, it, onClose) }
+            is PlateEdit.Rename -> dish?.let { RenameDialog(core, it, onClose) }
         }
     }
 }

@@ -434,7 +434,10 @@ private fun Screens(
     var isLogSettling by remember { mutableStateOf(false) }
     LaunchedEffect(logged) {
         val before = stack.takeWhile { it !is Screen.AddFood && it != Screen.Plate }
-        if (logged == null || before.size == stack.size) return@LaunchedEffect
+        if (logged == null) return@LaunchedEffect
+        // Its message lies below this sheet.
+        adding = false
+        if (before.size == stack.size) return@LaunchedEffect
         foodSheet = null
         show(before)
         foodLogger.offerUndo(logged)

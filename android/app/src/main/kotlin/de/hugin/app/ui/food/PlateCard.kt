@@ -67,17 +67,21 @@ private val PORTIONS = (1..6).toList()
 
 /** What of the plate is changed in a sheet or dialog. */
 sealed interface PlateEdit : Serializable {
+    /** The one that it changes, if it is of a dish. */
+    val dish: String?
+        get() = null
+
     data object Place : PlateEdit
 
     data object Clear : PlateEdit
 
     data class Entry(val id: String) : PlateEdit
 
-    data class Eat(val dish: String) : PlateEdit
+    data class Eat(override val dish: String) : PlateEdit
 
-    data class Weigh(val dish: String) : PlateEdit
+    data class Weigh(override val dish: String) : PlateEdit
 
-    data class Rename(val dish: String) : PlateEdit
+    data class Rename(override val dish: String) : PlateEdit
 }
 
 /**
