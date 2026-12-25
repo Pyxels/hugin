@@ -62,7 +62,7 @@ class PlanChanges(
     fun make(
         change: PlanChange,
         message: String,
-        onError: (BridgeException) -> Unit = core::report,
+        onError: (BridgeException) -> Unit = { core.report(it) },
         name: String = message,
         onDone: () -> Unit = {},
     ) =
@@ -113,7 +113,7 @@ class PlanChanges(
         change: PlanChange,
         title: String,
         message: String,
-        onError: (BridgeException) -> Unit = core::report,
+        onError: (BridgeException) -> Unit = { core.report(it) },
         about: String? = null,
         typical: PlanTypicalChange? = null,
         onDone: () -> Unit = {},
@@ -142,7 +142,7 @@ class PlanChanges(
 
     /** Takes back the change [id] if it is still the last one, also after a restart. */
     fun undoLast(id: String) =
-        whileWriting(core::report) {
+        whileWriting({ core.report(it) }) {
             val isUndone = core.write { it.undoPlanChange(id, LocalDate.now()) }
             coroutineContext.ensureActive()
             snackbar.currentSnackbarData?.dismiss()

@@ -48,12 +48,15 @@ class Core(open: () -> Hugin) {
     /** Why the last write was refused, which the app says over the screens. */
     val refusal: StateFlow<BridgeException?> = _refusal
 
-    /** For a write without a form that says why it failed. Damaged data is always a [failure]. */
-    fun report(e: BridgeException) {
+    /**
+     * For a write without a form that says why it failed. Damaged data is always a [failure], and
+     * [refuse] says anything else.
+     */
+    fun report(e: BridgeException, refuse: (BridgeException) -> Unit = { _refusal.value = it }) {
         when (e) {
             is BridgeException.Store,
             is BridgeException.DataDamaged -> fail(e)
-            else -> _refusal.value = e
+            else -> refuse(e)
         }
     }
 

@@ -168,7 +168,7 @@ class FoodLogger(private val core: Core) {
             try {
                 call()
             } catch (e: BridgeException) {
-                message = LogMessage.Refused(e)
+                core.report(e) { message = LogMessage.Refused(it) }
             }
         }
     }
