@@ -39,6 +39,7 @@ import de.hugin.app.ui.components.IconAndTextButton
 import de.hugin.app.ui.components.MenuItem
 import de.hugin.app.ui.components.MovingRows
 import de.hugin.app.ui.plan.inside
+import de.hugin.app.ui.targets.RowsPadding
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Palette
@@ -62,7 +63,7 @@ fun MealLines(lines: List<MealLine>, actions: MealActions) {
     if (lines.isEmpty()) return
     // The one that was logged to last is open, and the others close when that is another one.
     val last = lines.find { it.isUnfolded }?.meal
-    HuginCard {
+    HuginCard(contentPadding = RowsPadding) {
         lines.forEachIndexed { index, line ->
             key(line.meal.name) {
                 Column {

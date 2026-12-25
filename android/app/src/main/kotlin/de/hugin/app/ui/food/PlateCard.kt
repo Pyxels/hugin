@@ -5,10 +5,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -120,7 +122,9 @@ fun PlateCard(
                     tint = Palette.muted,
                 )
             }
-            TextButton({ onEdit(PlateEdit.Clear) }) { Text(stringResource(R.string.plate_clear)) }
+            TextButton({ onEdit(PlateEdit.Clear) }, contentPadding = PaddingValues()) {
+                Text(stringResource(R.string.plate_clear))
+            }
         }
         Column {
             MovingRows(plate.dishes, { it.id }, above = Space.tight) {
@@ -197,7 +201,8 @@ fun AmountRow(
             textAlign = TextAlign.End,
             style = MaterialTheme.typography.labelLarge,
         )
-        IconButton(onRemove, Modifier.size(Space.touchTarget)) {
+        // Its cross stands at the edge, and the room to tap goes on beyond it.
+        IconButton(onRemove, Modifier.offset(x = Space.gap).size(Space.touchTarget)) {
             Icon(
                 painterResource(R.drawable.ic_close),
                 stringResource(R.string.plate_take_off, name),
@@ -234,7 +239,7 @@ private fun AmountPill(
         color = color,
     ) {
         Row(
-            Modifier.heightIn(min = Space.touchTarget).padding(horizontal = Space.gap),
+            Modifier.heightIn(min = IconSize.mark).padding(horizontal = Space.gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(amount, style = MaterialTheme.typography.labelLarge)

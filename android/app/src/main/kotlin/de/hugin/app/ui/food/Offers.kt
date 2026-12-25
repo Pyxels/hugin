@@ -149,7 +149,11 @@ fun OfferRow(offer: MealOffer, isToday: Boolean, meal: Meal? = null, onAdd: () -
             val on = offer.whenText(isToday)
             if (meal != null) {
                 Caption(
-                    stringResource(R.string.food_source, stringResource(meal.label), on.inside())
+                    stringResource(
+                        R.string.food_meal_and_amount,
+                        stringResource(meal.label),
+                        on.inside(),
+                    )
                 )
             }
             Text(offer.name(), style = MaterialTheme.typography.bodyLarge)
