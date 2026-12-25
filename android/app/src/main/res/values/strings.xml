@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Hugin</string>
-    <string name="read_failed">Hugin cannot read its data: %1$s</string>
+    <string name="read_failed">Hugin cannot use its data: %1$s</string>
     <string name="back">Back</string>
     <string name="cancel">Cancel</string>
     <string name="ok">OK</string>
