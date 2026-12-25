@@ -44,6 +44,7 @@ fun MyFoodsScreen(
         onNewFood = onNewFood,
         title = R.string.food_own_by_name,
         none = R.string.food_own_none,
+        isInFixedOrder = true,
         plate = plate,
         added = logger.lastAdded,
         snackbarHost = { SnackbarHost(snackbar) },

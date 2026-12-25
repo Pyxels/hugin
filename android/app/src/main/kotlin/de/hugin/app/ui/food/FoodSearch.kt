@@ -104,10 +104,11 @@ private const val SHORT_HEIGHT = 320
 
 /**
  * Lists what [search] finds on the phone, then with a [finder] at Open Food Facts. Without a text
- * the list has a [title], or says that there are [none]. A food opens with [onOpen]; Plus is only
- * there with [onAdd]. The [ways] make room for the results of a text; one without any can be the
- * name for [onNewFood]. The rows show what is on the [plate]. After each new id in [added] the next
- * food can be typed.
+ * the list has a [title], or says that there are [none]. Unless it [isInFixedOrder], a food stays
+ * where it was shown when its place changes, as by logging it. A food opens with [onOpen]; Plus is
+ * only there with [onAdd]. The [ways] make room for the results of a text; one without any can be
+ * the name for [onNewFood]. The rows show what is on the [plate]. After each new id in [added] the
+ * next food can be typed.
  */
 @Composable
 fun FoodSearch(
@@ -120,6 +121,7 @@ fun FoodSearch(
     ways: List<Way> = emptyList(),
     @StringRes title: Int = R.string.food_recent,
     @StringRes none: Int = R.string.food_none_recent,
+    isInFixedOrder: Boolean = false,
     plate: PlateBar? = null,
     added: String? = null,
     snackbarHost: @Composable () -> Unit = {},
@@ -159,7 +161,10 @@ fun FoodSearch(
                 val list =
                     rememberSaveable(results.text, saver = LazyListState.Saver) { LazyListState() }
                 val order = rememberSaveable(results.text) { ArrayList<String>() }
-                val foods = remember(results) { results.foods.inOrder(order) }
+                val foods =
+                    remember(results) {
+                        if (isInFixedOrder) results.foods else results.foods.inOrder(order)
+                    }
                 LazyColumn(
                     state = list,
                     contentPadding =
