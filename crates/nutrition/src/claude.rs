@@ -65,6 +65,36 @@ pub enum Failure {
     /// No nutrition table on the photo, or no food in the photo and text.
     #[error("nothing was found")]
     NothingFound,
+    #[error("the user did not agree to send this")]
+    NotAgreed,
+}
+
+/// What a request sends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sent {
+    /// The photo and text of a label or meal.
+    Food,
+    /// Health data, the training and what the user wrote, with a question to the coach.
+    Health,
+}
+
+/// What the user agreed to send. One never includes the other: who agreed to only one is asked
+/// again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Agreed {
+    pub food: bool,
+    pub health: bool,
+}
+
+impl Agreed {
+    /// To be asked before anything is put together or sent.
+    pub fn check(self, sent: Sent) -> Result<(), Failure> {
+        let is_agreed = match sent {
+            Sent::Food => self.food,
+            Sent::Health => self.health,
+        };
+        is_agreed.then_some(()).ok_or(Failure::NotAgreed)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -394,6 +424,22 @@ mod tests {
             set_model(&store, chosen).unwrap();
             assert_eq!(model(&store).unwrap(), chosen);
         }
+    }
+
+    #[test]
+    fn agreeing_to_one_part_never_covers_the_other() {
+        let food = Agreed {
+            food: true,
+            health: false,
+        };
+        assert_eq!(food.check(Sent::Food), Ok(()));
+        assert_eq!(food.check(Sent::Health), Err(Failure::NotAgreed));
+        let health = Agreed {
+            food: false,
+            health: true,
+        };
+        assert_eq!(health.check(Sent::Health), Ok(()));
+        assert_eq!(health.check(Sent::Food), Err(Failure::NotAgreed));
     }
 
     #[test]

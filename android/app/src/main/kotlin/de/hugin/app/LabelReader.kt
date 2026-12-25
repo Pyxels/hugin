@@ -37,8 +37,8 @@ class LabelReader(val claude: Claude) {
         reading = scope.launch {
             request =
                 try {
-                    val label = claude.ask { hugin, key ->
-                        hugin.readLabel(key, photo, LocalDate.now())
+                    val label = claude.ask { hugin, key, agreed ->
+                        hugin.readLabel(key, agreed, photo, LocalDate.now())
                     }
                     LabelRequest(photo, label)
                 } catch (e: BridgeException) {

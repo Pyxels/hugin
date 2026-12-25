@@ -86,8 +86,13 @@ class Coach(val claude: Claude, private val core: Core) {
             scope.launch(start = CoroutineStart.LAZY) {
                 val error =
                     try {
-                        claude.ask { hugin, key ->
-                            hugin.answerCoachQuestion(key, conversation, LocalDateTime.now())
+                        claude.ask { hugin, key, agreed ->
+                            hugin.answerCoachQuestion(
+                                key,
+                                agreed,
+                                conversation,
+                                LocalDateTime.now(),
+                            )
                         }
                         null
                     } catch (e: BridgeException) {

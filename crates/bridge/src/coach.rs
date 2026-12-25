@@ -4,14 +4,14 @@
 use std::time::Duration;
 
 use hugin_coach::{self as coach, CoachError, Failure};
-use hugin_nutrition::claude::{self, Client};
+use hugin_nutrition::claude::{self, Client, Sent};
 use hugin_nutrition::food::FoodError;
 use hugin_store::Store;
 use jiff::civil::{Date, DateTime};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::claude::{ClaudeModel, failed};
+use crate::claude::{ClaudeAgreed, ClaudeModel, failed};
 use crate::coach_cards::{self, CoachCard};
 use crate::{BridgeError, Hugin, coach_facts, now};
 
@@ -237,9 +237,11 @@ impl Hugin {
     pub fn answer_coach_question(
         &self,
         key: String,
+        agreed: ClaudeAgreed,
         conversation: String,
         now: DateTime,
     ) -> Result<(), BridgeError> {
+        agreed.check(Sent::Health)?;
         self.answer(&key, &conversation, now, |_| ())
     }
 

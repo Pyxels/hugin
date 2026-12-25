@@ -131,7 +131,7 @@ fun Chat(
             }
             ?.value
     val focus = LocalFocusManager.current
-    // Waits until the user knows what is sent.
+    // Waits until the user agrees to what is sent.
     var pending by rememberSaveable { mutableStateOf<Ask?>(null) }
     var isNoteOpen by rememberSaveable { mutableStateOf(false) }
     val otherWeek = week?.takeIf { it != mondayOf(weekPage(today)) }?.let { weekRange(it, today) }
@@ -151,7 +151,7 @@ fun Chat(
             Ask.Sonnet -> id?.let(coach::askSonnet)
         }
     }
-    val ask = { ask: Ask -> if (access?.isCoachNoteSeen == true) send(ask) else pending = ask }
+    val ask = { ask: Ask -> if (access?.agreed?.health == true) send(ask) else pending = ask }
     val isGone = read != null && read.id == id && id != null && read.conversation == null
     LaunchedEffect(isGone) { if (isGone) actions.onNew() }
 
@@ -250,18 +250,15 @@ fun Chat(
     }
     pending?.let {
         ClaudeNote(
-            onContinue = {
+            onAgree = {
                 pending = null
-                coach.claude.coachNoteSeen()
+                coach.claude.agree()
                 send(it)
             },
             onClose = { pending = null },
-            text = R.string.coach_note,
         )
     }
-    if (isNoteOpen) {
-        ClaudeNote(null, onClose = { isNoteOpen = false }, R.string.coach_note)
-    }
+    if (isNoteOpen) ClaudeNote(onAgree = null, onClose = { isNoteOpen = false })
 }
 
 /** Keeps the end of what is shown where it is when the keyboard or a longer question takes room. */

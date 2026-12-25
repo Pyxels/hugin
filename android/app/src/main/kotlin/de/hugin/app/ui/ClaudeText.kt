@@ -1,16 +1,28 @@
 package de.hugin.app.ui
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import de.hugin.app.R
+import de.hugin.app.ui.components.About
+import de.hugin.app.ui.theme.IconSize
+import de.hugin.app.ui.theme.Palette
+import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
 
 /** What Claude cost, in dollars by its list prices. */
@@ -37,16 +49,44 @@ val Exception.claudeCost: Double
 fun claudeErrorText(error: Exception): String =
     (error as? BridgeException)?.text() ?: stringResource(R.string.claude_key_unreadable)
 
+/** What goes to Claude and when. All that Hugin ever sends is in here. */
+@Composable
+fun ClaudeSends() {
+    Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
+        Text(stringResource(R.string.claude_sends), style = MaterialTheme.typography.bodyLarge)
+        Sent(R.drawable.ic_camera, R.string.claude_sends_food, R.string.claude_sends_food_about)
+        Sent(R.drawable.ic_coach, R.string.claude_sends_coach, R.string.claude_sends_coach_about)
+        Sent(R.drawable.ic_note, R.string.claude_sends_words, R.string.claude_sends_words_about)
+        Sent(R.drawable.ic_lock, R.string.claude_sends_never, R.string.claude_sends_never_about)
+        Sent(R.drawable.ic_timer, R.string.claude_keeps, R.string.claude_keeps_about)
+    }
+}
+
+@Composable
+private fun Sent(@DrawableRes icon: Int, @StringRes title: Int, @StringRes about: Int) {
+    Row(
+        Modifier.semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(Space.gap),
+    ) {
+        Icon(
+            painterResource(icon),
+            contentDescription = null,
+            Modifier.size(IconSize.large),
+            tint = Palette.accent,
+        )
+        Column {
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+            About(stringResource(about))
+        }
+    }
+}
+
 /**
- * Says what is sent, before the first photo, description or question to the coach. Without
- * [onContinue] it is only read.
+ * Asks who has not agreed to it before to what goes to Claude, before it is sent. Without [onAgree]
+ * it is only read.
  */
 @Composable
-fun ClaudeNote(
-    onContinue: (() -> Unit)?,
-    onClose: () -> Unit,
-    @StringRes text: Int = R.string.claude_note,
-) {
+fun ClaudeNote(onAgree: (() -> Unit)?, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = {
@@ -55,24 +95,14 @@ fun ClaudeNote(
                 style = MaterialTheme.typography.titleLarge,
             )
         },
-        text = {
-            Text(
-                stringResource(text),
-                Modifier.verticalScroll(rememberScrollState()),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-        },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) { ClaudeSends() } },
         confirmButton = {
-            TextButton(onContinue ?: onClose) {
-                Text(
-                    stringResource(
-                        if (onContinue == null) R.string.ok else R.string.claude_note_continue
-                    )
-                )
+            TextButton(onAgree ?: onClose) {
+                Text(stringResource(if (onAgree == null) R.string.ok else R.string.claude_agree))
             }
         },
         dismissButton =
-            onContinue?.let {
+            onAgree?.let {
                 { TextButton(onClose) { Text(stringResource(R.string.cancel)) } }
             },
     )

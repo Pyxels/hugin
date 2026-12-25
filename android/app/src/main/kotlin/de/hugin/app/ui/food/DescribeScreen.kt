@@ -204,7 +204,7 @@ private fun MealInput(
     LaunchedEffect(hasInput) { if (!hasInput) isAsking = false }
     fun send() {
         focus.clearFocus()
-        if (access?.isNoteSeen == true) reader.send(text) else isAsking = true
+        if (access?.agreed?.food == true) reader.send(text) else isAsking = true
     }
 
     if (lost != null) HuginCard { Line(stringResource(lost), isError = true) }
@@ -264,9 +264,9 @@ private fun MealInput(
     // Android can end the app, and with it the photo, while this is open.
     if (isAsking && hasInput) {
         ClaudeNote(
-            onContinue = {
+            onAgree = {
                 isAsking = false
-                reader.claude.noteSeen()
+                reader.claude.agree()
                 reader.send(text)
             },
             onClose = { isAsking = false },

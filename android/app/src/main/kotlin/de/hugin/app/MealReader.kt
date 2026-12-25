@@ -46,8 +46,8 @@ class MealReader(val claude: Claude, private val core: Core) {
         reading = scope.launch {
             val ended =
                 try {
-                    val meal = claude.ask { hugin, key ->
-                        hugin.describeMeal(key, text, photo, LocalDate.now())
+                    val meal = claude.ask { hugin, key, agreed ->
+                        hugin.describeMeal(key, agreed, text, photo, LocalDate.now())
                     }
                     MealRequest(meal)
                 } catch (e: BridgeException) {

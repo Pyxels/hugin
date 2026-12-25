@@ -73,7 +73,7 @@ fun LabelCard(
     val photograph = {
         when {
             state.key != ClaudeKey.STORED -> labels.claude.isSetUpOffered = true
-            state.isNoteSeen -> onPhotograph()
+            state.agreed.food -> onPhotograph()
             else -> isAsking = true
         }
     }
@@ -104,9 +104,9 @@ fun LabelCard(
     }
     if (isAsking) {
         ClaudeNote(
-            onContinue = {
+            onAgree = {
                 isAsking = false
-                labels.claude.noteSeen()
+                labels.claude.agree()
                 onPhotograph()
             },
             onClose = { isAsking = false },

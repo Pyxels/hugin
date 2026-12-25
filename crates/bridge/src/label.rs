@@ -4,6 +4,7 @@ use hugin_nutrition::label::{self, Extras};
 use hugin_nutrition::product::Known;
 use jiff::civil::Date;
 
+use crate::claude::ClaudeAgreed;
 use crate::food::FoodPortion;
 use crate::product::FoodPrefill;
 use crate::{BridgeError, Hugin};
@@ -52,10 +53,12 @@ impl Hugin {
     pub fn read_label(
         &self,
         key: String,
+        agreed: ClaudeAgreed,
         photo: Vec<u8>,
         today: Date,
     ) -> Result<FoodLabel, BridgeError> {
-        let (label, cost) = self.ask_claude(&key, today, |client| label::read(client, &photo))?;
+        let (label, cost) =
+            self.ask_claude(&key, agreed, today, |client| label::read(client, &photo))?;
         Ok(FoodLabel {
             prefill: label.form.into(),
             serving: label.serving.map(Into::into),

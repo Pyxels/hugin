@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import de.hugin.bridge.BridgeException
+import de.hugin.bridge.ClaudeAgreed
 import de.hugin.bridge.Hugin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -15,13 +16,16 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val KEY = "claude.key"
-private const val NOTE_SEEN = "claude.note_seen"
-private const val COACH_NOTE_SEEN = "claude.coach_note_seen"
+// From when each part was agreed to by itself.
+private const val FOOD_AGREED = "claude.note_seen"
+private const val HEALTH_AGREED = "claude.coach_note_seen"
 
 /** What this phone has of a key. */
 enum class ClaudeKey {
@@ -34,12 +38,13 @@ enum class ClaudeKey {
 data class ClaudeState(
     /** What asks Claude offers to set it up without one. */
     val key: ClaudeKey,
-    /** Whether the user knows what is sent. */
-    val isNoteSeen: Boolean,
-    /** The same for the coach, who gets much more. */
-    val isCoachNoteSeen: Boolean,
+    /** Before anything else is sent the user is asked. */
+    val agreed: ClaudeAgreed,
     val newKey: NewKey? = null,
 )
+
+val ClaudeAgreed.isToAll: Boolean
+    get() = food && health
 
 /** Keeps the key of the Claude API on this phone and hands it to the core for each request. */
 class Claude(private val context: Context, private val core: Core) {
@@ -73,14 +78,17 @@ class Claude(private val context: Context, private val core: Core) {
             withContext(Dispatchers.IO) {
                 ClaudeState(
                     key,
-                    isNoteSeen = settings.getBoolean(NOTE_SEEN, false),
-                    isCoachNoteSeen = settings.getBoolean(COACH_NOTE_SEEN, false),
+                    ClaudeAgreed(
+                        food = settings.getBoolean(FOOD_AGREED, false),
+                        health = settings.getBoolean(HEALTH_AGREED, false),
+                    ),
                 )
             }
     }
 
     /** Asks Claude with the key. Throws [SecretUnreadable] if it is. */
-    suspend fun <T> ask(call: (hugin: Hugin, key: String) -> T): T {
+    suspend fun <T> ask(call: (hugin: Hugin, key: String, agreed: ClaudeAgreed) -> T): T {
+        val agreed = _state.filterNotNull().first().agreed
         val key =
             try {
                 secrets.read(KEY)
@@ -92,7 +100,7 @@ class Claude(private val context: Context, private val core: Core) {
         // It may have been unreadable before.
         if (key != null) change { it.copy(key = ClaudeKey.STORED) }
         return try {
-            ClaudeJob.during(context) { core.writeOverNetwork { call(it, key.orEmpty()) } }
+            ClaudeJob.during(context) { core.writeOverNetwork { call(it, key.orEmpty(), agreed) } }
         } catch (e: BridgeException) {
             currentCoroutineContext().ensureActive()
             throw e
@@ -140,14 +148,13 @@ class Claude(private val context: Context, private val core: Core) {
         }
     }
 
-    fun noteSeen() {
-        change { it.copy(isNoteSeen = true) }
-        settings.edit { putBoolean(NOTE_SEEN, true) }
-    }
-
-    fun coachNoteSeen() {
-        change { it.copy(isCoachNoteSeen = true) }
-        settings.edit { putBoolean(COACH_NOTE_SEEN, true) }
+    /** The user saw all that goes to Claude, and agreed. */
+    fun agree() {
+        change { it.copy(agreed = ClaudeAgreed(food = true, health = true)) }
+        settings.edit {
+            putBoolean(FOOD_AGREED, true)
+            putBoolean(HEALTH_AGREED, true)
+        }
     }
 
     private fun change(new: (ClaudeState) -> ClaudeState) = _state.update { it?.let(new) }

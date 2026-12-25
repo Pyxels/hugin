@@ -1,6 +1,6 @@
 //! What every question to Claude needs: the check of a key, the model, the costs and the failures.
 
-use hugin_nutrition::claude::{self, Client, Failure, Model, READING};
+use hugin_nutrition::claude::{self, Agreed, Client, Failure, Model, READING, Sent};
 use hugin_nutrition::describe::DescribeError;
 use hugin_nutrition::food::FoodError;
 use jiff::civil::Date;
@@ -12,6 +12,16 @@ pub enum ClaudeModel {
     Sonnet,
     Opus,
     Haiku,
+}
+
+/// What the user agreed on this phone to send to Claude. Every request says it, and one that sends
+/// more is refused.
+#[derive(Clone, Copy, uniffi::Record)]
+pub struct ClaudeAgreed {
+    /// Photos and text of food.
+    pub food: bool,
+    /// Health data, the training and what the user wrote, for the coach.
+    pub health: bool,
 }
 
 /// About what Claude cost, in dollars.
@@ -40,14 +50,16 @@ impl Hugin {
 }
 
 impl Hugin {
-    /// Asks the chosen model one thing and notes what it cost, also when it failed. Returns the answer and
+    /// Asks the chosen model one thing about food and notes what it cost, also when it failed. Returns the answer and
     /// its cost in dollars. The database is free meanwhile.
     pub(crate) fn ask_claude<T, E: Into<DescribeError>>(
         &self,
         key: &str,
+        agreed: ClaudeAgreed,
         today: Date,
         ask: impl FnOnce(&Client) -> Result<T, E>,
     ) -> Result<(T, f64), BridgeError> {
+        agreed.check(Sent::Food)?;
         let model = claude::model(&self.store())?;
         let client = Client::new(key, model, READING);
         let answer = ask(&client);
@@ -58,6 +70,16 @@ impl Hugin {
             DescribeError::Failed(failure) => failed(failure, cost),
         })?;
         Ok((answer, cost))
+    }
+}
+
+impl ClaudeAgreed {
+    pub(crate) fn check(self, sent: Sent) -> Result<(), BridgeError> {
+        let agreed = Agreed {
+            food: self.food,
+            health: self.health,
+        };
+        agreed.check(sent).map_err(|failure| failed(failure, 0.0))
     }
 }
 
@@ -73,6 +95,7 @@ pub(crate) fn failed(failure: Failure, cost: f64) -> BridgeError {
         Failure::NotAnswering => BridgeError::ClaudeNotAnswering,
         Failure::Unusable => BridgeError::ClaudeUnusable { cost },
         Failure::NothingFound => BridgeError::ClaudeNothingFound { cost },
+        Failure::NotAgreed => BridgeError::ClaudeNotAgreed,
     }
 }
 

@@ -65,6 +65,7 @@ fun BridgeException.text(): String =
         is BridgeException.ClaudeRetentionNeeded -> stringResource(R.string.claude_retention_needed)
         is BridgeException.ClaudeNotAnswering -> stringResource(R.string.claude_not_answering)
         is BridgeException.ClaudeUnusable -> stringResource(R.string.claude_unusable)
+        is BridgeException.ClaudeNotAgreed -> stringResource(R.string.claude_not_agreed)
         is BridgeException.ClaudeNothingFound -> stringResource(R.string.label_not_found)
         is BridgeException.CoachRefused -> stringResource(R.string.coach_refused)
         is BridgeException.CoachCutOff -> stringResource(R.string.coach_cut_off)

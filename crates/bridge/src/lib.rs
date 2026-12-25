@@ -196,6 +196,8 @@ pub enum BridgeError {
     /// `cost` is in dollars, here and below.
     #[error("the answer of Claude is unusable")]
     ClaudeUnusable { cost: f64 },
+    #[error("the user did not agree to send this to Claude")]
+    ClaudeNotAgreed,
     #[error("Claude finds nothing")]
     ClaudeNothingFound { cost: f64 },
     #[error("Claude refuses to answer the question")]

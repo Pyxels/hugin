@@ -1,6 +1,7 @@
 package de.hugin.app.ui.settings
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -9,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Claude
@@ -17,11 +19,16 @@ import de.hugin.app.ClaudeState
 import de.hugin.app.Core
 import de.hugin.app.NewKey
 import de.hugin.app.R
+import de.hugin.app.isToAll
 import de.hugin.app.query
+import de.hugin.app.ui.ClaudeNote
+import de.hugin.app.ui.ClaudeSends
 import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.MainButton
 import de.hugin.app.ui.components.PillFlow
 import de.hugin.app.ui.costText
+import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.ClaudeCosts
 import de.hugin.bridge.ClaudeModel
 import java.time.LocalDate
@@ -90,7 +97,7 @@ private fun Cards(
         entering = true
     }
     val hasKey = state.key != ClaudeKey.NONE
-    if (!hasKey) NoKeyCard(onEnter)
+    if (!hasKey) NoKeyCard(state.agreed.isToAll, onAgree = claude::agree, onEnter)
     else {
         KeyRow(state.key == ClaudeKey.UNREADABLE, onEnter, onRemove = claude::removeKey)
         ModelCard(R.string.claude_model, models.reading, { it.about }) { model ->
@@ -105,6 +112,7 @@ private fun Cards(
         stringResource(R.string.coach_page_line),
         onOpenAbout,
     )
+    if (hasKey || state.agreed.isToAll) SentRow(state.agreed.isToAll, claude::agree)
     if (hasKey || costs.total > 0) CostCard(costs)
     if (entering && state.newKey == NewKey.Saved) entering = false
     if (entering) {
@@ -121,12 +129,46 @@ private fun Cards(
     }
 }
 
+/** The way to a key, once the user agreed to what is sent with it. */
 @Composable
-private fun NoKeyCard(onEnter: () -> Unit) {
+private fun NoKeyCard(hasAgreed: Boolean, onAgree: () -> Unit, onEnter: () -> Unit) {
     HuginCard {
         Text(stringResource(R.string.claude_no_key), style = MaterialTheme.typography.titleMedium)
         About(stringResource(R.string.claude_no_key_about))
-        KeySteps(KeySite.Claude, onPaste = onEnter)
+        if (hasAgreed) KeySteps(KeySite.Claude, onPaste = onEnter)
+    }
+    if (hasAgreed) return
+    HuginCard {
+        Text(
+            stringResource(R.string.claude_note_title),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        ClaudeSends()
+        MainButton(
+            stringResource(R.string.claude_agree),
+            onAgree,
+            Modifier.padding(top = Space.tight),
+        )
+    }
+}
+
+@Composable
+private fun SentRow(hasAgreed: Boolean, onAgree: () -> Unit) {
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    GroupRow(
+        stringResource(R.string.claude_note_title),
+        stringResource(R.string.claude_note_line),
+        onClick = { isOpen = true },
+    )
+    if (isOpen) {
+        ClaudeNote(
+            {
+                    isOpen = false
+                    onAgree()
+                }
+                .takeUnless { hasAgreed },
+            onClose = { isOpen = false },
+        )
     }
 }
 
