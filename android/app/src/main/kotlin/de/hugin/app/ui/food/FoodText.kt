@@ -131,7 +131,7 @@ fun Resources.nameAndAmount(
  * only from a day.
  */
 @Composable
-fun MealOffer.whenText(isToday: Boolean): String {
+fun MealOffer.whenText(isToday: Boolean, isInside: Boolean = false): String {
     val on =
         when (`when`) {
             OfferDay.SAME_DAY ->
@@ -147,9 +147,10 @@ fun MealOffer.whenText(isToday: Boolean): String {
             OfferDay.WEEKDAY -> day.dayOfWeek.long()
             OfferDay.DATE -> day.dayAndLongMonth()
         }
+    val start = if (isInside && `when` != OfferDay.WEEKDAY) on.inside() else on
     return if (isOtherMeal)
-        stringResource(R.string.meal_on_day, on, stringResource(meal.label).inside())
-    else on
+        stringResource(R.string.meal_on_day, start, stringResource(meal.label).inside())
+    else start
 }
 
 /** leaves 190, or 70 over */

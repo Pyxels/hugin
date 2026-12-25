@@ -118,7 +118,7 @@
     <string name="expenditure_garmin">Start estimate from Garmin</string>
     <string name="expenditure_typed">Start estimate, entered by you</string>
     <string name="expenditure_learned">Learned from your food and weight</string>
-    <string name="expenditure_ready">Up to date, checked every Monday</string>
+    <string name="expenditure_ready">Checked every Monday</string>
     <string name="expenditure_few_days">Learning, %1$s of %2$s days logged</string>
     <string name="expenditure_short_window">Learning, your food and weight go back %1$s of %2$s days</string>
     <string name="expenditure_few_recent_days">Paused: %1$s of the last 7 days logged, %2$s are needed</string>
@@ -146,6 +146,7 @@
     <string name="training_kcal">%1$+,.0f\u00A0kcal</string>
     <!-- Saturday +350 kcal -->
     <string name="training_of_day">%1$s\u00A0%2$s</string>
+    <string name="doubt_here">Did you log everything?</string>
     <string name="doubt">Did you log everything on %1$s?</string>
     <string name="doubt_about">%1$,.0f kcal is much less than on your other days. An incomplete day would make Hugin think you burn less.</string>
     <string name="doubt_incomplete">No, leave it out</string>
@@ -314,6 +315,7 @@
     <string name="food_legend_target">target</string>
     <string name="food_legend_trend">trend</string>
     <string name="food_legend_target_and_trend">target, and trend</string>
+    <string name="food_legend_not_logged">not logged</string>
     <string name="food_legend_goal">goal</string>
     <string name="target_card">Calorie target</string>
     <string name="target_mean">average of the week</string>

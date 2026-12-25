@@ -18,7 +18,6 @@ import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.SwitchRow
 import de.hugin.app.ui.components.TwoButtons
-import de.hugin.app.ui.long
 import de.hugin.app.ui.plan.isLargeFont
 import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.ChartMark
@@ -163,7 +162,7 @@ fun DoubtCard(core: Core, doubt: DayDoubt, today: LocalDate) {
     fun answer(mark: DayMark) = core.send { it.markDay(doubt.day, mark, today) }
     HuginCard {
         Text(
-            stringResource(R.string.doubt, doubt.day.long()),
+            stringResource(R.string.doubt_here),
             style = MaterialTheme.typography.titleMedium,
         )
         Text(

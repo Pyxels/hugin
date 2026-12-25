@@ -27,7 +27,6 @@ import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.IconAndTextButton
 import de.hugin.app.ui.components.withStrong
-import de.hugin.app.ui.plan.inside
 import de.hugin.app.ui.plan.isLargeFont
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
@@ -143,13 +142,13 @@ fun OfferRow(offer: MealOffer, isToday: Boolean, meal: Meal? = null, onAdd: () -
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            val on = offer.whenText(isToday)
+            val on = offer.whenText(isToday, isInside = meal != null)
             if (meal != null) {
                 Caption(
                     stringResource(
                         R.string.food_meal_and_amount,
                         stringResource(meal.label),
-                        on.inside(),
+                        on,
                     )
                 )
             }

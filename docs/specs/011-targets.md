@@ -44,7 +44,7 @@ Screens
 - Food and Today show the target, what is left and the macro targets. Over the target the bar has a tick at the target, goes on in grey and says "120 over".
 - Without a goal both look as before, with a "Set a goal" button. Days before the first goal show no target.
 - All of it stands on Food and weight (036): goal, target, macros, higher days, the floor and `E`, with where it comes from: "Start estimate" or "Learned". The course of `E` is under "Changes". Each opens a sheet that shows what a change leads to before it is saved.
-- The state of `E` is the first that applies: "Paused: no weight logged yet", "Paused: no weight for 7 days", "Learning, your food and weight go back 9 of 14 days", "Learning, 6 of 10 days logged", "Paused: 2 of the last 7 days logged, 4 are needed", "Up to date, checked every Monday".
+- The state of `E` is the first that applies: "Paused: no weight logged yet", "Paused: no weight for 7 days", "Learning, your food and weight go back 9 of 14 days", "Learning, 6 of 10 days logged", "Paused: 2 of the last 7 days logged, 4 are needed", "Checked every Monday".
 - Before the first goal that page asks for a weight and `E`, then for the goal.
 - For four weeks after a goal change it says that water weight can shift the estimate.
 

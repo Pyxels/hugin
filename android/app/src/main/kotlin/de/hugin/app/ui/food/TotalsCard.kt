@@ -3,9 +3,11 @@ package de.hugin.app.ui.food
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -80,7 +82,12 @@ fun MoreValues(totals: FoodTotals) {
             R.string.food_sugar to totals.sugar,
             R.string.food_salt to totals.salt,
         )
-    sums.forEach { (name, sum) -> SumRow(stringResource(name), sum) }
+    Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
+        HorizontalDivider(color = Palette.track)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = ApartWithGap) {
+            sums.forEach { (name, sum) -> Sum(stringResource(name), sum) }
+        }
+    }
 }
 
 @Composable
@@ -104,13 +111,13 @@ private fun Kcal(kcal: Double) {
 }
 
 @Composable
-private fun SumRow(name: String, sum: FoodSum) {
+private fun Sum(name: String, sum: FoodSum) {
     Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(Space.gap),
+        Modifier.semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(Space.tight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(name, color = Palette.muted, style = MaterialTheme.typography.bodyMedium)
         val grams = sum.grams
         if (grams == null) {
             Text(

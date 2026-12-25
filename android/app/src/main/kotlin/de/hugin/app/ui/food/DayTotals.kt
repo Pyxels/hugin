@@ -87,7 +87,7 @@ fun DayTotalsCard(
             if (balance == null) {
                 MacroGrams(day.totals.protein, day.totals.carbs, day.totals.fat)
             } else MacroTargets(balance, isPast = !day.isToday)
-            Appearing(showsAll, above = Space.tight) {
+            Appearing(showsAll, above = Space.gap) {
                 if (balance != null && isLargeFont()) KcalOf(balance.kcal, isPast = !day.isToday)
                 MoreValues(day.totals)
             }

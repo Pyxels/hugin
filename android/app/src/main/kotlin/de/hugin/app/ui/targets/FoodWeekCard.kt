@@ -82,6 +82,11 @@ import java.time.LocalDate
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
+/**
+ * With the narrower edge of the card, which leaves room for the arrows, as far in as other cards.
+ */
+private val CardEdge = Space.card - Space.gap
+
 /** One page for each week there is, the first one shown is that to open with. */
 @Composable
 fun rememberWeekPager(page: FoodAndWeight, today: LocalDate): PagerState {
@@ -138,7 +143,7 @@ private fun WeekCard(week: FoodWeek, today: LocalDate, onOpenDay: (LocalDate) ->
     HuginCard(contentPadding = PaddingValues(Space.gap)) {
         Title(week.start, today)
         Column(
-            Modifier.padding(horizontal = Space.tight).padding(bottom = Space.tight),
+            Modifier.padding(start = CardEdge, end = CardEdge, bottom = CardEdge),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
             val eaten = week.eaten
@@ -397,6 +402,9 @@ private fun Legend(week: FoodWeek) {
         if (week.weight?.goal?.isNotEmpty() == true) {
             Entry(R.string.food_legend_goal) { YearLine(isBefore = true) }
         }
+        if (week.days.any { it.isLeftOut }) {
+            Entry(R.string.food_legend_not_logged) { DashedSquare() }
+        }
     }
 }
 
@@ -414,6 +422,21 @@ private fun Entry(text: Int, mark: @Composable () -> Unit) {
 @Composable
 private fun Square(color: Color) {
     Box(Modifier.size(ChartMark.marker).background(color, RoundedCornerShape(ChartMark.segmentGap)))
+}
+
+@Composable
+private fun DashedSquare() {
+    Canvas(Modifier.size(ChartMark.marker)) {
+        val line = ChartMark.dayMarkLine.toPx()
+        val dash = ChartMark.segmentGap.toPx()
+        drawRoundRect(
+            Palette.outline,
+            Offset(line / 2, line / 2),
+            Size(size.width - line, size.height - line),
+            CornerRadius(dash),
+            Stroke(line, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash))),
+        )
+    }
 }
 
 /** Which days count nowhere, if there are any. */
