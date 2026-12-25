@@ -1,7 +1,8 @@
 # Android app
 
-- Kotlin shows what the core returns and decides nothing: no calculations, no SQL, no HTTP. A new capability starts in a Rust crate.
+- Kotlin shows what the core returns and decides nothing: no calculations, no SQL, no HTTP. A new capability starts in a Rust crate. Only feedback reports are files that Kotlin keeps itself.
 - Screens read with `Core.query`, which reads again after every write while the app is visible, and on return; writes go through `Core.write`, `Core.send` when nobody waits for them, or `Core.writeOverNetwork` when they wait for the network. A refused write shows a message; only `Store` and `DataDamaged` open the failure page (`Core.report`). After its keys change `Core.query` returns the old result until the new one is read: return the keys with it where a button acts on it. Pure bridge functions that read no data may be called directly. A call of the core or of `Secrets` cannot be cancelled: call `ensureActive()` before using what it returned or threw.
+- A new screen uses `MainHeader`, `SubHeader` or `TitleAndAction` and gets its core through `core.about(...)`, or the feedback button or its steps are missing.
 - The bindings (`de.hugin.bridge`) are generated on every build. Never edit or commit them.
 - Today is `currentDay()` or `dayAt(now)`, for a day ends at 4:00. A screen follows the clock; a sheet remembers the day and meal it was opened for.
 - Every UI string is a string resource; one with a counted word is a plural, or lint fails. It takes any `%d` or `%,d` before a word for one: shorten units ("h", "min") or use `%.0f`, and `%s` in "2 of 7 days". Colours, type and spacing come from `ui/theme`, never raw values in a screen.
