@@ -17,7 +17,7 @@ While using the app the user writes down a bug or an idea with one tap, with a p
 - Reports stay in the app's private storage, apart from the data: not in an export, and an import leaves them. Nothing is sent anywhere.
 - Settings, Feedback, Reports lists them, newest first, with picture, time, kind, screen and the start of the words. A report's page changes its words and marks, and deletes it after a confirmation.
 - "Save all" writes one zip through the file picker: `reports.json` and the pictures. "Delete all" asks first. Both work with the switch off too.
-- `just fetch-reports` unzips the newest one from the connected phone into `reports/`, which git ignores. Only the user runs it.
+- `just fetch-reports` unzips every such file in the Download folder of the connected phone into its own folder under `reports/`, which git ignores, and then deletes it on the phone without asking. A file that fails stays there, and the recipe says so. Only the user runs it.
 
 ## Acceptance
 

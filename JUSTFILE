@@ -90,7 +90,7 @@ phone:
     adb -s "$phone" install -r android/app/build/outputs/apk/debug/app-debug.apk
     adb -s "$phone" shell {{ open }} > /dev/null
 
-# For the user only, never for agents: unzips the newest feedback reports saved in Download or Documents of the connected phone into reports/
+# For the user only, never for agents: unzips all feedback reports saved in the Download folder of the connected phone, each file into its own folder under reports/, and deletes each file on the phone once that worked
 fetch-reports:
     @{{ just_executable() }} _fetch-reports "$({{ just_executable() }} _phone)"
 
@@ -109,18 +109,35 @@ _phone:
 _fetch-reports device:
     #!/usr/bin/env bash
     set -euo pipefail
-    # The file picker names a second one of a day "... (1).zip"
-    file="$(adb -s {{ device }} shell 'ls -t /sdcard/Download/hugin-feedback-*.zip /sdcard/Documents/hugin-feedback-*.zip 2> /dev/null | head -n 1' | tr -d '\r')"
-    if [ -z "$file" ]; then
-        echo "No reports in Download or Documents. In Hugin: Settings, Feedback, Reports, Save all." >&2
+    adb -s {{ device }} get-state > /dev/null
+    # Only what Hugin and the file picker name: nothing else may ever be deleted
+    pattern='^hugin-feedback-[0-9]{4}-[0-9]{2}-[0-9]{2}( \([0-9]+\))?\.zip$'
+    mapfile -t names < <(adb -s {{ device }} shell ls -1 /sdcard/Download | tr -d '\r' | grep -E "$pattern" || true)
+    if [ "${#names[@]}" -eq 0 ]; then
+        echo "No reports in Download. In Hugin: Settings, Feedback, Reports, Save all." >&2
         exit 1
     fi
-    name="$(basename "$file" .zip)"
-    mkdir -p "reports/$name"
-    trap 'rm -f "reports/$name.zip"' EXIT
-    adb -s {{ device }} pull "$file" "reports/$name.zip" > /dev/null
-    unzip -oq "reports/$name.zip" -d "reports/$name"
-    echo "reports/$name"
+    mkdir -p reports
+    zip="$(mktemp reports/.zip-XXXXXX)"
+    trap 'rm -f "$zip"' EXIT
+    failed=0
+    for name in "${names[@]}"; do
+        folder="reports/${name%.zip}"
+        n=2
+        while [ -e "$folder" ]; do folder="reports/${name%.zip}-$((n++))"; done
+        if ! { adb -s {{ device }} pull -q "/sdcard/Download/$name" "$zip" \
+            && unzip -tqq "$zip" && unzip -q "$zip" -d "$folder" && [ -s "$folder/reports.json" ]; }; then
+            rm -rf "$folder"
+            echo "Failed, and still on the phone: $name" >&2
+            failed=1
+        elif adb -s {{ device }} shell "rm '/sdcard/Download/$name'"; then
+            echo "$folder"
+        else
+            echo "$folder, but the file could not be deleted from the phone: $name" >&2
+            failed=1
+        fi
+    done
+    exit "$failed"
 
 # Taps the element with exactly this text or content description, the nth (or `last`) in a list of all matches if there are several; scrolls down to find it, unless a dialog or sheet is open or it is told not to: `just tap <text> 1 stay`
 tap text n="" scroll="":
@@ -222,7 +239,7 @@ ask question model="opus" after="":
 
 # Deletes all data of the debug app on the emulator with its exports and stops it, for a clean start
 reset:
-    @adb -s emulator-5554 shell "pm clear de.hugin.app.debug > /dev/null; rm -f /sdcard/Documents/hugin-*.db* /sdcard/Download/hugin-*.db* /sdcard/Documents/hugin-feedback-*.zip /sdcard/Download/hugin-feedback-*.zip"
+    @adb -s emulator-5554 shell "pm clear de.hugin.app.debug > /dev/null; rm -f /sdcard/Documents/hugin-*.db* /sdcard/Download/hugin-*.db* /sdcard/Download/hugin-feedback-*.zip"
 
 # Kills the debug app in the background, as the system does when memory is short, and opens it again
 kill:
