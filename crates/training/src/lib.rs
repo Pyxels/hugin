@@ -31,6 +31,7 @@ mod propose;
 mod refill;
 mod resize;
 mod screen;
+mod size;
 mod spread;
 mod typical;
 mod undo;

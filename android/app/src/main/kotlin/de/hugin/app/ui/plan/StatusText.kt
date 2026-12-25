@@ -37,8 +37,9 @@ fun quiet(@DrawableRes icon: Int, title: String, text: String?) =
 @Composable
 fun PlanTraining.statusLook(today: LocalDate): StatusLook? {
     val status = week.status ?: return null
-    val bar = week.bars?.minutes
-    val all = bar?.let { PlanNumber.WEEK_MINUTES.valueText(it.all) }.orEmpty()
+    val number = week.number ?: PlanNumber.WEEK_MINUTES
+    val bar = week.bars?.of(number)
+    val all = bar?.let { number.valueText(it.all) }.orEmpty()
     val withPlanned =
         when {
             bar?.lacksSome != true -> stringResource(R.string.plan_with_planned, all)
@@ -108,12 +109,16 @@ fun PlanTraining.statusLook(today: LocalDate): StatusLook? {
                 if (week.isEmpty) stringResource(R.string.plan_status_nothing) else withPlanned,
                 stringResource(R.string.plan_status_no_goal),
             )
-        is PlanStatusKind.AsPlanned -> good(stringResource(R.string.plan_status_as_planned), null)
+        is PlanStatusKind.AsPlanned ->
+            good(
+                stringResource(R.string.plan_status_as_planned),
+                withPlanned.takeIf { week.number != null && bar?.done != null },
+            )
         is PlanStatusKind.Missed ->
             quiet(
                 R.drawable.ic_close,
                 stringResource(R.string.plan_status_missed),
-                withPlanned.takeIf { week.hasHours },
+                withPlanned.takeIf { week.number != null },
             )
         is PlanStatusKind.Short ->
             quiet(R.drawable.ic_arrow_down, stringResource(R.string.plan_status_short), withPlanned)

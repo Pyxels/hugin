@@ -196,7 +196,7 @@ private fun GoalsCard(
 ) {
     HuginCard {
         val longest = week.columns.filter { it.parts.any { part -> part.isLong } }
-        if (week.hasHours) Goal(PlanNumber.WEEK_MINUTES, bars.minutes)
+        week.number?.let { Goal(it, bars.of(it)) }
         if (week.isHeldByRace) {
             Caption(
                 stringResource(R.string.plan_held_by_race),

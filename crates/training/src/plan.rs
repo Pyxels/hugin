@@ -8,6 +8,7 @@ use rusqlite::{Connection, Row};
 use serde::{Deserialize, Serialize};
 
 use crate::adapt::{Overlay, Share};
+use crate::size::Sizes;
 use crate::typical::{self, TypicalWeek, can_be_long};
 use crate::{Number, TrainingError};
 
@@ -214,6 +215,13 @@ impl Plan {
     pub fn week(&self, monday: Date) -> Option<&WeekDraft> {
         let mut weeks = self.weeks.iter();
         weeks.find(|(m, _)| *m == monday).map(|(_, week)| week)
+    }
+
+    pub fn sizes(&self, monday: Date) -> Sizes {
+        let goal = self.week(monday).and_then(|week| week.minutes);
+        let workouts = self.workouts.iter().map(|w| &w.draft);
+        let on_foot = workouts.filter(|w| w.kind.is_on_foot() && monday_of(w.day) == monday);
+        Sizes::of(goal, on_foot.map(|w| (w.minutes, w.distance)))
     }
 
     /// The typical week that `week` is filled from.

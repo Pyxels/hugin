@@ -110,6 +110,8 @@ pub struct Totals {
     pub climb: Progress,
     /// The distance on foot of the longest day.
     pub longest: Progress,
+    /// All the distance on foot, without a target.
+    pub distance: Progress,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -660,6 +662,7 @@ impl Actual {
             }
         };
         let lacks_time = |w: &&Workout| w.draft.kind.is_on_foot() && w.draft.minutes.is_none();
+        let lacks_distance = |w: &&Workout| w.draft.kind.is_on_foot() && w.draft.distance.is_none();
         let lacks_climb = |w: &&Workout| w.draft.kind.climbs() && no_climb.contains(&w.id);
         let days_ahead = planned.distances.iter();
         let longest = longest(days_ahead.map(|(day, metres)| metres + done.distance_on(*day)));
@@ -686,6 +689,13 @@ impl Actual {
                 known(longest_done, has_distance),
                 longest,
                 longest.max(longest_done),
+            ),
+            distance: add(
+                None,
+                known(done.distance(), has_distance),
+                planned.distance(),
+                0,
+                ahead.iter().any(lacks_distance),
             ),
         }
     }
@@ -723,10 +733,11 @@ impl Actual {
             .collect()
     }
 
-    /// The minutes on foot done in a week that has begun. None if nothing is known of it.
-    pub fn minutes_done(
+    /// What was done on foot in a week that has begun, in hours or km. None if nothing is known of it.
+    pub fn done_on_foot(
         &self,
         monday: Date,
+        number: Number,
         workouts: &[Workout],
         completing: &Completing<'_>,
         today: Date,
@@ -736,8 +747,12 @@ impl Actual {
         }
         let efforts = self.efforts(monday, workouts, completing, today);
         let done = Sums::of(&efforts);
-        let [has_time, ..] = done.is_measured;
-        (self.is_known(monday, &efforts, today) && has_time).then(|| done.minutes())
+        let [has_time, _, has_distance] = done.is_measured;
+        let (is_measured, done) = match number {
+            Number::WeekDistance => (has_distance, done.distance()),
+            _ => (has_time, done.minutes()),
+        };
+        (self.is_known(monday, &efforts, today) && is_measured).then_some(done)
     }
 }
 
@@ -859,6 +874,10 @@ impl Sums {
 
     fn climb(&self) -> u32 {
         self.climb.round() as u32
+    }
+
+    fn distance(&self) -> u32 {
+        self.distances.values().sum::<f64>().round() as u32
     }
 
     fn distance_on(&self, day: Date) -> f64 {
@@ -1425,6 +1444,8 @@ mod tests {
         let climbed = 1360.0 / 1500.0;
         is(totals.climb, 1500, 1360, 200, (climbed, 1.0 - climbed));
         is(totals.longest, 25_000, 8000, 19_000, (0.32, 0.44));
+        let km = totals.distance;
+        assert_eq!((km.done, km.planned), (Some(28_500), 19_000));
         let sums = Done {
             minutes: Some(225),
             climb: Some(1360),
@@ -1623,7 +1644,7 @@ mod tests {
         let shown = |today| {
             let items = overview(&store, today).unwrap().items.into_iter();
             let weeks = items.map(|item| match item {
-                Item::Week(week) => (week.minutes, week.done, week.done_share),
+                Item::Week(week) => (week.planned, week.done, week.done_share),
                 Item::Date(date) => panic!("{date:?}"),
             });
             weeks.collect::<Vec<_>>()

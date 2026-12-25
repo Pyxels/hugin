@@ -7,7 +7,6 @@ use jiff::civil::Date;
 use rusqlite::Connection;
 use uuid::Uuid;
 
-use crate::TrainingError;
 use crate::actual::{Actual, Outcome};
 use crate::adapt::forget;
 use crate::edit::write_workout;
@@ -17,6 +16,7 @@ use crate::plan::{
     sunday_of, workout_of,
 };
 use crate::typical::TypicalWorkout;
+use crate::{Number, TrainingError};
 
 /// What a change that may fill weeks needs from outside.
 pub struct Edit {
@@ -120,7 +120,7 @@ impl Stock {
             });
             counted.filter_map(|entry| minutes(entry.size())).sum()
         };
-        let done = actual.minutes_done(monday, &shown, &completing, today);
+        let done = actual.done_on_foot(monday, Number::WeekMinutes, &shown, &completing, today);
         let ahead = shown
             .iter()
             .filter(is_open)

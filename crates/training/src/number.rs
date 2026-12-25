@@ -7,6 +7,8 @@ pub enum Number {
     WeekMinutes,
     WeekClimb,
     WeekLongest,
+    /// On foot. It is only shown.
+    WeekDistance,
     WorkoutMinutes,
     WorkoutDistance,
     WorkoutClimb,
@@ -17,7 +19,7 @@ impl Number {
         match self {
             Self::WeekMinutes => 100 * 60,
             Self::WorkoutMinutes => 48 * 60,
-            Self::WeekLongest | Self::WorkoutDistance => 500_000,
+            Self::WeekLongest | Self::WeekDistance | Self::WorkoutDistance => 500_000,
             Self::WeekClimb | Self::WorkoutClimb => 50_000,
         }
     }
@@ -26,7 +28,7 @@ impl Number {
     pub(crate) fn unit(self) -> u32 {
         match self {
             Self::WeekMinutes => 60,
-            Self::WeekLongest | Self::WorkoutDistance => 1000,
+            Self::WeekLongest | Self::WeekDistance | Self::WorkoutDistance => 1000,
             Self::WeekClimb | Self::WorkoutMinutes | Self::WorkoutClimb => 1,
         }
     }
@@ -71,7 +73,7 @@ impl Number {
         let size = match self {
             Self::WeekMinutes => 30,
             Self::WorkoutMinutes => 5,
-            Self::WeekLongest | Self::WorkoutDistance => 1000,
+            Self::WeekLongest | Self::WeekDistance | Self::WorkoutDistance => 1000,
             Self::WeekClimb => 100,
             Self::WorkoutClimb => 50,
         };

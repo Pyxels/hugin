@@ -99,11 +99,13 @@ pub struct PlanWeekRow {
     pub is_key: bool,
     pub is_lighter: bool,
     pub is_this_week: bool,
+    /// What `planned` and `done` are in: `WeekMinutes`, or `WeekDistance` if the plan has no hours.
+    pub number: PlanNumber,
     /// On foot: the target, or what is planned without one. None if there is neither.
-    pub minutes: Option<u32>,
-    /// Whether `minutes` is a target.
+    pub planned: Option<u32>,
+    /// Whether `planned` is a target.
     pub has_target: bool,
-    /// The length of the bar, 0 to 1.
+    /// The length of the bar, 0 to 1. 0 if most weeks are in the other number.
     pub share: f64,
     /// What was done on foot, None in weeks to come and if nothing is known of it.
     pub done: Option<u32>,
@@ -122,8 +124,10 @@ pub struct PlanWeekRow {
 #[derive(uniffi::Record)]
 pub struct PlanUsualWeek {
     pub id: String,
-    /// On foot. None if there are none, or some have no time.
-    pub minutes: Option<u32>,
+    /// What `planned` is in, as in the weeks.
+    pub number: PlanNumber,
+    /// On foot. None if some lack it.
+    pub planned: Option<u32>,
     /// How many weeks from this one on use it.
     pub weeks: u32,
 }
@@ -234,6 +238,8 @@ pub enum PlanNumber {
     WeekMinutes,
     WeekClimb,
     WeekLongest,
+    /// On foot. It is only shown.
+    WeekDistance,
     WorkoutMinutes,
     WorkoutDistance,
     WorkoutClimb,
@@ -327,7 +333,8 @@ impl Hugin {
             race_ahead: overview.race_ahead.map(Into::into),
             usual: overview.usual.map(|usual| PlanUsualWeek {
                 id: usual.id,
-                minutes: usual.minutes,
+                number: usual.number.into(),
+                planned: usual.planned,
                 weeks: usual.weeks,
             }),
         })
@@ -422,9 +429,9 @@ same_variants!(PlanWorkoutKind => training::Kind:
 same_variants!(training::DateKind => PlanDateKind: Race TimeOff Note);
 same_variants!(PlanDateKind => training::DateKind: Race TimeOff Note);
 same_variants!(training::Number => PlanNumber:
-    WeekMinutes WeekClimb WeekLongest WorkoutMinutes WorkoutDistance WorkoutClimb);
+    WeekMinutes WeekClimb WeekLongest WeekDistance WorkoutMinutes WorkoutDistance WorkoutClimb);
 same_variants!(PlanNumber => training::Number:
-    WeekMinutes WeekClimb WeekLongest WorkoutMinutes WorkoutDistance WorkoutClimb);
+    WeekMinutes WeekClimb WeekLongest WeekDistance WorkoutMinutes WorkoutDistance WorkoutClimb);
 
 impl From<training::Hint> for PlanHint {
     fn from(hint: training::Hint) -> Self {
@@ -500,7 +507,8 @@ impl From<training::WeekRow> for PlanWeekRow {
             is_key: week.is_key,
             is_lighter: week.is_lighter,
             is_this_week: week.is_this_week,
-            minutes: week.minutes,
+            number: week.number.into(),
+            planned: week.planned,
             has_target: week.has_target,
             share: week.share,
             done: week.done,

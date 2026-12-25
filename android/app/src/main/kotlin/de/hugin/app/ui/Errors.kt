@@ -92,6 +92,7 @@ fun BridgeException.text(): String =
                     PlanNumber.WEEK_MINUTES -> R.string.plan_hours_out_of_range
                     PlanNumber.WORKOUT_MINUTES -> R.string.plan_minutes_out_of_range
                     PlanNumber.WEEK_LONGEST,
+                    PlanNumber.WEEK_DISTANCE,
                     PlanNumber.WORKOUT_DISTANCE -> R.string.plan_distance_out_of_range
                     PlanNumber.WEEK_CLIMB,
                     PlanNumber.WORKOUT_CLIMB -> R.string.plan_climb_out_of_range

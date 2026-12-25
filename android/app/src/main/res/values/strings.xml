@@ -1005,6 +1005,7 @@
     <string name="plan_distance">Distance</string>
     <string name="plan_climb">Climbing</string>
     <string name="plan_on_foot">Time on foot</string>
+    <string name="plan_distance_on_foot">Distance on foot</string>
     <string name="plan_longest">Longest day</string>
     <string name="plan_unit_hours">h</string>
     <string name="plan_unit_minutes">min</string>

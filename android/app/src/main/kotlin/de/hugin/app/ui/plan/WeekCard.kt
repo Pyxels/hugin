@@ -68,7 +68,7 @@ val PlanTrainingWeek.hasDays: Boolean
 val PlanTrainingWeek.isEmpty: Boolean
     get() = columns.all { it.parts.isEmpty() }
 
-/** The week with its hours, its days if it [hasColumns], and how it stands. */
+/** The week with its hours or km, its days if it [hasColumns], and how it stands. */
 @Composable
 fun WeekCard(
     training: PlanTraining,
@@ -87,8 +87,8 @@ fun WeekCard(
         val bars = week.bars
         val sides = Modifier.padding(horizontal = Space.tight)
         if (inPlan != null && bars != null) {
-            if (week.hasHours) {
-                Hours(bars, inPlan.draft, sides, onDetails) {
+            week.number?.let {
+                Hours(it, bars, inPlan.draft, sides, onDetails) {
                     actions.onOpen(TrainingPage.Goals(week.monday))
                 }
             }
@@ -100,7 +100,7 @@ fun WeekCard(
         }
         if (inPlan == null) return@HuginCard
         val look = training.statusLook(today)
-        if (look == null && !week.hasHours) {
+        if (look == null && week.number == null) {
             HorizontalDivider(sides, color = Palette.track)
             StatusRow(
                 quiet(R.drawable.ic_note, stringResource(R.string.plan_week_details), null),
@@ -186,19 +186,20 @@ private fun Turn(@DrawableRes icon: Int, @StringRes text: Int, onClick: () -> Un
     }
 }
 
-/** 57 min of 5 h 30, and the climbing; a tap says more. */
+/** 57 min of 5 h 30, or 8 km done, and the climbing; a tap says more. */
 @Composable
 private fun Hours(
+    number: PlanNumber,
     bars: PlanBars,
     draft: PlanWeekDraft,
     modifier: Modifier,
     onClick: () -> Unit,
     onSetGoal: () -> Unit,
 ) {
-    val minutes = bars.minutes
-    val goal = minutes.goal
+    val bar = bars.of(number)
+    val goal = bar.goal
     // Before a week begins what is planned says more than that nothing is done.
-    val done = minutes.done
+    val done = bar.done
     Column(
         modifier
             .fillMaxWidth()
@@ -211,7 +212,8 @@ private fun Hours(
             end = {
                 val climb = bars.climb
                 val metres = climb.goal
-                if (goal == null) {
+                // The goal is one for the hours.
+                if (goal == null && number == PlanNumber.WEEK_MINUTES) {
                     TextButton(onSetGoal, contentPadding = PaddingValues()) {
                         Text(stringResource(R.string.plan_set_goal))
                     }
@@ -229,25 +231,25 @@ private fun Hours(
             val (value, about) =
                 when {
                     done == null ->
-                        minutes.planned to
-                            if (goal == null || goal == minutes.planned)
+                        bar.planned to
+                            if (goal == null || goal == bar.planned)
                                 stringResource(R.string.plan_planned_word)
                             else
                                 stringResource(
                                     R.string.plan_planned_of,
-                                    PlanNumber.WEEK_MINUTES.valueText(goal),
+                                    number.valueText(goal),
                                 )
                     goal != null ->
                         done to
                             stringResource(
                                 R.string.plan_of,
-                                PlanNumber.WEEK_MINUTES.valueText(goal),
+                                number.valueText(goal),
                             )
                     else -> done to stringResource(R.string.plan_done_word)
                 }
-            BigNumber(PlanNumber.WEEK_MINUTES.valueText(value), about)
+            BigNumber(number.valueText(value), about)
         }
-        GoalBar(minutes, ChartMark.barLarge)
+        GoalBar(bar, ChartMark.barLarge)
         val marks =
             listOfNotNull(
                 R.string.plan_easy_week.takeIf { draft.isLighter },

@@ -141,7 +141,9 @@ fun TrainingCard(
                 )
             }
             else -> {
-                training.week.bars?.takeIf { training.week.hasHours }?.let { WeekLine(it.minutes) }
+                training.week.number?.let { number ->
+                    training.week.bars?.let { WeekLine(number, it.of(number)) }
+                }
                 shown?.let { SkipOnTimeOff(it, changes) }
             }
         }
@@ -327,12 +329,11 @@ private fun Free(training: PlanTraining, today: LocalDate, left: List<PlanDayWor
 
 /** What is done and planned of the week, or what is planned while it has no goal. */
 @Composable
-private fun WeekLine(bar: PlanBar) {
+private fun WeekLine(number: PlanNumber, bar: PlanBar) {
     val goal = bar.goal ?: bar.all
     if (goal == 0u) return
-    val done = PlanNumber.WEEK_MINUTES.valueText(bar.done ?: 0u)
-    val text =
-        stringResource(R.string.plan_of_this_week, done, PlanNumber.WEEK_MINUTES.valueText(goal))
+    val done = number.valueText(bar.done ?: 0u)
+    val text = stringResource(R.string.plan_of_this_week, done, number.valueText(goal))
     val words =
         @Composable {
             Text(

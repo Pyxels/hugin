@@ -15,6 +15,8 @@ import de.hugin.app.ui.shortWithWeekday
 import de.hugin.app.ui.withWeekday
 import de.hugin.bridge.PlanActivity
 import de.hugin.bridge.PlanAmount
+import de.hugin.bridge.PlanBar
+import de.hugin.bridge.PlanBars
 import de.hugin.bridge.PlanDateKind
 import de.hugin.bridge.PlanHint
 import de.hugin.bridge.PlanNumber
@@ -149,6 +151,7 @@ val PlanNumber.label: Int
         when (this) {
             PlanNumber.WEEK_MINUTES -> R.string.plan_on_foot
             PlanNumber.WEEK_LONGEST -> R.string.plan_longest
+            PlanNumber.WEEK_DISTANCE -> R.string.plan_distance_on_foot
             PlanNumber.WORKOUT_MINUTES -> R.string.plan_time
             PlanNumber.WORKOUT_DISTANCE -> R.string.plan_distance
             PlanNumber.WEEK_CLIMB,
@@ -163,10 +166,15 @@ val PlanNumber.unit: Int
             PlanNumber.WEEK_MINUTES -> R.string.plan_unit_hours
             PlanNumber.WORKOUT_MINUTES -> R.string.plan_unit_minutes
             PlanNumber.WEEK_LONGEST,
+            PlanNumber.WEEK_DISTANCE,
             PlanNumber.WORKOUT_DISTANCE -> R.string.plan_unit_km
             PlanNumber.WEEK_CLIMB,
             PlanNumber.WORKOUT_CLIMB -> R.string.plan_unit_up
         }
+
+/** The bar of what a week is measured in. */
+fun PlanBars.of(number: PlanNumber): PlanBar =
+    if (number == PlanNumber.WEEK_DISTANCE) distance else minutes
 
 /** 7 h 30, 21.1 km or 1,250 m */
 @Composable
@@ -175,6 +183,7 @@ fun PlanNumber.valueText(value: UInt): String =
         PlanNumber.WEEK_MINUTES,
         PlanNumber.WORKOUT_MINUTES -> duration(value)
         PlanNumber.WEEK_LONGEST,
+        PlanNumber.WEEK_DISTANCE,
         PlanNumber.WORKOUT_DISTANCE ->
             stringResource(R.string.plan_km, showPlanNumber(this, value).short())
         PlanNumber.WEEK_CLIMB,

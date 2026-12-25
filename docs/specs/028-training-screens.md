@@ -13,6 +13,7 @@ Training card, at the top of Today and on Health
 - The green result of a morning check-in names today's training too. It is one row, "Green, all values look normal"; amber and red show only the values that stand out, a tap the rest. Once done, only the training card carries the signal on Today; without a plan it is one row of its own.
 
 Training
+- The head of the week says its hours, or its km without hours (017), done and planned.
 - The season strip opens Season. Arrows or swiping change the week.
 - A column chooses its day and says its time, without one its distance, and "Off" on time off. An empty day opens Add with that day. The hours and the status open Week details.
 - The day card opens the workout. Its actions stand in a bar at the bottom: to come Easier, Move, Skip, for a race only Skip, and Edit until its week; tired Easier, Rest, Keep; missed "I did it", Move, "Undo move"; waiting "I did it", Skip; without a watch "I did it" as well. On time off Skip is the main one for today. Rest, done and past days have none. A day with several workouts shows rows instead of the bar.
@@ -20,7 +21,7 @@ Training
 - "Coach" opens the coach with the week shown.
 
 Season
-- Weeks: the usual week, then every week as a bar with its hours, grouped by phase, with races and time off between them. It opens at this week; a tap shows the week in Training. Below the last week, and in Training after it, stands "Fill the weeks until" the next race (027), else "Add a week", which Season always has.
+- Weeks: the usual week, then every week as a bar with its hours, or all with their km if fewer of the weeks to come have hours; a week in the other number shows it without a bar. They are grouped by phase, with races and time off between them. It opens at this week; a tap shows the week in Training. Below the last week, and in Training after it, stands "Fill the weeks until" the next race (027), else "Add a week", which Season always has.
 - Months: sizes, races and time off per day; the chosen day below. The choice of the two is kept.
 
 Add and changes

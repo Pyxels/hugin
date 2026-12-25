@@ -4,12 +4,11 @@ use hugin_store::Store;
 use jiff::ToSpan;
 use jiff::civil::Date;
 
-use crate::TrainingError;
 use crate::actual::Actual;
 use crate::hint::{Hint, hints};
-use crate::plan::{
-    DateDraft, DateKind, KeyDate, Plan, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
-};
+use crate::plan::{DateDraft, DateKind, KeyDate, Plan, WeekDraft, Workout, monday_of, sunday_of};
+use crate::size;
+use crate::{Number, TrainingError};
 
 #[derive(Debug, PartialEq)]
 pub struct Race {
@@ -75,14 +74,16 @@ pub struct WeekRow {
     pub is_key: bool,
     pub is_lighter: bool,
     pub is_this_week: bool,
+    /// What `planned` and `done` are in, hours or km. The same in every week with a bar.
+    pub number: Number,
     /// On foot: the target, or what is planned without one. None if there is neither.
-    pub minutes: Option<u32>,
+    pub planned: Option<u32>,
     pub has_target: bool,
-    /// Of the week with the most, planned or done, for the bar.
+    /// Of the week with the most, planned or done, for the bar. 0 if it is in the other number.
     pub share: f64,
     /// What was done on foot, None in weeks to come and if nothing is known of it.
     pub done: Option<u32>,
-    /// On the scale of `share`.
+    /// On the scale of `share`. None if it is in the other number.
     pub done_share: Option<f64>,
     pub note: Option<String>,
     /// In the first of the weeks in a row with its phase: the last day of that.
@@ -97,8 +98,10 @@ pub struct WeekRow {
 #[derive(Debug, PartialEq)]
 pub struct UsualWeek {
     pub id: String,
-    /// On foot. None if there are none, or some have no time.
-    pub minutes: Option<u32>,
+    /// What `planned` is in, hours or km.
+    pub number: Number,
+    /// On foot. None if some lack it.
+    pub planned: Option<u32>,
     /// How many weeks from this one on use it.
     pub weeks: u32,
 }
@@ -193,26 +196,39 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
     let completing = actual.completing(&shown);
     let race_ahead = race_ahead(&plan, today);
     let usual = plan.typical.iter().find(|typical| typical.is_usual);
+    let lead = |from: Date| {
+        let mondays = plan.weeks.iter().map(|(monday, _)| *monday);
+        size::lead(mondays.filter(|m| *m >= from).map(|m| plan.sizes(m)))
+    };
+    let lead = lead(monday_of(today)).or_else(|| lead(Date::MIN));
+    let lead = lead.unwrap_or(Number::WeekMinutes);
     let usual = usual.map(|usual| {
         let ahead = plan.weeks.iter().filter(|(m, _)| *m >= monday_of(today));
         let uses = |week: &WeekDraft| plan.typical_of(week).is_some_and(|t| t.is_usual);
+        let sizes = usual.draft.sizes();
+        let number = sizes.number(lead);
         UsualWeek {
             id: usual.id.clone(),
-            minutes: usual.draft.hours(),
+            number,
+            planned: sizes.whole(number),
             weeks: ahead.filter(|(_, week)| uses(week)).count() as u32,
         }
     });
     let mut weeks: Vec<_> = plan
         .weeks
-        .into_iter()
+        .iter()
+        .cloned()
         .map(|(monday, week)| {
             let sunday = sunday_of(monday);
             let has = |kind, day| {
                 let mut dates = plan.dates.iter().map(|date| &date.draft);
                 dates.any(|date| date.kind == kind && date.covers(day))
             };
-            let planned = plan.workouts.iter().map(|w| &w.draft);
-            let planned = minutes_on_foot(planned.filter(|w| (monday..=sunday).contains(&w.day)));
+            let sizes = plan.sizes(monday);
+            let done = |number| actual.done_on_foot(monday, number, &shown, &completing, today);
+            // Of a week that is over the watch says both.
+            let is_over = sunday < today && done(lead).is_some();
+            let number = if is_over { lead } else { sizes.number(lead) };
             WeekRow {
                 monday,
                 sunday,
@@ -220,10 +236,11 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
                 is_key: week.is_key,
                 is_lighter: week.is_lighter,
                 is_this_week: monday == monday_of(today),
-                has_target: week.minutes.is_some(),
-                minutes: week.minutes.or((planned > 0).then_some(planned)),
+                number,
+                has_target: number == Number::WeekMinutes && week.minutes.is_some(),
+                planned: sizes.amount(number),
                 share: 0.0,
-                done: actual.minutes_done(monday, &shown, &completing, today),
+                done: done(number),
                 done_share: None,
                 note: week.note,
                 phase_until: None,
@@ -252,13 +269,17 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
             first.phase_until = until;
         }
     }
-    let sizes = weeks.iter().flat_map(|w| [w.minutes, w.done]);
-    let most = sizes.flatten().max().unwrap_or(0);
+    let has_bar = |week: &WeekRow| week.number == lead;
+    let bars = weeks.iter().filter(|week| has_bar(week));
+    let bars = bars.flat_map(|w| [w.planned, w.done]);
+    let most = bars.flatten().max().unwrap_or(0);
     let weeks = weeks.into_iter().map(|week| {
-        let share = share(week.minutes.unwrap_or(0), most).unwrap_or(0.0);
+        if !has_bar(&week) {
+            return Item::Week(week);
+        }
         Item::Week(WeekRow {
-            share,
-            done_share: week.done.and_then(|done| self::share(done, most)),
+            share: share(week.planned.unwrap_or(0), most).unwrap_or(0.0),
+            done_share: week.done.and_then(|done| share(done, most)),
             ..week
         })
     });
@@ -283,11 +304,6 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
     })
 }
 
-fn minutes_on_foot<'a>(workouts: impl Iterator<Item = &'a WorkoutDraft>) -> u32 {
-    let on_foot = workouts.filter(|w| w.kind.is_on_foot());
-    on_foot.filter_map(|w| w.minutes).sum()
-}
-
 /// At most 1, None of nothing.
 pub(crate) fn share(part: u32, whole: u32) -> Option<f64> {
     (whole > 0).then(|| (f64::from(part) / f64::from(whole)).min(1.0))
@@ -298,7 +314,9 @@ mod tests {
     use jiff::civil::date;
 
     use super::*;
-    use crate::fixture::{add_date, add_weeks, add_workout, date_of, edit, store, workout};
+    use crate::fixture::{
+        add_date, add_weeks, add_workout, date_of, done, edit, publish, store, workout,
+    };
     use crate::{Kind, Progress, WorkoutDraft, save_date, save_week, week_actual};
 
     /// The week from here holds New Year.
@@ -385,6 +403,53 @@ mod tests {
     }
 
     #[test]
+    fn the_bars_of_the_season_are_all_in_hours_or_all_in_km() {
+        let hours = |offset, minutes| WorkoutDraft {
+            minutes: Some(minutes),
+            ..workout(day(offset), Kind::Run)
+        };
+        let km = |offset, km: u32| WorkoutDraft {
+            distance: Some(km * 1000),
+            ..workout(day(offset), Kind::Run)
+        };
+        // The number, planned, done and both bars of last week, this one and those to come.
+        let shown = |planned: Vec<WorkoutDraft>| {
+            let store = store();
+            add_weeks(&store, &[day(-7), MONDAY, day(7), day(14)]);
+            for draft in planned {
+                add_workout(&store, draft);
+            }
+            publish(&store, &done(1, day(-6), "running", 100, 20_000));
+            publish(&store, &done(2, day(0), "running", 50, 10_000));
+            let items = overview(&store, day(1)).unwrap().items.into_iter();
+            let weeks = items.map(|item| match item {
+                Item::Week(w) => (w.number, w.planned, w.done, w.share, w.done_share),
+                Item::Date(date) => panic!("{date:?}"),
+            });
+            weeks.collect::<Vec<_>>()
+        };
+        let [by_hours, by_km] = [Number::WeekMinutes, Number::WeekDistance];
+        assert_eq!(
+            shown(vec![km(-5, 16), hours(3, 100), km(8, 30), hours(15, 200)]),
+            [
+                (by_hours, None, Some(100), 0.0, Some(0.5)),
+                (by_hours, Some(100), Some(50), 0.5, Some(0.25)),
+                (by_km, Some(30_000), None, 0.0, None),
+                (by_hours, Some(200), None, 1.0, None),
+            ]
+        );
+        assert_eq!(
+            shown(vec![km(-5, 16), hours(3, 100), km(8, 30), km(15, 40)]),
+            [
+                (by_km, Some(16_000), Some(20_000), 0.4, Some(0.5)),
+                (by_hours, Some(100), Some(50), 0.0, None),
+                (by_km, Some(30_000), None, 0.75, None),
+                (by_km, Some(40_000), None, 1.0, None),
+            ]
+        );
+    }
+
+    #[test]
     fn all_weeks_have_the_key_dates_between_them() {
         let store = store();
         let open_at = |offset| overview(&store, day(offset)).unwrap().open_at;
@@ -405,7 +470,7 @@ mod tests {
 
         let shown: Vec<_> = overview(&store, day(8)).unwrap().items;
         let shown = shown.into_iter().map(|item| match item {
-            Item::Week(week) => (week.monday, week.minutes, week.share),
+            Item::Week(week) => (week.monday, week.planned, week.share),
             Item::Date(date) => (date.draft.first_day, None, -1.0),
         });
         let expected = [

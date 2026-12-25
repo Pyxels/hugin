@@ -5,7 +5,6 @@ use hugin_store::{Store, StoreError, setting};
 use jiff::ToSpan;
 use jiff::civil::{Date, DateTime};
 
-use crate::TrainingError;
 use crate::activity::Activity;
 use crate::actual::{Actual, Completing, Outcome, Progress, own_without_climb};
 use crate::adapt::{Adapting, Amount, Condition, HoldBack, Signal, adapt};
@@ -17,6 +16,7 @@ use crate::plan::{DateKind, KeyDate, Plan, Source, Workout, monday_of, sunday_of
 use crate::refill::{can_bring_back, minutes_gone};
 use crate::resize::{WeekSize, resize};
 use crate::view::{Race, WeekState, share, week};
+use crate::{Number, TrainingError};
 
 /// The day on which the user keeps the training in spite of a bad morning.
 const KEPT: &str = "plan_kept";
@@ -59,8 +59,9 @@ pub struct TrainingWeek {
     pub columns: Vec<Column>,
     /// None outside the plan.
     pub bars: Option<Bars>,
-    /// Whether it says anything about its hours. Not if it is filled without a goal and has none.
-    pub has_hours: bool,
+    /// What it is measured in: hours, or km if its plan has no hours. None if it is filled without a
+    /// goal and has neither.
+    pub number: Option<Number>,
     /// Whether a race to come has no time yet, for which the hours stay below their goal.
     pub is_held_by_race: bool,
     /// Of all activities on foot. None without any heart rate.
@@ -90,6 +91,8 @@ pub struct Bars {
     pub climb: Bar,
     /// The distance of the longest day on foot.
     pub longest: Bar,
+    /// On foot, without a goal.
+    pub distance: Bar,
 }
 
 /// The parts are of its whole length: the goal, or what is done and planned if that is more.
@@ -394,6 +397,11 @@ impl Known {
                 .totals(monday, &self.plan, completing, self.today, &no_climb)
         });
         let minutes = totals.as_ref().map(|totals| totals.minutes);
+        let number = self.plan.sizes(monday).number(Number::WeekMinutes);
+        let total = totals.as_ref().map_or(0, |totals| match number {
+            Number::WeekDistance => totals.distance.total,
+            _ => totals.minutes.total,
+        });
         let has_begun = (monday..=sunday_of(monday)).contains(&self.today);
         let bar = |progress: Progress, is_known: bool| Bar {
             // As good as nothing until the watch says more.
@@ -409,9 +417,9 @@ impl Known {
                 minutes: bar(totals.minutes, totals.is_known),
                 climb: bar(totals.climb, totals.is_known),
                 longest: bar(totals.longest, totals.is_known),
+                distance: bar(totals.distance, totals.is_known),
             }),
-            has_hours: !self.is_filled_without_goal(monday)
-                || minutes.is_some_and(|minutes| minutes.total > 0),
+            number: (!self.is_filled_without_goal(monday) || total > 0).then_some(number),
             is_held_by_race: minutes.is_some_and(|m| self.is_held_by_race(monday, m, completing)),
             easy_share: easy_share(on_foot),
             missed: missed.collect(),

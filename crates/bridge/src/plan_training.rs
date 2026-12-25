@@ -8,7 +8,7 @@ use jiff::ToSpan;
 use jiff::civil::{Date, DateTime};
 
 use crate::checkins::MorningSignal;
-use crate::plan::{PlanDate, PlanHint, PlanRace, PlanWeekState, PlanWorkout};
+use crate::plan::{PlanDate, PlanHint, PlanNumber, PlanRace, PlanWeekState, PlanWorkout};
 use crate::plan_actual::{PlanActivity, PlanEasyShare, PlanLoad, PlanOutcome};
 use crate::plan_adapting::{PlanAmount, of_body};
 use crate::plan_column::PlanColumn;
@@ -41,8 +41,9 @@ pub struct PlanTrainingWeek {
     pub columns: Vec<PlanColumn>,
     /// None outside the plan.
     pub bars: Option<PlanBars>,
-    /// Whether it says anything about its hours. Not if it is filled without a goal and has none.
-    pub has_hours: bool,
+    /// What it is measured in: `WeekMinutes`, or `WeekDistance` if its plan has no hours. None if it
+    /// is filled without a goal and has neither.
+    pub number: Option<PlanNumber>,
     /// Whether a race to come has no time yet, for which the hours stay below their goal.
     pub is_held_by_race: bool,
     /// Of all activities on foot. None without any heart rate.
@@ -80,6 +81,8 @@ pub struct PlanBars {
     pub climb: PlanBar,
     /// The distance on foot of the longest day.
     pub longest: PlanBar,
+    /// All on foot, without a goal.
+    pub distance: PlanBar,
 }
 
 /// The shares are of the whole bar: the goal, or what is done and planned if that is more.
@@ -271,8 +274,9 @@ impl Hugin {
                     minutes: bars.minutes.into(),
                     climb: bars.climb.into(),
                     longest: bars.longest.into(),
+                    distance: bars.distance.into(),
                 }),
-                has_hours: week.has_hours,
+                number: week.number.map(Into::into),
                 is_held_by_race: week.is_held_by_race,
                 easy_share: week.easy_share.map(Into::into),
                 hints: week.hints.into_iter().map(Into::into).collect(),

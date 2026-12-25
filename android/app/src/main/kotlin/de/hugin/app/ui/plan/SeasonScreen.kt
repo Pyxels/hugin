@@ -82,7 +82,6 @@ import de.hugin.bridge.PlanDate
 import de.hugin.bridge.PlanDateDraft
 import de.hugin.bridge.PlanDateKind
 import de.hugin.bridge.PlanItem
-import de.hugin.bridge.PlanNumber
 import de.hugin.bridge.PlanOverview
 import de.hugin.bridge.PlanTypicalWeekDraft
 import de.hugin.bridge.PlanUsualWeek
@@ -305,11 +304,11 @@ private fun UsualWeekCard(
                     if (usual == null) stringResource(R.string.plan_usual_none)
                     else {
                         val weeks = usual.weeks.toInt()
-                        usual.minutes?.let {
+                        usual.planned?.let {
                             pluralStringResource(
                                 R.plurals.plan_usual_used,
                                 weeks,
-                                PlanNumber.WEEK_MINUTES.valueText(it),
+                                usual.number.valueText(it),
                                 weeks,
                             )
                         } ?: pluralStringResource(R.plurals.plan_usual_used_by, weeks, weeks)
@@ -344,17 +343,17 @@ private fun PhaseTitle(row: SeasonRow.Phase, today: LocalDate) {
 /** From here on the bar leaves no room for a word beside it. */
 private const val LONG_BAR = 0.75
 
-/** Below it the hours do not fit into the bar. */
+/** Below it the number does not fit into the bar. */
 private const val SHORT_BAR = 0.22
 
-/** The day it begins, and its hours as long as they are. */
+/** The day it begins, and its hours or km as long as they are. */
 @Composable
 private fun WeekRow(
     week: PlanWeekRow,
     today: LocalDate,
     onClick: () -> Unit,
 ) {
-    val minutes = week.minutes
+    val planned = week.planned
     val done = week.done
     val timeOff = week.timeOff?.draft
     val words =
@@ -365,23 +364,20 @@ private fun WeekRow(
         )
     val size =
         when {
-            done != null && !week.isThisWeek -> PlanNumber.WEEK_MINUTES.valueText(done)
-            else -> minutes?.let { PlanNumber.WEEK_MINUTES.valueText(it) }
+            done != null && !week.isThisWeek -> week.number.valueText(done)
+            else -> planned?.let { week.number.valueText(it) }
         }
     val description =
         listOfNotNull(
                 stringResource(R.string.plan_week_spoken, weekRange(week.monday, today)),
                 done?.let {
-                    stringResource(
-                        R.string.plan_done_amount,
-                        PlanNumber.WEEK_MINUTES.valueText(it),
-                    )
+                    stringResource(R.string.plan_done_amount, week.number.valueText(it))
                 },
-                minutes?.let {
+                planned?.let {
                     stringResource(
                         if (week.hasTarget) R.string.plan_goal_amount
                         else R.string.plan_planned_amount,
-                        PlanNumber.WEEK_MINUTES.valueText(it),
+                        week.number.valueText(it),
                     )
                 },
                 timeOff?.let { timeOffSpoken(it.name) },

@@ -275,7 +275,7 @@ mod tests {
         add_build_week, add_workout, build, build_week, date_of, done, edit, minutes, publish,
         store, workouts,
     };
-    use crate::{DateKind, Kind, Outcome, Source, WorkoutActual, week_actual};
+    use crate::{DateKind, Kind, Number, Outcome, Source, WorkoutActual, week_actual};
 
     const MONDAY: Date = date(2026, 12, 28);
     const LAST: Condition = Condition {
@@ -478,13 +478,25 @@ mod tests {
             ..crate::fixture::typical(weekday, kind, 0, 0, 0)
         };
         let by_distance = sized(Friday, Kind::Run, None, Some(12_000));
-        for (workouts, minutes) in [
-            (vec![by_distance.clone()], 0),
-            (vec![sized(Friday, Kind::Strength, Some(30), None)], 0),
+        for (workouts, minutes, number, usual_planned) in [
+            (
+                vec![by_distance.clone()],
+                0,
+                Some(Number::WeekDistance),
+                Some(12_000),
+            ),
+            (
+                vec![sized(Friday, Kind::Strength, Some(30), None)],
+                0,
+                None,
+                None,
+            ),
             // The hours of one of two runs are no goal for the week.
             (
                 vec![sized(Tuesday, Kind::Run, Some(40), None), by_distance],
                 40,
+                Some(Number::WeekMinutes),
+                None,
             ),
         ] {
             let store = store();
@@ -512,7 +524,7 @@ mod tests {
                 );
             }
             let usual = crate::overview(&store, MONDAY).unwrap().usual.unwrap();
-            assert_eq!((usual.minutes, usual.weeks), (None, 12));
+            assert_eq!((usual.planned, usual.weeks), (usual_planned, 12));
             let moment = crate::Moment {
                 now: MONDAY.at(8, 0, 0, 0),
                 read: None,
@@ -524,7 +536,7 @@ mod tests {
                 .unwrap()
                 .week;
             assert_eq!(week.status.unwrap().kind, crate::StatusKind::AsPlanned);
-            assert_eq!(week.has_hours, minutes > 0);
+            assert_eq!(week.number, number);
         }
     }
 
