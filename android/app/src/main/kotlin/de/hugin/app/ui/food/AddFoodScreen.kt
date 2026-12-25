@@ -21,6 +21,7 @@ import de.hugin.app.ui.plan.inside
 import de.hugin.bridge.FoodLookup
 import de.hugin.bridge.FoundFood
 import de.hugin.bridge.Meal
+import de.hugin.bridge.dayAt
 import java.time.LocalDateTime
 
 /**
@@ -45,18 +46,18 @@ fun AddFoodScreen(
     onMyFoods: () -> Unit,
     onPlate: () -> Unit,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     val meal = choice.meal
     var showsAll by rememberSaveable { mutableStateOf(false) }
     val start =
         core.query(meal, now, showsAll) {
-            val start = it.addFoodStart(meal.place, now.toLocalDate(), now)
+            val start = it.addFoodStart(meal.place, dayAt(now), now)
             val offers =
-                if (showsAll) it.allLastMeals(meal.place, now.toLocalDate(), now) else start.offers
+                if (showsAll) it.allLastMeals(meal.place, dayAt(now), now) else start.offers
             ToAdd(offers, start.foods, start.hasMore)
         }
-    val plate = core.query(now) { it.plateView(now.toLocalDate(), now) }
-    val left = core.query(meal.day, now) { it.kcalLeft(meal.day, now.toLocalDate(), now) }
+    val plate = core.query(now) { it.plateView(dayAt(now), now) }
+    val left = core.query(meal.day, now) { it.kcalLeft(meal.day, dayAt(now), now) }
     val isOnline = rememberIsOnline()
     val snackbar = remember { SnackbarHostState() }
     LogMessages(logger, snackbar)
@@ -66,7 +67,7 @@ fun AddFoodScreen(
         finder,
         start?.value,
         search = { hugin, text ->
-            hugin.searchFood(text, meal.place, now.toLocalDate(), now).let {
+            hugin.searchFood(text, meal.place, dayAt(now), now).let {
                 ToAdd(it.meals, it.foods)
             }
         },

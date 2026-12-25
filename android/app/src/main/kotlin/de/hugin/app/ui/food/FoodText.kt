@@ -28,11 +28,9 @@ import de.hugin.bridge.Meal
 import de.hugin.bridge.MealOffer
 import de.hugin.bridge.OfferDay
 import de.hugin.bridge.amountTotal
-import de.hugin.bridge.foodPlaces
 import de.hugin.bridge.isGram
 import java.io.Serializable
 import java.time.LocalDate
-import java.time.LocalDateTime
 import kotlin.math.abs
 
 @get:StringRes
@@ -88,9 +86,6 @@ data class MealOnDay(val day: LocalDate, val meal: Meal) : Serializable {
     val place
         get() = FoodPlace(day, meal)
 }
-
-/** The days and meals to log to while none is picked, the one to start with first. */
-fun placesAt(now: LocalDateTime): List<MealOnDay> = foodPlaces(now).map(::MealOnDay)
 
 /** Dinner, or on another day than today: Dinner, yesterday */
 @Composable

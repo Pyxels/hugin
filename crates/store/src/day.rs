@@ -14,11 +14,6 @@ pub fn of(at: DateTime) -> Date {
     }
 }
 
-/// For food until spec 030 has reached it.
-pub fn of_evening(at: DateTime) -> Date {
-    of(at)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

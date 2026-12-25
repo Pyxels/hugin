@@ -72,7 +72,6 @@ import de.hugin.app.ui.food.LogFoodSheet
 import de.hugin.app.ui.food.LogMessages
 import de.hugin.app.ui.food.MealMoveSheet
 import de.hugin.app.ui.food.MealOnDay
-import de.hugin.app.ui.food.MealPick
 import de.hugin.app.ui.food.MyFoodsScreen
 import de.hugin.app.ui.food.OpenFood
 import de.hugin.app.ui.food.PlateQuestionSheet
@@ -361,7 +360,7 @@ private fun Screens(
     val stack by remember { derivedStateOf { openScreens.map { it.screen } } }
     var adding by rememberSaveable { mutableStateOf(false) }
     // What was picked in Add food or on its plate, for both. Kept until Add food opens anew.
-    var mealPick by rememberSaveable { mutableStateOf<MealPick?>(null) }
+    var mealPick by rememberSaveable { mutableStateOf<MealOnDay?>(null) }
     var foodSheet by rememberSaveable { mutableStateOf<OpenFood?>(null) }
     var moveSheet by rememberSaveable { mutableStateOf<ToMove?>(null) }
     var entrySheet by rememberSaveable { mutableStateOf<EntryOnDay?>(null) }

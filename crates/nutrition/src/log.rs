@@ -69,27 +69,15 @@ pub struct Place {
     pub meal: Meal,
 }
 
-/// Where to log to at a local time, the likely one first. Until 4:00 the evening before goes on, so
-/// both days are offered.
-pub fn places(at: DateTime) -> Vec<Place> {
-    let today = Place {
-        day: at.date(),
-        meal: Meal::at(at.time()),
-    };
-    let evening = Place {
-        day: day::of_evening(at),
-        meal: Meal::Dinner,
-    };
-    if evening.day == today.day {
-        vec![today]
-    } else {
-        vec![evening, today]
-    }
-}
-
-/// The likely one of [`places`].
+/// Where to log to at a local time. After midnight the evening goes on until the day ends.
 pub fn place_at(at: DateTime) -> Place {
-    places(at)[0]
+    let day = day::of(at);
+    let meal = if day == at.date() {
+        Meal::at(at.time())
+    } else {
+        Meal::Dinner
+    };
+    Place { day, meal }
 }
 
 /// Something eaten, with the food as it was then.
@@ -624,21 +612,28 @@ mod tests {
     }
 
     #[test]
-    fn until_four_the_evening_before_goes_on() {
-        let at = |hour, minute| places(TODAY.at(hour, minute, 0, 0));
-        let place = |day, meal| Place { day, meal };
-        let yesterday = place(date(2026, 2, 28), Meal::Dinner);
-        let today = place(TODAY, Meal::Breakfast);
-        assert_eq!(at(0, 0), [yesterday, today]);
-        assert_eq!(at(3, 59), [yesterday, today]);
-        assert_eq!(at(4, 0), [today]);
-        assert_eq!(at(23, 59), [place(TODAY, Meal::Dinner)]);
+    fn until_four_food_is_for_dinner_of_the_day_before() {
+        let new_year = date(2027, 1, 1);
+        for (last, first) in [(date(2026, 2, 28), TODAY), (date(2026, 12, 31), new_year)] {
+            let dinner = Place {
+                day: last,
+                meal: Meal::Dinner,
+            };
+            let breakfast = Place {
+                day: first,
+                meal: Meal::Breakfast,
+            };
+            assert_eq!(place_at(last.at(23, 59, 0, 0)), dinner);
+            assert_eq!(place_at(first.at(0, 0, 0, 0)), dinner);
+            assert_eq!(place_at(first.at(3, 59, 0, 0)), dinner);
+            assert_eq!(place_at(first.at(4, 0, 0, 0)), breakfast);
+        }
     }
 
     #[test]
     fn the_time_chooses_the_meal() {
         let at = |hour, minute| Meal::at(time(hour, minute, 0, 0));
-        assert_eq!([at(0, 0), at(10, 59)], [Meal::Breakfast; 2]);
+        assert_eq!([at(4, 0), at(10, 59)], [Meal::Breakfast; 2]);
         assert_eq!([at(11, 0), at(14, 59)], [Meal::Lunch; 2]);
         assert_eq!([at(15, 0), at(17, 29)], [Meal::Snacks; 2]);
         assert_eq!([at(17, 30), at(23, 59)], [Meal::Dinner; 2]);

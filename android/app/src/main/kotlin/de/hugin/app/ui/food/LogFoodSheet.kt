@@ -42,6 +42,7 @@ import de.hugin.bridge.FoodPlace
 import de.hugin.bridge.FoodPortion
 import de.hugin.bridge.PlateAnswer
 import de.hugin.bridge.PlateFirst
+import de.hugin.bridge.dayAt
 import de.hugin.bridge.isGram
 import de.hugin.bridge.startAmount
 import java.io.Serializable
@@ -84,7 +85,7 @@ fun LogFoodSheet(
     onClose: () -> Unit,
 ) {
     val id = open.id
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     val sheet = (core.query(id) { it.foodSheet(id) } ?: return).value ?: return
     val food = sheet.food
     val input = rememberAmountInput(open.typed?.amount ?: sheet.amount)

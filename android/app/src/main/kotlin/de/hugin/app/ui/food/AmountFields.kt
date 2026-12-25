@@ -43,6 +43,7 @@ import de.hugin.bridge.FoodBase
 import de.hugin.bridge.FoodPortion
 import de.hugin.bridge.amountValues
 import de.hugin.bridge.checkAmount
+import de.hugin.bridge.dayAt
 import de.hugin.bridge.startAmount
 import de.hugin.bridge.stepAmount
 import java.time.LocalDate
@@ -123,7 +124,7 @@ fun Core.dayWithAmount(
     // Nothing typed counts as nothing eaten.
     val eaten = amount ?: Nothing
     return query(food, eaten, day, now, replace) {
-            it.amountEffect(food, eaten, replace, day, now.toLocalDate(), now).day
+            it.amountEffect(food, eaten, replace, day, dayAt(now), now).day
         }
         ?.value
 }

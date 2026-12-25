@@ -29,6 +29,7 @@ import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.FoodNow
+import de.hugin.bridge.dayAt
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -44,9 +45,9 @@ fun AddSheet(
     onWeight: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     // Read before the sheet opens, or it would grow under the finger.
-    val food = core.query(now) { it.foodNow(now.toLocalDate(), now) }?.value ?: return
+    val food = core.query(now) { it.foodNow(dayAt(now), now) }?.value ?: return
     HuginSheet(onClose) {
         FoodNowRow(food, logger, today, onOpenPlate)
         Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {

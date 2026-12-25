@@ -25,6 +25,7 @@ import de.hugin.app.ui.plan.SheetTitle
 import de.hugin.bridge.FoodPlace
 import de.hugin.bridge.PlateFirst
 import de.hugin.bridge.PlateView
+import de.hugin.bridge.dayAt
 import java.time.LocalDateTime
 
 /**
@@ -57,7 +58,7 @@ private fun Question(
     onAnswer: (PlateFirst) -> Unit,
     onClose: () -> Unit,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     val loaded = core.query(now) { it.plateView(today, now) }?.value
     // The sheet closes with the plate it asked about.
     var plate by remember { mutableStateOf<PlateView?>(null) }

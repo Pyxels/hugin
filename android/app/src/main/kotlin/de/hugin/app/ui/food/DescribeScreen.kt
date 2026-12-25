@@ -79,6 +79,7 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.PlateFirst
 import de.hugin.bridge.amountValues
+import de.hugin.bridge.dayAt
 import de.hugin.bridge.foodNames
 import de.hugin.bridge.ingredientTotals
 import java.time.LocalDateTime
@@ -133,7 +134,7 @@ fun DescribeScreen(
     val leave = { if (!reader.isAdding) back() }
     BackHandler(reader.isAdding) {}
     val place = choice.meal.place
-    fun add(first: PlateFirst? = null) = reader.add(foods.list, place, now.toLocalDate(), first)
+    fun add(first: PlateFirst? = null) = reader.add(foods.list, place, dayAt(now), first)
     ScreenOver(
         isPhotographing,
         onClose = { isPhotographing = false },
@@ -153,7 +154,7 @@ fun DescribeScreen(
         IngredientsEditor(core, finder, labels, foods) {
             val left =
                 core.query(choice.meal.day, now) {
-                    it.kcalLeft(choice.meal.day, now.toLocalDate(), now)
+                    it.kcalLeft(choice.meal.day, dayAt(now), now)
                 }
             val snackbar = remember { SnackbarHostState() }
             var removed by remember { mutableStateOf<RemovedFood?>(null) }

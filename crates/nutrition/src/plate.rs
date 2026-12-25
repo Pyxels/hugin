@@ -129,7 +129,7 @@ fn set_place(conn: &Connection, now: i64, to: Place) -> rusqlite::Result<()> {
 }
 
 /// How many foods are on the plate, a dish as one.
-pub fn count(store: &Store) -> Result<u32, FoodError> {
+pub(crate) fn count(store: &Store) -> Result<u32, FoodError> {
     let sql = "SELECT count(DISTINCT coalesce(dish, id)) FROM plate_entry WHERE deleted_at IS NULL";
     Ok(store.conn().query_row(sql, (), |row| row.get(0))?)
 }

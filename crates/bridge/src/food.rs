@@ -193,17 +193,10 @@ pub struct FoodSum {
     pub is_complete: bool,
 }
 
-/// The days and meals to log to at a local time, the one to start with first: only one, except
-/// after midnight.
+/// The day and meal to log to at a local time.
 #[uniffi::export]
-pub fn food_places(at: DateTime) -> Vec<FoodPlace> {
-    let places = log::places(at).into_iter();
-    places
-        .map(|place| FoodPlace {
-            day: place.day,
-            meal: place.meal.into(),
-        })
-        .collect()
+pub fn food_place(at: DateTime) -> FoodPlace {
+    log::place_at(at).into()
 }
 
 /// The values of an amount, for a sheet to show while typing.

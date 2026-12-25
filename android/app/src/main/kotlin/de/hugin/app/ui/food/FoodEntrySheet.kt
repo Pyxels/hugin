@@ -28,6 +28,7 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.FoodAmount
 import de.hugin.bridge.FoodEntrySheet
 import de.hugin.bridge.Meal
+import de.hugin.bridge.dayAt
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -74,7 +75,7 @@ fun FoodEntrySheet(
     ) {
         Column {
             SheetTitle(food.name)
-            Caption(MealOnDay(day, entry.meal).place.text(now.toLocalDate()))
+            Caption(MealOnDay(day, entry.meal).place.text(dayAt(now)))
         }
         AmountFields(
             writer.state,

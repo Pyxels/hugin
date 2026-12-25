@@ -52,6 +52,7 @@ import de.hugin.bridge.FoodBase
 import de.hugin.bridge.FoodPlace
 import de.hugin.bridge.PlateAnswer
 import de.hugin.bridge.PlateFirst
+import de.hugin.bridge.dayAt
 import de.hugin.bridge.ingredientTotals
 import java.io.Serializable
 import java.time.LocalDateTime
@@ -100,7 +101,7 @@ fun AdjustScreen(
     // The meal the plate is still for: asks what happens to it.
     var waits by remember { mutableStateOf<FoodPlace?>(null) }
     val name = LoggedName.Food(start.recipe, start.name, FoodBase.PORTION, target.amount)
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     /** False while the plate waits for another meal. */
     suspend fun write(adjustment: Adjustment, first: PlateFirst?): Boolean {
         val meal = target.meal

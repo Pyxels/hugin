@@ -22,7 +22,7 @@ Last meals
 - It replaces the button "Same as yesterday".
 
 Plate
-- It has one day and one meal, set by its first food and changed in its title. They do not follow the clock: later it says "Plate for Breakfast", or "Plate for Dinner, yesterday".
+- It has one day and one meal, set by its first food and changed in its title. They do not follow the clock: later it says "Plate for Breakfast", or once the day has ended (030) "Plate for Dinner, yesterday".
 - Food shows it as a card, Today and "+" as a row with "Log" in place of the offer, Add food and My foods as the bar.
 - Adding for another meal while it waits asks "Log it to Breakfast" or "Move it to Lunch", then adds the food. Tapping outside changes nothing.
 - Every bar and the ring of Today show the plate in a lighter tone, with words: "55 left after the plate".

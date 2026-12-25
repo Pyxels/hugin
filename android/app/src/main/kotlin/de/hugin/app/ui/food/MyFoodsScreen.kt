@@ -17,6 +17,7 @@ import de.hugin.app.query
 import de.hugin.app.ui.components.MenuItem
 import de.hugin.app.ui.components.PillButton
 import de.hugin.app.ui.components.SubHeader
+import de.hugin.bridge.dayAt
 import java.time.LocalDateTime
 
 /**
@@ -35,9 +36,9 @@ fun MyFoodsScreen(
     onNewRecipe: () -> Unit,
     onPlate: () -> Unit,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     val start = core.query { ToAdd(emptyList(), it.searchMyFoods("")) }
-    val plate = core.query(now) { it.plateView(now.toLocalDate(), now) }
+    val plate = core.query(now) { it.plateView(dayAt(now), now) }
     val snackbar = remember { SnackbarHostState() }
     LogMessages(logger, snackbar)
     FoodSearch(

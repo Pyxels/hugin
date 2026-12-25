@@ -25,6 +25,7 @@ import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.NoneText
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.dayAt
 import java.time.LocalDateTime
 
 /** The plate on its own, from where it is only a bar or a row. */
@@ -36,7 +37,7 @@ fun PlateScreen(
     onBack: () -> Unit,
     onAddFood: (MealOnDay) -> Unit,
 ) {
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     val loaded = core.query(now) { it.plateView(today, now) }
     var edit by rememberSaveable { mutableStateOf<PlateEdit?>(null) }
     val snackbar = remember { SnackbarHostState() }

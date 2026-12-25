@@ -27,65 +27,33 @@ import androidx.compose.ui.semantics.semantics
 import de.hugin.app.R
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.MenuItem
-import de.hugin.app.ui.components.PillPicker
-import de.hugin.app.ui.health.named
 import de.hugin.app.ui.plan.isLargeFont
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.Meal
-import java.io.Serializable
+import de.hugin.bridge.dayAt
+import de.hugin.bridge.foodPlace
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** The [meal] that was picked. The one of a day follows the clock until [isMealPicked]. */
-data class MealPick(val meal: MealOnDay, val isMealPicked: Boolean) : Serializable
+/** Where Add food and its plate log to. */
+class MealChoice(val meal: MealOnDay, val today: LocalDate, val onMeal: (Meal) -> Unit)
 
-/** Where Add food and its plate log to, and what else can be picked. */
-class MealChoice(
-    val meal: MealOnDay,
-    /** Empty without a choice of the day. */
-    val days: List<LocalDate>,
-    val today: LocalDate,
-    val onMeal: (Meal) -> Unit,
-    val onDay: (LocalDate) -> Unit,
-) {
-    val isDayNamed = meal.day != today && days.isEmpty()
-}
-
-/**
- * Without an [initial] meal, day and meal follow the clock until there is a [pick]. After midnight
- * there is a choice of two days, unless the [initial] meal is on another day than today.
- */
+/** Without an [initial] meal, day and meal follow the clock until there is a [pick]. */
 @Composable
 fun mealChoice(
     initial: MealOnDay?,
-    pick: MealPick?,
+    pick: MealOnDay?,
     now: LocalDateTime,
-    onPick: (MealPick) -> Unit,
+    onPick: (MealOnDay) -> Unit,
 ): MealChoice {
-    val today = now.toLocalDate()
-    val places = remember(now) { placesAt(now) }
-    val meal = pick?.meal ?: initial ?: places.first()
-    val isMealPicked = pick?.isMealPicked ?: (initial != null)
-    val isForToday = initial == null || initial.day == today
-    val hasDays = isForToday && places.size > 1 && places.any { it.day == meal.day }
-    return MealChoice(
-        meal,
-        days = if (hasDays) places.map { it.day } else emptyList(),
-        today,
-        onMeal = { onPick(MealPick(meal.copy(meal = it), isMealPicked = true)) },
-        onDay = { day ->
-            val picked = if (isMealPicked) meal.copy(day = day) else places.first { it.day == day }
-            onPick(MealPick(picked, isMealPicked))
-        },
-    )
+    val ofClock = remember(now) { MealOnDay(foodPlace(now)) }
+    val meal = pick ?: initial ?: ofClock
+    return MealChoice(meal, dayAt(now), onMeal = { onPick(meal.copy(meal = it)) })
 }
 
-/**
- * Names the meal and opens the choice of it, with the kcal [left] of its day. After midnight the
- * days are below.
- */
+/** Names the meal and opens the choice of it, with the kcal [left] of its day. */
 @Composable
 fun MealHeader(choice: MealChoice, left: Int?, button: @Composable () -> Unit) {
     val meal = choice.meal
@@ -114,7 +82,7 @@ fun MealHeader(choice: MealChoice, left: Int?, button: @Composable () -> Unit) {
                         Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleLarge,
                     )
-                    if (choice.isDayNamed) OtherDay(meal.day)
+                    if (meal.day != choice.today) OtherDay(meal.day)
                     left?.let {
                         Caption(leftText(it, R.string.food_kcal_left, R.string.food_kcal_over))
                     }
@@ -139,8 +107,5 @@ fun MealHeader(choice: MealChoice, left: Int?, button: @Composable () -> Unit) {
                 }
             }
         }
-    }
-    if (choice.days.isNotEmpty()) {
-        PillPicker(choice.days, meal.day, { it.named(choice.today) }, onPick = choice.onDay)
     }
 }

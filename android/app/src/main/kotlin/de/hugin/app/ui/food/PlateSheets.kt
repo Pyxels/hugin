@@ -56,6 +56,7 @@ import de.hugin.bridge.Hugin
 import de.hugin.bridge.PlateDish
 import de.hugin.bridge.PlateEntrySheet
 import de.hugin.bridge.PlateView
+import de.hugin.bridge.dayAt
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.launch
@@ -73,7 +74,7 @@ fun PlateSheets(
     // A sheet gets Back itself only once its window is up.
     BackHandler(edit != null, onClose)
     if (edit == null) return
-    val today = now.toLocalDate()
+    val today = dayAt(now)
     // What is open closes as it was, also when a write took it off the plate.
     var first by remember(edit) { mutableStateOf<PlateView?>(null) }
     if (first == null) first = plate
@@ -222,7 +223,7 @@ private fun EatSheet(core: Core, dish: PlateDish, now: LocalDateTime, onClose: (
         core
             .query(dish.id, amount, now) {
                 try {
-                    it.dishEffect(dish.id, amount, now.toLocalDate(), now)
+                    it.dishEffect(dish.id, amount, dayAt(now), now)
                 } catch (_: BridgeException.UnknownFood) {
                     // It just went off the plate.
                     null

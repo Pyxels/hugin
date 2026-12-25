@@ -41,6 +41,7 @@ import de.hugin.app.ui.targets.MarkCard
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.weight.PaceCard
 import de.hugin.bridge.FoodScreen
+import de.hugin.bridge.dayAt
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -75,15 +76,15 @@ fun FoodScreen(
     onOpenRecipe: () -> Unit,
     onRecipeSeen: () -> Unit,
 ) {
-    val today = now.toLocalDate()
-    // Null is today, also after midnight.
+    val today = dayAt(now)
+    // Null is today, also once a new day begins.
     var picked by rememberSaveable { mutableStateOf(start) }
     val day = picked?.takeIf { it < today } ?: today
     val pick = { next: LocalDate -> picked = next.takeIf { it < today } }
     var showsAll by rememberSaveable { mutableStateOf(false) }
     var edit by rememberSaveable { mutableStateOf<PlateEdit?>(null) }
     var deleting by rememberSaveable { mutableStateOf<MealOnDay?>(null) }
-    val loaded = core.query(day, now) { day to it.foodScreen(day, now.toLocalDate(), now) }
+    val loaded = core.query(day, now) { day to it.foodScreen(day, dayAt(now), now) }
     val snackbar = remember { SnackbarHostState() }
     if (isRecipeSaved) {
         val text = stringResource(R.string.recipe_saved)
