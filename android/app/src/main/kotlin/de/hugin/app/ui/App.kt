@@ -472,7 +472,10 @@ private fun Screens(
                             onOpenSettings = { open(Screen.Settings) },
                             onOpenGarmin = { open(Screen.Garmin) },
                             onOpenData = openData,
-                            onOpenCheckIn = ::openCheckIn,
+                            // Not in place of the one that a tap just before opened.
+                            onOpenCheckIn = {
+                                if (checkIn?.over != stack.last()) openCheckIn(it)
+                            },
                             onOpenPastCheckIns = { open(Screen.CheckIns) },
                             dismissed = dismissedCheckIn,
                             onDismissed = {

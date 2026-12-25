@@ -126,7 +126,7 @@ fun CheckInSheet(
         }
     }
     /** Stays blocked while it closes, so that nothing is saved twice. */
-    fun goOn(call: (Hugin) -> CheckInStep?) {
+    fun goOn(onSaved: () -> Unit = {}, call: (Hugin) -> CheckInStep?) {
         if (isWriting) return
         isWriting = true
         error = null
@@ -141,6 +141,7 @@ fun CheckInSheet(
                     return@launch
                 }
             ensureActive()
+            onSaved()
             if (next == null) {
                 close()
             } else {
@@ -253,6 +254,8 @@ fun CheckInSheet(
                     )
                 }
             }
+            // Without a step there is nothing else to show it below.
+            if (step == null) error?.let { ErrorText(it.text()) }
             // At the bottom, where the thumb is, and nearly as high for every question.
             steps.MovingSteps { step ->
                 Column(
@@ -297,8 +300,8 @@ fun CheckInSheet(
                                 sheet.tags,
                                 sheet.checkIn?.note.orEmpty(),
                                 isLast = questions.lastOrNull() == step,
-                            ) { ownTag, note ->
-                                goOn {
+                            ) { ownTag, note, onSaved ->
+                                goOn(onSaved) {
                                     if (ownTag != null) it.addCheckInTag(day, ownTag)
                                     it.answerCheckIn(day, part, CheckInAnswer.Note(note), now)
                                 }

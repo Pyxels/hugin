@@ -284,7 +284,7 @@ internal fun NotesStep(
     tags: List<CheckInTag>,
     savedNote: String,
     isLast: Boolean,
-    onDone: (ownTag: String?, note: String) -> Unit,
+    onDone: (ownTag: String?, note: String, onSaved: () -> Unit) -> Unit,
 ) {
     var entering by rememberSaveable { mutableStateOf(false) }
     var typed by rememberSaveable { mutableStateOf("") }
@@ -343,8 +343,8 @@ internal fun NotesStep(
     MainButton(
         stringResource(if (isLast) R.string.check_in_done else R.string.check_in_next),
         {
-            kept = note
-            onDone(typed.takeIf { it.isNotBlank() }, note)
+            val saved = note
+            onDone(typed.takeIf { it.isNotBlank() }, saved) { kept = saved }
         },
     )
 }
