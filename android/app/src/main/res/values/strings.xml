@@ -1586,8 +1586,8 @@
         <item quantity="other">%1$s stay as they are.</item>
     </plurals>
     <string name="plan_own_stays">What you entered yourself stays</string>
-    <string name="plan_week_is_now">This week is %1$s now, %2$s</string>
-    <string name="plan_that_week_is_now">The week is %1$s now, %2$s</string>
+    <string name="plan_week_is_now">This week is %1$s now</string>
+    <string name="plan_that_week_is_now">The week is %1$s now</string>
     <string name="plan_goals_saved">Goals saved</string>
     <string name="plan_week_saved">Usual week saved</string>
     <string name="plan_note_saved">Note saved</string>

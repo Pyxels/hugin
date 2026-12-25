@@ -51,7 +51,7 @@ pub(crate) fn resized(
     });
     let has_km = in_week.any(|w| w.draft.minutes.is_none() && w.draft.distance.is_some());
     if size != WeekSize::Big && draft.minutes > own && has_km {
-        // The other goals get no higher than they were before it was made smaller.
+        // The other goals grow with the hours, up to those it had before it was made smaller.
         let sql = "SELECT full_minutes FROM plan_week WHERE monday = ?1 AND deleted_at IS NULL";
         let mut full = store.conn().prepare(sql)?;
         let full: Option<u32> = full.query_row([monday], |row| row.get(0))?;

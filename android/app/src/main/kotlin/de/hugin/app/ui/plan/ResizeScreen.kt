@@ -60,7 +60,9 @@ fun ResizeScreen(
                 PlanWeekSize.BIG -> R.string.plan_big_week
             }
         )
-    val goal = preview?.weeks?.find { it.monday == monday }?.after?.draft?.minutes
+    // At the goal it has, the week is not among those that change.
+    val goal =
+        preview?.weeks?.find { it.monday == monday }?.after?.draft?.minutes ?: minutes?.toUInt()
     val name =
         listOfNotNull(title, goal?.let { PlanNumber.WEEK_MINUTES.valueText(it) }).joinToString()
     PlanPage(

@@ -198,7 +198,7 @@ fun rememberPlanChanges(core: Core, snackbar: SnackbarHostState): PlanChanges {
     return remember(core, snackbar, texts) { PlanChanges(core, scope, snackbar, texts) }
 }
 
-/** This week is 4 h now, 4 days changed */
+/** This week is 4 h now, 4 days changed. No days are said if none did. */
 fun Resources.summary(preview: PlanPreview, today: LocalDate): String {
     val days = preview.changedDays.toInt()
     val changed =
@@ -208,20 +208,22 @@ fun Resources.summary(preview: PlanPreview, today: LocalDate): String {
                 if (preview.addedUntil != null) R.plurals.plan_weeks_are_added
                 else R.plurals.plan_weeks_changed
             getQuantityString(text, weeks, weeks)
-        } else getQuantityString(R.plurals.plan_days_changed, days, days)
+        } else if (days == 0) null else getQuantityString(R.plurals.plan_days_changed, days, days)
     // Others can be there for what they are compared with.
     val monday = preview.pictures.singleOrNull()?.monday
     val week =
         if (monday == null) preview.weeks.singleOrNull()
         else preview.weeks.find { it.monday == monday }
-    if (week == null) return changed
+    val other = changed ?: getString(R.string.plan_goals_saved)
+    if (week == null) return other
     val before = week.before?.draft?.minutes
     val after = week.after?.draft?.minutes
-    if (after == null || before == after) return changed
+    if (after == null || before == after) return other
     val isThisWeek = week.monday == mondayOf(weekPage(today))
-    return getString(
-        if (isThisWeek) R.string.plan_week_is_now else R.string.plan_that_week_is_now,
-        duration(after),
-        changed,
-    )
+    val now =
+        getString(
+            if (isThisWeek) R.string.plan_week_is_now else R.string.plan_that_week_is_now,
+            duration(after),
+        )
+    return listOfNotNull(now, changed).joinToString()
 }
