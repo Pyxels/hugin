@@ -240,23 +240,32 @@ fn watch_reached(conn: &Connection, day: Date) -> rusqlite::Result<bool> {
 /// got the daily summaries, which tell it. The watch tells the wall clock, so `offset` is that of
 /// the phone at that sync.
 pub fn old_watch_data(conn: &Connection, offset: Offset) -> rusqlite::Result<Option<DateTime>> {
-    let latest: Option<(Option<i64>, String)> = conn
-        .query_row(
-            "SELECT daily_synced_at, raw FROM garmin_day, garmin_sync ORDER BY day DESC LIMIT 1",
-            (),
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?;
-    let Some((Some(synced_at), raw)) = latest else {
+    let synced_at: Option<i64> =
+        conn.query_row("SELECT daily_synced_at FROM garmin_sync", (), |row| {
+            row.get(0)
+        })?;
+    let Some(synced_at) = synced_at else {
         return Ok(None);
     };
-    let until = serde_json::from_str(&raw)
-        .ok()
-        .and_then(|day| record::time(&day, "/wellnessChronology/endTimestampLocal"));
+    let until = watch_data_until(conn)?;
     let old = Timestamp::from_millisecond(synced_at)
         .ok()
         .map(|at| offset.to_datetime(at).saturating_sub(3.hours()));
     Ok(until.filter(|until| old.is_some_and(|old| *until < old)))
+}
+
+/// Until when the watch has sent its data, on the wall clock. None if the last daily summary does
+/// not say.
+pub fn watch_data_until(conn: &Connection) -> rusqlite::Result<Option<DateTime>> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT raw FROM garmin_day ORDER BY day DESC LIMIT 1",
+            (),
+            |row| row.get(0),
+        )
+        .optional()?;
+    let day = raw.and_then(|raw| serde_json::from_str(&raw).ok());
+    Ok(day.and_then(|day| record::time(&day, "/wellnessChronology/endTimestampLocal")))
 }
 
 /// Notes that the import has `range`, unless an export was restored meanwhile.

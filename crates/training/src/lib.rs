@@ -25,6 +25,7 @@ mod json;
 mod load;
 mod month;
 mod number;
+mod past;
 mod plan;
 mod preview;
 mod propose;
@@ -50,9 +51,12 @@ pub use column::{Column, ColumnPart, PartState, typical_columns};
 pub use edit::replace;
 pub use file::{FileError, PlanFile, Problem, read};
 pub use hint::Hint;
-pub use load::{EasyShare, Growth, Load, Part, load};
+pub use load::{EasyShare, Growth, Load, Part, STEADY_UP_TO, load};
 pub use month::{MonthDay, PickedDays, month, set_shows_calendar, shows_calendar};
 pub use number::Number;
+pub use past::{
+    ActivityLoads, DayLoad, DoneActivity, Effort, InPlan, LoadPart, MonthDone, Past, WeekLoad,
+};
 pub use plan::{DateDraft, DateKind, KeyDate, Kind, Source, WeekDraft, Workout, WorkoutDraft};
 pub use preview::{
     Changed, Floor, Picture, Preview, TypicalWeekPreview, WeekPreview, WeekSums, typical_picture,

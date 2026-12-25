@@ -173,7 +173,7 @@ pub struct Workout {
 }
 
 /// From here on a workout is a long one.
-const LONG: u32 = 90;
+pub(crate) const LONG: u32 = 90;
 
 impl Workout {
     /// Whether it is called a long run or hike.

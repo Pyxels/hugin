@@ -192,7 +192,7 @@ fn number(v: &Value, path: &str) -> Option<f64> {
     (n.is_finite() && n >= 0.0).then_some(n)
 }
 
-fn whole(v: &Value, path: &str) -> Option<i64> {
+pub(crate) fn whole(v: &Value, path: &str) -> Option<i64> {
     number(v, path).map(|n| n.round() as i64)
 }
 

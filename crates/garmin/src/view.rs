@@ -4,10 +4,11 @@
 use hugin_store::Store;
 use jiff::civil::{Date, DateTime};
 use jiff::{Span, ToSpan};
-use rusqlite::Row;
+use rusqlite::{OptionalExtension, Row};
 
 use crate::GarminError;
 use crate::plan::{Kind, next_import};
+use crate::record::whole;
 use crate::state::{progress, reached};
 use crate::tables::oldest_data;
 
@@ -33,6 +34,8 @@ pub struct Night {
     pub rem_minutes: Option<i64>,
     pub awake_minutes: Option<i64>,
     pub score: Option<i64>,
+    /// The sleep Garmin says was needed.
+    pub needed_minutes: Option<i64>,
 }
 
 /// A bar of the week.
@@ -143,13 +146,17 @@ pub fn has_fetched_activities(store: &Store, today: Date) -> Result<bool, Garmin
 
 /// The latest night of the last seven days.
 pub fn last_night(store: &Store, today: Date) -> Result<Option<Night>, GarminError> {
+    Ok(nights(store, first_day(today, DAYS), today)?.pop())
+}
+
+/// The nights from `from` to `to`, without the days that have none.
+pub fn nights(store: &Store, from: Date, to: Date) -> Result<Vec<Night>, GarminError> {
     let mut stmt = store.conn().prepare(
         "SELECT day, started_local, ended_local, asleep_seconds, nap_seconds, deep_seconds,
-             light_seconds, rem_seconds, awake_seconds, score
-         FROM garmin_sleep WHERE asleep_seconds > 0 AND day BETWEEN ?1 AND ?2
-         ORDER BY day DESC LIMIT 1",
+             light_seconds, rem_seconds, awake_seconds, score, need_minutes
+         FROM garmin_sleep WHERE asleep_seconds > 0 AND day BETWEEN ?1 AND ?2 ORDER BY day",
     )?;
-    let mut nights = stmt.query_map((first_day(today, DAYS), today), |row| {
+    let nights = stmt.query_map((from, to), |row| {
         let started: Option<DateTime> = row.get(1)?;
         let ended: Option<DateTime> = row.get(2)?;
         let minutes =
@@ -164,9 +171,40 @@ pub fn last_night(store: &Store, today: Date) -> Result<Option<Night>, GarminErr
             rem_minutes: minutes(7)?,
             awake_minutes: minutes(8)?,
             score: row.get(9)?,
+            needed_minutes: row.get::<_, Option<i64>>(10)?.filter(|m| *m > 0),
         })
     })?;
-    Ok(nights.next().transpose()?)
+    Ok(nights.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The latest Body Battery of `today`.
+pub fn body_battery(store: &Store, today: Date) -> Result<Option<i64>, GarminError> {
+    let of_today = daily(store, "garmin_day", "body_battery", today, 1)?;
+    Ok(of_today.into_iter().find_map(|(_, value)| value))
+}
+
+/// The average and the highest heart rate of an activity, where Garmin says so.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Beats {
+    pub average: Option<i64>,
+    pub highest: Option<i64>,
+}
+
+pub fn beats(store: &Store, activity: i64) -> Result<Beats, GarminError> {
+    let raw: Option<String> = store
+        .conn()
+        .query_row(
+            "SELECT raw FROM garmin_activity WHERE id = ?1",
+            [activity],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let record = raw.and_then(|raw| serde_json::from_str(&raw).ok());
+    let beats = record.map(|record| Beats {
+        average: whole(&record, "/averageHR").filter(|beats| *beats > 0),
+        highest: whole(&record, "/maxHR").filter(|beats| *beats > 0),
+    });
+    Ok(beats.unwrap_or_default())
 }
 
 /// The last seven days, each with its night if there was one.

@@ -10,6 +10,7 @@ mod condition;
 mod fixture;
 mod history;
 mod mood;
+mod past;
 mod reminder;
 mod settings;
 mod signal;
@@ -26,6 +27,7 @@ pub use history::{Day, MonthDay, day, month};
 pub use mood::{
     Comparison, Group, Mood, Point, Side, Span, Topic, compared_days, comparisons, mood,
 };
+pub use past::{Nights, PastDay, PastReading, is_morning_open, nights, past_days};
 pub use reminder::{Alarms, Moment, needs_reminder, next_evening, next_morning, settled};
 pub use settings::{
     ReminderSetting, ReminderSettings, reminder_settings, set_reminder, set_reminder_settings,

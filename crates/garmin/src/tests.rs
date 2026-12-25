@@ -16,8 +16,9 @@ use crate::state::{
 };
 use crate::tables::{delete, missing, oldest_data, save};
 use crate::{
-    Failure, Import, KeyHint, KeyState, MIGRATIONS, Status, Trigger, has_fetched_activities,
-    has_fetched_sleep, key_hint, last_night, more_numbers, numbers, old_watch_data, status, week,
+    Failure, Import, KeyHint, KeyState, MIGRATIONS, Status, Trigger, beats, has_fetched_activities,
+    has_fetched_sleep, key_hint, last_night, more_numbers, nights, numbers, old_watch_data, status,
+    week,
 };
 
 const HOUR: i64 = 3_600_000;
@@ -973,6 +974,46 @@ fn the_latest_night_of_seven_days_is_shown() {
     assert_eq!((shown.day, shown.minutes), (date(2026, 12, 18), 420));
     assert_eq!((shown.nap_minutes, shown.deep_minutes), (None, None));
     assert_eq!((shown.times, shown.score), (None, None));
+}
+
+#[test]
+fn nights_come_in_a_row_with_their_need() {
+    let store = store();
+    let night =
+        |need: Value| json!({ "sleepTimeSeconds": 25_200, "sleepNeed": { "actual": need } });
+    for (day, need) in [
+        ("2026-12-12", json!(480)),
+        ("2026-12-20", json!(470)),
+        ("2026-12-13", json!(0)),
+        ("2026-12-21", json!(480)),
+    ] {
+        save_sleep(&store, day, night(need));
+    }
+    save_sleep(&store, "2026-12-19", json!({ "napTimeSeconds": 1500 }));
+    let nights = nights(&store, date(2026, 12, 13), TODAY).unwrap();
+    let nights: Vec<_> = nights.iter().map(|n| (n.day, n.needed_minutes)).collect();
+    let expected = [(date(2026, 12, 13), None), (TODAY, Some(470))];
+    assert_eq!(nights, expected);
+}
+
+#[test]
+fn an_activity_has_its_heart_rate_only_where_garmin_says_so() {
+    let store = store();
+    let activity = |id, average: Value, highest: Value| {
+        let start = "2026-12-01 18:00:00";
+        json!({ "activityId": id, "startTimeLocal": start, "averageHR": average, "maxHR": highest })
+    };
+    let records = [
+        activity(1, json!(157.6), json!("181")),
+        activity(2, json!(0), json!(null)),
+    ];
+    save(store.conn(), Kind::Activities, &records).unwrap();
+    let beats = |id| {
+        let beats = beats(&store, id).unwrap();
+        (beats.average, beats.highest)
+    };
+    assert_eq!(beats(1), (Some(158), Some(181)));
+    assert_eq!((beats(2), beats(3)), ((None, None), (None, None)));
 }
 
 #[test]

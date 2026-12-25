@@ -28,7 +28,8 @@ pub enum Growth {
 }
 
 const DAYS: i32 = 28;
-const STEADY_UP_TO: f64 = 1.3;
+/// Up to which ratio, included, a load is steady.
+pub const STEADY_UP_TO: f64 = 1.3;
 const RISING_UP_TO: f64 = 1.5;
 
 /// Up to which part of the scale a load is steady and rising. It ends at a ratio of 2.
@@ -64,7 +65,7 @@ pub fn load(store: &Store, today: Date) -> Result<Option<Load>, TrainingError> {
     Ok(load_of(&activities(store.conn())?, today))
 }
 
-fn load_of(activities: &[Activity], today: Date) -> Option<Load> {
+pub(crate) fn load_of(activities: &[Activity], today: Date) -> Option<Load> {
     let first = activities.iter().map(|a| a.day).min()?;
     if first.saturating_add(DAYS.days()) > today {
         return None;

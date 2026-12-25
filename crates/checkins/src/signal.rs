@@ -62,60 +62,128 @@ pub struct Signal {
 /// Whether the night before `day` is here: its sleep or its HRV. The other values may be of an
 /// upload before the night was over.
 pub(crate) fn has_night(store: &Store, day: Date) -> Result<bool, CheckInError> {
-    for key in [metric::SLEEP_MINUTES, metric::SLEEP_SCORE, metric::HRV] {
-        if value(store, key, day)?.is_some() {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+    Ok(Values::load(store, day, day)?.has_night(day))
 }
 
 /// The signal of `day` from its own values only. None without its night.
 pub fn signal(store: &Store, day: Date) -> Result<Option<Signal>, CheckInError> {
-    if !has_night(store, day)? {
-        return Ok(None);
+    Ok(Values::load(store, day, day)?.signal(day))
+}
+
+/// Any of these says that there was a night.
+pub(crate) const OF_NIGHT: [&str; 3] = [metric::SLEEP_MINUTES, metric::SLEEP_SCORE, metric::HRV];
+
+const KEYS: [&str; 7] = [
+    metric::SLEEP_MINUTES,
+    metric::SLEEP_SCORE,
+    metric::HRV,
+    metric::HRV_LOW,
+    metric::HRV_HIGH,
+    metric::RESTING_HEART_RATE,
+    metric::BODY_BATTERY_HIGHEST,
+];
+
+/// What the signals of some days are made of.
+pub(crate) struct Values {
+    /// By day, for each of the [`KEYS`].
+    of_key: Vec<Vec<(Date, f64)>>,
+}
+
+impl Values {
+    /// For the days from `from` to `to`, with those before that their medians need.
+    pub(crate) fn load(store: &Store, from: Date, to: Date) -> Result<Self, CheckInError> {
+        let from = from.saturating_sub(MEDIAN_DAYS.days());
+        let of_key = KEYS.iter().map(|key| {
+            let mut days = metric::days(store.conn(), key, from, to)?;
+            // Garmin's 0 of any of these means not measured.
+            days.retain(|(_, value)| *value > 0.0);
+            Ok(days)
+        });
+        Ok(Self {
+            of_key: of_key.collect::<Result<_, CheckInError>>()?,
+        })
     }
-    let value = |key| value(store, key, day);
-    let from = |low| Normal {
-        low: Some(low),
-        high: None,
-    };
-    let hrv_high = value(metric::HRV_HIGH)?;
-    let hrv = value(metric::HRV_LOW)?.map(|low| Normal {
-        low: Some(low),
-        high: hrv_high,
-    });
-    let readings = [
-        (
+
+    pub(crate) fn has_night(&self, day: Date) -> bool {
+        OF_NIGHT.iter().any(|key| self.value(key, day).is_some())
+    }
+
+    pub(crate) fn signal(&self, day: Date) -> Option<Signal> {
+        if !self.has_night(day) {
+            return None;
+        }
+        let readings = [
             Measure::SleepMinutes,
-            metric::SLEEP_MINUTES,
-            Some(from(SLEEP_MINUTES)),
-        ),
-        (
             Measure::SleepScore,
-            metric::SLEEP_SCORE,
-            Some(from(SLEEP_SCORE)),
-        ),
-        (Measure::Hrv, metric::HRV, hrv),
-        (
+            Measure::Hrv,
             Measure::RestingHeartRate,
-            metric::RESTING_HEART_RATE,
-            normal_heart_rate(store, day)?,
-        ),
-        (
             Measure::BodyBattery,
-            metric::BODY_BATTERY_HIGHEST,
-            Some(from(BODY_BATTERY)),
-        ),
-    ];
-    let readings = readings
-        .into_iter()
-        .map(|(measure, key, normal)| Ok(Reading::new(measure, value(key)?, normal)))
-        .collect::<Result<Vec<_>, CheckInError>>()?;
-    Ok(Some(Signal {
-        level: level(&readings),
-        readings,
-    }))
+        ];
+        let readings: Vec<_> = readings.map(|measure| self.reading(measure, day)).into();
+        Some(Signal {
+            level: level(&readings),
+            readings,
+        })
+    }
+
+    /// The median of the 28 days before `day`. None with fewer than 14 values.
+    pub(crate) fn median(&self, measure: Measure, day: Date) -> Option<f64> {
+        let days = self.days(measure.key());
+        let first = day.saturating_sub(MEDIAN_DAYS.days());
+        let from = days.partition_point(|(d, _)| *d < first);
+        let to = days.partition_point(|(d, _)| *d < day);
+        let mut before: Vec<f64> = days[from..to].iter().map(|(_, value)| *value).collect();
+        if before.len() < MEDIAN_NEEDS {
+            return None;
+        }
+        before.sort_by(f64::total_cmp);
+        Some((before[(before.len() - 1) / 2] + before[before.len() / 2]) / 2.0)
+    }
+
+    fn reading(&self, measure: Measure, day: Date) -> Reading {
+        let from = |low| Normal {
+            low: Some(low),
+            high: None,
+        };
+        let normal = match measure {
+            Measure::SleepMinutes => Some(from(SLEEP_MINUTES)),
+            Measure::SleepScore => Some(from(SLEEP_SCORE)),
+            Measure::BodyBattery => Some(from(BODY_BATTERY)),
+            Measure::Hrv => self.value(metric::HRV_LOW, day).map(|low| Normal {
+                low: Some(low),
+                high: self.value(metric::HRV_HIGH, day),
+            }),
+            // Below 5 beats above the median.
+            Measure::RestingHeartRate => self.median(measure, day).map(|median| Normal {
+                low: None,
+                high: Some((median + BEATS_ABOVE).ceil() as u32 - 1),
+            }),
+        };
+        Reading::new(measure, self.value(measure.key(), day), normal)
+    }
+
+    fn value(&self, key: &str, day: Date) -> Option<u32> {
+        let days = self.days(key);
+        let index = days.binary_search_by_key(&day, |(day, _)| *day).ok()?;
+        Some(days[index].1.round() as u32)
+    }
+
+    fn days(&self, key: &str) -> &[(Date, f64)] {
+        let index = KEYS.iter().position(|known| *known == key);
+        index.map_or(&[], |index| &self.of_key[index])
+    }
+}
+
+impl Measure {
+    fn key(self) -> &'static str {
+        match self {
+            Self::SleepMinutes => metric::SLEEP_MINUTES,
+            Self::SleepScore => metric::SLEEP_SCORE,
+            Self::Hrv => metric::HRV,
+            Self::RestingHeartRate => metric::RESTING_HEART_RATE,
+            Self::BodyBattery => metric::BODY_BATTERY_HIGHEST,
+        }
+    }
 }
 
 impl Reading {
@@ -156,30 +224,6 @@ fn level(readings: &[Reading]) -> Level {
         1 => Level::Amber,
         _ => Level::Red,
     }
-}
-
-/// Below 5 beats above the median of the 28 days before `day`. None with fewer than 14 values.
-fn normal_heart_rate(store: &Store, day: Date) -> Result<Option<Normal>, CheckInError> {
-    let first = day.saturating_sub(MEDIAN_DAYS.days());
-    let last = day.saturating_sub(1.day());
-    let mut before = metric::values(store.conn(), metric::RESTING_HEART_RATE, first, last)?;
-    before.retain(|beats| *beats > 0.0);
-    if before.len() < MEDIAN_NEEDS {
-        return Ok(None);
-    }
-    before.sort_by(f64::total_cmp);
-    let median = (before[(before.len() - 1) / 2] + before[before.len() / 2]) / 2.0;
-    Ok(Some(Normal {
-        low: None,
-        high: Some((median + BEATS_ABOVE).ceil() as u32 - 1),
-    }))
-}
-
-/// Garmin's 0 of any of these means not measured.
-fn value(store: &Store, key: &str, day: Date) -> Result<Option<u32>, CheckInError> {
-    let values = metric::values(store.conn(), key, day, day)?;
-    let value = values.first().map(|value| value.round() as u32);
-    Ok(value.filter(|value| *value > 0))
 }
 
 #[cfg(test)]

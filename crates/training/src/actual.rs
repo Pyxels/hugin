@@ -190,6 +190,16 @@ pub struct Measure {
 impl Measure {
     const FILLED: f64 = 0.95;
 
+    /// Of those that both have.
+    pub(crate) fn all(done: &Activity, planned: &WorkoutDraft) -> Vec<Self> {
+        let measures = [
+            Self::new(Number::WorkoutMinutes, done.minutes(), planned.minutes),
+            Self::new(Number::WorkoutDistance, done.distance(), planned.distance),
+            Self::new(Number::WorkoutClimb, done.climb(), planned.climb),
+        ];
+        measures.into_iter().flatten().collect()
+    }
+
     fn new(number: Number, done: Option<u32>, planned: Option<u32>) -> Option<Self> {
         let (done, planned) = (done?, planned.filter(|planned| *planned > 0)?);
         let part = |value| Self::FILLED * f64::from(value) / f64::from(done.max(planned));
@@ -294,16 +304,10 @@ pub fn workout_sheet(
         .collect();
     in_week.sort_by_key(|a| a.day != day);
     let activity = completing.get(id);
-    let measures = activity.into_iter().flat_map(|done| {
-        let planned = &workout.draft;
-        [
-            Measure::new(Number::WorkoutMinutes, done.minutes(), planned.minutes),
-            Measure::new(Number::WorkoutDistance, done.distance(), planned.distance),
-            Measure::new(Number::WorkoutClimb, done.climb(), planned.climb),
-        ]
-    });
     Ok(Some(WorkoutSheet {
-        measures: measures.flatten().collect(),
+        measures: activity
+            .map(|done| Measure::all(done, &workout.draft))
+            .unwrap_or_default(),
         by_hand: actual.by_hand.get(id).copied(),
         is_corrected: matches!(actual.by_hand.get(id), Some(ByHand::Activity(_)))
             || actual.refused.contains_key(id),
@@ -449,7 +453,7 @@ pub(crate) struct Actual {
     /// The activities that do not complete a workout, by its id.
     refused: HashMap<String, Vec<i64>>,
     /// The days whose activities are all there. None without Garmin.
-    complete: Option<Range<Date>>,
+    pub(crate) complete: Option<Range<Date>>,
 }
 
 impl Actual {

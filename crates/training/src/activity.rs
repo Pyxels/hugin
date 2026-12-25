@@ -91,6 +91,11 @@ impl Activity {
         self.metres.map(|metres| metres.round() as u32)
     }
 
+    /// With the share the body burns at rest.
+    pub fn kcal(&self) -> Option<u32> {
+        self.kcal.map(|kcal| kcal.round() as u32)
+    }
+
     /// In metres, as entered or else as measured. Indoors a 0 means that nothing was measured.
     pub fn climb(&self) -> Option<u32> {
         match self.entered {
