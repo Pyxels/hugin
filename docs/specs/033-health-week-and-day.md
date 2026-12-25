@@ -9,13 +9,13 @@ See whether you recover as fast as you train, and read a past day as one story.
 ## Behaviour
 
 Training and recovery
-- A week: training, signal and recovery of each day in one column, and the last four weeks as rows. Arrows or swiping change the week, a row opens its week, a column its day.
+- A week: training, signal and recovery of each day in one column, and the last four weeks up to today as rows, whichever week is shown. Arrows or swiping change the week, a row opens its week, a column its day.
 - The signal is Good, Easy or Tired, with its colour. A day without a check-in has none, one without the watch a cross.
 - It ends with the coach, hidden without a Claude key.
 - Load on Health and the link at its end open it.
 
 A day
-- One page tells it in order: night, morning check-in with signal and values, workout, evening check-in, the morning after. Night and workout open their pages (032). Arrows or swiping change the day; today shows what there is so far.
+- One page tells it in order: night, morning check-in with signal and values, workout, evening check-in, the morning after. Night and workout open their pages (032). Arrows or swiping change the day; today shows what there is so far. Missed workouts stay in Training.
 - It is reached from a column of the week, a day in Past check-ins and a time outside.
 - Without a morning check-in it shows the values and no signal.
 - The pencil opens the steps of the check-in with the answers marked, "Delete" beside "Next" on the first, with its confirmation. Without a check-in it says "Add".

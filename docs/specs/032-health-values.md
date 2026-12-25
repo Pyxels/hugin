@@ -10,7 +10,7 @@ Open a value to see how it moved over weeks and a year, a night to see its stage
 
 Value
 - Sleep, score, HRV, resting heart rate, Body Battery and load have a page over 4 weeks, 3 months or a year. The band follows the range of each day. Over a year the line and the band are averages per week, beside the average of the year before if there is one.
-- Below stand the times outside, with the tags, load and short nights of those days. A tap opens its first day (033).
+- Below stand the times outside, with the tags, load and short nights of those days, the tags from the evening before on. A tap opens its first day (033).
 - "The morning after" is the average of the next morning by the hardest workout of the day before: rest, easy, hard, long. A kind needs 7 mornings in the last 3 months, and the number stands beside it.
 
 Night
