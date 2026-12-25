@@ -32,6 +32,7 @@ import de.hugin.app.query
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.targets.goalText
+import de.hugin.app.ui.targets.rateText
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Palette
@@ -91,7 +92,7 @@ fun SettingsScreen(
     }
 }
 
-/** 2,150 kcal \u00b7 Lose 0.4 kg a week */
+/** 2,150 kcal \u00b7 Lose 0.4 kg a week, or what the target leads to instead */
 @Composable
 private fun targetLine(targets: TargetsScreen): String =
     when (targets) {
@@ -100,7 +101,8 @@ private fun targetLine(targets: TargetsScreen): String =
             stringResource(
                 R.string.settings_target,
                 targets.outlook.kcal.toDouble(),
-                goalText(targets.choice.goal, targets.outlook.goalKg),
+                if (targets.outlook.isOffGoal) rateText(targets.outlook.weeklyKg)
+                else goalText(targets.choice.goal, targets.outlook.goalKg),
             )
     }
 

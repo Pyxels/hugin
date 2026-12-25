@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.R
 import de.hugin.app.ui.components.About
+import de.hugin.app.ui.oneDecimal
 import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.DayTarget
@@ -33,12 +34,16 @@ val TargetGoal.label: Int
             TargetGoal.GAIN -> R.string.target_gain
         }
 
+/** A change in kg as 0.4, or 0.04 where that would be 0. */
+private fun roughly(weeklyKg: Double): String {
+    val kg = abs(weeklyKg)
+    return if (kg < 0.05) kg.short() else kg.oneDecimal()
+}
+
 /** Lose 0.4 kg a week */
 @Composable
-fun goalText(goal: TargetGoal, weeklyKg: Double): String {
-    val kg = stringResource(R.string.target_kg, abs(weeklyKg).short())
-    return goalText(goal, kg)
-}
+fun goalText(goal: TargetGoal, weeklyKg: Double): String =
+    goalText(goal, stringResource(R.string.target_kg, roughly(weeklyKg)))
 
 /** Lose 0.5 % of your weight a week, where the weight is not at hand. */
 @Composable
@@ -61,20 +66,25 @@ fun percentOfWeight(percent: Double): String =
 @Composable
 fun rateText(weeklyKg: Double): String =
     when {
-        weeklyKg < 0 -> stringResource(R.string.target_rate_less, abs(weeklyKg).short())
-        weeklyKg > 0 -> stringResource(R.string.target_rate_more, weeklyKg.short())
+        weeklyKg < 0 -> stringResource(R.string.target_rate_less, roughly(weeklyKg))
+        weeklyKg > 0 -> stringResource(R.string.target_rate_more, roughly(weeklyKg))
         else -> stringResource(R.string.target_rate_same)
     }
 
-/** What a target leads to that does not lead to the goal, and which limit is the reason. */
+/**
+ * What a target leads to that does not lead to the goal, and which limit is the reason. The rate is
+ * to 0.01 kg if it [isExact] or would look like that of the goal.
+ */
 @Composable
-fun OffGoal(outlook: TargetOutlook) {
+fun OffGoal(outlook: TargetOutlook, isExact: Boolean = false) {
     val kg = outlook.weeklyKg
+    val rate =
+        if (isExact || roughly(kg) == roughly(outlook.goalKg)) abs(kg).short() else roughly(kg)
     Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
         About(
             when {
-                kg < 0 -> stringResource(R.string.target_off_goal_less, abs(kg).short())
-                kg > 0 -> stringResource(R.string.target_off_goal_more, kg.short())
+                kg < 0 -> stringResource(R.string.target_off_goal_less, rate)
+                kg > 0 -> stringResource(R.string.target_off_goal_more, rate)
                 else -> stringResource(R.string.target_off_goal_same)
             }
         )

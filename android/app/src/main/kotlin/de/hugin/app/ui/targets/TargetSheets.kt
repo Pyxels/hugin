@@ -122,7 +122,7 @@ fun GoalSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () ->
                 stringResource(R.string.food_kcal, outlook.kcal.toDouble()),
                 style = MaterialTheme.typography.headlineSmall,
             )
-            if (outlook.isOffGoal) OffGoal(outlook)
+            if (outlook.isOffGoal) OffGoal(outlook, isExact = true)
         },
     )
 }

@@ -24,7 +24,7 @@ Goal and calorie target
 - The screens call the aim for the weight "Goal", the number of calories "Calorie target" and its floor "Never below".
 - Lose 0.25 to 1 % of the trend weight per week (default 0.5, at most 1 kg), hold, or gain 0.1 to 0.5 % (default 0.25).
 - `target = E + weekly change in kg * 1100`, rounded to 10. It is at most 25 % below `E` and not below 1,500 kcal, which can be lowered to 1,200. When a limit applies, the resulting rate is shown.
-- The goal is chosen in percent and shown as what that is at the trend weight of the day: "Lose 0.4 kg a week", smaller below "0.5 % of your weight". The rate of the current calorie target is added only when it is another one, by a limit or by the 50 kcal that make a proposal.
+- The goal is chosen in percent and shown as what that is at the trend weight of the day: "Lose 0.4 kg a week", smaller below "0.5 % of your weight". The rate of the current calorie target is added only when it is another one, by a limit or by the 50 kcal that make a proposal; Settings then shows it instead of the goal. The sheet shows kg to 0.01, everything else to 0.1, or to 0.01 where that would be 0.
 - Protein 1.8 g per kg trend weight (1.2 to 2.2), fat 30 % of the target but at least 0.6 g per kg, carbs the rest. Protein and fat (20 to 50 %) can be edited. If they do not fit, protein gives way first, down to 1.2, then fat, and the targets screen says which and to what.
 - Workouts do not raise the target, except by an accepted suggestion (021).
 
