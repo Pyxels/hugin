@@ -275,7 +275,7 @@ impl Terms {
     }
 }
 
-struct Query {
+pub(crate) struct Query {
     words: Vec<Word>,
     joined: Word,
 }
@@ -361,12 +361,22 @@ impl Word {
 }
 
 impl Query {
-    fn new(text: &str) -> Self {
+    pub fn new(text: &str) -> Self {
         let words = words(text);
         Self {
             joined: Word::new(words.concat()),
             words: words.into_iter().map(Word::new).collect(),
         }
+    }
+
+    /// Whether every word is in one of the names, but not only inside a word of it.
+    pub fn is_in_all<'a>(&self, names: impl Iterator<Item = &'a str>) -> bool {
+        let names: Vec<Terms> = names.map(|name| Terms::new(name, &[])).collect();
+        let is_in = |word: &Word| {
+            let mut fits = names.iter().filter_map(|name| word.distance(&name.words));
+            fits.any(|(fit, _)| fit != Fit::Inside)
+        };
+        !self.words.is_empty() && self.words.iter().all(is_in)
     }
 
     /// None if the food does not match.

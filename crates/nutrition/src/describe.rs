@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::claude::{Client, Failure, Question, object};
-use crate::food::{self, Amount, Base, Food, FoodError, FoodId, GRAM, Values};
+use crate::food::{self, Amount, Base, Food, FoodError, FoodId, GRAM, Portion, Values};
 use crate::matching;
 use crate::product::lock;
 use crate::recipe::Ingredient;
@@ -80,21 +80,23 @@ pub fn read(
 /// or one portion.
 pub fn swap(store: &Store, old: &Ingredient, food: &FoodId) -> Result<Ingredient, FoodError> {
     let sheet = food::sheet(store, food)?.ok_or(FoodError::UnknownFood)?;
-    let gram = sheet.portions.iter().find(|p| p.name == GRAM).cloned();
-    let amount = match (grams(old), sheet.food.base, gram) {
-        (Some(quantity), Base::Gram | Base::Millilitre, _) => Amount {
-            quantity,
-            portion: None,
-        },
-        (Some(quantity), Base::Portion, Some(gram)) => Amount {
-            quantity,
-            portion: Some(gram),
-        },
-        _ => sheet.amount,
-    };
+    let same = same_amount(old, &sheet.food, &sheet.portions);
     Ok(Ingredient {
         food: sheet.food,
-        amount,
+        amount: same.unwrap_or(sheet.amount),
+    })
+}
+
+/// None if one of the two has no weight.
+pub(crate) fn same_amount(old: &Ingredient, food: &Food, portions: &[Portion]) -> Option<Amount> {
+    let gram = portions.iter().find(|p| p.name == GRAM).cloned();
+    let portion = match food.base {
+        Base::Gram | Base::Millilitre => None,
+        Base::Portion => Some(gram?),
+    };
+    Some(Amount {
+        quantity: grams(old)?,
+        portion,
     })
 }
 

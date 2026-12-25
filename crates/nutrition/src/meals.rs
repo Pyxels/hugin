@@ -9,7 +9,7 @@ use jiff::civil::Date;
 use crate::food::{Amount, Base, Food, FoodError, FoodId};
 use crate::log::{self, Entry, Meal, MealLog, Place};
 use crate::plate::Plate;
-use crate::search::{self, Found, fold};
+use crate::search::{self, Found, Query, fold};
 use crate::weight::days_between;
 
 /// How far back meals are offered.
@@ -17,6 +17,9 @@ const DAYS: i32 = 60;
 
 /// Foods with a smaller part of the kcal of a meal do not make it another one, such as a coffee.
 const LEAST_SHARE: f64 = 0.1;
+
+/// The most meals a search shows before the foods.
+const FOUND: usize = 3;
 
 /// The most foods a meal is named by.
 const NAMED: usize = 3;
@@ -203,6 +206,18 @@ pub fn last_meals(store: &Store, place: Place, most: usize) -> Result<Offers, Fo
     let has_more = offers.len() > most;
     offers.truncate(most);
     Ok(Offers { offers, has_more })
+}
+
+/// The last meals, whatever meal they were, in which every word of `text` is in the name of a food.
+pub(crate) fn search(store: &Store, place: Place, query: &Query) -> Result<Vec<Offer>, FoodError> {
+    let past = Past::load(store, place)?;
+    let meals = past.different(place.meal, |entries| {
+        entries[0].meal != Meal::Snacks && {
+            let names = entries.iter().map(|entry| entry.food.name.as_str());
+            query.is_in_all(names)
+        }
+    });
+    Ok(meals.into_iter().take(FOUND).collect())
 }
 
 /// Every food logged before that can be logged again, with its last amount: first those logged most

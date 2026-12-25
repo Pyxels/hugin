@@ -535,6 +535,13 @@ impl Portions {
         Ok(Self(portions))
     }
 
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.0
+            .values()
+            .flatten()
+            .map(|portion| portion.name.as_str())
+    }
+
     /// Those that fit the base the food has now.
     pub fn of(&self, food: &Food) -> &[Portion] {
         let portions = self.0.get(&(food.id.clone(), food.base));

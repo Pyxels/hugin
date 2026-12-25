@@ -118,21 +118,31 @@ impl Balance {
 }
 
 /// The kcal left of the day of `balance` with `kcal` of a food, which can take the place of an entry
-/// on the plate or in the log.
+/// on the plate, also in a dish, or in the log.
 pub fn left_with(
     store: &Store,
     balance: &Balance,
+    plate: &Plate,
     kcal: f64,
     replaces: Option<&str>,
 ) -> Result<Option<i32>, FoodError> {
-    let before = match replaces {
-        None => 0.0,
-        Some(id) => match plate::sheet(store, id)? {
-            Some(sheet) => sheet.entry.values().kcal,
-            None => log::sheet(store, id)?.map_or(0.0, |sheet| sheet.entry.values().kcal),
-        },
+    let Some(id) = replaces else {
+        return Ok(balance.leaves(kcal));
     };
-    Ok(balance.leaves(kcal - before))
+    let is_it = |entry: &&plate::Entry| entry.id == id;
+    let of_dish = plate.dishes.iter().find_map(|dish| {
+        let entry = dish.entries.iter().find(is_it)?;
+        Some((entry.values().kcal, dish.share()))
+    });
+    let (before, share) = match (of_dish, plate.entries.iter().find(is_it)) {
+        (Some(of_dish), _) => of_dish,
+        (None, Some(entry)) => (entry.values().kcal, 1.0),
+        (None, None) => {
+            let logged = log::one(store.conn(), id)?;
+            (logged.map_or(0.0, |entry| entry.values().kcal), 1.0)
+        }
+    };
+    Ok(balance.leaves((kcal - before) * share))
 }
 
 /// Rounded once, not each part.
@@ -270,7 +280,7 @@ mod tests {
         let id = plate.entries[0].id.as_str();
         // Two buns in place of one.
         assert_eq!(
-            left_with(&f.store, &today, 600.8, Some(id)).unwrap(),
+            left_with(&f.store, &today, &plate, 600.8, Some(id)).unwrap(),
             Some(-201)
         );
     }

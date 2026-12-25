@@ -468,7 +468,7 @@ pub(crate) fn of_day_before(conn: &Connection, day: Date) -> Result<Vec<Entry>, 
     of_day(conn, day.saturating_sub(1.day()))
 }
 
-fn one(conn: &Connection, id: &str) -> Result<Option<Entry>, FoodError> {
+pub(crate) fn one(conn: &Connection, id: &str) -> Result<Option<Entry>, FoodError> {
     Ok(query(conn, "id = ?1", [id])?.pop())
 }
 

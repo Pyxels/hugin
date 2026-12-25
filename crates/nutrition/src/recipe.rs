@@ -146,15 +146,32 @@ impl Draft {
 
 /// Creates a recipe and returns it, for the amount sheet to open.
 pub fn create(store: &Store, id: Uuid, now: i64, draft: &Draft) -> Result<FoodId, RecipeError> {
-    let name = draft.check()?;
-    let id = id.to_string();
+    draft.check()?;
     let tx = store.conn().unchecked_transaction()?;
-    tx.execute(
-        "INSERT INTO recipe (id, name, portions, weight, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        (&id, name, draft.portions, draft.weight, now),
-    )?;
-    save_ingredients(&tx, &id, &draft.ingredients)?;
+    let id = insert(&tx, id, now, draft)?;
     tx.commit()?;
+    Ok(id)
+}
+
+/// Saves a new recipe that is known to be fine.
+pub(crate) fn insert(
+    conn: &Connection,
+    id: Uuid,
+    now: i64,
+    draft: &Draft,
+) -> Result<FoodId, FoodError> {
+    let id = id.to_string();
+    conn.execute(
+        "INSERT INTO recipe (id, name, portions, weight, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        (
+            &id,
+            food::name(&draft.name)?,
+            draft.portions,
+            draft.weight,
+            now,
+        ),
+    )?;
+    save_ingredients(conn, &id, &draft.ingredients)?;
     Ok(FoodId::Recipe(id))
 }
 
@@ -304,7 +321,11 @@ fn changed(recipe: &Draft, before: &[Total], after: &[Ingredient]) -> Vec<Ingred
 
 /// Deletes a recipe. Its entries stay.
 pub fn delete(store: &Store, now: i64, id: &FoodId) -> Result<(), FoodError> {
-    store.conn().execute(
+    remove(store.conn(), now, id)
+}
+
+pub(crate) fn remove(conn: &Connection, now: i64, id: &FoodId) -> Result<(), FoodError> {
+    conn.execute(
         "UPDATE recipe SET updated_at = ?1, deleted_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
         (now, recipe(id)?),
     )?;

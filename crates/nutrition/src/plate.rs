@@ -6,6 +6,7 @@ use jiff::civil::Date;
 use rusqlite::{Connection, OptionalExtension, Params, params};
 use uuid::Uuid;
 
+use crate::dish::{self, Dish};
 use crate::food::{self, Amount, Food, FoodError, FoodId, Portion, Values};
 use crate::kept::{LOG, PLATE, VALUES};
 use crate::log::{self, Adjusted, Adjustment, Meal, Place, Totals};
@@ -30,30 +31,40 @@ impl Entry {
 pub struct Plate {
     /// The day and meal of its first food. None while nothing on it was put there for a meal.
     pub place: Option<Place>,
-    /// In the order they were put there.
+    pub dishes: Vec<Dish>,
+    /// Those in no dish, in the order they were put there.
     pub entries: Vec<Entry>,
+    /// Of what is eaten.
     pub totals: Totals,
 }
 
 impl Plate {
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.count() == 0
     }
 
     pub fn names(&self) -> Names {
+        let dishes = self.dishes.iter().map(|dish| (&*dish.name, dish.kcal()));
         let entries = self.entries.iter();
-        Names::of(entries.map(|e| (&*e.food.name, e.values().kcal)))
+        let entries = entries.map(|e| (&*e.food.name, e.values().kcal));
+        Names::of(dishes.chain(entries))
     }
 
-    /// How many foods it has.
+    /// How many foods it has, a dish as one.
     pub fn count(&self) -> u32 {
-        self.entries.len() as u32
+        (self.dishes.len() + self.entries.len()) as u32
     }
 
-    /// Each food once, with how many entries it has.
+    /// Whether to offer [`dish::cook`].
+    pub fn can_cook(&self) -> bool {
+        self.dishes.is_empty() && self.entries.len() > 1
+    }
+
+    /// Each food once, also those in a dish, with how many entries it has.
     pub fn foods(&self) -> Vec<(FoodId, u32)> {
         let mut foods: Vec<(FoodId, u32)> = Vec::new();
-        for Entry { food, .. } in &self.entries {
+        let in_dishes = self.dishes.iter().flat_map(|dish| &dish.entries);
+        for Entry { food, .. } in in_dishes.chain(&self.entries) {
             match foods.iter_mut().find(|(id, _)| *id == food.id) {
                 Some((_, count)) => *count += 1,
                 None => foods.push((food.id.clone(), 1)),
@@ -64,13 +75,14 @@ impl Plate {
 }
 
 pub fn read(store: &Store) -> Result<Plate, FoodError> {
-    let entries = entries(store.conn())?;
-    let mut foods = Vec::new();
+    let (dishes, entries) = dish::split(store.conn(), entries(store.conn())?)?;
+    let mut foods: Vec<_> = dishes.iter().flat_map(Dish::foods).collect();
     for Entry { id, food, amount } in &entries {
         foods.extend(PLATE.foods(store.conn(), id, food, amount)?);
     }
     Ok(Plate {
         place: place(store.conn())?,
+        dishes,
         entries,
         totals: Totals::of(&foods),
     })
@@ -116,9 +128,9 @@ fn set_place(conn: &Connection, now: i64, to: Place) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// How many entries are on the plate.
+/// How many foods are on the plate, a dish as one.
 pub fn count(store: &Store) -> Result<u32, FoodError> {
-    let sql = "SELECT count(*) FROM plate_entry WHERE deleted_at IS NULL";
+    let sql = "SELECT count(DISTINCT coalesce(dish, id)) FROM plate_entry WHERE deleted_at IS NULL";
     Ok(store.conn().query_row(sql, (), |row| row.get(0))?)
 }
 
@@ -130,13 +142,14 @@ pub fn holding(store: &Store) -> Result<Holding, FoodError> {
     })
 }
 
-fn entries(conn: &Connection) -> Result<Vec<Entry>, FoodError> {
+/// Each with its dish.
+fn entries(conn: &Connection) -> Result<Vec<(Option<String>, Entry)>, FoodError> {
     let sql = "SELECT * FROM plate_entry WHERE deleted_at IS NULL ORDER BY id";
     let mut stmt = conn.prepare_cached(sql)?;
     let entries = stmt.query_map((), |row| {
         let Ingredient { food, amount } = Ingredient::read(row)?;
         let id = row.get("id")?;
-        Ok(Entry { id, food, amount })
+        Ok((row.get("dish")?, Entry { id, food, amount }))
     })?;
     Ok(entries.collect::<Result<_, _>>()?)
 }
@@ -151,8 +164,8 @@ pub struct Sheet {
 
 /// None once the entry is gone.
 pub fn sheet(store: &Store, id: &str) -> Result<Option<Sheet>, FoodError> {
-    let entry = entries(store.conn())?.into_iter().find(|e| e.id == id);
-    let Some(entry) = entry else {
+    let mut entries = entries(store.conn())?.into_iter();
+    let Some((_, entry)) = entries.find(|(_, entry)| entry.id == id) else {
         return Ok(None);
     };
     let portions = PLATE.portions(store, id, &entry.food, entry.amount.portion.as_ref())?;
@@ -311,7 +324,7 @@ pub fn add_all(
         if matches!(food.id, FoodId::Estimate(_)) {
             food::name(&food.name)?;
             food.values.check(food.base)?;
-            insert(&tx, id, now, food, amount)?;
+            insert_food(&tx, id, now, food.clone(), amount)?;
         } else {
             find_and_insert(&tx, id, now, &food.id, amount)?;
         }
@@ -351,18 +364,33 @@ fn find_and_insert(
     amount: &Amount,
 ) -> Result<(), FoodError> {
     let food = food::find(conn, food)?.ok_or(FoodError::UnknownFood)?;
-    insert(conn, id, now, &food, amount)
+    insert_food(conn, id, now, food, amount)
 }
 
-fn insert(
+fn insert_food(
     conn: &Connection,
     id: Uuid,
     now: i64,
-    food: &Food,
+    food: Food,
     amount: &Amount,
 ) -> Result<(), FoodError> {
-    amount.check()?;
     let recipe = recipe::find(conn, &food.id)?;
+    let entry = Entry {
+        id: id.to_string(),
+        food,
+        amount: amount.clone(),
+    };
+    insert(conn, &entry, now, recipe.as_ref())
+}
+
+/// `recipe` is the one its food is, if it is one.
+pub(crate) fn insert(
+    conn: &Connection,
+    Entry { id, food, amount }: &Entry,
+    now: i64,
+    recipe: Option<&recipe::Draft>,
+) -> Result<(), FoodError> {
+    amount.check()?;
     let values = &food.values;
     let portion = amount.portion.as_ref();
     conn.execute(
@@ -371,7 +399,7 @@ fn insert(
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"
         ),
         params![
-            id.to_string(),
+            id,
             now,
             food.id,
             food.name,
@@ -386,11 +414,11 @@ fn insert(
             amount.quantity,
             portion.map(|p| &p.name),
             portion.map(|p| p.size),
-            recipe.as_ref().and_then(|r| r.gram()).map(|gram| gram.size),
+            recipe.and_then(|r| r.gram()).map(|gram| gram.size),
         ],
     )?;
     if let Some(recipe) = recipe {
-        recipe::replace_ingredients(conn, PLATE.ingredient, &id.to_string(), &recipe.portion())?;
+        recipe::replace_ingredients(conn, PLATE.ingredient, id, &recipe.portion())?;
     }
     Ok(())
 }
@@ -464,29 +492,53 @@ pub fn log(
     }
     let tx = store.transaction()?;
     let mut logged = Vec::new();
-    for Entry { id, .. } in entries(&tx)? {
+    let (dishes, entries) = dish::split(&tx, entries(&tx)?)?;
+    for dish in dishes {
+        let entry = dish::save(&tx, &mut new_id, now, &dish)?;
+        let new = new_id().to_string();
+        let kept = std::iter::once(&entry).chain(&dish.entries);
+        let kept: Vec<&str> = kept.map(|entry| entry.id.as_str()).collect();
+        log_entry(&tx, now, Place { day, meal }, &new, &kept)?;
+        logged.push(new);
+    }
+    for Entry { id, .. } in entries {
         // The latest id is the last amount of its food, so it is one of now.
         let new = new_id().to_string();
-        tx.execute(
-            &format!(
-                "INSERT INTO food_entry (id, day, meal, updated_at, {VALUES})
-                 SELECT ?1, ?2, ?3, ?4, {VALUES} FROM plate_entry WHERE id = ?5"
-            ),
-            (&new, day, meal, now, &id),
-        )?;
-        PLATE.copy_ingredients(&tx, &id, &LOG, &new)?;
-        PLATE.delete(&tx, now, &id)?;
-        tx.execute(
-            "UPDATE plate_entry SET logged = ?1 WHERE id = ?2",
-            [&new, &id],
-        )?;
+        log_entry(&tx, now, Place { day, meal }, &new, &[&id])?;
         logged.push(new);
     }
     tx.commit()?;
     Ok(logged)
 }
 
-/// Moves what [`log`] logged back onto the plate, all or nothing, as it is by now. What was deleted
+/// Copies the first of the entries of the plate to the log as `new`, which takes them all off.
+fn log_entry(
+    conn: &Connection,
+    now: i64,
+    Place { day, meal }: Place,
+    new: &str,
+    entries: &[&str],
+) -> Result<(), FoodError> {
+    conn.execute(
+        &format!(
+            "INSERT INTO food_entry (id, day, meal, updated_at, {VALUES})
+             SELECT ?1, ?2, ?3, ?4, {VALUES} FROM plate_entry WHERE id = ?5"
+        ),
+        (new, day, meal, now, entries[0]),
+    )?;
+    PLATE.copy_ingredients(conn, entries[0], &LOG, new)?;
+    for id in entries {
+        PLATE.delete(conn, now, id)?;
+        conn.execute(
+            "UPDATE plate_entry SET logged = ?1 WHERE id = ?2",
+            [new, *id],
+        )?;
+    }
+    Ok(())
+}
+
+/// Moves what [`log`] logged back onto the plate, all or nothing, as it is by now. Of a dish that is
+/// how much was eaten: its foods come back as they were, and its recipe goes. What was deleted
 /// from the log since stays gone. The plate is for the meal it was for before, or stays for the one it
 /// is for by now.
 pub fn undo_log(
@@ -498,11 +550,16 @@ pub fn undo_log(
     let tx = store.transaction()?;
     let waits = place(&tx)?;
     for id in logged {
-        if let Some(place) = log::place(&tx, id)? {
+        if let Some(entry) = log::one(&tx, id)? {
             let before = place_where(&tx, "logged = ?1", [id])?;
-            let place = waits.or(before).unwrap_or(place);
-            copy_logged(&tx, new_id(), now, id, place)?;
-            LOG.delete(&tx, now, id)?;
+            let place = waits.or(before).unwrap_or(Place {
+                day: entry.day,
+                meal: entry.meal,
+            });
+            if !dish::unsave(&tx, now, &entry, place)? {
+                copy_logged(&tx, new_id(), now, id, place)?;
+                LOG.delete(&tx, now, id)?;
+            }
         }
     }
     tx.commit()?;

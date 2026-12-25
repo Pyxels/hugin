@@ -9,6 +9,7 @@ pub mod claude;
 pub mod code;
 pub mod days;
 pub mod describe;
+pub mod dish;
 pub mod expenditure;
 #[cfg(test)]
 mod fixture;
@@ -28,6 +29,7 @@ mod record;
 pub mod search;
 pub mod target;
 pub mod training;
+pub mod typed;
 pub mod weight;
 
 /// `product` holds the products of Open Food Facts as they were fetched, `product_correction` what
@@ -44,6 +46,8 @@ pub mod weight;
 /// `day` and `meal` are the same for every `plate_entry`: what the plate is for. None for what was put
 /// there before a plate had a meal. `logged` is the entry it became in the log, which a deleted one
 /// can come back from.
+/// `plate_dish` is what the entries with it as `dish` are cooked to, which are all that is in the pot.
+/// What is `eaten` of it is in portions, or in g if it `is_weighed`. It ends with its last entry.
 /// `expenditure` is its course: a row holds from its day on and is never calculated again. `kg` is
 /// the trend weight a weekly check proposes a target with, `is_kept` that the old target stayed.
 /// `target` holds what a target follows from; its day and the ones after it get that target.
@@ -283,7 +287,18 @@ pub const MIGRATIONS: Migrations = Migrations {
          WHERE deleted_at IS NULL AND answer IN ('more', 'less')
              AND monday = (SELECT max(monday) FROM training_week WHERE deleted_at IS NULL);
          DROP TABLE training_week",
-        "ALTER TABLE plate_entry ADD COLUMN day TEXT;
+        "CREATE TABLE plate_dish (
+            id TEXT PRIMARY KEY,
+            name TEXT,
+            portions INTEGER NOT NULL,
+            weight REAL,
+            eaten REAL NOT NULL,
+            is_weighed INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER
+        ) STRICT;
+        ALTER TABLE plate_entry ADD COLUMN dish TEXT REFERENCES plate_dish (id);
+        ALTER TABLE plate_entry ADD COLUMN day TEXT;
         ALTER TABLE plate_entry ADD COLUMN meal TEXT;
         ALTER TABLE plate_entry ADD COLUMN logged TEXT REFERENCES food_entry (id)",
     ],
