@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import de.hugin.app.R
-import de.hugin.app.ui.duration
 import de.hugin.app.ui.long
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
@@ -113,7 +112,9 @@ fun DayList(
                     val size =
                         listOfNotNull(
                                 stringResource(R.string.plan_off).takeIf { isOff },
-                                column.minutes?.let { duration(it) }.takeUnless { isOff && isLeft },
+                                sizeText(column.minutes, column.metres).takeUnless {
+                                    isOff && isLeft
+                                },
                             )
                             .joinToString(DOT)
                     if (size.isNotEmpty()) Text(size, style = MaterialTheme.typography.labelLarge)

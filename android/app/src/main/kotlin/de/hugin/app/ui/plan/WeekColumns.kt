@@ -702,7 +702,7 @@ private fun PlanColumn.inWords(): String =
 
 /** 50 min, or 8 km while no time is known. */
 @Composable
-private fun sizeText(minutes: UInt?, metres: UInt?): String? =
+fun sizeText(minutes: UInt?, metres: UInt?): String? =
     minutes?.let { duration(it) } ?: metres?.let { PlanNumber.WORKOUT_DISTANCE.valueText(it) }
 
 private val PlanColumnPart.knownMinutes: UInt?
