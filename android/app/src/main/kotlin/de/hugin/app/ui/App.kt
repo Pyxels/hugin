@@ -179,7 +179,8 @@ private sealed interface Screen : Serializable {
         val name: String = "",
     ) : Screen
 
-    data object MyFoods : Screen
+    /** Over Add food, with the same [meal]. */
+    data class MyFoods(val meal: MealOnDay?) : Screen
 
     /** [id] is null for a new recipe. Saving opens the amount sheet, unless it is of a [meal]. */
     data class RecipeForm(val id: String?, val meal: MealOnDay? = null) : Screen
@@ -568,7 +569,7 @@ private fun Screens(
                             onBarcode = { open(Screen.Barcode) },
                             onDescribe = ::describe,
                             onNewFood = { name -> open(Screen.FoodForm(null, name = name)) },
-                            onMyFoods = { open(Screen.MyFoods) },
+                            onMyFoods = { open(Screen.MyFoods(screen.meal)) },
                             onPlate = { open(Screen.Plate(screen.meal)) },
                         )
                     is Screen.Plate ->
@@ -614,14 +615,17 @@ private fun Screens(
                                 }
                             },
                         )
-                    Screen.MyFoods ->
+                    is Screen.MyFoods ->
                         MyFoodsScreen(
                             core = core,
                             logger = foodLogger,
+                            meal = mealChoice(screen.meal, mealPick, now) {}.meal,
+                            today = today,
                             onBack = back,
                             onOpen = { foodSheet = it },
                             onNewFood = { name -> open(Screen.FoodForm(null, name = name)) },
                             onNewRecipe = { open(Screen.RecipeForm(id = null)) },
+                            onPlate = { open(Screen.Plate(screen.meal)) },
                         )
                     is Screen.RecipeForm ->
                         RecipeFormScreen(

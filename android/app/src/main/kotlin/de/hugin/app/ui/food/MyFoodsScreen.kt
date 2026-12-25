@@ -18,21 +18,25 @@ import de.hugin.app.ui.components.MenuItem
 import de.hugin.app.ui.components.PillButton
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.bridge.Hugin
+import java.time.LocalDate
 
 /**
- * The own foods and recipes, to add to the plate like on the Add food screen. The amount sheet that
- * [onOpen] shows leads to their forms.
+ * The own foods and recipes, to add to the plate and log to the [meal] like on the Add food screen.
+ * The amount sheet that [onOpen] shows leads to their forms.
  */
 @Composable
 fun MyFoodsScreen(
     core: Core,
     logger: FoodLogger,
+    meal: MealOnDay,
+    today: LocalDate,
     onBack: () -> Unit,
     onOpen: (id: String) -> Unit,
     onNewFood: (name: String) -> Unit,
     onNewRecipe: () -> Unit,
+    onPlate: () -> Unit,
 ) {
-    val plate = core.query { it.plateBar() }?.value
+    val plate = core.query { it.plateBar() }
     val snackbar = remember { SnackbarHostState() }
     LogMessages(logger, snackbar)
     FoodSearch(
@@ -45,11 +49,18 @@ fun MyFoodsScreen(
         title = R.string.food_own_by_name,
         none = R.string.food_own_none,
         isInFixedOrder = true,
-        plate = plate,
+        plate = plate?.value,
         added = logger.lastAdded,
         snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = { isShort ->
+            if (plate != null) PlateBar(plate.value, logger, meal, today, isShort, onPlate)
+        },
         header = {
-            SubHeader(stringResource(R.string.food_own_all), onBack) {
+            SubHeader(
+                stringResource(R.string.food_own_all),
+                onBack,
+                about = stringResource(R.string.food_add_to, meal.text(today)),
+            ) {
                 New(onFood = { onNewFood("") }, onNewRecipe)
             }
         },

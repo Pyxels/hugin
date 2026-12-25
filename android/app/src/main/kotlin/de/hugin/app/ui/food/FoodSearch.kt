@@ -85,6 +85,7 @@ import de.hugin.bridge.FoundFood
 import de.hugin.bridge.Hugin
 import de.hugin.bridge.LastAmount
 import de.hugin.bridge.PlateBar
+import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 
 /** The foods found by [text]. */
@@ -268,7 +269,7 @@ fun LogMessages(logger: FoodLogger, snackbar: SnackbarHostState, ofLog: Boolean 
                     R.plurals.plate_logged,
                     message.entryIds.size,
                     message.entryIds.size,
-                    message.place(),
+                    MealOnDay(message.day, message.meal).text(message.today),
                 )
             is LogMessage.Refused -> message.error.text()
         }
@@ -292,7 +293,7 @@ fun LogMessages(logger: FoodLogger, snackbar: SnackbarHostState, ofLog: Boolean 
 
 /** Dinner, or on another day than today: Dinner, yesterday */
 @Composable
-private fun LogMessage.Logged.place(): String {
+fun MealOnDay.text(today: LocalDate): String {
     val meal = stringResource(meal.label)
     return when (day) {
         today -> meal

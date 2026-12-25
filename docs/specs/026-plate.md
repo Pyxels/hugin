@@ -17,7 +17,7 @@ Collecting
 - While the search has text, the ways to a food (barcode, photo or text, my foods) make room for the results. "No food found" offers "New food", which takes the text as its name.
 
 Bar
-- With something on the plate, a bar at the bottom of Add food shows "3 foods on the plate", their calories and "Log". It stays above the keyboard, and shows only the calories and "Log" where a large font leaves little room.
+- With something on the plate, a bar at the bottom of Add food and My foods shows "3 foods on the plate", their calories and "Log". It stays above the keyboard, and shows only the calories and "Log" where a large font leaves little room.
 - Tapping it opens the plate. At the top, visible while the list scrolls, is its total: calories, macros and what is left of the day's target after it. Below is each food with amount and calories. An amount can be changed and a food removed, with Undo. "Clear" asks first.
 
 Logging

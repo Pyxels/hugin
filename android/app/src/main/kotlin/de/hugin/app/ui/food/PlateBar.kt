@@ -24,6 +24,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import de.hugin.app.FoodLogger
 import de.hugin.app.R
 import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.Caption
@@ -32,18 +33,20 @@ import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.PlateBar
+import java.time.LocalDate
 
 /**
- * What is on the plate, at the bottom of Add food; null while it is empty. Opens it and logs it.
- * Only the calories where the screen [isShort].
+ * What is on the plate, at the bottom of Add food and My foods; null while it is empty. Opens it
+ * and logs it to the [meal]. Only the calories where the screen [isShort].
  */
 @Composable
 fun PlateBar(
     plate: PlateBar?,
-    isLogging: Boolean,
+    logger: FoodLogger,
+    meal: MealOnDay,
+    today: LocalDate,
     isShort: Boolean,
     onOpen: () -> Unit,
-    onLog: () -> Unit,
 ) {
     Surface(
         color = if (plate == null) Color.Transparent else Palette.surface,
@@ -74,9 +77,9 @@ fun PlateBar(
                     }
                     Chevron()
                     Button(
-                        onLog,
+                        { logger.logPlate(meal.day, meal.meal, today) },
                         Modifier.heightIn(min = Space.touchTarget),
-                        enabled = !isLogging,
+                        enabled = !logger.isLogging,
                     ) {
                         Text(stringResource(R.string.food_log))
                     }

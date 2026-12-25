@@ -53,13 +53,7 @@ fun AddFoodScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = { isShort ->
             if (plate != null) {
-                PlateBar(
-                    plate.value,
-                    logger.isLogging,
-                    isShort,
-                    onOpen = onPlate,
-                    onLog = { logger.logPlate(choice.meal.day, choice.meal.meal, today) },
-                )
+                PlateBar(plate.value, logger, choice.meal, today, isShort, onPlate)
             }
         },
         ways =
