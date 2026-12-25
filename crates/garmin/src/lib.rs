@@ -19,13 +19,12 @@ pub use failure::{Failure, GarminError};
 pub use interval::{DEFAULT_INTERVAL, INTERVALS, interval, set_interval};
 pub use key::{KeyHint, Validity, key_hint};
 pub use plan::Trigger;
-pub use state::{Import, KeyState, Status, old_watch_data, status, watch_data_until};
+pub use state::{Import, KeyState, Status, status, watch_data_until};
 pub use sync::{PAUSE, Synced, check_key, import_step, key_stored, sync};
 pub use tables::holding;
 pub use view::{
-    Activity, Beats, Latest, Length, MoreNumbers, Night, Numbers, Sport, Trend, WeekNight,
-    activities, beats, body_battery, has_data, has_fetched_activities, has_fetched_sleep, in_words,
-    last_night, more_numbers, nights, numbers, week,
+    Beats, Latest, Night, Numbers, Sport, Trend, beats, body_battery, has_data, has_fetched_sleep,
+    in_words, last_night, nights, numbers,
 };
 
 /// Each record is stored whole in `raw`, next to the values Hugin uses. Local times are the wall

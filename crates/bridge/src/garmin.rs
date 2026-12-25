@@ -4,8 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread;
 
 use hugin_garmin::{self as garmin, Client, Failure, GarminError, Import, KeyHint};
-use jiff::civil::{Date, Time};
-use jiff::tz::Offset;
+use jiff::civil::Date;
 
 use crate::{BridgeError, Hugin, now};
 
@@ -44,20 +43,11 @@ pub enum SyncTrigger {
 pub struct GarminStatus {
     /// UTC milliseconds.
     pub synced_at: Option<i64>,
-    /// The last sync that got the daily summaries.
-    pub daily_synced_at: Option<i64>,
     /// Why the last sync or import failed.
     pub problem: Option<GarminProblem>,
     pub import: GarminImport,
     /// The hours between two syncs in the background, 0 for never.
     pub sync_interval: u32,
-}
-
-/// The wall clock when the watch last sent data.
-#[derive(uniffi::Record)]
-pub struct WatchData {
-    pub day: Date,
-    pub time: Time,
 }
 
 #[derive(uniffi::Enum)]
@@ -130,7 +120,6 @@ impl Hugin {
         let status = self.read_garmin_status(today)?;
         Ok(GarminStatus {
             synced_at: status.synced_at,
-            daily_synced_at: status.daily_synced_at,
             problem: status.failure.map(|failure| match failure {
                 Failure::Offline => GarminProblem::Offline,
                 Failure::KeyRejected => GarminProblem::KeyRejected,
@@ -145,18 +134,6 @@ impl Hugin {
             },
             sync_interval: self.sync_interval()?,
         })
-    }
-
-    /// Until when there is data of the watch, if that is long before the last sync that got the
-    /// daily summaries. `utc_offset` is that of the phone at `daily_synced_at`, in seconds.
-    pub fn old_watch_data(&self, utc_offset: i32) -> Result<Option<WatchData>, BridgeError> {
-        let offset = Offset::from_seconds(utc_offset).unwrap_or(Offset::UTC);
-        let until =
-            garmin::old_watch_data(self.store().conn(), offset).map_err(GarminError::from)?;
-        Ok(until.map(|until| WatchData {
-            day: until.date(),
-            time: until.time(),
-        }))
     }
 
     /// Why the stored key needs attention, if it does.

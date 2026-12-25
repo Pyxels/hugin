@@ -1,9 +1,8 @@
 //! How far the sync and the import are.
 
 use hugin_store::{Store, activity, metric};
+use jiff::ToSpan;
 use jiff::civil::{Date, DateTime};
-use jiff::tz::Offset;
-use jiff::{Timestamp, ToSpan};
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::plan::{Kind, Range, next_import};
@@ -16,8 +15,6 @@ pub struct Status {
     /// When the last sync that got data began, in UTC milliseconds. Moves too when only some kinds
     /// of data were fetched.
     pub synced_at: Option<i64>,
-    /// When the last sync that got the daily summaries began.
-    pub daily_synced_at: Option<i64>,
     /// When Garmin did not answer at all, unless it has answered since.
     pub(crate) unanswered_at: Option<i64>,
     /// Why the last sync or import failed, also when only for one kind of data.
@@ -39,33 +36,25 @@ pub enum Import {
 }
 
 pub fn status(conn: &Connection, today: Date) -> rusqlite::Result<Status> {
-    let (synced_at, daily_synced_at, unanswered_at, failure, partly, key_rejected) = conn
-        .query_row(
-            "SELECT synced_at, unanswered_at, failure, wait_until, key_rejected, daily_synced_at
+    let (synced_at, unanswered_at, failure, partly, key_rejected) = conn.query_row(
+        "SELECT synced_at, unanswered_at, failure, wait_until, key_rejected
              FROM garmin_sync",
-            (),
-            |row| {
-                let failure: Option<String> = row.get(2)?;
-                let until: Option<i64> = row.get(3)?;
-                let partly = failure.as_deref() == Some("partly");
-                let failure = failure.map(|name| match name.as_str() {
-                    "offline" => Failure::Offline,
-                    "key_rejected" => Failure::KeyRejected,
-                    "too_many_requests" => Failure::TooManyRequests {
-                        until: until.unwrap_or(0),
-                    },
-                    _ => Failure::NotAnswering,
-                });
-                Ok((
-                    row.get(0)?,
-                    row.get(5)?,
-                    row.get(1)?,
-                    failure,
-                    partly,
-                    row.get(4)?,
-                ))
-            },
-        )?;
+        (),
+        |row| {
+            let failure: Option<String> = row.get(2)?;
+            let until: Option<i64> = row.get(3)?;
+            let partly = failure.as_deref() == Some("partly");
+            let failure = failure.map(|name| match name.as_str() {
+                "offline" => Failure::Offline,
+                "key_rejected" => Failure::KeyRejected,
+                "too_many_requests" => Failure::TooManyRequests {
+                    until: until.unwrap_or(0),
+                },
+                _ => Failure::NotAnswering,
+            });
+            Ok((row.get(0)?, row.get(1)?, failure, partly, row.get(4)?))
+        },
+    )?;
     let reached = reached(&progress(conn)?);
     let import = match reached.iter().map(|(_, day)| *day).max() {
         None => Import::NotBegun,
@@ -79,7 +68,6 @@ pub fn status(conn: &Connection, today: Date) -> rusqlite::Result<Status> {
     };
     Ok(Status {
         synced_at,
-        daily_synced_at,
         unanswered_at,
         failure,
         partly,
@@ -156,12 +144,6 @@ pub(crate) fn unanswered(conn: &Connection, now: i64) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Notes that a sync got the daily summaries.
-pub(crate) fn daily_synced(conn: &Connection, now: i64) -> rusqlite::Result<()> {
-    conn.execute("UPDATE garmin_sync SET daily_synced_at = ?1", [now])?;
-    Ok(())
-}
-
 /// Notes the end of a sync, `whole` when it got every kind of data.
 pub(crate) fn finished(conn: &Connection, whole: bool, now: i64) -> rusqlite::Result<()> {
     conn.execute(
@@ -234,24 +216,6 @@ fn watch_reached(conn: &Connection, day: Date) -> rusqlite::Result<bool> {
         [day],
         |row| row.get(0),
     )
-}
-
-/// Until when the watch had sent its data, if that was more than 3 hours before the last sync that
-/// got the daily summaries, which tell it. The watch tells the wall clock, so `offset` is that of
-/// the phone at that sync.
-pub fn old_watch_data(conn: &Connection, offset: Offset) -> rusqlite::Result<Option<DateTime>> {
-    let synced_at: Option<i64> =
-        conn.query_row("SELECT daily_synced_at FROM garmin_sync", (), |row| {
-            row.get(0)
-        })?;
-    let Some(synced_at) = synced_at else {
-        return Ok(None);
-    };
-    let until = watch_data_until(conn)?;
-    let old = Timestamp::from_millisecond(synced_at)
-        .ok()
-        .map(|at| offset.to_datetime(at).saturating_sub(3.hours()));
-    Ok(until.filter(|until| old.is_some_and(|old| *until < old)))
 }
 
 /// Until when the watch has sent its data, on the wall clock. None if the last daily summary does

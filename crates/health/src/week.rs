@@ -24,8 +24,6 @@ pub struct Week {
     pub growth: Option<Growth>,
     /// The values of the mornings that were outside, in the order of [`Measure::ALL`].
     pub outside: Vec<OutsideInWeek>,
-    pub has_before: bool,
-    pub has_after: bool,
     /// The last four weeks up to today, whichever week this is.
     pub weeks: Vec<WeekRow>,
 }
@@ -103,11 +101,6 @@ pub fn week(history: &History, day: Date) -> Week {
         short: (!short.is_empty()).then(|| short.iter().map(|short| short.minutes).sum()),
         growth: history.day(sunday.min(today)).and_then(|day| day.growth),
         outside: history.outside_in(monday, sunday),
-        has_before: history
-            .known
-            .first_night
-            .is_some_and(|first| first < monday),
-        has_after: monday < this_monday,
         weeks: (0..ROWS)
             .rev()
             .map(|weeks| history.week_row(before(this_monday, 7 * weeks)))
@@ -204,7 +197,6 @@ mod tests {
             days: vec![ago(1)],
         };
         assert_eq!(week.outside, [outside]);
-        assert_eq!((week.has_before, week.has_after), (true, false));
     }
 
     #[test]
@@ -230,7 +222,7 @@ mod tests {
             assert_eq!(rows[2].hrv, Some(59.0));
         }
         let past = week(&history, ago(4));
-        assert_eq!((past.has_after, past.growth), (true, Some(Growth::TooFast)));
+        assert_eq!(past.growth, Some(Growth::TooFast));
         assert_eq!(Week::needs_from(TODAY, TODAY), date(2027, 2, 8));
         assert_eq!(Week::needs_from(ago(100), TODAY), date(2026, 11, 23));
     }

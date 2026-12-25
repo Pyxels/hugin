@@ -1,21 +1,18 @@
-//! What the screens show: the last nights, the daily numbers and the activities. A value Garmin
-//! left out stays None, and one from before today comes with its day.
+//! What the screens show: the last nights and the daily numbers. A value Garmin left out stays
+//! None, and one from before today comes with its day.
 
 use hugin_store::Store;
 use jiff::civil::{Date, DateTime};
 use jiff::{Span, ToSpan};
-use rusqlite::{OptionalExtension, Row};
+use rusqlite::OptionalExtension;
 
 use crate::GarminError;
-use crate::plan::{Kind, next_import};
+use crate::plan::Kind;
 use crate::record::whole;
-use crate::state::{progress, reached};
-use crate::tables::oldest_data;
+use crate::state::progress;
 
 /// How far back a value is still shown, with today.
 const DAYS: i32 = 7;
-/// Up to how many days before a day its active calories are compared with.
-const AVERAGE_DAYS: i32 = 30;
 /// The least a trend's scale spans, so that a beat more or less looks like one.
 const TREND_SPAN: f64 = 6.0;
 
@@ -36,22 +33,6 @@ pub struct Night {
     pub score: Option<i64>,
     /// The sleep Garmin says was needed.
     pub needed_minutes: Option<i64>,
-}
-
-/// A bar of the week.
-#[derive(Debug, PartialEq)]
-pub struct WeekNight {
-    pub day: Date,
-    pub asleep: Option<Length>,
-    /// The sleep Garmin says was needed.
-    pub needed: Option<Length>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Length {
-    pub minutes: i64,
-    /// Of the longest in the week.
-    pub share: f64,
 }
 
 /// The latest value of the last seven days.
@@ -84,29 +65,6 @@ pub struct Numbers {
     pub body_battery: Option<Latest>,
 }
 
-/// The other daily numbers of Health.
-#[derive(Debug, PartialEq)]
-pub struct MoreNumbers {
-    pub hrv: Trend,
-    /// Out of 100.
-    pub stress: Option<Latest>,
-    /// Against their average of the 30 days before, without those the watch was not worn on.
-    pub active_kcal: Option<Latest>,
-}
-
-#[derive(Debug, PartialEq)]
-pub struct Activity {
-    pub id: i64,
-    pub day: Option<Date>,
-    pub sport: Sport,
-    /// Garmin's type in words, such as "Trail running".
-    pub name: Option<String>,
-    pub minutes: Option<i64>,
-    /// None for one without a distance.
-    pub metres: Option<f64>,
-    pub kcal: Option<i64>,
-}
-
 /// The kinds of activity that have an icon of their own.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Sport {
@@ -134,14 +92,6 @@ pub fn has_fetched_sleep(store: &Store, today: Date) -> Result<bool, GarminError
     Ok(progress
         .iter()
         .any(|p| p.kind == Kind::Sleep && p.synced_day >= today))
-}
-
-/// Whether every activity was fetched, so that an empty list means that there is none.
-pub fn has_fetched_activities(store: &Store, today: Date) -> Result<bool, GarminError> {
-    let mut reached = reached(&progress(store.conn())?);
-    reached.retain(|(kind, _)| *kind == Kind::Activities);
-    let oldest = oldest_data(store.conn())?;
-    Ok(!reached.is_empty() && next_import(&reached, oldest, today).is_none())
 }
 
 /// The latest night of the last seven days.
@@ -207,27 +157,6 @@ pub fn beats(store: &Store, activity: i64) -> Result<Beats, GarminError> {
     Ok(beats.unwrap_or_default())
 }
 
-/// The last seven days, each with its night if there was one.
-pub fn week(store: &Store, today: Date) -> Result<Vec<WeekNight>, GarminError> {
-    let asleep = daily(store, "garmin_sleep", "asleep_seconds / 60", today, DAYS)?;
-    let needed = daily(store, "garmin_sleep", "need_minutes", today, DAYS)?;
-    let longest = asleep.iter().chain(&needed).filter_map(|(_, m)| *m).max();
-    let length = |minutes: Option<i64>| {
-        Some(Length {
-            minutes: minutes.filter(|m| *m > 0)?,
-            share: minutes? as f64 / longest? as f64,
-        })
-    };
-    let nights = asleep.into_iter().zip(needed);
-    Ok(nights
-        .map(|((day, asleep), (_, needed))| WeekNight {
-            day,
-            asleep: length(asleep),
-            needed: length(needed),
-        })
-        .collect())
-}
-
 pub fn numbers(store: &Store, today: Date) -> Result<Numbers, GarminError> {
     let week = |value| daily(store, "garmin_day", value, today, DAYS);
     let goals = week("steps_goal")?;
@@ -236,62 +165,6 @@ pub fn numbers(store: &Store, today: Date) -> Result<Numbers, GarminError> {
         steps: latest(&week("steps")?, goal),
         resting_heart_rate: trend(&week("nullif(resting_heart_rate, 0)")?),
         body_battery: latest(&week("body_battery")?, |_| Some(100)),
-    })
-}
-
-pub fn more_numbers(store: &Store, today: Date) -> Result<MoreNumbers, GarminError> {
-    let active = daily(
-        store,
-        "garmin_day",
-        "active_kcal",
-        today,
-        DAYS + AVERAGE_DAYS,
-    )?;
-    let average = |day| {
-        let from = first_day(day, AVERAGE_DAYS + 1);
-        let before = active.iter().filter(|(d, _)| (from..day).contains(d));
-        let known: Vec<i64> = before
-            .filter_map(|(_, kcal)| kcal.filter(|k| *k > 0))
-            .collect();
-        let sum: i64 = known.iter().sum();
-        (!known.is_empty()).then(|| (sum as f64 / known.len() as f64).round() as i64)
-    };
-    Ok(MoreNumbers {
-        hrv: trend(&daily(
-            store,
-            "garmin_hrv",
-            "nullif(last_night, 0)",
-            today,
-            DAYS,
-        )?),
-        stress: latest(&daily(store, "garmin_day", "stress", today, DAYS)?, |_| {
-            Some(100)
-        }),
-        active_kcal: latest(&active[AVERAGE_DAYS as usize..], average),
-    })
-}
-
-/// Newest first, at most `limit` of them.
-pub fn activities(store: &Store, limit: Option<u32>) -> Result<Vec<Activity>, GarminError> {
-    let mut stmt = store.conn().prepare(
-        "SELECT id, day, type, seconds, metres, kcal FROM garmin_activity
-         ORDER BY day DESC, started_local DESC, id DESC LIMIT ?1",
-    )?;
-    let limit = limit.map_or(-1, i64::from);
-    let activities = stmt.query_map([limit], activity)?;
-    Ok(activities.collect::<rusqlite::Result<_>>()?)
-}
-
-fn activity(row: &Row<'_>) -> rusqlite::Result<Activity> {
-    let kind: String = row.get::<_, Option<String>>(2)?.unwrap_or_default();
-    Ok(Activity {
-        id: row.get(0)?,
-        day: row.get(1)?,
-        sport: Sport::of(&kind),
-        name: in_words(&kind),
-        minutes: row.get::<_, Option<f64>>(3)?.map(|s| s.round() as i64 / 60),
-        metres: row.get::<_, Option<f64>>(4)?.filter(|m| *m > 0.0),
-        kcal: row.get::<_, Option<f64>>(5)?.map(|k| k.round() as i64),
     })
 }
 

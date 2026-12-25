@@ -16,7 +16,6 @@ pub struct Story {
     pub values: Vec<Judged>,
     /// None for today and while the next night is not here.
     pub after: Option<MorningAfter>,
-    pub has_after: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -63,7 +62,6 @@ pub fn story(history: &History, day: Date) -> Story {
             is_open: history.is_hidden(next),
             level: history.day(next).and_then(|day| day.level),
         }),
-        has_after: day < history.known.today,
     }
 }
 
@@ -104,7 +102,6 @@ mod tests {
             assert_eq!(story.gap, gap, "{days_ago}");
             let found = story.after.map(|after| (after.gap, after.outside));
             assert_eq!(found, after, "{days_ago}");
-            assert_eq!(story.has_after, days_ago > 0);
             assert_eq!(story.night.is_some(), days_ago == 1);
         }
         history.known.is_check_in_open = true;

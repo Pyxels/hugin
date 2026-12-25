@@ -194,14 +194,6 @@ pub struct CheckInMonthDay {
     pub is_future: bool,
 }
 
-#[derive(uniffi::Record)]
-pub struct CheckInDay {
-    pub morning: Option<CheckIn>,
-    pub evening: Option<CheckIn>,
-    /// None before the morning is finished and without its night.
-    pub signal: Option<MorningSignal>,
-}
-
 #[derive(uniffi::Enum)]
 pub enum MoodSpan {
     FourWeeks,
@@ -481,15 +473,6 @@ impl Hugin {
                 is_future: d.day > today,
             })
             .collect())
-    }
-
-    pub fn check_in_day(&self, day: Date) -> Result<CheckInDay, BridgeError> {
-        let found = checkins::day(&self.store(), day)?;
-        Ok(CheckInDay {
-            morning: found.morning.map(Into::into),
-            evening: found.evening.map(Into::into),
-            signal: found.signal.map(Into::into),
-        })
     }
 
     pub fn mood(&self, span: MoodSpan, today: Date) -> Result<Mood, BridgeError> {

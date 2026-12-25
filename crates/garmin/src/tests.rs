@@ -3,7 +3,6 @@
 use hugin_store::{Migrations, Store, activity as published_activity, metric};
 use jiff::ToSpan;
 use jiff::civil::{Date, date};
-use jiff::tz::offset;
 use serde_json::{Value, json};
 
 use crate::client::{Token, jwt};
@@ -11,14 +10,12 @@ use crate::paging::{Next, Paging};
 use crate::plan::{Kind, Range, is_due, next_import, requests, sync_range};
 use crate::record::{Activity, Day, Hrv, Sleep, list, records};
 use crate::state::{
-    daily_synced, failed, finished, imported, progress, reached, stuck, succeeded, synced,
-    unanswered,
+    failed, finished, imported, progress, reached, stuck, succeeded, synced, unanswered,
 };
 use crate::tables::{delete, missing, oldest_data, save};
 use crate::{
-    Failure, Import, KeyHint, KeyState, MIGRATIONS, Status, Trigger, beats, has_fetched_activities,
-    has_fetched_sleep, key_hint, last_night, more_numbers, nights, numbers, old_watch_data, status,
-    week,
+    Failure, Import, KeyHint, KeyState, MIGRATIONS, Status, Trigger, beats, has_fetched_sleep,
+    key_hint, last_night, nights, numbers, status,
 };
 
 const HOUR: i64 = 3_600_000;
@@ -189,7 +186,6 @@ fn a_sync_is_due_by_trigger_age_and_failure() {
     let due = |synced_at, key_rejected, trigger| {
         let status = Status {
             synced_at,
-            daily_synced_at: synced_at,
             unanswered_at: None,
             failure: None,
             partly: false,
@@ -499,65 +495,6 @@ fn a_day_is_complete_once_the_watch_uploaded_all_of_it_or_a_day_later() {
     imported(conn, Kind::Daily, older).unwrap();
     let all = Some(older.from..TODAY);
     assert_eq!(complete(metric::INTENSITY_MINUTES), all);
-}
-
-#[test]
-fn watch_data_is_old_3_hours_before_the_last_sync() {
-    let store = store();
-    let conn = store.conn();
-    let old = |hours| old_watch_data(conn, offset(hours)).unwrap();
-    assert_eq!(old(1), None);
-    save(
-        conn,
-        Kind::Daily,
-        &[uploaded(TODAY, "2026-12-20T08:39:00.0")],
-    )
-    .unwrap();
-    assert_eq!(old(1), None);
-
-    // 11:39 in UTC+1.
-    let at = date(2026, 12, 20).at(10, 39, 0, 0);
-    let synced_at = offset(0).to_timestamp(at).unwrap().as_millisecond();
-    daily_synced(conn, synced_at).unwrap();
-    assert_eq!(old(1), None);
-    assert_eq!(old(2), Some(date(2026, 12, 20).at(8, 39, 0, 0)));
-    daily_synced(conn, synced_at + 60_000).unwrap();
-    assert_eq!(old(1), Some(date(2026, 12, 20).at(8, 39, 0, 0)));
-
-    // Only the latest day counts.
-    let day = TODAY.tomorrow().unwrap();
-    save(
-        conn,
-        Kind::Daily,
-        &[json!({ "calendarDate": day.to_string() })],
-    )
-    .unwrap();
-    assert_eq!(old(1), None);
-}
-
-#[test]
-fn watch_data_is_not_old_when_garmin_kept_back_the_daily_summaries() {
-    let store = store();
-    let conn = store.conn();
-    save(
-        conn,
-        Kind::Daily,
-        &[uploaded(TODAY, "2026-12-20T08:39:00.0")],
-    )
-    .unwrap();
-    let at = |hour| {
-        let time = date(2026, 12, 20).at(hour, 0, 0, 0);
-        offset(0).to_timestamp(time).unwrap().as_millisecond()
-    };
-    daily_synced(conn, at(9)).unwrap();
-    finished(conn, true, at(9)).unwrap();
-    stuck(conn, Kind::Daily).unwrap();
-    finished(conn, false, at(13)).unwrap();
-    assert_eq!(status(conn, TODAY).unwrap().synced_at, Some(at(13)));
-    assert_eq!(old_watch_data(conn, offset(0)).unwrap(), None);
-
-    daily_synced(conn, at(13)).unwrap();
-    assert!(old_watch_data(conn, offset(0)).unwrap().is_some());
 }
 
 #[test]
@@ -1017,25 +954,6 @@ fn an_activity_has_its_heart_rate_only_where_garmin_says_so() {
 }
 
 #[test]
-fn the_week_has_every_day_and_one_scale() {
-    let store = store();
-    save_sleep(&store, "2026-12-13", json!({ "sleepTimeSeconds": 60_000 }));
-    let night = json!({ "sleepTimeSeconds": 21_600, "sleepNeed": { "actual": 480 } });
-    save_sleep(&store, "2026-12-14", night);
-    save_sleep(&store, "2026-12-20", json!({ "sleepTimeSeconds": 14_400 }));
-
-    let week = week(&store, TODAY).unwrap();
-    let days: Vec<_> = week.iter().map(|night| night.day.day()).collect();
-    assert_eq!(days, [14, 15, 16, 17, 18, 19, 20]);
-    let share = |length: Option<crate::Length>| length.map(|l| l.share);
-    assert_eq!(share(week[0].asleep), Some(0.75));
-    assert_eq!(share(week[0].needed), Some(1.0));
-    assert_eq!((week[1].asleep, week[1].needed), (None, None));
-    assert_eq!(share(week[6].asleep), Some(0.5));
-    assert_eq!(week[6].needed, None);
-}
-
-#[test]
 fn a_number_missing_today_is_the_latest_with_its_day() {
     let store = store();
     let conn = store.conn();
@@ -1084,45 +1002,17 @@ fn a_number_missing_today_is_the_latest_with_its_day() {
 }
 
 #[test]
-fn active_calories_compare_with_the_thirty_days_before() {
-    let store = store();
-    let save_kcal = |day: Date, kcal: i64| {
-        let record =
-            json!({ "calendarDate": day.to_string(), "calories": { "burnedActive": kcal } });
-        save(store.conn(), Kind::Daily, &[record]).unwrap();
-    };
-    let shown = || more_numbers(&store, TODAY).unwrap().active_kcal.unwrap();
-    save_kcal(TODAY, 150);
-    assert_eq!(shown().share, None, "nothing to compare with");
-    save_kcal(date(2026, 11, 19), 9000);
-    assert_eq!(shown().share, None, "too long ago");
-    save_kcal(date(2026, 11, 20), 400);
-    save_kcal(date(2026, 12, 19), 200);
-    // Neither do days without a value or without the watch count, nor does the day itself.
-    save_kcal(date(2026, 12, 18), 0);
-    assert_eq!((shown().whole, shown().share), (Some(300), Some(0.5)));
-}
-
-#[test]
 fn nothing_is_only_said_to_be_missing_once_its_kind_was_fetched() {
     let store = store();
     let conn = store.conn();
-    let fetched = |today| {
-        (
-            has_fetched_sleep(&store, today).unwrap(),
-            has_fetched_activities(&store, today).unwrap(),
-        )
-    };
+    let fetched = |today| has_fetched_sleep(&store, today).unwrap();
     let two_weeks = sync_range(TODAY, None);
     synced(conn, Kind::Daily, two_weeks, None).unwrap();
-    synced(conn, Kind::Activities, two_weeks, None).unwrap();
-    // Sleep failed, and older activities are still to come.
-    assert_eq!(fetched(TODAY), (false, false));
+    // Sleep failed.
+    assert!(!fetched(TODAY));
 
     synced(conn, Kind::Sleep, two_weeks, None).unwrap();
-    assert_eq!(fetched(TODAY), (true, false));
-    import(&store, TODAY, usize::MAX);
-    assert_eq!(fetched(TODAY), (true, true));
+    assert!(fetched(TODAY));
     // The next night is not there yet.
-    assert!(!fetched(date(2026, 12, 21)).0);
+    assert!(!fetched(date(2026, 12, 21)));
 }

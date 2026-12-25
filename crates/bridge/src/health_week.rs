@@ -32,8 +32,6 @@ pub struct HealthWeek {
     pub growth: Option<PlanGrowth>,
     /// "HRV low on Friday".
     pub outside: Vec<HealthOutsideDays>,
-    pub has_before: bool,
-    pub has_after: bool,
     /// The last four weeks up to today, whichever week this is.
     pub weeks: Vec<HealthWeekRow>,
 }
@@ -138,8 +136,6 @@ impl Hugin {
                     days: outside.days,
                 })
                 .collect(),
-            has_before: week.has_before,
-            has_after: week.has_after,
             weeks: rows
                 .map(|(row, load)| HealthWeekRow {
                     monday: row.monday,

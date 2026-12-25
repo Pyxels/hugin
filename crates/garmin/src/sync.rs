@@ -84,12 +84,7 @@ pub fn sync(
                 state::stuck(lock(store).conn(), kind)?;
                 failed += 1;
             }
-            result => {
-                noting_no_answer(store, now, result)?;
-                if kind == Kind::Daily {
-                    state::daily_synced(lock(store).conn(), now)?;
-                }
-            }
+            result => noting_no_answer(store, now, result)?,
         }
     }
     if failed == Kind::ALL.len() {

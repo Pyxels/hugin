@@ -32,7 +32,6 @@ pub struct HealthDay {
     pub evening: Option<CheckIn>,
     /// None for today and while the next night is not here.
     pub after: Option<HealthMorningAfter>,
-    pub has_after: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -75,7 +74,6 @@ impl Hugin {
             marked: past.marked_on(day).into_iter().map(Into::into).collect(),
             evening: check_ins.evening.map(Into::into),
             after: story.after.map(Into::into),
-            has_after: story.has_after,
         })
     }
 }
