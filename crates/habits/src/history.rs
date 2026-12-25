@@ -89,6 +89,16 @@ impl Habit {
         day >= self.created && self.asks(day, today)
     }
 
+    /// Whether the habit was due as `day` began: one due n times a week until the week had n.
+    pub fn was_due(&self, day: Date) -> bool {
+        let rule = self.rule(day);
+        let Schedule::TimesAWeek(n) = rule.schedule else {
+            return self.is_due(day, day);
+        };
+        let counts = day >= self.created && !rule.archived && !self.is_skipped(day);
+        counts && (self.done.range(monday(day)..day).count() as u32) < n
+    }
+
     /// Whether the rule of `day` asks for the habit, also before the day it was created.
     pub fn asks(&self, day: Date, today: Date) -> bool {
         let rule = self.rule(day);

@@ -23,8 +23,9 @@ pub use source::{Origin, Source};
 pub use streak::{DayState, Dot, Streak, Streaks};
 pub use timer::{Running, catch_up, discard, forget, pause, resume, running, start, stop};
 pub use view::{
-    Amount, AvoidRow, CalendarDay, Card, Day, Detail, Form, Listed, Mark, Progress, Record, Row,
-    WeekDay, card, day, detail, form, marks, month, order, records, streaks, week, workout_types,
+    Amount, AvoidRow, CalendarDay, Card, Day, Detail, Followed, Form, Listed, Mark, Progress,
+    Record, Row, WeekDay, card, day, detail, followed, form, marks, month, order, records, streaks,
+    week, workout_types,
 };
 
 /// `position` orders the habits, archived ones too. `habit_rule` keeps what a habit asked for: a

@@ -9,6 +9,7 @@ mod condition;
 #[cfg(test)]
 mod fixture;
 mod history;
+mod mood;
 mod reminder;
 mod settings;
 mod signal;
@@ -22,6 +23,9 @@ pub use answer::{
 pub use card::{Card, CardState, Due, Part, card, day_of, due_as_of};
 pub use condition::{Condition, condition, last_condition};
 pub use history::{Day, MonthDay, day, month};
+pub use mood::{
+    Comparison, Group, Mood, Point, Side, Span, Topic, compared_days, comparisons, mood,
+};
 pub use reminder::{Alarms, Moment, needs_reminder, next_evening, next_morning, settled};
 pub use settings::{
     ReminderSetting, ReminderSettings, reminder_settings, set_reminder, set_reminder_settings,

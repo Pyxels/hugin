@@ -362,6 +362,37 @@ mod tests {
     }
 
     #[test]
+    fn only_the_days_a_habit_was_due_on_follow_it() {
+        // The 9th is a Monday. `x` done, `o` not done.
+        let looks = |schedule| {
+            let habit = Fixture::with(march, 9, from(Source::Steps, 8000, schedule), false);
+            habit.publish(
+                metric::STEPS,
+                &[(9, 8000), (11, 8000), (12, 8000), (14, 8000)],
+            );
+            habit.synced(metric::STEPS, 1, 15);
+            let days = march(8)..=march(18);
+            let mut followed = crate::followed(&habit.store, days, march(17)).unwrap();
+            let days = followed.remove(0).days;
+            let mark = |n| match days.iter().find(|(day, _)| *day == march(n)) {
+                Some((_, done)) => {
+                    if *done {
+                        'x'
+                    } else {
+                        'o'
+                    }
+                }
+                None => '.',
+            };
+            (8..=18).map(mark).collect::<String>()
+        };
+        assert_eq!(looks(Schedule::Daily), ".xoxxox....");
+        // Done twice by the 11th, the week asks for no more.
+        assert_eq!(looks(Schedule::TimesAWeek(2)), ".xox.......");
+        assert_eq!(looks(Schedule::EveryDays(2)), ".x.x..x....");
+    }
+
+    #[test]
     fn looking_back_leaves_out_the_days_that_say_nothing() {
         // `x` done, `o` not done.
         let looks = |habit: &Fixture, today| {

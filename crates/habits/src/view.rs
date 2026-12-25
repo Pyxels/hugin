@@ -320,6 +320,48 @@ pub fn marks(
         .collect())
 }
 
+/// A habit on the days that say whether it was done, or whether one to avoid happened.
+#[derive(Debug, PartialEq)]
+pub struct Followed {
+    pub name: String,
+    pub is_avoided: bool,
+    pub days: Vec<(Date, bool)>,
+}
+
+/// The habits that are not archived. One to do has only the days on which it was due, without those
+/// that are not over or that the watch may still fill, unless it is done; one to avoid those that
+/// count for its goal.
+pub fn followed(
+    store: &Store,
+    days: RangeInclusive<Date>,
+    today: Date,
+) -> Result<Vec<Followed>, HabitError> {
+    let (first, last) = days.into_inner();
+    let last = last.min(today);
+    let habits = history::all(store.conn())?.into_iter();
+    let habits = habits.filter(|habit| !habit.rule(today).archived);
+    Ok(habits
+        .map(|habit| {
+            let is_avoided = habit.is_avoided();
+            let says = |day: &Date| {
+                if is_avoided {
+                    habit.counts_for_goal(*day)
+                } else {
+                    let is_over = *day < today && !habit.is_pending(*day);
+                    habit.was_due(*day) && (is_over || habit.is_done(*day))
+                }
+            };
+            let days = first.series(1.day()).take_while(|day| *day <= last);
+            let days = days.filter(says).map(|day| (day, habit.is_ticked(day)));
+            Followed {
+                days: days.collect(),
+                is_avoided,
+                name: habit.name.clone(),
+            }
+        })
+        .collect())
+}
+
 /// None once the habit is deleted.
 pub fn detail(
     store: &Store,

@@ -1,5 +1,6 @@
 package de.hugin.app.ui.settings
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -141,16 +142,14 @@ fun GroupScreen(
     title: String,
     onBack: () -> Unit,
     isLoaded: Boolean = true,
+    scroll: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Scaffold { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
         if (!isLoaded) return@Scaffold
         Column(
-            Modifier.fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(Space.screen),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(scroll).padding(Space.screen),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
             SubHeader(title, onBack)

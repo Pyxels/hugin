@@ -8,12 +8,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,6 +43,7 @@ import de.hugin.app.ui.long
 import de.hugin.app.ui.settings.GroupScreen
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
+import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
@@ -49,8 +54,12 @@ import de.hugin.bridge.CheckInStep
 import de.hugin.bridge.MorningSignal
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlinx.coroutines.launch
 
-/** A month with a face for how each day was, and below it both check-ins of the chosen day. */
+/**
+ * A month with a face for how each day was, both check-ins of the chosen day, and the mood over
+ * time.
+ */
 @Composable
 fun CheckInsScreen(
     core: Core,
@@ -61,19 +70,25 @@ fun CheckInsScreen(
     var selected by rememberSaveable { mutableStateOf(today) }
     var month by rememberSaveable { mutableStateOf(YearMonth.from(selected)) }
     var deleting by rememberSaveable { mutableStateOf<CheckInPart?>(null) }
+    // Another one makes the calendar anew, at the month of the day.
+    var openings by rememberSaveable { mutableIntStateOf(0) }
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
     val day = core.query(selected) { it.checkInDay(selected) }?.value
-    GroupScreen(stringResource(R.string.check_in_past), onBack, isLoaded = day != null) {
+    GroupScreen(stringResource(R.string.check_in_past), onBack, isLoaded = day != null, scroll) {
         HuginCard {
-            MonthCalendar(
-                selected,
-                today,
-                { selected = it },
-                legend = { Legend(core.checkInDays(month, today).orEmpty()) },
-                markBelow = IconSize.large + ChartMark.line * 2,
-                onTurned = { month = it },
-            ) { shown ->
-                val days = core.checkInDays(shown, today)
-                List(shown.lengthOfMonth()) { days?.getOrNull(it).day() }
+            key(openings) {
+                MonthCalendar(
+                    selected,
+                    today,
+                    { selected = it },
+                    legend = { Legend(core.checkInDays(month, today).orEmpty()) },
+                    markBelow = IconSize.large + ChartMark.line * 2,
+                    onTurned = { month = it },
+                ) { shown ->
+                    val days = core.checkInDays(shown, today)
+                    List(shown.lengthOfMonth()) { days?.getOrNull(it).day() }
+                }
             }
         }
         if (day == null) return@GroupScreen
@@ -92,6 +107,13 @@ fun CheckInsScreen(
                 onDelete = { deleting = part },
             )
         }
+        MoodCard(core, today) {
+            selected = it
+            month = YearMonth.from(it)
+            openings += 1
+            scope.launch { scroll.animateScrollTo(0, Motion.change()) }
+        }
+        MoodComparisonsCard(core, today)
     }
     deleting?.let { part ->
         DeleteDialog(

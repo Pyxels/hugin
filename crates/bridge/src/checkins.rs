@@ -202,6 +202,56 @@ pub struct CheckInDay {
     pub signal: Option<MorningSignal>,
 }
 
+#[derive(uniffi::Enum)]
+pub enum MoodSpan {
+    FourWeeks,
+    ThreeMonths,
+    Year,
+}
+
+/// Averages from 1 to 5, None without a rating.
+#[derive(uniffi::Record)]
+pub struct Mood {
+    pub points: Vec<MoodPoint>,
+    /// Of the whole span.
+    pub morning: Option<f64>,
+    pub evening: Option<f64>,
+}
+
+/// A day, or a week with its first and last day.
+#[derive(uniffi::Record)]
+pub struct MoodPoint {
+    pub first: Date,
+    pub last: Date,
+    pub morning: Option<f64>,
+    pub evening: Option<f64>,
+}
+
+/// What goes with the mood: its average with the topic and without it.
+#[derive(uniffi::Record)]
+pub struct MoodComparison {
+    pub topic: MoodTopic,
+    pub with_topic: MoodAverage,
+    pub without: MoodAverage,
+}
+
+#[derive(uniffi::Record)]
+pub struct MoodAverage {
+    pub average: f64,
+    pub days: u32,
+}
+
+/// See [`checkins::Topic`].
+#[derive(uniffi::Enum)]
+pub enum MoodTopic {
+    Sleep,
+    Signal,
+    Workout,
+    Habit { name: String },
+    Avoided { name: String },
+    Tag { name: String },
+}
+
 /// An instant with what the phone's clock shows at it.
 #[derive(uniffi::Record)]
 pub struct PhoneTime {
@@ -442,6 +492,42 @@ impl Hugin {
         })
     }
 
+    pub fn mood(&self, span: MoodSpan, today: Date) -> Result<Mood, BridgeError> {
+        let mood = checkins::mood(&self.store(), span.into(), today)?;
+        let points = mood.points.into_iter().map(|point| MoodPoint {
+            first: point.first,
+            last: point.last,
+            morning: point.morning,
+            evening: point.evening,
+        });
+        Ok(Mood {
+            points: points.collect(),
+            morning: mood.morning,
+            evening: mood.evening,
+        })
+    }
+
+    /// The largest difference first.
+    pub fn mood_comparisons(&self, today: Date) -> Result<Vec<MoodComparison>, BridgeError> {
+        let store = self.store();
+        let days = checkins::compared_days(today);
+        let habits = habits::followed(&store, days, today)?.into_iter();
+        let habits = habits.map(|habit| checkins::Group {
+            topic: match habit.is_avoided {
+                true => checkins::Topic::Avoided(habit.name),
+                false => checkins::Topic::Habit(habit.name),
+            },
+            days: habit.days,
+        });
+        let found = checkins::comparisons(&store, today, habits.collect())?;
+        let found = found.into_iter().map(|comparison| MoodComparison {
+            topic: comparison.topic.into(),
+            with_topic: comparison.with.into(),
+            without: comparison.without.into(),
+        });
+        Ok(found.collect())
+    }
+
     pub fn check_in_tags(&self) -> Result<Vec<CheckInTagSetting>, BridgeError> {
         let tags = checkins::tags(&self.store())?;
         Ok(tags
@@ -680,6 +766,28 @@ impl From<checkins::Signal> for MorningSignal {
     }
 }
 
+impl From<checkins::Side> for MoodAverage {
+    fn from(side: checkins::Side) -> Self {
+        Self {
+            average: side.average,
+            days: side.days,
+        }
+    }
+}
+
+impl From<checkins::Topic> for MoodTopic {
+    fn from(topic: checkins::Topic) -> Self {
+        match topic {
+            checkins::Topic::Sleep => Self::Sleep,
+            checkins::Topic::Signal => Self::Signal,
+            checkins::Topic::Workout => Self::Workout,
+            checkins::Topic::Habit(name) => Self::Habit { name },
+            checkins::Topic::Avoided(name) => Self::Avoided { name },
+            checkins::Topic::Tag(name) => Self::Tag { name },
+        }
+    }
+}
+
 impl From<checkins::Moment> for PhoneTime {
     fn from(moment: checkins::Moment) -> Self {
         Self {
@@ -723,6 +831,7 @@ same_variants!(CheckInPart => Part: Morning Evening);
 same_variants!(Step => CheckInStep: Rating Pain Place Weight Avoid Notes Open);
 same_variants!(checkins::Pain => CheckInPain: None Minor Noticeable);
 same_variants!(CheckInPain => checkins::Pain: None Minor Noticeable);
+same_variants!(MoodSpan => checkins::Span: FourWeeks ThreeMonths Year);
 same_variants!(checkins::Level => SignalLevel: Green Amber Red);
 same_variants!(checkins::Measure => SignalMeasure:
     SleepMinutes SleepScore Hrv RestingHeartRate BodyBattery);
