@@ -312,7 +312,7 @@ fun ChartAxis(
     modifier: Modifier = Modifier,
     end: Dp = 0.dp,
     gap: Dp = Space.gap,
-    strongAt: Int = count - 1,
+    strongAt: Int? = count - 1,
 ) {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.bodySmall.copy(color = Palette.muted)

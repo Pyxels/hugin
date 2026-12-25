@@ -213,7 +213,7 @@ private fun LoadsCard(loads: HealthLoads, load: Double?) {
         val mondays = days.mapIndexedNotNull { index, day ->
             (index to day.day.dayAndMonth()).takeIf { day.day.dayOfWeek == DayOfWeek.MONDAY }
         }
-        ChartAxis(days.size, mondays)
+        ChartAxis(days.size, mondays, strongAt = null)
     }
 }
 
