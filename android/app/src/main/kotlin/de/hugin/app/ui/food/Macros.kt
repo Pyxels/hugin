@@ -54,7 +54,11 @@ object ApartWithGap : Arrangement.Horizontal by Arrangement.SpaceBetween {
 /** The grams behind a [MacroBar], beside their colours. */
 @Composable
 fun MacroGrams(protein: Double, carbs: Double, fat: Double) {
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = ApartWithGap) {
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = ApartWithGap,
+        maxItemsInEachRow = if (isLargeFont()) 1 else Int.MAX_VALUE,
+    ) {
         Grams(protein, R.string.food_legend_protein, Palette.protein)
         Grams(carbs, R.string.food_legend_carbs, Palette.carbs)
         Grams(fat, R.string.food_legend_fat, Palette.fat)

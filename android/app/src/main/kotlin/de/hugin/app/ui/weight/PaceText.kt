@@ -1,8 +1,8 @@
 package de.hugin.app.ui.weight
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +16,7 @@ import de.hugin.app.R
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.QuietButton
+import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.plan.Chevron
 import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.IconSize
@@ -82,17 +83,27 @@ fun PaceCard(pace: WeightPace, hasGoal: Boolean, onOpen: () -> Unit, onLogWeight
                 Modifier.size(IconSize.large),
                 tint = Palette.muted,
             )
-            Column(Modifier.weight(1f)) {
+            StartAndEnd(
+                Modifier.weight(1f),
+                end = {
+                    if (hasGoal) Chevron()
+                    else {
+                        QuietButton(
+                            stringResource(R.string.target_set_goal),
+                            onOpen,
+                            Modifier.padding(start = Space.tight),
+                        )
+                    }
+                },
+            ) {
                 Text(pace.state.text(), style = MaterialTheme.typography.bodyLarge)
                 val about =
                     if (hasGoal || pace.state !is PaceState.Known) pace.about()
                     else stringResource(R.string.pace_without_goal)
                 about?.let { Caption(it) }
             }
-            Chevron()
         }
         if (pace.state == PaceState.Paused) LogWeight(onLogWeight)
-        if (!hasGoal) QuietButton(stringResource(R.string.target_set_goal), onOpen)
     }
 }
 

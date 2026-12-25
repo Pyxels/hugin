@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -154,9 +155,11 @@ private fun MealButtons(line: MealLine, name: String, actions: MealActions) {
     val inside = name.inside()
     val foods = line.names.text()
     var isMenuOpen by remember { mutableStateOf(false) }
-    Row(
+    // One that lacks room for its word goes below.
+    FlowRow(
         Modifier.padding(top = Space.tight),
         horizontalArrangement = Arrangement.spacedBy(Space.gap),
+        verticalArrangement = Arrangement.spacedBy(Space.gap),
     ) {
         IconAndTextButton(
             R.drawable.ic_plus,
