@@ -144,6 +144,8 @@ fun SeasonStrip(items: List<PlanItem>, shown: LocalDate, today: LocalDate) {
         val bar = minOf(pitch * BAR_SHARE, SeasonMark.bar.toPx())
         val ground = high.toPx()
         val full = SeasonMark.height.toPx()
+        // Without hours the strip is lower than a full bar.
+        val back = minOf(full, ground)
         val round = CornerRadius(bar / 2)
         fun column(index: Int, share: Double, color: Color) {
             val height = maxOf(full * share.toFloat(), bar)
@@ -159,8 +161,8 @@ fun SeasonStrip(items: List<PlanItem>, shown: LocalDate, today: LocalDate) {
             if (week.monday == shown && !week.isThisWeek) {
                 drawRoundRect(
                     Palette.track,
-                    Offset(left, ground - full),
-                    Size(pitch, full),
+                    Offset(left, ground - back),
+                    Size(pitch, back),
                     CornerRadius(Radius.barEnd.toPx()),
                 )
                 drawRoundRect(
@@ -174,8 +176,8 @@ fun SeasonStrip(items: List<PlanItem>, shown: LocalDate, today: LocalDate) {
                 week.isTimeOff -> {
                     drawRoundRect(
                         Palette.otherSport,
-                        Offset(left, ground - full * TIME_OFF_SHARE),
-                        Size(pitch, full * TIME_OFF_SHARE),
+                        Offset(left, ground - back * TIME_OFF_SHARE),
+                        Size(pitch, back * TIME_OFF_SHARE),
                         CornerRadius(Radius.barEnd.toPx()),
                     )
                     drawRoundRect(
