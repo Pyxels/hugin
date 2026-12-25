@@ -26,7 +26,7 @@ Claude's list
 
 - [ ] Screens 21 to 34 and 71 to 73 are there with made-up data, also at 360 dp and a font of 200 %.
 - [ ] A new dish of five foods takes 11 taps besides typing.
-- [ ] Rust tests cover the search text as a table with units, portions, "%" and names with numbers, the values of a dish per portion and by weight, unknown values, its name, and log, undo and log again.
+- [x] Rust tests cover the search text as a table with units, portions, "%" and names with numbers, the values of a dish per portion and by weight, unknown values, its name, and log, undo and log again.
 
 ## Out of scope
 

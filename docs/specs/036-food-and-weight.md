@@ -22,8 +22,8 @@ Monday's question
 - [ ] Screens 50 to 55, 64 and 74 are there with made-up data, also at 360 dp and a font of 200 %.
 - [ ] The three numbers of a question lead to its target by the formula of 011, limits included, and agree with "Changes" later.
 - [ ] Everything the targets screen could do is still possible, and the formula of 011 gives the same results as before.
-- [ ] Stored questions are in the export, and an update keeps all targets.
-- [ ] Rust tests cover the pace with gaps and too few days, averages with missing and incomplete days, higher and training days, and the numbers of a question held by a limit.
+- [x] Stored questions are in the export, and an update keeps all targets.
+- [x] Rust tests cover the pace with gaps and too few days, averages with missing and incomplete days, higher and training days, and the numbers of a question held by a limit.
 
 ## Out of scope
 

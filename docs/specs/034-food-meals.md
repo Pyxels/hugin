@@ -31,9 +31,9 @@ Plate
 
 - [ ] Screens 01 to 16, 24, 40, 41, 60 to 63 and 70 are there with made-up data, also at 360 dp and a font of 200 %.
 - [ ] Yesterday's breakfast takes 2 taps on Today and 3 through Food or "+"; correcting the last meal 3.
-- [ ] Food, Today, "+", Add food and My foods always show the same plate.
-- [ ] No goal, no key, offline and the first days each show something sensible.
-- [ ] Rust tests cover what counts as the same meal, the order and 60 days, changed and deleted foods, the plate's day and meal over 4:00, moving a meal and back, and the average of the week.
+- [x] Food, Today, "+", Add food and My foods always show the same plate.
+- [x] No goal, no key, offline and the first days each show something sensible.
+- [x] Rust tests cover what counts as the same meal, the order and 60 days, changed and deleted foods, the plate's day and meal over 4:00, moving a meal and back, and the average of the week.
 
 ## Out of scope
 

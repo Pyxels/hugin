@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # The day ends at 4:00
@@ -21,9 +21,9 @@ Until 4:00 the whole app still shows and fills the day before, so a late evening
 
 ## Acceptance
 
-- [ ] At 23:59, 0:00, 3:59 and 4:00 all tabs, sheets and the coach name the same day.
-- [ ] A habit, food, a weight and a missed workout done at 1:00 count for the day before, also from Sunday to Monday and at the end of a year.
-- [ ] Rust tests cover the limits, both changes of the clock and the first day of a week.
+- [x] At 23:59, 0:00, 3:59 and 4:00 all tabs, sheets and the coach name the same day.
+- [x] A habit, food, a weight and a missed workout done at 1:00 count for the day before, also from Sunday to Monday and at the end of a year.
+- [x] Rust tests cover the limits, both changes of the clock and the first day of a week.
 
 ## Out of scope
 
