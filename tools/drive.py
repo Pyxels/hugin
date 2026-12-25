@@ -121,6 +121,7 @@ def start():
 
 def restart():
     """Opens the app anew, at Today."""
+    back()  # as in restore()
     shell("am force-stop de.hugin.app.debug")
     start()
 
@@ -155,6 +156,7 @@ def save():
 def restore(clock, sql=""):
     """Sets the clock, brings back what save() kept as if just synced, runs `sql` on it and opens the app
     at Today. Its keys stay as they are now."""
+    back()  # a permission dialog left open would stay over the app
     just("clock", clock)
     shell(f"am force-stop de.hugin.app.debug; cd {FILES} && cp -p saved.db hugin.db && rm -f hugin.db-*")
     synced = "UPDATE garmin_sync SET synced_at = strftime('%s', 'now') * 1000;"
