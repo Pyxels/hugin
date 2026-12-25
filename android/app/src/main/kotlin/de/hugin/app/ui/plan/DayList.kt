@@ -112,7 +112,7 @@ fun DayList(
                     val size =
                         listOfNotNull(
                                 stringResource(R.string.plan_off).takeIf { isOff },
-                                sizeText(column.minutes, column.metres).takeUnless {
+                                column.longSizeText().takeUnless {
                                     isOff && isLeft
                                 },
                             )

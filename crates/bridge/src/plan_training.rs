@@ -147,6 +147,8 @@ pub enum PlanStatusKind {
     /// More than a tenth below the goal, because of what was missed or without that.
     Missed,
     Short,
+    /// All of it fell on time off, or on days before the week was filled.
+    NothingOnFoot,
     /// Below its goal, but not every run or hike has a time. `has_some` is whether any has.
     HoursUnknown {
         has_some: bool,
@@ -385,6 +387,7 @@ impl From<training::Status> for PlanStatus {
                 StatusKind::AsPlanned => PlanStatusKind::AsPlanned,
                 StatusKind::Missed => PlanStatusKind::Missed,
                 StatusKind::Short => PlanStatusKind::Short,
+                StatusKind::NothingOnFoot => PlanStatusKind::NothingOnFoot,
                 StatusKind::HoursUnknown { has_some } => PlanStatusKind::HoursUnknown { has_some },
                 StatusKind::EasyWeek(goal) => PlanStatusKind::EasyWeek { goal },
                 StatusKind::AsGoal => PlanStatusKind::AsGoal,

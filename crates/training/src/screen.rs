@@ -10,10 +10,11 @@ use crate::actual::{Actual, Completing, Outcome, Progress, own_without_climb};
 use crate::adapt::{Adapting, Amount, Condition, HoldBack, Signal, adapt};
 use crate::column::{Column, ColumnPart, PartState, columns, scale};
 use crate::easier::eased;
+use crate::fill::Gone;
 use crate::hint::Hint;
 use crate::load::{EasyShare, Growth, Load, easy_share, load};
 use crate::plan::{DateKind, KeyDate, Plan, Source, Workout, monday_of, sunday_of};
-use crate::refill::{can_bring_back, minutes_gone};
+use crate::refill::{can_bring_back, gone_on_foot};
 use crate::resize::{WeekSize, resize};
 use crate::view::{Race, WeekState, share, week};
 use crate::{Number, TrainingError};
@@ -140,7 +141,8 @@ pub enum StatusKind {
     TooFast(f64),
     /// For what the watch says of this day.
     Waiting(Date),
-    /// Of a week that is over: this many minutes off its goal, less below 0.
+    /// Of a week that is over: this many minutes off its goal, less below 0. A good one may lack the
+    /// time of something that was done.
     Good(i32),
     Under(i32),
     /// It has a goal, but no workouts.
@@ -152,6 +154,9 @@ pub enum StatusKind {
     /// without that.
     Missed,
     Short,
+    /// Nothing on foot is done or still planned, for all of it fell on time off, or on days before the
+    /// week was filled.
+    NothingOnFoot,
     /// It is below its goal, but not every run or hike has a time.
     HoursUnknown {
         /// Whether some have one.
@@ -495,19 +500,21 @@ impl Known {
             .filter(|(_, o)| *o == Some(Outcome::NotDone));
         let missed = || missed.clone().map(|(workout, _)| workout);
         // Nobody could do what was on time off, or before the week was filled.
-        let missed_off = missed().filter(|w| w.draft.kind.is_on_foot() && is_off(w.draft.day));
-        let missed_off: Vec<_> = missed_off.map(|w| w.draft.minutes).collect();
-        let lacks_some = minutes.lacks_some() || is_this_week && missed_off.contains(&None);
-        let excused = if is_this_week {
-            let missed: u32 = missed_off.into_iter().flatten().sum();
-            missed + minutes_gone(store.conn(), &self.plan, self.today)?
-        } else {
-            0
-        };
-        let is_near = |goal: u32| f64::from(all + excused) >= f64::from(goal) * (1.0 - TOLERANCE);
+        let mut excused = Gone::default();
+        if is_this_week {
+            excused = gone_on_foot(store.conn(), &self.plan, self.today)?;
+            let missed = missed().filter(|w| w.draft.kind.is_on_foot() && is_off(w.draft.day));
+            for workout in missed {
+                excused.minutes += workout.draft.minutes.unwrap_or(0);
+                excused.lacks_time |= workout.draft.minutes.is_none();
+            }
+        }
+        let lacks_some = minutes.lacks_some() || excused.lacks_time;
+        let is_near =
+            |goal: u32| f64::from(all + excused.minutes) >= f64::from(goal) * (1.0 - TOLERANCE);
         let unknown = StatusKind::HoursUnknown { has_some: all > 0 };
         if monday < monday_of(self.today) {
-            if minutes.lacks_done && goal.is_some_and(|goal| all < goal) {
+            if minutes.lacks_done && goal.is_some_and(|goal| !is_near(goal)) {
                 return status(unknown, None);
             }
             let Some((goal, done)) = goal.zip(minutes.done) else {
@@ -553,6 +560,14 @@ impl Known {
                 false => Some(StatusAction::SetUpUsualWeek),
             };
             return status(StatusKind::NothingPlanned, action);
+        }
+        if is_near(goal) && all == 0 {
+            // Only what nobody could do is near it.
+            let kind = match minutes.lacks_some() {
+                true => unknown,
+                false => StatusKind::NothingOnFoot,
+            };
+            return status(kind, undoes);
         }
         if is_near(goal) {
             let is_easy = self.plan.week(monday).is_some_and(|week| week.is_lighter);
@@ -1108,10 +1123,64 @@ mod tests {
             );
             assert!(bars.minutes.lacks_done && !bars.distance.lacks_done);
         }
-        // Once they are enough, they are.
-        publish(&store, &done(1, MONDAY, "running", 310, 5000));
-        let past = at(&store, MONDAY, moment(day(8))).week.status.unwrap();
-        assert_eq!(past.kind, StatusKind::Good(10));
+        // Once they are nearly enough, they are, also when the week is over.
+        for (minutes, off) in [(280, -20), (310, 10)] {
+            publish(&store, &done(1, MONDAY, "running", minutes, 5000));
+            for (today, expected) in [
+                (day(3), StatusKind::OnTrack),
+                (day(8), StatusKind::Good(off)),
+            ] {
+                let week = at(&store, MONDAY, moment(today)).week;
+                assert_eq!(week.status.unwrap().kind, expected, "{minutes} {today}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_nobody_could_do_is_neither_on_track_nor_short() {
+        let run = |offset, minutes| WorkoutDraft {
+            minutes,
+            distance: Some(8000),
+            ..workout(day(offset), Kind::Run)
+        };
+        let goal = |minutes| WeekDraft {
+            minutes: Some(minutes),
+            ..WeekDraft::default()
+        };
+        // All of it fell on time off.
+        let store = store();
+        save_week(&store, &edit(MONDAY), MONDAY, goal(120)).unwrap();
+        for offset in [1, 3] {
+            add_workout(&store, run(offset, Some(60)));
+        }
+        add_date(&store, "Flu", DateKind::TimeOff, MONDAY, day(4));
+        read_until(&store, day(6));
+        assert_eq!(status(&store, moment(day(6))).0, StatusKind::NothingOnFoot);
+        // A run to come is not nothing.
+        add_workout(&store, run(6, None));
+        let unknown = |has_some| StatusKind::HoursUnknown { has_some };
+        assert_eq!(status(&store, moment(day(6))).0, unknown(false));
+
+        // Tuesday was over before the week was filled, and nobody knows its time.
+        for (tuesday, expected) in [(None, unknown(true)), (Some(60), StatusKind::Short)] {
+            let store = crate::fixture::store();
+            let typical = |weekday, minutes| crate::TypicalWorkout {
+                minutes,
+                ..crate::fixture::typical(weekday, Kind::Run, 0, 8000, 0)
+            };
+            use jiff::civil::Weekday::{Friday, Tuesday};
+            let workouts = vec![typical(Tuesday, tuesday), typical(Friday, Some(60))];
+            crate::fixture::add_typical_week(&store, "Build", workouts);
+            let today = day(3);
+            read_until(&store, today);
+            save_week(&store, &edit(today), MONDAY, build(60)).unwrap();
+            // The goal is raised by hand while nothing gets longer.
+            store
+                .conn()
+                .execute("UPDATE plan_week SET minutes = 300", ())
+                .unwrap();
+            assert_eq!(status(&store, moment(today)).0, expected);
+        }
     }
 
     #[test]

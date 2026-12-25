@@ -148,8 +148,7 @@ private fun MoveRow(day: PlanMoveDay, isChosen: Boolean, onPick: () -> Unit) {
                     .ifEmpty { listOf(stringResource(R.string.plan_rest)) }
                     .joinToString()
         val size =
-            if (day.isNextWeek) stringResource(R.string.plan_next_week)
-            else column.minutes?.let { duration(it) }
+            if (day.isNextWeek) stringResource(R.string.plan_next_week) else column.longSizeText()
         Column(Modifier.weight(1f)) {
             Text(what, style = MaterialTheme.typography.bodyLarge)
             if (isLargeFont()) size?.let { About(it) }

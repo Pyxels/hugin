@@ -10,6 +10,7 @@ import de.hugin.app.ui.long
 import de.hugin.app.ui.short
 import de.hugin.app.ui.shortWithWeekday
 import de.hugin.app.ui.theme.Palette
+import de.hugin.bridge.PlanBar
 import de.hugin.bridge.PlanHoldBack
 import de.hugin.bridge.PlanNumber
 import de.hugin.bridge.PlanStatusAction
@@ -89,7 +90,8 @@ fun PlanTraining.statusLook(today: LocalDate): StatusLook? {
         is PlanStatusKind.Good ->
             good(
                 stringResource(R.string.plan_status_good),
-                offText(kind.off, week.bars?.minutes?.lacksSome == true),
+                week.bars?.minutes?.takeIf { it.lacksDone }?.leastText(kind.off)
+                    ?: offText(kind.off),
             )
         is PlanStatusKind.Under ->
             quiet(
@@ -128,6 +130,12 @@ fun PlanTraining.statusLook(today: LocalDate): StatusLook? {
             )
         is PlanStatusKind.Short ->
             quiet(R.drawable.ic_arrow_down, stringResource(R.string.plan_status_short), withPlanned)
+        is PlanStatusKind.NothingOnFoot ->
+            quiet(
+                R.drawable.ic_note,
+                stringResource(R.string.plan_status_none_on_foot),
+                movedText(),
+            )
         is PlanStatusKind.HoursUnknown ->
             quiet(
                 R.drawable.ic_note,
@@ -158,7 +166,8 @@ fun PlanTraining.statusLook(today: LocalDate): StatusLook? {
             quiet(
                 R.drawable.ic_arrow_down,
                 stringResource(R.string.plan_easy_week),
-                if (number != PlanNumber.WEEK_MINUTES || bar?.planned != kind.goal) withPlanned
+                if (number != PlanNumber.WEEK_MINUTES || bar?.planned != kind.goal || bar.lacksSome)
+                    withPlanned
                 else
                     stringResource(
                         R.string.plan_status_goal,
@@ -180,16 +189,32 @@ fun PlanTraining.statusLook(today: LocalDate): StatusLook? {
     }
 }
 
-/** 12 min under the goal, or at least 12 min over it */
+/** 12 min under the goal */
 @Composable
-private fun offText(off: Int, isLeast: Boolean = false): String {
-    if (off == 0 && isLeast) return stringResource(R.string.plan_off_least)
-    if (off == 0) return stringResource(R.string.plan_off_none)
-    return stringResource(
-        if (off < 0) R.string.plan_off_under else R.string.plan_off_over,
-        PlanNumber.WEEK_MINUTES.valueText(abs(off).toUInt(), isLeast),
-    )
-}
+private fun offText(off: Int): String =
+    if (off == 0) stringResource(R.string.plan_off_none)
+    else
+        stringResource(
+            if (off < 0) R.string.plan_off_under else R.string.plan_off_over,
+            PlanNumber.WEEK_MINUTES.valueText(abs(off).toUInt()),
+        )
+
+/** What is done where some of it has no time: at least 12 min over the goal, or 2 h 50 done. */
+@Composable
+private fun PlanBar.leastText(off: Int): String =
+    when {
+        off == 0 -> stringResource(R.string.plan_off_least)
+        off > 0 ->
+            stringResource(
+                R.string.plan_off_over,
+                PlanNumber.WEEK_MINUTES.valueText(off.toUInt(), isLeast = true),
+            )
+        else ->
+            stringResource(
+                R.string.plan_done_amount,
+                PlanNumber.WEEK_MINUTES.valueText(all, isLeast = true),
+            )
+    }
 
 /** Last read at 07:12, with its day unless it was today. */
 @Composable

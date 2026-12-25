@@ -1224,6 +1224,7 @@
     <string name="plan_at_least">At least %1$s</string>
     <!-- The same where there is no room for it -->
     <string name="plan_at_least_short">%1$s+</string>
+    <string name="plan_status_none_on_foot">Nothing on foot this week</string>
     <string name="plan_status_unknown">The runs have no time, so the goal can\'t be compared</string>
     <string name="plan_status_some_unknown">Some runs have no time, so the goal can\'t be compared</string>
     <string name="plan_off_least">At least as much as the goal</string>
@@ -1299,6 +1300,8 @@
     <string name="plan_on_foot_word">on foot</string>
     <!-- 3 h 17 is the least: 57 min are done and the hard run stays. -->
     <string name="plan_least">%1$s is the least: %2$s.</string>
+    <!-- While some have no time -->
+    <string name="plan_least_left">At least %1$s are left: %2$s.</string>
     <string name="plan_floor_done">%1$s are done</string>
     <string name="plan_floor_race">the race stays</string>
     <string name="plan_floor_own">your own runs stay</string>

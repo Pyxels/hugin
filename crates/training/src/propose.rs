@@ -657,6 +657,17 @@ mod tests {
                 serde_json::from_str::<Preview>(&json).unwrap(),
                 proposal.preview
             );
+            // As it was before, with a race that has no time.
+            let mut old: Value = serde_json::from_str(&json).unwrap();
+            for week in old["weeks"].as_array_mut().unwrap() {
+                let after = week["after"].as_object_mut().unwrap();
+                for new in ["lacks_time", "distance", "lacks_distance"] {
+                    after.remove(new).unwrap();
+                }
+                after.insert("lacks_race".to_owned(), true.into());
+            }
+            let old: Preview = serde_json::from_value(old).unwrap();
+            assert!(old.weeks.iter().all(|week| week.sums().is_none()));
             assert!(can_take_back(&store, day(-1), &proposal.undo).unwrap());
             assert!(take_back(&store, 2, day(-1), &proposal.undo).unwrap());
             assert_eq!(all(&store), before, "taking back {expected}");

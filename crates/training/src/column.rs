@@ -25,6 +25,9 @@ pub struct Column {
     /// The distance of the same ones, while nothing says a time.
     #[serde(default)]
     pub metres: Option<u32>,
+    /// Whether some of them have no such value, so that it is at least this.
+    #[serde(default)]
+    pub is_least: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -127,7 +130,7 @@ fn extra(activity: &Activity) -> ColumnPart {
         is_long: false,
         state: PartState::Done,
         minutes: activity.minutes().unwrap_or(0),
-        is_guess: false,
+        is_guess: activity.minutes().is_none(),
         metres: None,
         share: 0.0,
         moved_share: 0.0,
@@ -159,6 +162,7 @@ pub(crate) fn columns(
             note: named(DateKind::Note),
             minutes: None,
             metres: None,
+            is_least: false,
         }
     };
     days.map(column).collect()
@@ -189,6 +193,7 @@ pub fn typical_columns(week: &TypicalWeekDraft, monday: Date) -> Vec<Column> {
             note: None,
             minutes: None,
             metres: None,
+            is_least: false,
         }
     };
     let mut columns: Vec<_> = (0..7).map(column).collect();
@@ -203,21 +208,76 @@ pub(crate) fn scale(columns: &mut [&mut Column]) {
     let most = f64::from(most.unwrap_or(0).max(LEAST_MINUTES));
     for column in columns.iter_mut() {
         let parts = &column.parts;
-        let sum = |size: &dyn Fn(&ColumnPart) -> u32| {
-            let sized = || parts.iter().filter(|part| size(part) > 0);
-            let is_left =
-                |part: &ColumnPart| matches!(part.state, PartState::Missed | PartState::Skipped);
-            let counts = sized().any(|part| !is_left(part));
-            let counted = sized().filter(|part| !counts || !is_left(part));
-            Some(counted.map(size).sum()).filter(|sum| *sum > 0)
+        let is_left =
+            |part: &&ColumnPart| matches!(part.state, PartState::Missed | PartState::Skipped);
+        let drawn = || parts.iter().filter(|part| part.kind != Kind::Rest);
+        let counts = drawn().any(|part| !is_left(&part));
+        let counted = || drawn().filter(|part| !counts || !is_left(part));
+        let sum = |size: &dyn Fn(&ColumnPart) -> Option<u32>| {
+            Some(counted().filter_map(size).sum()).filter(|sum| *sum > 0)
         };
-        let minutes = sum(&|part| if part.is_guess { 0 } else { part.minutes });
-        let metres = sum(&|part| part.metres.unwrap_or(0));
-        column.metres = metres.filter(|_| minutes.is_none());
+        let minutes = sum(&|part| (!part.is_guess).then_some(part.minutes));
+        let metres = sum(&|part| part.metres).filter(|_| minutes.is_none());
+        // Strength has no distance to lack.
+        let has_no_distance = |kind| matches!(kind, Kind::Strength | Kind::Other);
+        let is_least = match metres {
+            Some(_) => counted().any(|p| p.metres.is_none() && !has_no_distance(p.kind)),
+            None => minutes.is_some() && counted().any(|part| part.is_guess),
+        };
         column.minutes = minutes;
+        column.metres = metres;
+        column.is_least = is_least;
     }
     for part in columns.iter_mut().flat_map(|column| &mut column.parts) {
         part.share = f64::from(part.minutes) / most;
         part.moved_share /= most;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::civil::Weekday::Tuesday;
+    use jiff::civil::date;
+
+    use super::*;
+
+    #[test]
+    fn a_day_that_lacks_a_time_is_at_least_that() {
+        let sized = |kind, minutes, distance| TypicalWorkout {
+            minutes,
+            distance,
+            ..crate::fixture::typical(Tuesday, kind, 0, 0, 0)
+        };
+        let run = |minutes, distance| sized(Kind::Run, minutes, distance);
+        let strength = sized(Kind::Strength, None, None);
+        for (workouts, expected) in [
+            (vec![run(Some(50), None)], (Some(50), None, false)),
+            (
+                vec![run(Some(50), None), run(None, Some(8000))],
+                (Some(50), None, true),
+            ),
+            (
+                vec![run(Some(50), None), strength.clone()],
+                (Some(50), None, true),
+            ),
+            (
+                vec![run(None, Some(8000)), strength],
+                (None, Some(8000), false),
+            ),
+            (
+                vec![run(None, Some(8000)), run(None, None)],
+                (None, Some(8000), true),
+            ),
+            (vec![run(None, None)], (None, None, false)),
+            (vec![sized(Kind::Rest, None, None)], (None, None, false)),
+        ] {
+            let week = TypicalWeekDraft {
+                name: "Build".to_owned(),
+                workouts: workouts.clone(),
+            };
+            let tuesday = typical_columns(&week, date(2026, 12, 28)).remove(1);
+            let shown = (tuesday.minutes, tuesday.metres, tuesday.is_least);
+            assert_eq!(shown, expected, "{workouts:?}");
+        }
     }
 }

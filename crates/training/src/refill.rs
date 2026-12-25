@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::actual::{Actual, Outcome};
 use crate::adapt::forget;
 use crate::edit::write_workout;
-use crate::fill::{LongDay, Own, Real, Week, fill};
+use crate::fill::{Gone, LongDay, Own, Real, Week, fill};
 use crate::plan::{
     DateDraft, DateKind, Kind, Plan, WORKOUTS, WeekDraft, Workout, WorkoutDraft, monday_of,
     sunday_of, workout_of,
@@ -218,22 +218,22 @@ pub(crate) fn can_bring_back(
     Ok(filled.any(|(_, workout)| workout.kind != Kind::Rest))
 }
 
-/// The minutes on foot that the typical week of this one has for days that were gone by before it was
+/// What the typical week of this one has on foot for days that were gone by before it was
 /// filled, or that are lost to time off.
-pub(crate) fn minutes_gone(
+pub(crate) fn gone_on_foot(
     conn: &Connection,
     plan: &Plan,
     today: Date,
-) -> Result<u32, TrainingError> {
+) -> Result<Gone, TrainingError> {
     let monday = monday_of(today);
     let targets = plan.week(monday);
     let typical = targets.and_then(|week| Some((week, plan.typical_of(week)?)));
     let Some((targets, typical)) = typical else {
-        return Ok(0);
+        return Ok(Gone::default());
     };
     let stock = Stock::load(conn, plan, today, OwnChanges::Keep)?;
     let ahead = Ahead { monday, today };
-    Ok(Filling::of(&stock, ahead, targets, &typical.draft.workouts).minutes_gone)
+    Ok(Filling::of(&stock, ahead, targets, &typical.draft.workouts).gone)
 }
 
 /// Fills the week of `day` anew from its typical week, in place of what the user changed in the days
@@ -286,8 +286,7 @@ struct Filling<'a> {
     /// Those whose typical workout is filled again beside or instead of them.
     undone: Vec<&'a Entry>,
     filled: Vec<(&'a TypicalWorkout, WorkoutDraft)>,
-    /// On foot, of [`Week::gone`].
-    minutes_gone: u32,
+    gone: Gone,
 }
 
 impl<'a> Filling<'a> {
@@ -399,7 +398,7 @@ impl<'a> Filling<'a> {
             }),
         };
         Self {
-            minutes_gone: week.minutes_gone(),
+            gone: week.gone_on_foot(),
             filled: fill(&week, today),
             undone: stock.entries.iter().filter(|e| is_undone(e)).collect(),
             replaced,

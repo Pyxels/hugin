@@ -202,7 +202,9 @@ fun PlanNumber.valueText(value: UInt): String =
 /** At least 50 min, where some of it is not known. */
 @Composable
 fun PlanNumber.valueText(value: UInt, isLeast: Boolean): String =
-    valueText(value).let { if (isLeast) stringResource(R.string.plan_at_least, it) else it }
+    valueText(value).let {
+        if (isLeast && value > 0u) stringResource(R.string.plan_at_least, it) else it
+    }
 
 @Composable fun PlanOnFoot.text(): String = number.valueText(amount, isLeast)
 

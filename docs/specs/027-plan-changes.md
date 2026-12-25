@@ -36,7 +36,7 @@ Before and after
 - Every change is one step with one Undo, however many days it touched, until something it touched is changed again, done or over. The last 20 are kept, and the last one is offered by its name, such as "Undo: Spring Run added". The Undo of moved time stops catching up until Sunday, also after an import.
 
 Status
-- At most one per week, the first that applies, or that the goal can't be compared while runs have no time: time off; pain or a red or amber signal, until "Keep"; load above 1.5; waiting for the watch, for today from 18:00 on; no workouts, or no goal, which a week that was filled without one does not need; more than a tenth short of the goal, because of what was missed or without that; on track. What fell on time off or before the week was filled is not short. A past week says whether it was within that tenth. Each has one sentence, one reason and at most one action.
+- At most one per week, the first that applies, or that the goal can't be compared while runs have no time: time off; pain or a red or amber signal, until "Keep"; load above 1.5; waiting for the watch, for today from 18:00 on; no workouts, or no goal, which a week that was filled without one does not need; more than a tenth short of the goal, because of what was missed or without that; on track. What fell on time off or before the week was filled is not short; if nothing else is on foot, the week says that. A past week says whether it was within that tenth. Each has one sentence, one reason and at most one action.
 
 ## Acceptance
 

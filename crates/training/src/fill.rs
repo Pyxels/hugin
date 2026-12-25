@@ -40,6 +40,14 @@ pub(crate) struct Week<'a> {
     pub real: Option<Real>,
 }
 
+/// The time of [`Week::gone`] on foot.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Gone {
+    pub minutes: u32,
+    /// Whether some of it has none.
+    pub lacks_time: bool,
+}
+
 /// What the minutes on foot until today are, against what `own` and `fixed` of a week say.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Real {
@@ -50,10 +58,13 @@ pub(crate) struct Real {
 }
 
 impl Week<'_> {
-    /// The minutes on foot of those that are gone.
-    pub fn minutes_gone(&self) -> u32 {
+    /// What is gone on foot.
+    pub fn gone_on_foot(&self) -> Gone {
         let gone = self.gone.iter().filter(|w| w.kind.is_on_foot());
-        gone.filter_map(|workout| workout.minutes).sum()
+        Gone {
+            minutes: gone.clone().filter_map(|workout| workout.minutes).sum(),
+            lacks_time: gone.clone().any(|workout| workout.minutes.is_none()),
+        }
     }
 
     /// Whether nobody knows how much time something on foot takes, one of `filled` or what else there

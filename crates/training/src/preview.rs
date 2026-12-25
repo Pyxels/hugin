@@ -132,13 +132,14 @@ pub struct WeekSums {
     pub draft: WeekDraft,
     /// What is done and still planned on foot, as the week shows it.
     pub minutes: u32,
-    /// Whether something in it has no time, so that it is at least this.
-    #[serde(default)]
+    /// Whether something in it has no time, so that it is at least this. It was only said of races.
+    #[serde(default, alias = "lacks_race")]
     pub lacks_time: bool,
     /// The same in metres.
     #[serde(default)]
     pub distance: u32,
-    #[serde(default)]
+    /// Also of one stored without a distance.
+    #[serde(default = "yes")]
     pub lacks_distance: bool,
     /// How much of `minutes` is done.
     #[serde(default)]
@@ -151,6 +152,10 @@ pub struct WeekSums {
     #[serde(default)]
     pub floors: Vec<Floor>,
     pub hints: Vec<Hint>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// What keeps some of the hours of a week that is made smaller.

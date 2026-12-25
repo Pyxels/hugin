@@ -453,9 +453,8 @@ private fun WeekRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val dark = lane * (doneShare ?: 0.0).toFloat()
-                // Behind what is done if it does not fit into that, or for the goal of this week to
-                // be
-                // on the lighter part.
+                // Behind what is done if it does not fit into that.
+                // The goal of this week also while less than half is done.
                 val isBehind =
                     dark < Space.gap + sizeWidth ||
                         week.isThisWeek && (doneShare ?: 0.0) < length / 2

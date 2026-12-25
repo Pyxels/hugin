@@ -109,7 +109,7 @@ fun WeekPicture(
     }
 }
 
-/** 3 h 17 is the least, and why. */
+/** 3 h 17 is the least, or at least 3 h 17 are left, and why. */
 @Composable
 private fun PlanWeekSums.leastText(floors: List<PlanFloor>): String {
     val reasons = floors.map {
@@ -128,7 +128,7 @@ private fun PlanWeekSums.leastText(floors: List<PlanFloor>): String {
         }
     }
     return stringResource(
-        R.string.plan_least,
+        if (lacksTime) R.string.plan_least_left else R.string.plan_least,
         PlanNumber.WEEK_MINUTES.valueText(minutes),
         listed(reasons),
     )

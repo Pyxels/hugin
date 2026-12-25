@@ -258,10 +258,16 @@ private fun Goal(number: PlanNumber, bar: PlanBar, day: LocalDate? = null) {
         StartAndEnd(
             Modifier.fillMaxWidth(),
             end = {
+                // Nobody knows more than the goal.
+                val isOnlyGoal = done == null && bar.planned == 0u && bar.lacksSome
                 ValueOf(
-                    if (done != null) number.valueText(done, bar.lacksDone)
-                    else number.valueText(bar.planned, bar.lacksSome),
                     when {
+                        goal != null && isOnlyGoal -> number.valueText(goal)
+                        done != null -> number.valueText(done, bar.lacksDone)
+                        else -> number.valueText(bar.planned, bar.lacksSome)
+                    },
+                    when {
+                        isOnlyGoal -> stringResource(R.string.plan_goal_word)
                         goal != null -> stringResource(R.string.plan_of, number.valueText(goal))
                         done != null -> stringResource(R.string.plan_done_word)
                         else -> stringResource(R.string.plan_planned_word)

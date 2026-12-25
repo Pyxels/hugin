@@ -437,7 +437,7 @@ private fun Above(column: PlanColumn, hasPlus: Boolean) {
             drawn.isEmpty() -> stringResource(R.string.plan_rest)
             isGone && drawn.any { it.state == PlanPartState.SKIPPED } ->
                 stringResource(R.string.plan_outcome_skipped)
-            else -> sizeText(column.minutes, column.metres) ?: return Gap()
+            else -> column.sizeText() ?: return Gap()
         }
     Small(
         text,
@@ -700,9 +700,23 @@ private fun PlanColumn.inWords(): String =
             }
             .joinToString()
 
+/** 50 min+ where some of it has no time, as short as a column needs it. */
+@Composable
+private fun PlanColumn.sizeText(): String? =
+    sizeText(minutes, metres)?.let {
+        if (isLeast) stringResource(R.string.plan_at_least_short, it) else it
+    }
+
+/** At least 50 min */
+@Composable
+fun PlanColumn.longSizeText(): String? =
+    sizeText(minutes, metres)?.let {
+        if (isLeast) stringResource(R.string.plan_at_least, it) else it
+    }
+
 /** 50 min, or 8 km while no time is known. */
 @Composable
-fun sizeText(minutes: UInt?, metres: UInt?): String? =
+private fun sizeText(minutes: UInt?, metres: UInt?): String? =
     minutes?.let { duration(it) } ?: metres?.let { PlanNumber.WORKOUT_DISTANCE.valueText(it) }
 
 private val PlanColumnPart.knownMinutes: UInt?
@@ -712,8 +726,7 @@ private val PlanColumnPart.knownMinutes: UInt?
 @Composable
 private fun PlanColumn.sizeOrKind(): String? {
     val first = drawn.firstOrNull() ?: return null
-    return sizeText(minutes, metres)
-        ?: stringResource(if (first.isRace) R.string.plan_race else first.kind.label)
+    return sizeText() ?: stringResource(if (first.isRace) R.string.plan_race else first.kind.label)
 }
 
 /** Thursday, was hard run, 50 minutes, planned, then easy run, 50 minutes, planned */

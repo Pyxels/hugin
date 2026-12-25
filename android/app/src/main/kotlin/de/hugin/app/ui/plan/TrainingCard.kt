@@ -416,6 +416,7 @@ private val Sample = SampleShares.mapIndexed { index, share ->
         note = null,
         minutes = null,
         metres = null,
+        isLeast = false,
     )
 }
 

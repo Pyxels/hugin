@@ -20,6 +20,8 @@ pub struct PlanColumn {
     pub minutes: Option<u32>,
     /// The distance of the same ones, while nothing says a time.
     pub metres: Option<u32>,
+    /// Whether some of them have no such value, so that it is at least this.
+    pub is_least: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -85,6 +87,7 @@ impl From<training::Column> for PlanColumn {
             note: column.note,
             minutes: column.minutes,
             metres: column.metres,
+            is_least: column.is_least,
         }
     }
 }

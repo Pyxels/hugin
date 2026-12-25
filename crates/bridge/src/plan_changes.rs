@@ -229,6 +229,8 @@ pub struct PlanWeekSums {
     pub on_foot: Option<PlanOnFoot>,
     /// Of those with a time.
     pub minutes: u32,
+    /// Whether some have none.
+    pub lacks_time: bool,
     /// How much of `minutes` is done.
     pub done: u32,
     pub climb: u32,
@@ -462,6 +464,7 @@ impl From<training::WeekSums> for PlanWeekSums {
             on_foot: week.on_foot().map(Into::into),
             draft: week.draft.into(),
             minutes: week.minutes,
+            lacks_time: week.lacks_time,
             done: week.done,
             climb: week.climb,
             longest: week.longest,
