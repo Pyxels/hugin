@@ -173,8 +173,7 @@ fun HealthScreen(
             // Another day is just there: nothing moves from one to the other.
             key(day) {
                 val isLate = normal.main?.missing == HealthGap.NOT_HERE_YET
-                // Without any data there is no signal to check in for.
-                val asksToCheckIn = normal.isCheckInOpen && !isLate && normal.hasData
+                val asksToCheckIn = normal.isCheckInOpen && !isLate
                 CardsBelow(listOf(asksForReview, isLate, asksToCheckIn)) {
                     Column {
                         TrainingCard(
@@ -193,7 +192,7 @@ fun HealthScreen(
                         }
                         Appearing(isLate, above = Space.gap) { LateCard(garmin, state.isSyncing) }
                         Appearing(asksToCheckIn, above = Space.gap) {
-                            CheckInRow(links.onOpenCheckIn)
+                            CheckInRow(normal.signalFollows, links.onOpenCheckIn)
                         }
                     }
                     if (!hasKey) ConnectCard(normal.hasData, links.onOpenGarmin)
@@ -301,7 +300,7 @@ private fun LateCard(garmin: Garmin, isSyncing: Boolean) {
 private const val OPEN_SHARE = 1.4f
 
 @Composable
-private fun CheckInRow(onClick: () -> Unit) {
+private fun CheckInRow(signalFollows: Boolean, onClick: () -> Unit) {
     HuginCard(
         onClick = onClick,
         contentPadding = PaddingValues(horizontal = Space.card, vertical = Space.tight),
@@ -316,7 +315,7 @@ private fun CheckInRow(onClick: () -> Unit) {
                 stringResource(CheckInPart.MORNING.question),
                 style = MaterialTheme.typography.titleMedium,
             )
-            Caption(stringResource(R.string.health_check_in_first))
+            if (signalFollows) Caption(stringResource(R.string.health_check_in_first))
         }
     }
 }

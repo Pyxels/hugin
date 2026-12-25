@@ -27,6 +27,7 @@ Screen, from the top
 Missing data
 - "Not here yet": the newest watch data is older than the late end of the middle 80 % of the wake times of the 28 days before, with under 14 nights 10:00. Yesterday's values are grey rings with their day.
 - "Watch not worn": newer watch data but no night. Dashes, and no button.
+- Without last night no signal can come, so the check-in row does not promise one.
 - In the first 14 nights values are dots without a band; load needs 28 days.
 - Without a key: connecting, and Past check-ins. A removed key keeps old data, each with its day. Without a plan only the top card differs.
 

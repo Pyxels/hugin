@@ -1,5 +1,6 @@
 //! The main screen of Health: this morning against the user's normal.
 
+use hugin_checkins as checkins;
 use hugin_garmin as garmin;
 use hugin_health as health;
 use hugin_training as training;
@@ -20,8 +21,10 @@ pub struct HealthNormal {
     pub has_data: bool,
     /// Until when the watch has sent its data.
     pub watch_until: Option<DateTime>,
-    /// "How do you feel?". What is missing comes first.
+    /// "How do you feel?", which is only asked with data. What is missing comes first.
     pub is_check_in_open: bool,
+    /// Whether the signal shows after it. Not without last night.
+    pub signal_follows: bool,
     /// None before the first night.
     pub main: Option<HealthMain>,
     /// What was done today, in its order.
@@ -122,10 +125,12 @@ impl Hugin {
         let done = done_on(&store, &past, today)?;
         let body_battery = garmin::body_battery(&store, today)?;
         let shows = health::body_battery_shows(now, today, !done.is_empty());
+        let has_data = garmin::has_data(&store)?;
         Ok(HealthNormal {
-            has_data: garmin::has_data(&store)?,
+            has_data,
             watch_until: known.watch_until,
-            is_check_in_open: known.is_check_in_open,
+            is_check_in_open: known.is_check_in_open && has_data,
+            signal_follows: checkins::signal(&store, today)?.is_some(),
             main: health::main_screen(&history).map(Into::into),
             done,
             body_battery: body_battery
