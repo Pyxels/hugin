@@ -16,7 +16,7 @@ Dish
 
 Search with an amount
 - One number at the start or end, with comma or point, with or without a space: "150 lachs", "lachs 0,2 kg". Units g, kg, ml, l, and a portion the food has, "2 Stück".
-- Without a unit, up to 12 means portions if the food has one, else g or ml. A number before "%" is no amount. Foods whose name contains the whole text come first, with their last amount.
+- Without a unit, up to 12 means portions, and a food without one shows its last amount; more means g or ml. "1.000 g" is a thousand, "0.250 kg" a quarter. A number before "%" is no amount. Foods whose name contains the whole text come first, with their last amount.
 - The amount that plus adds stands in bold. Meals with a matching food come first, with their own amounts, then the foods.
 
 Claude's list

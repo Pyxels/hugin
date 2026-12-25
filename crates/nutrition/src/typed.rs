@@ -147,7 +147,8 @@ impl Reading {
             Unit::None => {
                 let last = last.and_then(|last| last.portion.as_ref());
                 let portion = last.filter(|last| last.name != GRAM).or(named.next());
-                Some(of(self.quantity, portion))
+                let is_counted = portion.is_some() || food.base == Base::Portion;
+                is_counted.then(|| of(self.quantity, portion))
             }
         };
         amount.filter(|amount| amount.check().is_ok())
@@ -183,8 +184,8 @@ fn readings(text: &str, portions: &Portions) -> Vec<Reading> {
 fn at_start(text: &str, portions: &Portions) -> Option<Reading> {
     let end = text.find(|c: char| !is_in_number(c)).unwrap_or(text.len());
     let (number, rest) = text.split_at(end);
-    let quantity = number.trim_end_matches([',', '.']);
-    let quantity = parse(quantity)?;
+    let number = number.trim_end_matches([',', '.']);
+    parse(number)?;
     let rest = rest.trim_start();
     if rest.starts_with(['%', '-', '/']) {
         return None;
@@ -198,7 +199,7 @@ fn at_start(text: &str, portions: &Portions) -> Option<Reading> {
         None => longest(tokens.len(), |n| portion(&tokens[..n], portions)),
     };
     Some(Reading {
-        quantity,
+        quantity: quantity(number, &unit)?,
         unit,
         name: tokens[used..].join(" "),
     })
@@ -211,7 +212,7 @@ fn at_end(text: &str, portions: &Portions) -> Option<Reading> {
     let start = start.map_or(0, |at| {
         at + text[at..].chars().next().map_or(1, char::len_utf8)
     });
-    let quantity = parse(text[start..last].trim_start_matches([',', '.']))?;
+    let number = text[start..last].trim_start_matches([',', '.']);
     let name = text[..start].trim_end();
     if start == 0 || name.ends_with(['-', '/']) {
         return None;
@@ -223,7 +224,7 @@ fn at_end(text: &str, portions: &Portions) -> Option<Reading> {
         _ => portion(&after, portions)?,
     };
     Some(Reading {
-        quantity,
+        quantity: quantity(number, &unit)?,
         unit,
         name: name.trim_end_matches([',', ' ']).to_owned(),
     })
@@ -235,6 +236,18 @@ fn is_in_number(c: char) -> bool {
 
 fn parse(number: &str) -> Option<f64> {
     number.replace(',', ".").parse().ok()
+}
+
+/// "1.000 g" and "1.000" are thousands, "0.250 kg" and "1.500 l" are not.
+fn quantity(number: &str, unit: &Unit) -> Option<f64> {
+    let mut groups = number.split('.');
+    let first = groups.next().unwrap_or_default();
+    let is_first = (1..=3).contains(&first.len()) && !first.starts_with('0');
+    let are_thousands = is_first && number.contains('.') && groups.all(|group| group.len() == 3);
+    if are_thousands && matches!(unit, Unit::Weight(1.0) | Unit::None) {
+        return parse(&number.replace('.', ""));
+    }
+    parse(number)
 }
 
 fn weight(unit: &str) -> Option<Unit> {
@@ -345,8 +358,18 @@ mod tests {
             ("zzlachs 0,2 kg", "Zzlachs: 200"),
             ("0.2kg zzlachs", "Zzlachs: 200"),
             ("0,2 KG zzlachs", "Zzlachs: 200"),
-            // Without a portion it is always g or ml.
-            ("5 zzlachs", "Zzlachs: 5"),
+            ("1.000 g zzlachs", "Zzlachs: 1000"),
+            ("zzlachs 1.500", "Zzlachs: 1500"),
+            ("zzsaft 1.000ml", "Zzsaft: 1000"),
+            ("1.250 l zzsaft", "Zzsaft: 1250"),
+            ("0.250 kg zzlachs", "Zzlachs: 250"),
+            ("0.250 g zzlachs", "Zzlachs: 0.25"),
+            ("1,000 kg zzlachs", "Zzlachs: 1000"),
+            ("150.5 g zzlachs", "Zzlachs: 150.5"),
+            // Up to 12 are portions, which it does not have.
+            ("5 zzlachs", "Zzlachs: -"),
+            ("zzsaft 12", "Zzsaft: -"),
+            ("13 zzlachs", "Zzlachs: 13"),
             ("0,33 l zzsaft", "Zzsaft: 330"),
             ("zzsaft 250ml", "Zzsaft: 250"),
             ("200 g zzsaft", "Zzsaft: 200"),
