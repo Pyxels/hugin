@@ -36,7 +36,7 @@ Higher days
 - The sheet of the higher days shows the seven days as bars. A change applies from today, past days keep theirs.
 
 Weekly proposal
-- On Monday a card on Today (036) proposes the new target with the reason ("2,080 kcal, 60 less: you burn less than estimated", or that the weight has changed). Accept or keep; without an answer the old target stays and the proposal ends with the week. A held `E` proposes nothing, nor does a target less than 50 kcal from the current one; `E` still moves, so small changes add up.
+- On Monday a card on Today (036) proposes the new target with the numbers that lead to it. Accept or keep; without an answer the old target stays and the proposal ends with the week. A held `E` proposes nothing, nor does a target less than 50 kcal from the current one; `E` still moves, so small changes add up.
 - Changing macros or higher days does not accept a proposal; a new goal, floor or typed `E` replaces it.
 - Each accepted target applies from that day, past days keep theirs.
 

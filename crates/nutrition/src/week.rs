@@ -23,6 +23,8 @@ pub struct Week {
     /// The mean of the targets of the same days. None if one of them has none.
     pub target: Option<u32>,
     pub counted: u32,
+    /// The days before today, counted or left out.
+    pub finished: u32,
     /// None without a weigh-in up to its end.
     pub weight: Option<Weight>,
 }
@@ -143,6 +145,7 @@ pub fn read(store: &Store, start: Date, today: Date) -> Result<Week, TargetError
         eaten: mean(Some(of_mean.iter().map(|day| day.eaten).sum())),
         target: mean(targets.sum()),
         counted: of_mean.len() as u32,
+        finished: days.iter().filter(|day| day.day < today).count() as u32,
         weight: weight_of(store, &entries, start, today)?,
         days: std::array::from_fn(|at| days[at].clone()),
     })
@@ -262,8 +265,8 @@ mod tests {
         );
         // 7100 kcal and targets of 10120 on five days.
         assert_eq!(
-            (ended.eaten, ended.target, ended.counted),
-            (Some(1420), Some(2024), 5)
+            (ended.eaten, ended.target, ended.counted, ended.finished),
+            (Some(1420), Some(2024), 5, 7)
         );
         let friday = &ended.days[4];
         assert_eq!(
@@ -280,6 +283,7 @@ mod tests {
             [Counted, Counted, LeftOut, NotLogged, Today, Future, Future]
         );
         assert_eq!((running.eaten, running.target), (Some(2000), Some(1930)));
+        assert_eq!((running.counted, running.finished), (2, 4));
         let first = week(0);
         assert_eq!((first.eaten, first.target, first.counted), (None, None, 0));
     }

@@ -94,7 +94,8 @@ fun FoodAndWeightScreen(
             val targets = page.targets
             Box(sides) {
                 when (targets) {
-                    is TargetsScreen.Setup -> Setup(targets, onLogWeight, onOpen = { sheet = it })
+                    is TargetsScreen.Setup ->
+                        Setup(page.pace, targets, onLogWeight, onOpen = { sheet = it })
                     is TargetsScreen.Targets ->
                         GoalCard(page.pace, targets, onLogWeight, onOpen = { sheet = Sheet.Goal })
                 }
@@ -164,6 +165,13 @@ private fun GoalCard(
             Appearing(outlook.takeIf { it.isOffGoal }, above = Space.tight) { OffGoal(it) }
         }
         HorizontalDivider(color = Palette.track)
+        Pace(pace, onLogWeight)
+    }
+}
+
+@Composable
+private fun Pace(pace: WeightPace, onLogWeight: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
         Text(pace.state.text(), style = MaterialTheme.typography.titleMedium)
         when (val state = pace.state) {
             is PaceState.Known -> {
@@ -198,6 +206,7 @@ private fun PaceToGoal(bar: PaceBar, goal: String) {
 
 @Composable
 private fun Setup(
+    pace: WeightPace,
     screen: TargetsScreen.Setup,
     onLogWeight: () -> Unit,
     onOpen: (Sheet) -> Unit,
@@ -234,6 +243,10 @@ private fun Setup(
             enabled = kg != null && start != null,
         ) {
             Text(stringResource(R.string.targets_choose_goal))
+        }
+        if (kg != null) {
+            HorizontalDivider(color = Palette.track)
+            Pace(pace, onLogWeight)
         }
     }
 }

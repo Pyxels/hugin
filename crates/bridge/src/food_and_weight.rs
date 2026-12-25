@@ -189,6 +189,8 @@ pub struct FoodWeek {
     /// The mean of the targets of the same days.
     pub target: Option<u32>,
     pub counted: u32,
+    /// "5 of 7 days counted"
+    pub finished: u32,
     pub weight: Option<WeekWeight>,
 }
 
@@ -388,6 +390,7 @@ impl From<week::Week> for FoodWeek {
             eaten: week.eaten,
             target: week.target,
             counted: week.counted,
+            finished: week.finished,
             weight: week.weight.map(Into::into),
         }
     }

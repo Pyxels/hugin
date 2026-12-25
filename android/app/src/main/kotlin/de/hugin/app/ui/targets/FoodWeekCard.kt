@@ -261,7 +261,8 @@ private fun DayColumn(day: FoodWeekDay, modifier: Modifier) {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        val top = maxOf(day.height + day.over, day.targetAt ?: 0.0).toFloat()
+        val none = if (day.isLeftOut) 1.0 else 0.0
+        val top = maxOf(day.height + day.over, day.targetAt ?: none).toFloat()
         Canvas(
             Modifier.padding(top = ChartMark.dotGap)
                 .fillMaxWidth()
@@ -269,7 +270,8 @@ private fun DayColumn(day: FoodWeekDay, modifier: Modifier) {
         ) {
             fun y(share: Double) = size.height - (WeekMark.height * share.toFloat()).toPx()
             if (day.isLeftOut) {
-                day.targetAt?.let { drawDashed(y(it)) }
+                // As high as the chart before the first goal.
+                drawDashed(y(day.targetAt ?: 1.0))
             } else {
                 drawColumn(Palette.accent, y(day.height), size.height)
                 if (day.over > 0) {
@@ -429,7 +431,7 @@ private fun Counted(week: FoodWeek) {
             stringResource(
                 R.string.food_week_counted,
                 week.counted.toString(),
-                (week.counted.toInt() + leftOut.size).toString(),
+                week.finished.toString(),
             ),
             style = MaterialTheme.typography.labelLarge,
         )
