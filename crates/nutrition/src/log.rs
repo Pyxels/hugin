@@ -4,13 +4,12 @@ use hugin_store::{Holding, Store, day};
 use jiff::ToSpan;
 use jiff::civil::{Date, DateTime, Time, time};
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
-use rusqlite::{Connection, Params, Row};
+use rusqlite::{Connection, OptionalExtension, Params, Row};
 #[cfg(test)]
 use uuid::Uuid;
 
 use crate::food::{self, Amount, Food, FoodError, FoodId, Portion, Values};
 use crate::kept::LOG;
-#[cfg(test)]
 use crate::plate;
 use crate::recipe::{self, Ingredient, RecipeError};
 
@@ -182,7 +181,8 @@ pub struct MealLog {
     pub totals: Totals,
     /// In the order they were logged.
     pub entries: Vec<Entry>,
-    /// Whether it is empty and was not on the day before, for [`crate::plate::repeat`].
+    /// Whether it is empty, was not on the day before, and has nothing on the plate for it yet, for
+    /// [`plate::repeat`].
     pub can_repeat: bool,
 }
 
@@ -207,12 +207,15 @@ pub fn day(store: &Store, day: Date) -> Result<Day, FoodError> {
         }
     }
     let before = of_day_before(store.conn(), day)?;
+    let on_plate = plate::meals_for(store.conn(), day)?;
     Ok(Day {
         totals: Totals::of(&all),
         meals: meals.map(|(meal, entries, foods)| MealLog {
             meal,
             totals: Totals::of(&foods),
-            can_repeat: entries.is_empty() && before.iter().any(|entry| entry.meal == meal),
+            can_repeat: entries.is_empty()
+                && !on_plate.contains(&meal)
+                && before.iter().any(|entry| entry.meal == meal),
             entries,
         }),
     })
@@ -348,6 +351,13 @@ pub fn holding(store: &Store) -> Result<Holding, FoodError> {
 
 pub(crate) fn of_day(conn: &Connection, day: Date) -> Result<Vec<Entry>, FoodError> {
     query(conn, "day = ?1 ORDER BY id", [day])
+}
+
+/// The day and meal of an entry, None once it is deleted.
+pub(crate) fn place(conn: &Connection, id: &str) -> Result<Option<(Date, Meal)>, FoodError> {
+    let sql = "SELECT day, meal FROM food_entry WHERE id = ?1 AND deleted_at IS NULL";
+    let place = conn.query_row(sql, [id], |row| Ok((row.get(0)?, row.get(1)?)));
+    Ok(place.optional()?)
 }
 
 pub(crate) fn of_day_before(conn: &Connection, day: Date) -> Result<Vec<Entry>, FoodError> {

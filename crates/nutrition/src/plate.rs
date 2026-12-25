@@ -101,6 +101,14 @@ pub fn sheet(store: &Store, id: &str) -> Result<Option<Sheet>, FoodError> {
     Ok(Some(Sheet { entry, portions }))
 }
 
+/// The meals of a day that something on the plate was repeated for or logged to before.
+pub(crate) fn meals_for(conn: &Connection, day: Date) -> Result<Vec<Meal>, FoodError> {
+    let sql = "SELECT DISTINCT meal FROM plate_entry WHERE deleted_at IS NULL AND day = ?1";
+    let mut stmt = conn.prepare_cached(sql)?;
+    let meals = stmt.query_map([day], |row| row.get(0))?;
+    Ok(meals.collect::<Result<_, _>>()?)
+}
+
 /// Puts a food on the plate with the values it has now.
 pub fn add(
     store: &Store,
@@ -306,8 +314,10 @@ pub fn undo_log(
 ) -> Result<(), FoodError> {
     let tx = store.conn().unchecked_transaction()?;
     for id in logged {
-        copy_logged(&tx, new_id(), now, id)?;
-        LOG.delete(&tx, now, id)?;
+        if let Some(place) = log::place(&tx, id)? {
+            copy_logged(&tx, new_id(), now, id, place)?;
+            LOG.delete(&tx, now, id)?;
+        }
     }
     tx.commit()?;
     Ok(())
@@ -327,7 +337,7 @@ pub fn repeat(
     for entry in log::of_day_before(&tx, day)? {
         if entry.meal == meal {
             let id = new_id();
-            copy_logged(&tx, id, now, &entry.id)?;
+            copy_logged(&tx, id, now, &entry.id, (day, meal))?;
             entries.push(id.to_string());
         }
     }
@@ -335,20 +345,23 @@ pub fn repeat(
     Ok(entries)
 }
 
-/// Puts an entry of the log on the plate as it is there, unless it was deleted.
-fn copy_logged(conn: &Connection, new: Uuid, now: i64, logged: &str) -> Result<(), FoodError> {
+/// Puts an entry of the log on the plate as it is there, for a meal.
+fn copy_logged(
+    conn: &Connection,
+    new: Uuid,
+    now: i64,
+    logged: &str,
+    (day, meal): (Date, Meal),
+) -> Result<(), FoodError> {
     let new = new.to_string();
-    let found = conn.execute(
+    conn.execute(
         &format!(
-            "INSERT INTO plate_entry (id, updated_at, {VALUES})
-             SELECT ?1, ?2, {VALUES} FROM food_entry WHERE id = ?3 AND deleted_at IS NULL"
+            "INSERT INTO plate_entry (id, updated_at, day, meal, {VALUES})
+             SELECT ?1, ?2, ?3, ?4, {VALUES} FROM food_entry WHERE id = ?5"
         ),
-        (&new, now, logged),
+        (&new, now, day, meal, logged),
     )?;
-    if found > 0 {
-        LOG.copy_ingredients(conn, logged, &PLATE, &new)?;
-    }
-    Ok(())
+    LOG.copy_ingredients(conn, logged, &PLATE, &new)
 }
 
 #[cfg(test)]
@@ -580,6 +593,8 @@ mod tests {
         put(&store, &bun, plain(2.0));
         let added = again(Meal::Lunch);
         let bowl = ("Bowl".to_owned(), 1.0, 320.0);
+        // Not twice, also when some were taken off.
+        assert_eq!(offered(TODAY), [false, false, true, false]);
         let on = [
             ("Bun".to_owned(), 2.0, 400.0),
             ("Skyr".to_owned(), 150.0, 90.0),
@@ -588,6 +603,7 @@ mod tests {
         assert_eq!(on_plate(&store), on);
         assert_eq!(read(&store).unwrap().totals.kcal, 810.0);
         remove(&store, 5, &added[..1]).unwrap();
+        assert!(!offered(TODAY)[1]);
         let logged = log_to(&store, Meal::Lunch);
         let there = log::sheet(&store, &logged[1]).unwrap().unwrap();
         assert_eq!(
@@ -597,6 +613,11 @@ mod tests {
         // Nothing left the day before, and the meal is no longer empty.
         let before = log::day(&store, yesterday).unwrap().totals.kcal;
         assert_eq!((before, offered(TODAY)[1]), (610.0, false));
+        // Undone it is empty again, but its foods are on the plate until they are taken off.
+        undo(&store, &logged);
+        assert_eq!(offered(TODAY), [false, false, true, false]);
+        clear(&store, 6).unwrap();
+        assert_eq!(offered(TODAY), [false, true, true, false]);
     }
 
     #[test]

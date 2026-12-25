@@ -39,6 +39,7 @@ pub mod weight;
 /// recipe gets the same change.
 /// `plate_entry`, `plate_ingredient` and `plate_original` hold the same for what is on the plate and
 /// not logged yet. Logging and undoing it copies the rows from one to the other.
+/// `day` and `meal` of a `plate_entry` are what it was repeated for or logged to before.
 /// `expenditure` is its course: a row holds from its day on and is never calculated again. `kg` is
 /// the trend weight a weekly check proposes a target with, `is_kept` that the old target stayed.
 /// `target` holds what a target follows from; its day and the ones after it get that target.
@@ -278,5 +279,7 @@ pub const MIGRATIONS: Migrations = Migrations {
          WHERE deleted_at IS NULL AND answer IN ('more', 'less')
              AND monday = (SELECT max(monday) FROM training_week WHERE deleted_at IS NULL);
          DROP TABLE training_week",
+        "ALTER TABLE plate_entry ADD COLUMN day TEXT;
+        ALTER TABLE plate_entry ADD COLUMN meal TEXT",
     ],
 };
