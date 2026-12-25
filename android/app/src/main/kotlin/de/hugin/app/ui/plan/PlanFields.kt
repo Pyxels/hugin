@@ -157,6 +157,7 @@ fun rememberWorkoutInput(start: PlanWorkoutDraft): WorkoutInput {
 }
 
 private const val KINDS_IN_ROW = 3
+private const val KINDS_IN_NARROW_ROW = 2
 
 /** What sport, beside each other in rows, or below each other for a large font. */
 @Composable
@@ -165,7 +166,12 @@ fun KindChips(
     selected: PlanWorkoutKind,
     onPick: (PlanWorkoutKind) -> Unit,
 ) {
-    val inRow = if (isLargeFont()) 1 else KINDS_IN_ROW
+    val inRow =
+        when {
+            isLargeFont() -> 1
+            areColumnsNarrow() -> KINDS_IN_NARROW_ROW
+            else -> KINDS_IN_ROW
+        }
     Column(
         Modifier.selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(Space.tight),
