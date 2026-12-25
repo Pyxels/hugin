@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::code::Code;
 use crate::recipe::{self, Ingredient};
+use crate::search::fold;
 use crate::{bls, log, product};
 
 /// The most of a food that one entry or portion holds, in g, ml or portions.
@@ -472,6 +473,15 @@ pub(crate) fn again(entry: &log::Entry, food: &Food, portions: &[Portion]) -> Op
     };
     // The portion can have grown past what an entry holds.
     amount.check().is_ok().then_some(amount)
+}
+
+/// Names a food to find it again. Every estimate is a food of its own, also when Claude is told the
+/// same again.
+pub(crate) fn key(food: &Food) -> String {
+    match food.id {
+        FoodId::Estimate(_) => format!("claude:{}", fold(&food.name)),
+        _ => food.id.to_string(),
+    }
 }
 
 /// Whether a portion with this name is the gram of a recipe, which comes from its weight.

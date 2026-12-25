@@ -260,20 +260,15 @@ pub fn uncook(store: &Store, now: i64, id: &str) -> Result<(), FoodError> {
 
 /// Saves a dish as a recipe and puts what is eaten of it on the plate in place of its foods, with
 /// the values they had there. Returns that entry, which is logged like any other.
-pub(crate) fn save(
-    conn: &Connection,
-    mut new_id: impl FnMut() -> Uuid,
-    now: i64,
-    dish: &Dish,
-) -> Result<Entry, FoodError> {
+pub(crate) fn save(conn: &Connection, id: Uuid, now: i64, dish: &Dish) -> Result<Entry, FoodError> {
     let food = Food {
-        id: recipe::insert(conn, new_id(), now, &dish.recipe)?,
+        id: recipe::cook(conn, now, &dish.id, &dish.recipe)?,
         name: dish.name.clone(),
         base: Base::Portion,
         values: dish.recipe.totals().values(),
     };
     let entry = Entry {
-        id: new_id().to_string(),
+        id: id.to_string(),
         food,
         amount: dish.eaten.clone(),
     };
@@ -286,26 +281,26 @@ pub(crate) fn save(
     Ok(entry)
 }
 
-/// Puts the foods of a dish back on the plate for `place` in place of the entry of the log it
-/// became, and removes its recipe. Returns false if the entry was no dish on the plate.
+/// The dish that became an entry of the log, if it was one.
+pub(crate) fn of_logged(conn: &Connection, logged: &str) -> Result<Option<String>, FoodError> {
+    let sql = "SELECT dish FROM plate_entry WHERE logged = ?1 AND dish IS NOT NULL LIMIT 1";
+    let dish = conn.query_row(sql, [logged], |row| row.get(0));
+    Ok(dish.optional()?)
+}
+
+/// Puts the foods of `dish` back on the plate for `place` in place of the entry of the log it became.
 pub(crate) fn unsave(
     conn: &Connection,
     now: i64,
+    dish: &str,
     logged: &log::Entry,
     place: Place,
-) -> Result<bool, FoodError> {
-    let sql = "SELECT dish FROM plate_entry WHERE logged = ?1 AND dish IS NOT NULL LIMIT 1";
-    let dish: Option<String> = conn
-        .query_row(sql, [&logged.id], |row| row.get(0))
-        .optional()?;
-    let Some(dish) = dish else {
-        return Ok(false);
-    };
+) -> Result<(), FoodError> {
     conn.execute(
         "UPDATE plate_entry SET day = ?1, meal = ?2, updated_at = ?3, deleted_at = NULL,
             logged = NULL
          WHERE logged = ?4 AND dish = ?5",
-        (place.day, place.meal, now, &logged.id, &dish),
+        (place.day, place.meal, now, &logged.id, dish),
     )?;
     let is_weighed = food::is_gram(
         &logged.food.id,
@@ -320,11 +315,9 @@ pub(crate) fn unsave(
         "UPDATE plate_dish SET is_weighed = ?2, updated_at = ?3,
             eaten = min(?1, CASE WHEN ?2 THEN weight ELSE portions END)
          WHERE id = ?4",
-        (eaten, is_weighed, now, &dish),
+        (eaten, is_weighed, now, dish),
     )?;
-    recipe::remove(conn, now, &logged.food.id)?;
-    LOG.delete(conn, now, &logged.id)?;
-    Ok(true)
+    LOG.delete(conn, now, &logged.id)
 }
 
 #[cfg(test)]
@@ -559,6 +552,103 @@ mod tests {
             assert_eq!(dish(&f).kcal_of_all(), 1200.0);
             eat(&f.store, 3, &id, &grams(250.0)).unwrap();
         }
+    }
+
+    /// The names and kcal of one portion of My foods, the recipes only.
+    fn recipes(f: &Fixture) -> Vec<(String, f64)> {
+        let found = search::search_mine(&f.store, "").unwrap().into_iter();
+        let recipes = found.filter(|found| matches!(found.food.id, food::FoodId::Recipe(_)));
+        recipes.map(|r| (r.food.name, r.food.values.kcal)).collect()
+    }
+
+    fn undo(f: &Fixture, logged: &[String]) {
+        plate::undo_log(&f.store, Uuid::now_v7, 3, logged).unwrap();
+    }
+
+    fn recipe_of(f: &Fixture, logged: &str) -> food::FoodId {
+        let sheet = log::sheet(&f.store, logged).unwrap().unwrap();
+        sheet.entry.food.id
+    }
+
+    #[test]
+    fn its_recipe_stays_while_it_is_used_or_when_it_was_edited() {
+        let cook_and_log = || {
+            let f = Fixture::empty_store();
+            put(&f, "Beans", 300.0);
+            put(&f, "Meat", 100.0);
+            cook(&f, 2);
+            let logged = log(&f);
+            let recipe = recipe_of(&f, &logged[0]);
+            (f, logged, recipe)
+        };
+        let one = |kcal| vec![("Beans mit Meat".to_owned(), kcal)];
+
+        // On the plate, then in the log.
+        let (f, logged, recipe) = cook_and_log();
+        plate::add(&f.store, Uuid::now_v7(), 2, &recipe, &portions(1.0)).unwrap();
+        undo(&f, &logged);
+        assert_eq!(recipes(&f), one(200.0));
+        let again = log(&f);
+        assert_eq!((again.len(), recipes(&f)), (2, one(200.0)));
+        assert!(again.iter().all(|id| recipe_of(&f, id) == recipe));
+        // Undone too, a portion of it is on the plate.
+        undo(&f, &again);
+        assert_eq!((plate(&f).count(), recipes(&f)), (2, one(200.0)));
+
+        // Edited, and not logged elsewhere.
+        let (f, logged, recipe) = cook_and_log();
+        let mut draft = recipe::draft(&f.store, &recipe).unwrap().unwrap();
+        draft.portions = 4.0;
+        recipe::update(&f.store, 3, &recipe, &draft).unwrap();
+        undo(&f, &logged);
+        assert_eq!(recipes(&f), one(100.0));
+        let again = log(&f);
+        assert_eq!(recipe_of(&f, &again[0]), recipe);
+        assert_eq!((recipes(&f), eaten(&f)), (one(100.0), 200.0));
+
+        // Its entry was deleted before.
+        let (f, logged, _) = cook_and_log();
+        log::delete(&f.store, 3, &logged[0]).unwrap();
+        undo(&f, &logged);
+        assert_eq!((recipes(&f).len(), plate(&f).is_empty()), (0, true));
+    }
+
+    #[test]
+    fn the_same_dish_again_changes_its_recipe() {
+        let f = Fixture::empty_store();
+        let [beans, meat] = ["Beans", "Meat"].map(|name| f.food(name, 100.0));
+        let cook_and_log = |of_beans: f64, name: &str| {
+            for (food, quantity) in [(&meat, 1.0), (&beans, of_beans)] {
+                plate::add(&f.store, Uuid::now_v7(), 1, food, &portions(quantity)).unwrap();
+            }
+            rename(&f.store, 1, &cook(&f, 1), name).unwrap();
+            log(&f)
+        };
+        let is = |expected: &[(&str, f64)]| {
+            let mut found = recipes(&f);
+            found.sort_by(|a, b| a.1.total_cmp(&b.1));
+            let found = found.iter().map(|(name, kcal)| (name.as_str(), *kcal));
+            assert_eq!(found.collect::<Vec<_>>(), expected);
+        };
+        let first = cook_and_log(2.0, "Chili");
+        let second = cook_and_log(4.0, "Chili");
+        is(&[("Chili", 500.0)]);
+        // The old day keeps what was eaten.
+        assert_eq!(eaten(&f), 800.0);
+        // It was there before the second one.
+        undo(&f, &second);
+        is(&[("Chili", 500.0)]);
+        plate::clear(&f.store, 4).unwrap();
+        cook_and_log(5.0, "Stew");
+        is(&[("Chili", 500.0), ("Stew", 600.0)]);
+
+        let recipe = recipe_of(&f, &first[0]);
+        let draft = recipe::draft(&f.store, &recipe).unwrap().unwrap();
+        recipe::update(&f.store, 3, &recipe, &draft).unwrap();
+        cook_and_log(6.0, "Chili");
+        is(&[("Chili", 500.0), ("Stew", 600.0), ("Chili", 700.0)]);
+        cook_and_log(7.0, "Chili");
+        is(&[("Chili", 500.0), ("Stew", 600.0), ("Chili", 800.0)]);
     }
 
     #[test]

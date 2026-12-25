@@ -1,9 +1,11 @@
 //! Recipes: foods made of other foods. Their values are always the sum of the ingredients, for
 //! one portion.
 
+use std::collections::BTreeSet;
+
 use hugin_store::Store;
 use jiff::civil::Date;
-use rusqlite::{Connection, Params, Row, params};
+use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use uuid::Uuid;
 
 use crate::food::{self, Amount, Base, Food, FoodError, FoodId, GRAM, Portion, Values};
@@ -154,12 +156,7 @@ pub fn create(store: &Store, id: Uuid, now: i64, draft: &Draft) -> Result<FoodId
 }
 
 /// Saves a new recipe that is known to be fine.
-pub(crate) fn insert(
-    conn: &Connection,
-    id: Uuid,
-    now: i64,
-    draft: &Draft,
-) -> Result<FoodId, FoodError> {
+fn insert(conn: &Connection, id: Uuid, now: i64, draft: &Draft) -> Result<FoodId, FoodError> {
     let id = id.to_string();
     conn.execute(
         "INSERT INTO recipe (id, name, portions, weight, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -187,7 +184,7 @@ fn save(conn: &Connection, now: i64, id: &FoodId, draft: &Draft) -> Result<(), R
     let name = draft.check()?;
     let id = recipe(id)?;
     let changed = conn.execute(
-        "UPDATE recipe SET name = ?1, portions = ?2, weight = ?3, updated_at = ?4
+        "UPDATE recipe SET name = ?1, portions = ?2, weight = ?3, is_cooked = 0, updated_at = ?4
          WHERE id = ?5 AND deleted_at IS NULL",
         (name, draft.portions, draft.weight, now, id),
     )?;
@@ -195,6 +192,63 @@ fn save(conn: &Connection, now: i64, id: &FoodId, draft: &Draft) -> Result<(), R
         return Err(FoodError::UnknownFood.into());
     }
     Ok(save_ingredients(conn, id, &draft.ingredients)?)
+}
+
+/// Saves the recipe of a dish that is logged, which is known to be fine, and returns it. One that
+/// the same dish became before gets its newest amounts instead of a second one beside it: with the
+/// same `id` after the log was undone, or with the same name and foods. What was edited since stays
+/// as it is.
+pub(crate) fn cook(
+    conn: &Connection,
+    now: i64,
+    id: &str,
+    draft: &Draft,
+) -> Result<FoodId, FoodError> {
+    let own = FoodId::Recipe(id.to_owned());
+    if find(conn, &own)?.is_some() && !is_cooked(conn, &own)? {
+        return Ok(own);
+    }
+    let of = |draft: &Draft| -> BTreeSet<String> {
+        let foods = draft.ingredients.iter();
+        foods.map(|i| food::key(&i.food)).collect()
+    };
+    let name = food::name(&draft.name)?;
+    let mut same = query(conn, "AND name = ?1 AND is_cooked", [name])?;
+    same.retain(|(id, other)| *id == own || of(other) == of(draft));
+    let id = match same.iter().any(|(id, _)| *id == own) {
+        true => own,
+        false => same.pop().map_or(own, |(id, _)| id),
+    };
+    conn.execute(
+        "INSERT INTO recipe (id, name, portions, weight, is_cooked, updated_at)
+         VALUES (?1, ?2, ?3, ?4, 1, ?5)
+         ON CONFLICT (id) DO UPDATE SET
+            name = excluded.name, portions = excluded.portions, weight = excluded.weight,
+            is_cooked = 1, updated_at = excluded.updated_at, deleted_at = NULL",
+        (recipe(&id)?, name, draft.portions, draft.weight, now),
+    )?;
+    save_ingredients(conn, recipe(&id)?, &draft.ingredients)?;
+    Ok(id)
+}
+
+/// Removes the recipe that the dish `id` became, unless it was edited or is used in the log or on
+/// the plate.
+pub(crate) fn uncook(conn: &Connection, now: i64, id: &str) -> Result<(), FoodError> {
+    let id = FoodId::Recipe(id.to_owned());
+    let sql = "SELECT EXISTS (SELECT 1 FROM food_entry WHERE food = ?1 AND deleted_at IS NULL)
+            OR EXISTS (SELECT 1 FROM plate_entry WHERE food = ?1 AND deleted_at IS NULL)";
+    let is_used: bool = conn.query_row(sql, [&id], |row| row.get(0))?;
+    if !is_used && is_cooked(conn, &id)? {
+        remove(conn, now, &id)?;
+    }
+    Ok(())
+}
+
+/// Whether it is as a dish was logged, not edited since.
+fn is_cooked(conn: &Connection, id: &FoodId) -> Result<bool, FoodError> {
+    let sql = "SELECT is_cooked FROM recipe WHERE id = ?1";
+    let is_cooked = conn.query_row(sql, [recipe(id)?], |row| row.get(0));
+    Ok(is_cooked.optional()?.unwrap_or(false))
 }
 
 /// How much of a food there is, in g, ml or portions by its base.
@@ -324,7 +378,7 @@ pub fn delete(store: &Store, now: i64, id: &FoodId) -> Result<(), FoodError> {
     remove(store.conn(), now, id)
 }
 
-pub(crate) fn remove(conn: &Connection, now: i64, id: &FoodId) -> Result<(), FoodError> {
+fn remove(conn: &Connection, now: i64, id: &FoodId) -> Result<(), FoodError> {
     conn.execute(
         "UPDATE recipe SET updated_at = ?1, deleted_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
         (now, recipe(id)?),

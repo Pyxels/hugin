@@ -6,10 +6,11 @@ use hugin_store::Store;
 use jiff::ToSpan;
 use jiff::civil::Date;
 
-use crate::food::{Amount, Base, Food, FoodError, FoodId};
+use crate::food::{Amount, Base, FoodError, FoodId, key};
 use crate::log::{self, Entry, Meal, MealLog, Place};
 use crate::plate::Plate;
-use crate::search::{self, Found, Query, fold};
+use crate::recipe::Ingredient;
+use crate::search::{self, Found, Query};
 use crate::weight::days_between;
 
 /// How far back meals are offered.
@@ -237,6 +238,8 @@ pub fn often(store: &Store, place: Place) -> Result<Vec<Found>, FoodError> {
 /// The log of the days before `place` and the other meals of its day.
 struct Past {
     entries: Vec<Entry>,
+    /// What was eaten with those that are dishes, by their ids.
+    of_dishes: HashMap<String, Vec<Ingredient>>,
 }
 
 impl Past {
@@ -244,7 +247,12 @@ impl Past {
         let start = place.day.saturating_sub(DAYS.days());
         let mut entries = log::between(store.conn(), start, place.day)?;
         entries.retain(|entry| (entry.day, entry.meal) != (place.day, place.meal));
-        Ok(Self { entries })
+        let dishes = entries.iter().filter(|entry| is_dish(entry));
+        let of_dishes = dishes.map(|e| Ok((e.id.clone(), log::foods(store.conn(), e)?)));
+        Ok(Self {
+            of_dishes: of_dishes.collect::<Result<_, FoodError>>()?,
+            entries,
+        })
     }
 
     /// The different ones for a meal, the latest first. A dish is for lunch and for dinner.
@@ -252,7 +260,6 @@ impl Past {
         let is_main = |meal| matches!(meal, Meal::Lunch | Meal::Dinner);
         self.different(meal, |entries| {
             let of = entries[0].meal;
-            let is_dish = |entry: &Entry| matches!(entry.food.id, FoodId::Recipe(_));
             of == meal || is_main(of) && is_main(meal) && entries.iter().any(is_dish)
         })
     }
@@ -267,30 +274,33 @@ impl Past {
         }
         let mut seen = HashSet::new();
         let latest = meals.into_values().rev().filter(|entries| fits(entries));
-        let different = latest.filter(|entries| seen.insert(foods(entries)));
+        let different = latest.filter(|entries| seen.insert(self.foods(entries)));
         different
             .filter_map(|e| Offer::new(&e, false, asked))
             .collect()
     }
+
+    /// The foods that make a meal what it is, a dish as its ingredients.
+    fn foods(&self, entries: &[Entry]) -> BTreeSet<String> {
+        let mut kcal: BTreeMap<String, f64> = BTreeMap::new();
+        for entry in entries {
+            match self.of_dishes.get(&entry.id) {
+                None => *kcal.entry(key(&entry.food)).or_default() += entry.values().kcal,
+                Some(foods) => {
+                    for Ingredient { food, amount } in foods {
+                        *kcal.entry(key(food)).or_default() += food.values_of(amount).kcal;
+                    }
+                }
+            }
+        }
+        let least = kcal.values().sum::<f64>() * LEAST_SHARE;
+        let large = kcal.into_iter().filter(|(_, kcal)| *kcal >= least);
+        large.map(|(food, _)| food).collect()
+    }
 }
 
-/// The foods that make a meal what it is.
-fn foods(entries: &[Entry]) -> BTreeSet<String> {
-    let mut kcal: BTreeMap<String, f64> = BTreeMap::new();
-    for entry in entries {
-        *kcal.entry(key(&entry.food)).or_default() += entry.values().kcal;
-    }
-    let least = kcal.values().sum::<f64>() * LEAST_SHARE;
-    let large = kcal.into_iter().filter(|(_, kcal)| *kcal >= least);
-    large.map(|(food, _)| food).collect()
-}
-
-/// Every estimate is a food of its own, also when Claude is told the same again.
-fn key(food: &Food) -> String {
-    match food.id {
-        FoodId::Estimate(_) => format!("claude:{}", fold(&food.name)),
-        _ => food.id.to_string(),
-    }
+fn is_dish(entry: &Entry) -> bool {
+    matches!(entry.food.id, FoodId::Recipe(_))
 }
 
 /// Each food that is not `seen` yet with its last amount, the latest first.
@@ -313,7 +323,7 @@ mod tests {
     use crate::fixture::{Fixture, day};
     use crate::food::{self, Draft, Values};
     use crate::plate::{self, Adding, Answer, First};
-    use crate::recipe;
+    use crate::{dish, recipe};
     use uuid::Uuid;
 
     const TODAY: i32 = 100;
@@ -494,6 +504,27 @@ mod tests {
         assert!(of(Meal::Lunch).offers[0].is_other_meal);
         assert_eq!(lines(&of(Meal::Dinner)), ["99 Bread", "98 Bowl"]);
         assert_eq!(lines(&of(Meal::Breakfast)), [""; 0]);
+    }
+
+    #[test]
+    fn a_dish_is_the_same_by_its_ingredients() {
+        let k = Kitchen::new();
+        let cook = |n, foods: &[(&str, f64)], name: &str| {
+            k.put(place(n, Meal::Dinner), foods);
+            let id = dish::cook(&k.f.store, Uuid::now_v7(), 1, 2).unwrap();
+            dish::rename(&k.f.store, 1, &id, name).unwrap();
+            plate::log(&k.f.store, Uuid::now_v7, 1, day(200), day(n), Meal::Dinner).unwrap();
+        };
+        cook(95, &[("Bread", 300.0), ("Cheese", 100.0)], "Toast");
+        cook(
+            96,
+            &[("Bread", 200.0), ("Cheese", 200.0), ("Coffee", 20.0)],
+            "Melt",
+        );
+        cook(97, &[("Bread", 200.0)], "Dry");
+        assert_eq!(k.last(Meal::Dinner)[..2], ["97 Dry", "96 Melt"]);
+        let all = last_meals(&k.f.store, place(TODAY, Meal::Lunch), 9).unwrap();
+        assert_eq!(all.offers.len(), 2);
     }
 
     #[test]

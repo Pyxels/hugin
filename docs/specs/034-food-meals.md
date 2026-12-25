@@ -16,7 +16,7 @@ Food, from the top
 - A past day says "eaten", has no open meal, and carries the question about gaps (011). Food of today only links to it.
 
 Last meals
-- The same meal is the same set of foods, whatever the amounts, compared by the foods with at least 10 % of its kcal. It is offered as it was logged the last time, also if a food was changed or deleted since.
+- The same meal is the same set of foods, whatever the amounts, compared by the foods with at least 10 % of its kcal, a dish by its ingredients. It is offered as it was logged the last time, also if a food was changed or deleted since.
 - The last 60 days, newest first, each once: 3 on Food, 2 in Add food with "All", 1 on Today and in "+". Never sorted or left out by what fits; each says what it leaves or how far over it is, with a plate for another meal taken off.
 - Snacks are offered as single foods with their last amount. A lunch or dinner with a recipe is offered at both. Too few meals are filled up with the last single foods.
 - It replaces the button "Same as yesterday".

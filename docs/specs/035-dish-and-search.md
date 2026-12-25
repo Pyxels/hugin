@@ -11,7 +11,7 @@ Cook for several without a form, and type the amount together with the food.
 Dish
 - From 2 foods on, the plate asks "Cooked for more than one?": 1 to 6 portions and how many you eat. The foods become one dish, foods added later stay beside it.
 - Its name is the two largest foods by kcal, each up to the first comma or bracket, "A mit B", and can be changed. It unfolds its foods, "Weight of the pot", with which grams can be eaten, and "Not a dish", which brings the single foods back.
-- It is saved as a recipe (010) when the plate is logged, not before; undoing the log removes it again. Afterwards it is one of the last meals. Portions are never counted, and nothing says that some are left.
+- It is saved as a recipe (010) when the plate is logged, not before; undoing the log removes it again, unless it is used elsewhere or was edited: then logging the dish again uses it. The same dish cooked again, by name and foods, gives its recipe the newest amounts; one that was edited stays beside the new one. Afterwards it is one of the last meals. Portions are never counted, and nothing says that some are left.
 - The recipe form stays for editing and for "New" in My foods.
 
 Search with an amount

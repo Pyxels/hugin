@@ -53,6 +53,8 @@ pub mod weight;
 /// can come back from.
 /// `plate_dish` is what the entries with it as `dish` are cooked to, which are all that is in the pot.
 /// What is `eaten` of it is in portions, or in g if it `is_weighed`. It ends with its last entry.
+/// A `recipe` that such a dish became has the `id` of the first one, and `is_cooked` until it is
+/// edited.
 /// `expenditure` is its course: a row holds from its day on and is never calculated again. `kg` is
 /// the trend weight a weekly check proposes a target with, `is_kept` that the old target stayed.
 /// `target_question` is what the check of a Monday proposed, with the numbers that led there. Its
@@ -307,7 +309,8 @@ pub const MIGRATIONS: Migrations = Migrations {
         ALTER TABLE plate_entry ADD COLUMN dish TEXT REFERENCES plate_dish (id);
         ALTER TABLE plate_entry ADD COLUMN day TEXT;
         ALTER TABLE plate_entry ADD COLUMN meal TEXT;
-        ALTER TABLE plate_entry ADD COLUMN logged TEXT REFERENCES food_entry (id)",
+        ALTER TABLE plate_entry ADD COLUMN logged TEXT REFERENCES food_entry (id);
+        ALTER TABLE recipe ADD COLUMN is_cooked INTEGER NOT NULL DEFAULT 0",
         "CREATE TABLE target_question (
             id TEXT PRIMARY KEY,
             monday TEXT NOT NULL UNIQUE,

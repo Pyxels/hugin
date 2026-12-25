@@ -494,7 +494,7 @@ pub fn log(
     let mut logged = Vec::new();
     let (dishes, entries) = dish::split(&tx, entries(&tx)?)?;
     for dish in dishes {
-        let entry = dish::save(&tx, &mut new_id, now, &dish)?;
+        let entry = dish::save(&tx, new_id(), now, &dish)?;
         let new = new_id().to_string();
         let kept = std::iter::once(&entry).chain(&dish.entries);
         let kept: Vec<&str> = kept.map(|entry| entry.id.as_str()).collect();
@@ -538,8 +538,8 @@ fn log_entry(
 }
 
 /// Moves what [`log`] logged back onto the plate, all or nothing, as it is by now. Of a dish that is
-/// how much was eaten: its foods come back as they were, and its recipe goes. What was deleted
-/// from the log since stays gone. The plate is for the meal it was for before, or stays for the one it
+/// how much was eaten: its foods come back as they were, and its recipe goes unless it is used or
+/// was edited. What was deleted from the log since stays gone. The plate is for the meal it was for before, or stays for the one it
 /// is for by now.
 pub fn undo_log(
     store: &Store,
@@ -550,16 +550,22 @@ pub fn undo_log(
     let tx = store.transaction()?;
     let waits = place(&tx)?;
     for id in logged {
+        let dish = dish::of_logged(&tx, id)?;
         if let Some(entry) = log::one(&tx, id)? {
             let before = place_where(&tx, "logged = ?1", [id])?;
             let place = waits.or(before).unwrap_or(Place {
                 day: entry.day,
                 meal: entry.meal,
             });
-            if !dish::unsave(&tx, now, &entry, place)? {
+            if let Some(dish) = &dish {
+                dish::unsave(&tx, now, dish, &entry, place)?;
+            } else {
                 copy_logged(&tx, new_id(), now, id, place)?;
                 LOG.delete(&tx, now, id)?;
             }
+        }
+        if let Some(dish) = dish {
+            recipe::uncook(&tx, now, &dish)?;
         }
     }
     tx.commit()?;
