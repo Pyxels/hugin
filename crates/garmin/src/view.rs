@@ -9,7 +9,7 @@ use rusqlite::OptionalExtension;
 use crate::GarminError;
 use crate::plan::Kind;
 use crate::record::whole;
-use crate::state::progress;
+use crate::state::{progress, sent_until};
 
 /// How far back a value is still shown, with today.
 const DAYS: i32 = 7;
@@ -127,10 +127,18 @@ pub fn nights(store: &Store, from: Date, to: Date) -> Result<Vec<Night>, GarminE
     Ok(nights.collect::<rusqlite::Result<_>>()?)
 }
 
-/// The latest Body Battery of `today`.
-pub fn body_battery(store: &Store, today: Date) -> Result<Option<i64>, GarminError> {
-    let of_today = daily(store, "garmin_day", "body_battery", today, 1)?;
-    Ok(of_today.into_iter().find_map(|(_, value)| value))
+/// The latest Body Battery of `today`, and until when the watch has sent that day.
+pub fn body_battery(
+    store: &Store,
+    today: Date,
+) -> Result<Option<(i64, Option<DateTime>)>, GarminError> {
+    let found = store.conn().query_row(
+        "SELECT body_battery, raw FROM garmin_day WHERE day = ?1 AND body_battery IS NOT NULL",
+        [today],
+        |row| Ok((row.get(0)?, row.get::<_, String>(1)?)),
+    );
+    let found = found.optional()?;
+    Ok(found.map(|(value, raw)| (value, sent_until(&raw))))
 }
 
 /// The average and the highest heart rate of an activity, where Garmin says so.

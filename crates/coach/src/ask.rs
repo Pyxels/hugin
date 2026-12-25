@@ -1,6 +1,6 @@
 //! One question: what is sent for it, and the rounds until the answer is there.
 
-use hugin_store::Store;
+use hugin_store::{Store, day};
 use jiff::ToSpan;
 use jiff::civil::Date;
 use serde_json::{Value, json};
@@ -113,7 +113,7 @@ pub fn prepare(
         turn: json!({"role": "user", "content": blocks.collect::<Vec<_>>()}),
         facts_end,
         history,
-        today: facts.now.date(),
+        today: day::of(facts.now),
         about,
     }))
 }

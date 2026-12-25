@@ -922,3 +922,18 @@ fn claude_learns_what_became_of_its_cards() {
     delete(&store, 8, &id).unwrap();
     assert_eq!(card(&store, &all[0].id).unwrap(), None);
 }
+
+#[test]
+fn claude_is_told_which_day_it_is_after_midnight() {
+    let night = date(2027, 1, 1);
+    for (hour, expected) in [
+        (
+            3,
+            "Friday 1 January 2027, 03:00. The day before goes on until 4:00, so today is still \
+             Thursday 31 December 2026.",
+        ),
+        (4, "Friday 1 January 2027, 04:00"),
+    ] {
+        assert_eq!(crate::text::time(night.at(hour, 0, 0, 0)), expected);
+    }
+}

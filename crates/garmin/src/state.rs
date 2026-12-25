@@ -228,8 +228,13 @@ pub fn watch_data_until(conn: &Connection) -> rusqlite::Result<Option<DateTime>>
             |row| row.get(0),
         )
         .optional()?;
-    let day = raw.and_then(|raw| serde_json::from_str(&raw).ok());
-    Ok(day.and_then(|day| record::time(&day, "/wellnessChronology/endTimestampLocal")))
+    Ok(raw.and_then(|raw| sent_until(&raw)))
+}
+
+/// Until when the watch has sent the day of a daily summary, at most to its midnight.
+pub(crate) fn sent_until(raw: &str) -> Option<DateTime> {
+    let day = serde_json::from_str(raw).ok()?;
+    record::time(&day, "/wellnessChronology/endTimestampLocal")
 }
 
 /// Notes that the import has `range`, unless an export was restored meanwhile.

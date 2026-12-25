@@ -1,6 +1,6 @@
 //! What to offer at a moment: ready questions, and the line that reminds of the review.
 
-use hugin_store::{Store, setting};
+use hugin_store::{Store, day, setting};
 use jiff::ToSpan;
 use jiff::civil::{Date, DateTime, Weekday};
 
@@ -88,7 +88,7 @@ pub struct Moment {
 
 /// The ready questions that fit, the most fitting first.
 pub fn ready(moment: &Moment) -> Vec<Ready> {
-    let today = moment.now.date();
+    let today = day::of(moment.now);
     let has_week = moment.has_plan || moment.has_activities;
     let is_review = has_week && review_week(moment.now).is_some();
     let is_hard = |(kind, is_hard): &(Kind, bool)| *is_hard || *kind == Kind::Race;
@@ -114,12 +114,13 @@ pub fn ready(moment: &Moment) -> Vec<Ready> {
 
 /// The Monday of the week to look back at, from Sunday 18:00 through Monday.
 pub(crate) fn review_week(now: DateTime) -> Option<Date> {
-    let days = match now.date().weekday() {
-        Weekday::Sunday if now.hour() >= REVIEW_FROM => 6,
+    let today = day::of(now);
+    let days = match today.weekday() {
+        Weekday::Sunday if now >= today.at(REVIEW_FROM, 0, 0, 0) => 6,
         Weekday::Monday => 7,
         _ => return None,
     };
-    now.date().checked_sub(days.days()).ok()
+    today.checked_sub(days.days()).ok()
 }
 
 /// Whether the plan card asks to review the week.
@@ -187,7 +188,8 @@ mod tests {
             (at(6, 18), Some(MONDAY)),
             (at(7, 0), Some(MONDAY)),
             (at(7, 23), Some(MONDAY)),
-            (at(8, 0), None),
+            (at(8, 3), Some(MONDAY)),
+            (at(8, 4), None),
         ] {
             assert_eq!(review_week(now), week, "{now}");
         }
@@ -228,6 +230,9 @@ mod tests {
         assert_eq!(ready(&wednesday), [LessTime, ReviewWeek, Progress]);
         assert_eq!(ready(&moment(at(6, 19))), [ReviewWeek, Progress]);
         assert_eq!(ready(&moment(at(6, 9))), [ReviewWeek, Progress]);
+        // On Monday at 1:00 it is still Sunday.
+        assert_eq!(ready(&moment(at(7, 1))), [ReviewWeek, Progress]);
+        assert_eq!(ready(&moment(at(7, 4))), [ReviewWeek, LessTime, Progress]);
         let hard = Moment {
             flag: Some(Flag::Hrv),
             pain: Some(Pain::Noticeable),
@@ -237,7 +242,7 @@ mod tests {
         };
         assert_eq!(ready(&hard), [Ready::Pain, LowHrv, HardTomorrow, TooMuch]);
         let race = |days: i32| Moment {
-            race: Some(at(2 + days, 0).date()),
+            race: Some(at(2 + days, 9).date()),
             ..wednesday.clone()
         };
         assert!(ready(&race(28)).contains(&NextRace));

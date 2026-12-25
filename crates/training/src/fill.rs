@@ -730,6 +730,7 @@ mod tests {
             save(&store, BEFORE, draft);
             assert_eq!(on_foot(&store), expected, "{sport:?} {goal} {minutes:?}");
             let now = crate::Moment {
+                today: BEFORE,
                 now: BEFORE.at(8, 0, 0, 0),
                 read: None,
                 morning: crate::Condition::default(),

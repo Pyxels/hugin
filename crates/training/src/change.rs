@@ -315,6 +315,7 @@ mod tests {
 
     fn columns(store: &Store, day: Date, today: Date) -> Vec<crate::Column> {
         let moment = crate::Moment {
+            today,
             now: today.at(8, 0, 0, 0),
             read: None,
             morning: LAST,
@@ -530,6 +531,7 @@ mod tests {
             let usual = crate::overview(&store, MONDAY).unwrap().usual.unwrap();
             assert_eq!((usual.planned, usual.weeks), (usual_planned, 12));
             let moment = crate::Moment {
+                today: MONDAY,
                 now: MONDAY.at(8, 0, 0, 0),
                 read: None,
                 morning: LAST,

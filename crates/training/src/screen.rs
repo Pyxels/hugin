@@ -31,6 +31,8 @@ const TOLERANCE: f64 = 0.1;
 /// What is known of the user when a screen is drawn.
 #[derive(Debug, Clone, Copy)]
 pub struct Moment {
+    pub today: Date,
+    /// Past midnight while `today` goes on until 4:00.
     pub now: DateTime,
     /// When Garmin was last read. None without Garmin.
     pub read: Option<DateTime>,
@@ -267,7 +269,7 @@ pub fn training(
     day: Date,
     moment: Moment,
 ) -> Result<Option<Training>, TrainingError> {
-    let today = moment.now.date();
+    let today = moment.today;
     let adapting = adapt(store, today, moment.last)?;
     let known = Known::load(store, moment)?;
     if known.plan.weeks.is_empty() && known.plan.dates.is_empty() {
@@ -290,6 +292,7 @@ pub fn training(
 /// Whether the training of `today` asks what to do after a bad `morning`.
 pub fn asks_today(store: &Store, today: Date, morning: Condition) -> Result<bool, TrainingError> {
     let moment = Moment {
+        today,
         now: today.into(),
         read: None,
         morning,
@@ -348,7 +351,7 @@ struct Known {
 
 impl Known {
     fn load(store: &Store, moment: Moment) -> Result<Self, TrainingError> {
-        let today = moment.now.date();
+        let today = moment.today;
         let kept = setting::read(store.conn(), KEPT, |day| day.parse::<Date>().ok())?;
         Ok(Self {
             plan: Plan::adapted(store.conn())?,
@@ -920,6 +923,7 @@ mod tests {
     /// In the morning, just read.
     fn moment(today: Date) -> Moment {
         Moment {
+            today,
             now: today.at(8, 0, 0, 0),
             read: Some(today.at(7, 0, 0, 0)),
             morning: Condition::default(),
@@ -946,7 +950,7 @@ mod tests {
     }
 
     fn status(store: &Store, moment: Moment) -> (StatusKind, bool) {
-        let status = at(store, moment.now.date(), moment).week.status.unwrap();
+        let status = at(store, moment.today, moment).week.status.unwrap();
         (status.kind, status.action.is_some())
     }
 
@@ -1018,6 +1022,11 @@ mod tests {
         };
         assert_eq!(status(&store, evening(7)).0, StatusKind::Waiting(today));
         assert_eq!(status(&store, evening(18)).0, StatusKind::Missed);
+        let night = Moment {
+            now: day(3).at(1, 0, 0, 0),
+            ..evening(7)
+        };
+        assert_eq!(status(&store, night).0, StatusKind::Waiting(today));
     }
 
     #[test]

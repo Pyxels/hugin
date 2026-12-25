@@ -1,7 +1,7 @@
 //! The conversations as they are stored. Only a whole answer adds to one: what failed, was
 //! cancelled or got lost leaves an open question, which can be asked again.
 
-use hugin_store::Store;
+use hugin_store::{Store, day};
 use jiff::civil::{Date, DateTime};
 use rusqlite::OptionalExtension;
 use serde_json::Value;
@@ -254,7 +254,7 @@ pub fn start(
             store.conn().execute(
                 "INSERT INTO coach_conversation (id, created_day, created_at, updated_at)
                  VALUES (?1, ?2, ?3, ?3)",
-                (&id, new.now.date(), now),
+                (&id, day::of(new.now), now),
             )?;
             id
         }

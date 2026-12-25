@@ -1,5 +1,6 @@
 //! The facts in words for Claude, with every sum and average it could need.
 
+use hugin_store::day;
 use jiff::civil::{Date, DateTime};
 
 use crate::facts::{
@@ -32,12 +33,19 @@ impl Section {
     }
 }
 
+/// The time, and after midnight the day that still goes on.
 pub(crate) fn time(at: DateTime) -> String {
-    at.strftime("%A %-d %B %Y, %H:%M").to_string()
+    let time = at.strftime("%A %-d %B %Y, %H:%M");
+    let today = day::of(at);
+    if today == at.date() {
+        return time.to_string();
+    }
+    let today = today.strftime("%A %-d %B %Y");
+    format!("{time}. The day before goes on until 4:00, so today is still {today}.")
 }
 
 pub(crate) fn sections(facts: &Facts, about: &str, watch: &[Watch]) -> Vec<Section> {
-    let today = facts.now.date();
+    let today = day::of(facts.now);
     let weeks = &facts.past.weeks;
     let ahead = weeks.partition_point(|week| week.monday <= today);
     let (until_now, ahead) = weeks.split_at(ahead);

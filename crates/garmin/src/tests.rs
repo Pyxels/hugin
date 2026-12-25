@@ -14,8 +14,8 @@ use crate::state::{
 };
 use crate::tables::{delete, missing, oldest_data, save};
 use crate::{
-    Failure, Import, KeyHint, KeyState, MIGRATIONS, Status, Trigger, beats, has_fetched_sleep,
-    key_hint, last_night, nights, numbers, status,
+    Failure, Import, KeyHint, KeyState, MIGRATIONS, Status, Trigger, beats, body_battery,
+    has_fetched_sleep, key_hint, last_night, nights, numbers, status,
 };
 
 const HOUR: i64 = 3_600_000;
@@ -999,6 +999,28 @@ fn a_number_missing_today_is_the_latest_with_its_day() {
     .unwrap();
     let steps = numbers(&store, TODAY).unwrap().steps.unwrap();
     assert_eq!((steps.value, steps.share), (0, None));
+}
+
+#[test]
+fn the_body_battery_of_a_day_goes_until_its_midnight() {
+    let store = store();
+    let day = |day: &str, until: &str, battery: i64| {
+        json!({
+            "calendarDate": day,
+            "bodyBattery": { "latestValue": battery },
+            "wellnessChronology": { "endTimestampLocal": until },
+        })
+    };
+    // Synced at 1:00, when the app is still in the day before.
+    let records = [
+        day("2026-12-20", "2026-12-21T00:00:00", 30),
+        day("2026-12-21", "2026-12-21T00:50:00", 26),
+    ];
+    save(store.conn(), Kind::Daily, &records).unwrap();
+    let midnight = date(2026, 12, 21).at(0, 0, 0, 0);
+    let shown = body_battery(&store, TODAY).unwrap();
+    assert_eq!(shown, Some((30, Some(midnight))));
+    assert_eq!(body_battery(&store, date(2026, 12, 22)).unwrap(), None);
 }
 
 #[test]
