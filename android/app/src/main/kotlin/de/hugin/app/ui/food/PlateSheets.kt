@@ -154,10 +154,16 @@ private fun PlateEntrySheet(
     now: LocalDateTime,
     onClose: () -> Unit,
 ) {
-    val loaded = core.query(id) { it.plateEntrySheet(id) }?.value
+    val loaded = core.query(id) { it.plateEntrySheet(id) }
     // The sheet closes as it was: what a write changed or took off never shows in it.
     var first by remember { mutableStateOf<PlateEntrySheet?>(null) }
-    val entry = first ?: loaded?.also { first = it } ?: return
+    if (first == null) first = loaded?.value
+    val entry = first
+    if (entry == null) {
+        // It went while Android had ended the app.
+        if (loaded != null) LaunchedEffect(Unit) { onClose() }
+        return
+    }
     val food = entry.food
     val input = rememberAmountInput(entry.amount)
     val writer = rememberSheetWriter(core, onClose)

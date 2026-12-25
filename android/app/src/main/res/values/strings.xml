@@ -314,7 +314,7 @@
     <string name="food_legend_target">target</string>
     <string name="food_legend_trend">trend</string>
     <string name="food_legend_target_and_trend">target, and trend</string>
-    <string name="food_legend_not_logged">not logged</string>
+    <string name="food_legend_not_counted">not counted</string>
     <string name="food_legend_goal">goal</string>
     <string name="target_card">Calorie target</string>
     <string name="target_mean">average of the week</string>

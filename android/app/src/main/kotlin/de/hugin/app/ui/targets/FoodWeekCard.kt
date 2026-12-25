@@ -408,7 +408,7 @@ private fun Legend(week: FoodWeek) {
             Entry(R.string.food_legend_goal) { YearLine(isBefore = true) }
         }
         if (week.days.any { it.isLeftOut }) {
-            Entry(R.string.food_legend_not_logged) { DashedSquare() }
+            Entry(R.string.food_legend_not_counted) { DashedSquare() }
         }
     }
 }
