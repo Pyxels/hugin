@@ -45,6 +45,7 @@ import de.hugin.bridge.TargetChoice
 import de.hugin.bridge.TargetOutlook
 import de.hugin.bridge.TargetSum
 import de.hugin.bridge.TargetsScreen
+import java.time.LocalDate
 import kotlin.math.abs
 
 /** Where the rows of a [TargetCard] lead. */
@@ -62,6 +63,7 @@ class TargetLinks(
 fun TargetCard(
     sum: TargetSum,
     targets: TargetsScreen.Targets,
+    today: LocalDate,
     onFollow: (Boolean) -> Unit,
     links: TargetLinks,
 ) {
@@ -74,14 +76,18 @@ fun TargetCard(
         )
         Sum(sum)
         Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
-            About(sum.reason())
+            About(sum.reason(today))
             About(targets.learning.text())
             sum.limit?.let { About(stringResource(it.text)) }
             if (targets.isGoalNew) About(stringResource(R.string.expenditure_water))
         }
         Macros(outlook)
         Column {
-            NextRow(stringResource(R.string.target_changes), sum.latest?.inShort(), links.onChanges)
+            NextRow(
+                stringResource(R.string.target_changes),
+                sum.latest?.inShort(today),
+                links.onChanges,
+            )
             NextRow(
                 stringResource(R.string.target_macros),
                 stringResource(
@@ -230,21 +236,21 @@ private fun Part(kcal: Double, about: String, modifier: Modifier) {
 
 /** What made this target last. */
 @Composable
-private fun TargetSum.reason(): String =
+private fun TargetSum.reason(today: LocalDate): String =
     when (val since = since) {
         is TargetChange.Asked ->
             stringResource(
                 R.string.target_since_question,
                 changeText(since.question.change),
-                since.question.day.dayAndLongMonth(),
+                since.question.day.dayAndLongMonth(today),
                 stringResource(since.question.reason.text),
             )
         is TargetChange.Set ->
             when (since.cause) {
                 TargetCause.Goal ->
-                    stringResource(R.string.target_since_goal, since.day.dayAndLongMonth())
+                    stringResource(R.string.target_since_goal, since.day.dayAndLongMonth(today))
                 TargetCause.Typed ->
-                    stringResource(R.string.target_since_typed, since.day.dayAndLongMonth())
+                    stringResource(R.string.target_since_typed, since.day.dayAndLongMonth(today))
                 is TargetCause.First,
                 TargetCause.Unknown -> stringResource(origin.text)
             }
@@ -253,7 +259,7 @@ private fun TargetSum.reason(): String =
 
 /** 22 February, 110 less */
 @Composable
-private fun TargetChange.inShort(): String {
+private fun TargetChange.inShort(today: LocalDate): String {
     val (day, text) =
         when (this) {
             is TargetChange.Asked ->
@@ -272,7 +278,7 @@ private fun TargetChange.inShort(): String {
                     if (cause is TargetCause.First) stringResource(R.string.target_change_first)
                     else changeText(change)
         }
-    return stringResource(R.string.target_change_on, day.dayAndLongMonth(), text)
+    return stringResource(R.string.target_change_on, day.dayAndLongMonth(today), text)
 }
 
 /** Saturday, Sunday: 20 % more */

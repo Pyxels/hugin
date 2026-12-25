@@ -37,6 +37,10 @@ fun LocalDate.shortWithWeekday(): String = format(WeekdayDayMonth)
 /** 23 December */
 fun LocalDate.dayAndLongMonth(): String = format(DayAndLongMonth)
 
+/** 23 December, or 23 Dec 2025 when that is another year than [today]'s */
+fun LocalDate.dayAndLongMonth(today: LocalDate): String =
+    if (year == today.year) dayAndLongMonth() else short()
+
 /** 23 Dec */
 fun LocalDate.dayAndMonth(): String = format(ShortDayAndMonth)
 
@@ -70,6 +74,9 @@ fun Month.short(): String = getDisplayName(TextStyle.SHORT, AppLocale)
 
 /** Wed, 23 Dec 2026 */
 fun LocalDate.withWeekday(): String = format(WeekdayDayMonthYear)
+
+/** Wednesday, 23 December, or Tue, 23 Dec 2025 when that is another year than [today]'s */
+fun LocalDate.titleIn(today: LocalDate): String = if (year == today.year) long() else withWeekday()
 
 /** M */
 fun DayOfWeek.letter(): String = getDisplayName(TextStyle.NARROW, AppLocale)

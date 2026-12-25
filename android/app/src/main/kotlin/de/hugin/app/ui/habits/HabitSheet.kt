@@ -44,10 +44,10 @@ import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.ProgressBar
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.rememberHuginSheetState
-import de.hugin.app.ui.long
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
+import de.hugin.app.ui.titleIn
 import de.hugin.bridge.AvoidState
 import de.hugin.bridge.HabitOrigin
 import de.hugin.bridge.HabitSheet
@@ -100,6 +100,7 @@ fun HabitSheet(
         }
         DayRow(
             habit,
+            today,
             onMark = { state -> timer.mark(id, habit.day, state) { typed = null } },
             onTick = { done ->
                 timer.tick(id, habit.day, done) { typed = null }
@@ -233,6 +234,7 @@ private fun RowScope.StreakNumber(
 @Composable
 private fun DayRow(
     habit: HabitSheet,
+    today: LocalDate,
     onMark: (AvoidState) -> Unit,
     onTick: (Boolean) -> Unit,
     onSkip: (Boolean) -> Unit,
@@ -254,7 +256,7 @@ private fun DayRow(
             MarkButton(habit.name, avoid, habit.canTick) { onMark(avoid) }
         }
         Column(Modifier.weight(1f)) {
-            Text(habit.day.long(), style = MaterialTheme.typography.titleMedium)
+            Text(habit.day.titleIn(today), style = MaterialTheme.typography.titleMedium)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Space.tight),
                 verticalAlignment = Alignment.CenterVertically,

@@ -39,6 +39,7 @@ import de.hugin.app.ui.long
 import de.hugin.app.ui.targets.DoubtCard
 import de.hugin.app.ui.targets.MarkCard
 import de.hugin.app.ui.theme.Space
+import de.hugin.app.ui.titleIn
 import de.hugin.app.ui.weight.PaceCard
 import de.hugin.bridge.FoodScreen
 import de.hugin.bridge.dayAt
@@ -145,7 +146,8 @@ private fun Header(day: LocalDate, today: LocalDate, onPick: (LocalDate) -> Unit
     val isToday = day == today
     MainHeader(
         stringResource(R.string.food),
-        if (isToday) stringResource(R.string.food_today, day.dayAndLongMonth()) else day.long(),
+        if (isToday) stringResource(R.string.food_today, day.dayAndLongMonth())
+        else day.titleIn(today),
     ) {
         if (!isToday) {
             TextButton({ onPick(today) }) { Text(stringResource(R.string.tab_today)) }

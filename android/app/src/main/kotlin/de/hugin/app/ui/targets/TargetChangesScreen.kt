@@ -30,6 +30,7 @@ import de.hugin.app.ui.components.LineChart
 import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.dayAndLongMonth
+import de.hugin.app.ui.plan.isLargeFont
 import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -61,8 +62,8 @@ fun TargetChangesScreen(core: Core, today: LocalDate, onBack: () -> Unit) {
                 changes.forEachIndexed { index, change ->
                     if (index > 0) HorizontalDivider(color = Palette.track)
                     when (change) {
-                        is TargetChange.Asked -> Asked(change.question)
-                        is TargetChange.Set -> Set(change)
+                        is TargetChange.Asked -> Asked(change.question, today)
+                        is TargetChange.Set -> Set(change, today)
                     }
                 }
             }
@@ -73,8 +74,8 @@ fun TargetChangesScreen(core: Core, today: LocalDate, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Asked(question: TargetQuestion) {
-    Head(question.kcal, question.change, question.day)
+private fun Asked(question: TargetQuestion, today: LocalDate) {
+    Head(question.kcal, question.change, question.day, today)
     QuestionNumbers(question)
     question.limit?.let { About(stringResource(it.text)) }
     Text(
@@ -89,8 +90,8 @@ private fun Asked(question: TargetQuestion) {
 }
 
 @Composable
-private fun Set(change: TargetChange.Set) {
-    Head(change.kcal, change.change, change.day)
+private fun Set(change: TargetChange.Set, today: LocalDate) {
+    Head(change.kcal, change.change, change.day, today)
     val cause =
         when (val cause = change.cause) {
             is TargetCause.First ->
@@ -120,11 +121,17 @@ private fun Set(change: TargetChange.Set) {
     change.limit?.let { About(stringResource(it.text)) }
 }
 
-/** 2,000 kcal, 110 less, and the day at the end */
+/** 2,000 kcal, 110 less, and the day at the end, or below in large type */
 @Composable
-private fun Head(kcal: UInt, change: Int, day: LocalDate) {
-    StartAndEnd(Modifier.fillMaxWidth(), end = { Caption(day.dayAndLongMonth()) }) {
-        NewTarget(kcal, change)
+private fun Head(kcal: UInt, change: Int, day: LocalDate, today: LocalDate) {
+    val on = day.dayAndLongMonth(today)
+    if (isLargeFont()) {
+        Column {
+            NewTarget(kcal, change)
+            Caption(on)
+        }
+    } else {
+        StartAndEnd(Modifier.fillMaxWidth(), end = { Caption(on) }) { NewTarget(kcal, change) }
     }
 }
 

@@ -107,6 +107,7 @@ fun FoodAndWeightScreen(
                     TargetCard(
                         sum,
                         targets,
+                        today,
                         onFollow = { follows ->
                             core.send { it.setCaloriesFollowTraining(follows, today) }
                         },

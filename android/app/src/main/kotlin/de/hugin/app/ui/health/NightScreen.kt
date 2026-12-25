@@ -46,7 +46,6 @@ import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.columnX
 import de.hugin.app.ui.duration
-import de.hugin.app.ui.long
 import de.hugin.app.ui.plan.drawStripes
 import de.hugin.app.ui.settings.GroupScreen
 import de.hugin.app.ui.short
@@ -55,7 +54,7 @@ import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Radius
 import de.hugin.app.ui.theme.Space
-import de.hugin.app.ui.withWeekday
+import de.hugin.app.ui.titleIn
 import de.hugin.bridge.HealthBedTimes
 import de.hugin.bridge.HealthMoment
 import de.hugin.bridge.HealthNight
@@ -99,9 +98,6 @@ fun NightScreen(
         page.sleepNeeded?.let { HuginCard { SleepNeededRow(it, onOpenSleep) } }
     }
 }
-
-/** Thursday, 4 March, with the year if it is another one */
-fun LocalDate.titleIn(today: LocalDate): String = if (year == today.year) long() else withWeekday()
 
 /** Turn to what comes before and after. One that leads nowhere is off. */
 @Composable

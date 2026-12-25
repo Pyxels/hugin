@@ -46,12 +46,11 @@ import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.movingRow
 import de.hugin.app.ui.components.rememberMovingListState
 import de.hugin.app.ui.components.weekPage
-import de.hugin.app.ui.long
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
-import de.hugin.app.ui.withWeekday
+import de.hugin.app.ui.titleIn
 import de.hugin.bridge.HabitRow
 import de.hugin.bridge.HabitToAvoid
 import de.hugin.bridge.HabitsDay
@@ -264,7 +263,7 @@ private fun DayTitle(day: LocalDate, today: LocalDate, onToday: () -> Unit) {
         },
     ) {
         Text(
-            if (day.year == today.year) day.long() else day.withWeekday(),
+            day.titleIn(today),
             style = MaterialTheme.typography.titleMedium,
         )
     }

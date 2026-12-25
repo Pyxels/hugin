@@ -48,6 +48,7 @@ import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Radius
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.theme.WeekMark
+import de.hugin.app.ui.titleIn
 import de.hugin.bridge.HealthActivityPage
 import de.hugin.bridge.HealthDone
 import de.hugin.bridge.HealthEffort

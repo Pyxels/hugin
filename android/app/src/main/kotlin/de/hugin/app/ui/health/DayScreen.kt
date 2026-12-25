@@ -129,8 +129,7 @@ fun DayScreen(
                     if (shown == today) stringResource(R.string.tab_today)
                     else shown.dayOfWeek.long(),
                     onBack,
-                    if (shown == today) shown.long()
-                    else if (shown.year == today.year) shown.dayAndLongMonth() else shown.short(),
+                    if (shown == today) shown.long() else shown.dayAndLongMonth(today),
                 ) {
                     // The day it is on its way to, after several fast taps.
                     val target = dayOf(pager.targetPage)
