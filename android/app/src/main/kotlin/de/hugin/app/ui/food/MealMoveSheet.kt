@@ -40,17 +40,16 @@ import de.hugin.bridge.MovePreview
 import java.io.Serializable
 import java.time.LocalDate
 
-/**
- * What moves: all of the meal [from], or only its [entry] with this [amount]. [text] says what is
- * in it.
- */
+/** What moves: all of the meal [from], or only one [entry] of it. [text] says what is in it. */
 data class ToMove(
     val from: MealOnDay,
-    val entry: String?,
+    val entry: MovingFood?,
     val name: String,
     val text: String?,
-    val amount: SavedAmount? = null,
 ) : Serializable
+
+/** A food of a meal, and the amount that it gets with the move. */
+data class MovingFood(val id: String, val amount: SavedAmount) : Serializable
 
 /** Moves a meal or one of its foods to another day or meal, with what that does to the days. */
 @Composable
@@ -64,7 +63,7 @@ fun MealMoveSheet(
     // A sheet gets Back itself only once its window is up.
     BackHandler(moved != null, onClose)
     if (moved != null)
-        key(moved.from.toString(), moved.entry) { Sheet(core, logger, moved, today, onClose) }
+        key(moved.from.toString(), moved.entry?.id) { Sheet(core, logger, moved, today, onClose) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,8 +91,8 @@ private fun Sheet(
     fun move() {
         val target = to.place
         writer.writeAndClose({ logger.offerUndo(LogMessage.Moved(it, today)) }) {
-            if (moved.entry == null || moved.amount == null) it.moveMeal(from.place, target, today)
-            else it.moveFood(moved.entry, moved.amount.amount, target, today)
+            if (moved.entry == null) it.moveMeal(from.place, target, today)
+            else it.moveFood(moved.entry.id, moved.entry.amount.amount, target, today)
         }
     }
     HuginSheet(

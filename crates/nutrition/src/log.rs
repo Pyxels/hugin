@@ -350,8 +350,14 @@ pub struct Moved {
     pub to: Place,
     /// Where each was before.
     pub entries: Vec<(String, Place)>,
-    /// What the only one was before, if the move gave it another amount.
-    pub amount: Option<Amount>,
+    /// If the move gave the only one another amount.
+    pub amount: Option<AmountChange>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AmountChange {
+    pub from: Amount,
+    pub to: Amount,
 }
 
 /// Moves entries to a meal, all or nothing. What is there already stays beside them.
@@ -383,7 +389,10 @@ pub fn move_entry(
         && entry.amount != *amount
     {
         save(&tx, now, id, to.meal, amount)?;
-        moved.amount = Some(entry.amount);
+        moved.amount = Some(AmountChange {
+            from: entry.amount,
+            to: amount.clone(),
+        });
     }
     tx.commit()?;
     Ok(moved)
@@ -426,13 +435,16 @@ pub fn move_meal(
     move_entries(store, now, today, &ids, to)
 }
 
-/// Undoes a move. What was moved again or deleted since stays as it is.
+/// Undoes a move. What was moved again or deleted since stays as it is,
+/// and so does an amount changed since.
 pub fn move_back(store: &Store, now: i64, moved: &Moved) -> Result<(), FoodError> {
     let tx = store.transaction()?;
     for (id, from) in &moved.entries {
         if place(&tx, id)? == Some(moved.to) {
-            if let Some(amount) = &moved.amount {
-                save(&tx, now, id, from.meal, amount)?;
+            if let Some(change) = &moved.amount
+                && one(&tx, id)?.is_some_and(|entry| entry.amount == change.to)
+            {
+                save(&tx, now, id, from.meal, &change.from)?;
             }
             put(&tx, now, id, *from)?;
         }
@@ -848,6 +860,12 @@ mod tests {
         assert_eq!((grams(from), grams(to)), (vec![], vec![150.0]));
         move_back(&store, 4, &moved).unwrap();
         assert_eq!((grams(from), grams(to)), (vec![300.0], vec![]));
+        // But not one that was changed after the move.
+        let moved = move_entry(&store, 4, TODAY, id, &plain(150.0), to).unwrap();
+        update(&store, 4, id, to.meal, &plain(180.0)).unwrap();
+        move_back(&store, 4, &moved).unwrap();
+        assert_eq!((grams(from), grams(to)), (vec![180.0], vec![]));
+        update(&store, 4, id, from.meal, &plain(300.0)).unwrap();
         let tomorrow = place(date(2026, 3, 2), Meal::Lunch);
         let refused = move_meal(&store, 5, TODAY, from, tomorrow);
         assert!(matches!(refused, Err(FoodError::FutureDay)));

@@ -93,7 +93,7 @@ fun FoodEntrySheet(
                 amount?.let {
                     val text = resources.amount(food.id, food.base, it)
                     val from = MealOnDay(day, entry.meal)
-                    onMove(ToMove(from, id, food.name, text, SavedAmount(it)))
+                    onMove(ToMove(from, MovingFood(id, SavedAmount(it)), food.name, text))
                 }
             },
             enabled = amount != null,

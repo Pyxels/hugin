@@ -268,8 +268,14 @@ pub struct PlateChange {
 pub struct MovedFood {
     pub to: FoodPlace,
     pub entries: Vec<MovedEntry>,
-    /// That of the only one before, if it was changed too.
-    pub amount: Option<FoodAmount>,
+    /// If the only one got another amount with it.
+    pub amount: Option<MovedAmount>,
+}
+
+#[derive(uniffi::Record)]
+pub struct MovedAmount {
+    pub from: FoodAmount,
+    pub to: FoodAmount,
 }
 
 #[derive(uniffi::Record)]
@@ -768,7 +774,10 @@ impl From<log::Moved> for MovedFood {
                     from: from.into(),
                 })
                 .collect(),
-            amount: moved.amount.map(Into::into),
+            amount: moved.amount.map(|amount| MovedAmount {
+                from: amount.from.into(),
+                to: amount.to.into(),
+            }),
         }
     }
 }
@@ -779,7 +788,10 @@ impl From<MovedFood> for log::Moved {
         Self {
             to: moved.to.into(),
             entries: entries.map(|e| (e.id, e.from.into())).collect(),
-            amount: moved.amount.map(Into::into),
+            amount: moved.amount.map(|amount| log::AmountChange {
+                from: amount.from.into(),
+                to: amount.to.into(),
+            }),
         }
     }
 }
