@@ -8,7 +8,7 @@
 - `show()` in `App.kt` clears a message once another screen is on top.
 - `SheetCloser` calls `onClose` after the hand-over: clear only the sheet that closed, not one it opened.
 - A write that may ask a question back has written nothing yet: guard the input until it is done.
-- `gradle lintDebug` in `android/` shows what fails in `just check` beyond the compiler.
+- `gradle lintDebug` in `android/` shows what fails in `just check` beyond the compiler. It may fix a source by itself: look at the diff. Do not edit while it runs: it then crashes in `AsyncExecutionService`; run it again. No gate finds an unused import.
 - Screens follow `docs/design/`. A screen without a design is derived from the designed ones.
 - A receiver reads `intent.action`, or lint fails.
 - No DI framework, no Google Play Services.
