@@ -73,5 +73,8 @@ INSERT OR REPLACE INTO metric_complete VALUES('activity','2027-01-04','2027-02-1
 -- A green morning.
 UPDATE daily_metric SET value=CASE key WHEN 'hrv' THEN 61 WHEN 'sleep_minutes' THEN 444 WHEN 'sleep_score' THEN 82
  WHEN 'resting_heart_rate' THEN 52 ELSE value END WHERE day='2027-02-18';
+UPDATE garmin_day SET resting_heart_rate=52 WHERE day='2027-02-18';
+UPDATE garmin_sleep SET started_local='2027-02-17T23:21:00',ended_local='2027-02-18T07:00:00',score=82,
+ asleep_seconds=444*60,deep_seconds=444*11,light_seconds=444*36,rem_seconds=444*13 WHERE day='2027-02-18';
 INSERT INTO checkin(id,day,part,rating,finished,updated_at) VALUES
 ('0190f1','2027-02-18','morning',4,1,0),('0190f2','2027-02-17','evening',4,1,0);
