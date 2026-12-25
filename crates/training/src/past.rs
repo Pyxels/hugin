@@ -97,8 +97,9 @@ pub struct MonthDone {
 pub struct ActivityLoads {
     /// Every day from the first Monday on. The last one is that of the activity, with its load only.
     pub days: Vec<DayLoad>,
-    /// How hard those with more load were, each once. Empty if it has the most.
-    pub more: Vec<Effort>,
+    /// How hard those with more load were, each once. Empty if it has the most, None if there were
+    /// some of every kind.
+    pub more: Option<Vec<Effort>>,
 }
 
 /// Everything done, matched with the plan.
@@ -268,6 +269,8 @@ impl Past {
         let mut more: Vec<_> = harder.map(|a| self.effort(a)).collect();
         more.sort();
         more.dedup();
+        let of_all = [Effort::Easy, Effort::Hard, Effort::Long];
+        let more = (!more.ends_with(&of_all)).then_some(more);
         Some(ActivityLoads { days: loads, more })
     }
 
@@ -602,8 +605,9 @@ mod tests {
         assert_eq!((loads.days.len(), loads.days[0].day), (24, day(-21)));
         let last = loads.days.last().unwrap();
         assert_eq!((last.load, last.share), (Some(30.0), 0.3));
-        assert_eq!(loads.more, [Effort::Easy, Effort::Long]);
+        assert_eq!(loads.more, Some(vec![Effort::Easy, Effort::Long]));
         let longest = past.activity(4).unwrap().activity;
-        assert_eq!(past.loads_around(&longest).unwrap().more, [Effort::Long]);
+        let more = past.loads_around(&longest).unwrap().more;
+        assert_eq!(more, Some(vec![Effort::Long]));
     }
 }

@@ -170,10 +170,12 @@ fun HealthDone.beats(): String? {
 @Composable
 private fun LoadsCard(loads: HealthLoads, load: Double?) {
     val value = stringResource(R.string.signal_number, (load ?: return).roundToInt())
-    val more = loads.more.map { stringResource(it.days) }
     val about =
-        if (more.isEmpty()) stringResource(R.string.activity_most)
-        else stringResource(R.string.activity_more, listed(more))
+        loads.more?.let { more ->
+            if (more.isEmpty()) stringResource(R.string.activity_most)
+            else
+                stringResource(R.string.activity_more, listed(more.map { stringResource(it.days) }))
+        }
     HuginCard {
         CardTitle(stringResource(R.string.health_load_of, value), about)
         val days = loads.days

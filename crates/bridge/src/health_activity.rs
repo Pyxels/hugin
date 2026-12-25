@@ -75,8 +75,9 @@ pub struct HealthActivityPage {
 pub struct HealthLoads {
     /// Every day of its week and the three before. The last one is the activity alone.
     pub days: Vec<HealthDayLoad>,
-    /// "more only on long runs": how hard those with more load were. Empty if it has the most.
-    pub more: Vec<HealthEffort>,
+    /// "more only on long runs": how hard those with more load were. Empty if it has the most, None
+    /// if there were some of every kind.
+    pub more: Option<Vec<HealthEffort>>,
 }
 
 /// "412 since 2021".
@@ -129,7 +130,9 @@ impl Hugin {
             done: done(&store, found)?,
             loads: loads.map(|loads| HealthLoads {
                 days: loads.days.into_iter().map(Into::into).collect(),
-                more: loads.more.into_iter().map(Into::into).collect(),
+                more: loads
+                    .more
+                    .map(|more| more.into_iter().map(Into::into).collect()),
             }),
             after: health::story(&history, day).after.map(Into::into),
         }))
