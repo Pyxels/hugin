@@ -173,7 +173,8 @@ fun HealthScreen(
             // Another day is just there: nothing moves from one to the other.
             key(day) {
                 val isLate = normal.main?.missing == HealthGap.NOT_HERE_YET
-                val asksToCheckIn = normal.isCheckInOpen && !isLate
+                // Without any data there is no signal to check in for.
+                val asksToCheckIn = normal.isCheckInOpen && !isLate && normal.hasData
                 CardsBelow(listOf(asksForReview, isLate, asksToCheckIn)) {
                     Column {
                         TrainingCard(
@@ -324,15 +325,20 @@ private fun CheckInRow(onClick: () -> Unit) {
 @Composable
 private fun ConnectCard(hasData: Boolean, onOpenGarmin: () -> Unit) {
     HuginCard {
-        Text(
-            stringResource(if (hasData) R.string.health_not_connected else R.string.health_connect),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        About(
-            stringResource(
-                if (hasData) R.string.health_not_connected_about else R.string.health_connect_about
+        IconRow(R.drawable.ic_heart, onClick = null, tint = Palette.accent) {
+            Text(
+                stringResource(
+                    if (hasData) R.string.health_not_connected else R.string.health_connect
+                ),
+                style = MaterialTheme.typography.titleMedium,
             )
-        )
+            About(
+                stringResource(
+                    if (hasData) R.string.health_not_connected_about
+                    else R.string.health_connect_about
+                )
+            )
+        }
         MainButton(
             stringResource(R.string.key_enter),
             onOpenGarmin,
