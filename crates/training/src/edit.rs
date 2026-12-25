@@ -14,7 +14,7 @@ use crate::join::join_races;
 use crate::plan::{
     DateDraft, DateKind, Kind, Plan, Source, WeekDraft, WorkoutDraft, monday_of, sunday_of,
 };
-use crate::refill::{Edit, OwnChanges, State, refill, refill_from};
+use crate::refill::{Edit, OwnChanges, State, fits, refill, refill_from};
 
 /// Adds a week after the last one.
 pub fn add_week(store: &Store, edit: &Edit) -> Result<(), TrainingError> {
@@ -54,7 +54,48 @@ pub fn save_week(
     day: Date,
     draft: WeekDraft,
 ) -> Result<(), TrainingError> {
-    let draft = draft.checked()?;
+    write_goals(store, edit, day, draft, Growing::Allowed)
+}
+
+/// The same, but nothing in it gets longer, whatever its goals are. If all fits into its hours, the
+/// other goals stay with the workouts.
+pub(crate) fn shrink_week(
+    store: &Store,
+    edit: &Edit,
+    day: Date,
+    draft: WeekDraft,
+) -> Result<(), TrainingError> {
+    write_goals(store, edit, day, draft, Growing::Never)
+}
+
+/// The same as [`save_week`], but a week with fewer hours or that is now an easy one gets nothing
+/// longer.
+pub(crate) fn propose_week(
+    store: &Store,
+    edit: &Edit,
+    day: Date,
+    draft: WeekDraft,
+) -> Result<(), TrainingError> {
+    write_goals(store, edit, day, draft, Growing::IfLarger)
+}
+
+/// Whether workouts may get longer for the goals.
+#[derive(Clone, Copy, PartialEq)]
+enum Growing {
+    Allowed,
+    IfLarger,
+    Never,
+}
+
+fn write_goals(
+    store: &Store,
+    edit: &Edit,
+    day: Date,
+    draft: WeekDraft,
+    growing: Growing,
+) -> Result<(), TrainingError> {
+    let is_shrunk = growing == Growing::Never;
+    let mut draft = draft.checked()?;
     let monday = monday_of(day);
     let tx = store.transaction()?;
     let plan = Plan::load(&tx)?;
@@ -63,14 +104,21 @@ pub fn save_week(
     {
         return Err(TrainingError::Deleted);
     }
-    write_week(&tx, (edit.new_id)(), edit.now, monday, &draft)?;
     let before = plan.week(monday).cloned();
+    if let Some(before) = before.as_ref().filter(|_| is_shrunk)
+        && fits(&tx, &plan, monday, edit.today, &draft)?
+    {
+        (draft.climb, draft.longest) = (before.climb, before.longest);
+    }
+    write_week(&tx, (edit.new_id)(), edit.now, monday, &draft)?;
+    let mut is_smaller = is_shrunk;
     if let Some(before) = &before {
         let hours = draft.minutes.zip(before.minutes);
         let is_eased = draft.is_lighter && !before.is_lighter;
-        let is_smaller = is_eased || hours.is_some_and(|(new, old)| new < old);
+        let has_less = is_eased || hours.is_some_and(|(new, old)| new < old);
+        is_smaller |= growing == Growing::IfLarger && has_less && before.source == draft.source;
         let is_larger = draft.minutes > before.minutes || (before.is_lighter && !draft.is_lighter);
-        if is_smaller {
+        if has_less {
             tx.execute(
                 "UPDATE plan_week SET full_minutes = coalesce(full_minutes, ?2, 0)
                  WHERE monday = ?1",
@@ -88,7 +136,7 @@ pub fn save_week(
         let goals = |week: &WeekDraft| (week.minutes, week.climb, week.longest);
         goals(before) == goals(&draft) && before.source == draft.source
     });
-    refill_from(tx, edit, OwnChanges::Keep, before, |_, m| {
+    refill_from(tx, edit, OwnChanges::Keep, before, is_smaller, |_, m| {
         m == monday && !is_same
     })
 }

@@ -92,9 +92,12 @@ fun ResizeScreen(
             if (preview.pictures.isEmpty()) NoneText(stringResource(R.string.plan_nothing_changes))
             else {
                 WeekPicture(preview, today)
-                // Why it does not get smaller says it already.
-                val isLeast = preview.weeks.any { it.monday == monday && it.floors.isNotEmpty() }
-                if (size != PlanWeekSize.BIG && !isLeast)
+                // Why the days do not get shorter says it already.
+                val isSaid =
+                    preview.weeks.any {
+                        it.monday == monday && (it.floors.isNotEmpty() || it.fits)
+                    }
+                if (size != PlanWeekSize.BIG && !isSaid)
                     preview.pictures.first().keptText()?.let { FactRow(R.drawable.ic_check, it) }
             }
         }

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::TrainingError;
 use crate::adapt::{Condition, adapt};
-use crate::edit::{delete_date, delete_workout, save_date, save_week, save_workout};
+use crate::edit::{delete_date, delete_workout, propose_week, save_date, save_workout};
 use crate::plan::{DateDraft, KeyDate, WeekDraft, WorkoutDraft, monday_of, sunday_of};
 use crate::preview::{Known, Preview, compared};
 use crate::refill::Edit;
@@ -199,7 +199,7 @@ fn carry_out(store: &Store, edit: &Edit, step: Step) -> Result<(), Refusal> {
         Step::Week { monday, wish } => {
             let known = Known::load(store, edit.today)?;
             let before = known.addable(monday)?;
-            save_week(
+            propose_week(
                 store,
                 edit,
                 monday,
@@ -445,6 +445,7 @@ mod tests {
         store, workout, workouts,
     };
     use crate::plan::Plan;
+    use crate::save_week;
     use crate::{
         Correction, DateKind, Kind, Source, TypicalWorkout, WeekSums, correct, typical_weeks,
         week_actual,

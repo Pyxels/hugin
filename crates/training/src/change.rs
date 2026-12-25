@@ -11,7 +11,7 @@ use crate::adapt::{Condition, put_back};
 use crate::easier::{Relief, eased, make_easier};
 use crate::edit::{
     add_week, add_weeks_until, delete_date, delete_week, delete_workout, fill_week, save_date,
-    save_week, save_workout,
+    save_week, save_workout, shrink_week,
 };
 use crate::plan::{DateDraft, WeekDraft, WorkoutDraft};
 use crate::preview::{Preview, compared};
@@ -204,7 +204,8 @@ fn make(store: &Store, edit: &Edit, change: Change) -> Result<(), TrainingError>
         }
         Change::SaveWeek { day, draft } => save_week(store, edit, day, draft),
         Change::ResizeWeek { day, size, minutes } => match resized(store, day, size, minutes)? {
-            Some(draft) => save_week(store, edit, day, draft),
+            Some(draft) if size == WeekSize::Big => save_week(store, edit, day, draft),
+            Some(draft) => shrink_week(store, edit, day, draft),
             None => Ok(()),
         },
         Change::DeleteWeek(day) => delete_week(store, now, day),
@@ -586,6 +587,116 @@ mod tests {
         other.workouts.remove(0);
         let picture = crate::typical_picture(&usual, &other, MONDAY);
         assert_eq!(picture.freed_day(), Some(day(1)));
+    }
+
+    #[test]
+    fn a_week_in_km_gets_shorter_in_km_and_never_longer() {
+        let sizes = |store: &Store| -> Vec<_> {
+            let workouts = workouts(store, MONDAY).into_iter();
+            workouts
+                .map(|w| (w.draft.minutes, w.draft.distance))
+                .collect()
+        };
+        let km = [6500, 7000, 7700, 3000];
+        // With and without times in the usual week, which filled this one before it had them.
+        for minutes in [[None; 4], [40, 45, 55, 40].map(Some)] {
+            let usual = |minutes: [Option<u32>; 4]| {
+                let kinds = [Kind::Run, Kind::Run, Kind::Run, Kind::Hike];
+                let days = [1, 3, 5, 6].map(|offset| day(offset).weekday());
+                let workouts = (0..4).map(|n| crate::TypicalWorkout {
+                    id: Some(format!("w{n}")),
+                    minutes: minutes[n],
+                    is_long: n == 2,
+                    climb: Some(100),
+                    ..crate::fixture::typical(days[n], kinds[n], 0, km[n], 0)
+                });
+                TypicalWeekDraft {
+                    name: "Build".to_owned(),
+                    workouts: workouts.collect(),
+                }
+            };
+            let store = store();
+            crate::save_typical_week(&store, &edit(MONDAY), "Build", usual([None; 4])).unwrap();
+            let goals = WeekDraft {
+                climb: Some(400),
+                longest: Some(7700),
+                ..build(300)
+            };
+            save_week(&store, &edit(day(-1)), MONDAY, goals.clone()).unwrap();
+            let before = sizes(&store);
+            assert_eq!(before, km.map(|km| (None, Some(km))));
+            for (n, minutes) in minutes.iter().enumerate() {
+                let sql = "UPDATE typical_workout SET minutes = ?1 WHERE id = ?2";
+                let conn = store.conn();
+                conn.execute(sql, (minutes, format!("w{n}"))).unwrap();
+            }
+            let resize = |size, minutes| Change::ResizeWeek {
+                day: MONDAY,
+                size,
+                minutes,
+            };
+            let made = |size, minutes| {
+                let (now, change) = (edit(day(-1)), resize(size, minutes));
+                let preview = try_change(&store, &now, LAST, change.clone()).unwrap();
+                let id = make_change(&store, &now, LAST, change, "it").unwrap();
+                let after = sizes(&store);
+                let week = crate::plan::Plan::load(store.conn()).unwrap();
+                let week = week.week(MONDAY).unwrap().clone();
+                assert!(undo_change(&store, 1, day(-1), &id.unwrap()).unwrap());
+                (preview.fits(&preview.weeks[0]), after, week)
+            };
+            // It takes 2 h 52.
+            for (size, minutes) in [
+                (WeekSize::Less, Some(240)),
+                (WeekSize::Easy, None),
+                (WeekSize::Easier, None),
+            ] {
+                let (fits, after, week) = made(size, minutes);
+                assert!(fits, "{size:?}");
+                assert_eq!(after, before);
+                assert_eq!((week.climb, week.longest), (Some(400), Some(7700)));
+            }
+            let (fits, after, _) = made(WeekSize::Less, Some(330));
+            assert!(!fits);
+            assert_eq!(after, before);
+
+            let (fits, after, week) = made(WeekSize::Less, Some(120));
+            assert!(!fits);
+            assert_eq!(week.longest, Some(3100));
+            assert_eq!(
+                after,
+                [5000, 5800, 3100, 2300].map(|km| (None, Some(km))),
+                "{minutes:?}"
+            );
+            // The same for the hours the coach proposes.
+            let goals = WeekDraft {
+                minutes: Some(240),
+                ..goals
+            };
+            crate::edit::propose_week(&store, &edit(day(-1)), MONDAY, goals).unwrap();
+            assert_eq!(sizes(&store), before);
+        }
+    }
+
+    #[test]
+    fn a_smaller_week_with_times_gets_shorter_as_before() {
+        let store = filled();
+        let less = |minutes| Change::ResizeWeek {
+            day: MONDAY,
+            size: WeekSize::Less,
+            minutes: Some(minutes),
+        };
+        let now = edit(day(-1));
+        let before = minutes(&store, MONDAY);
+        let hours = |goal| {
+            make_change(&store, &now, LAST, less(goal), "it").unwrap();
+            minutes(&store, MONDAY)
+        };
+        let shorter = [(2, 30), (3, 60), (4, 30), (5, 50), (6, 90), (7, 100)];
+        assert_eq!(hours(240), shorter);
+        // Whatever the goal is.
+        assert_eq!(hours(400), shorter);
+        assert_ne!(before, shorter);
     }
 
     #[test]

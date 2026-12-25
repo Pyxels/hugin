@@ -106,6 +106,9 @@ fun WeekPicture(
     Days(picture, today, look)
     if (week != null && week.floors.isNotEmpty()) {
         week.after?.let { FactRow(R.drawable.ic_check, it.leastText(week.floors)) }
+    } else if (week != null && week.fits) {
+        val goal = week.after?.draft?.minutes?.let { PlanNumber.WEEK_MINUTES.valueText(it) }
+        goal?.let { FactRow(R.drawable.ic_check, stringResource(R.string.plan_week_fits, it)) }
     }
 }
 

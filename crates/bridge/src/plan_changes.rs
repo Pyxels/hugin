@@ -204,6 +204,8 @@ pub struct PlanWeekChange {
     pub sums: Option<PlanSizeChange>,
     /// Why it does not get as few hours as chosen. Empty if it does, or does not get fewer.
     pub floors: Vec<PlanFloor>,
+    /// Whether it gets fewer hours and needs no change for that.
+    pub fits: bool,
 }
 
 /// What keeps some of the hours of a week that is made smaller.
@@ -376,11 +378,12 @@ impl From<training::Preview> for PlanPreview {
         let sizes: Vec<_> = preview
             .weeks
             .iter()
-            .map(|w| preview.size_change(w))
+            .map(|w| (preview.size_change(w), preview.fits(w)))
             .collect();
         let pictures = preview.pictures.into_iter().map(Into::into);
         let weeks = preview.weeks.into_iter().zip(sizes);
-        let weeks = weeks.map(|(week, size)| PlanWeekChange {
+        let weeks = weeks.map(|(week, (size, fits))| PlanWeekChange {
+            fits,
             size: size.map(Into::into),
             sums: week.sums().map(Into::into),
             floors: week.floors().iter().copied().map(Into::into).collect(),

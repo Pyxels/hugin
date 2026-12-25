@@ -74,6 +74,12 @@ pub(crate) fn resize(
         _ if proposed < usual => proposed,
         _ => usual.saturating_sub(1) / STEP * STEP,
     };
+    // Only a big week raises the goals it has.
+    let least = |new: Option<u32>, own: Option<u32>| match new.zip(own) {
+        Some((new, own)) if size != WeekSize::Big => Some(new.min(own)),
+        _ => new,
+    };
+    let proposed = least(Some(proposed), week.minutes).unwrap_or(proposed);
     let minutes = minutes.or(Some(proposed).filter(|minutes| *minutes > 0))?;
     let minutes = minutes.min(Number::WeekMinutes.max());
     // One that the other week does not have changes with the hours of this one.
@@ -86,8 +92,14 @@ pub(crate) fn resize(
     };
     Some(WeekDraft {
         minutes: Some(minutes),
-        climb: alike(|week| week.climb, CLIMB_STEP, Number::WeekClimb),
-        longest: alike(|week| week.longest, DISTANCE_STEP, Number::WeekLongest),
+        climb: least(
+            alike(|week| week.climb, CLIMB_STEP, Number::WeekClimb),
+            week.climb,
+        ),
+        longest: least(
+            alike(|week| week.longest, DISTANCE_STEP, Number::WeekLongest),
+            week.longest,
+        ),
         is_key: match size {
             WeekSize::Less => week.is_key,
             size => size == WeekSize::Big,
@@ -150,12 +162,12 @@ mod tests {
                 None,
                 ([270, 540, 13_500], false, true),
             ),
-            // By the first week, for the one between them is a big one.
+            // By the first week, for the one between them is a big one, but no more than it had.
             (
                 last,
                 WeekSize::Easy,
                 None,
-                ([210, 420, 10_500], false, true),
+                ([200, 400, 10_000], false, true),
             ),
             (last, WeekSize::Big, None, ([390, 780, 19_500], true, false)),
             // Nothing before it, so by its own goal.
@@ -175,7 +187,7 @@ mod tests {
         };
         save_week(&store, &edit(MONDAY), MONDAY, draft).unwrap();
         let week = resized(&store, last, WeekSize::Easy, None);
-        assert_eq!(week.unwrap().unwrap().longest, Some(10_500));
+        assert_eq!(week.unwrap().unwrap().longest, Some(10_000));
         // Rounded, a small goal is still less, or there is none.
         let last = date(2027, 1, 18);
         for (goal, less, big) in [

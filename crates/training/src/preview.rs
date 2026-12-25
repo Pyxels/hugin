@@ -248,6 +248,27 @@ impl Preview {
         sums.filter(|sums| has_some(sums.after) || (has_some(sums.before) && is_free))
     }
 
+    /// Whether a week gets a smaller goal for its hours that has room for all as it is, km with the
+    /// time they usually take.
+    pub fn fits(&self, week: &WeekPreview) -> bool {
+        let goal = |sums: &Option<WeekSums>| sums.as_ref().and_then(|sums| sums.draft.minutes);
+        let Some((old, new)) = goal(&week.before).zip(goal(&week.after)) else {
+            return false;
+        };
+        let mut pictures = self.pictures.iter();
+        let picture = pictures.find(|picture| picture.monday == week.monday);
+        picture.filter(|_| new < old).is_some_and(|picture| {
+            let both = picture.before.iter().zip(&picture.after);
+            let is_same = both.clone().all(|(old, new)| old.parts == new.parts);
+            let parts = picture.after.iter().flat_map(|column| &column.parts);
+            let is_left = |part: &&ColumnPart| {
+                part.kind.is_on_foot()
+                    && !matches!(part.state, PartState::Missed | PartState::Skipped)
+            };
+            is_same && parts.filter(is_left).map(|part| part.minutes).sum::<u32>() <= new
+        })
+    }
+
     /// Whether the first of the pictures shows all there is to see of a changed workout: it lies in
     /// that week, and its column looks different.
     pub fn is_pictured(&self, workout: &Changed<WorkoutDraft>) -> bool {

@@ -1579,6 +1579,7 @@
     </plurals>
     <string name="plan_day_off">%1$s off</string>
     <string name="plan_goals_stay">Their goals stay, the other days are fitted to them</string>
+    <string name="plan_week_fits">All of it fits into %1$s, so the days stay as they are.</string>
     <plurals name="plan_stay_as_they_are">
         <item quantity="one">%1$s stays as it is.</item>
         <item quantity="other">%1$s stay as they are.</item>

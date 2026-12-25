@@ -59,6 +59,8 @@ struct Stock {
     own_changes: OwnChanges,
     /// What the goals of the week that changes were.
     before: Option<WeekDraft>,
+    /// Whether that week gets smaller.
+    is_smaller: bool,
     /// What is not done of today and on time off.
     called_off: HashSet<String>,
     /// Those that time off took from today and no longer covers.
@@ -128,6 +130,7 @@ impl Stock {
         let all = done.map_or(0, |done| done.amount) + ahead.sum::<u32>();
         Ok(Self {
             before: None,
+            is_smaller: false,
             open_races: actual.open_races(&shown, &completing, today),
             called_off: called_off.map(|w| w.id.clone()).collect(),
             called_on: called_on.map(|e| e.workout.id.clone()).collect(),
@@ -218,6 +221,23 @@ pub(crate) fn can_bring_back(
     Ok(filled.any(|(_, workout)| workout.kind != Kind::Rest))
 }
 
+/// Whether the week of `monday` has room for all as it is planned when `targets` make it smaller.
+pub(crate) fn fits(
+    conn: &Connection,
+    plan: &Plan,
+    monday: Date,
+    today: Date,
+    targets: &WeekDraft,
+) -> Result<bool, TrainingError> {
+    let typical = plan.typical_of(targets);
+    let typical = typical.map_or(&[][..], |typical| &typical.draft.workouts);
+    let stock = Stock {
+        is_smaller: true,
+        ..Stock::load(conn, plan, today, OwnChanges::Keep)?
+    };
+    Ok(Filling::of(&stock, Ahead { monday, today }, targets, typical).fits)
+}
+
 /// What the typical week of this one has on foot for days that were gone by before it was
 /// filled, or that are lost to time off.
 pub(crate) fn gone_on_foot(
@@ -253,20 +273,23 @@ pub(crate) fn refill(
     own_changes: OwnChanges,
     is_concerned: impl Fn(&Plan, Date) -> bool,
 ) -> Result<(), TrainingError> {
-    refill_from(tx, edit, own_changes, None, is_concerned)
+    refill_from(tx, edit, own_changes, None, false, is_concerned)
 }
 
-/// The same for other goals of a week, which were `before`.
+/// The same for other goals of a week, which were `before`. One that `is_smaller` then has no longer
+/// workout.
 pub(crate) fn refill_from(
     tx: Transaction<'_>,
     edit: &Edit,
     own_changes: OwnChanges,
     before: Option<WeekDraft>,
+    is_smaller: bool,
     is_concerned: impl Fn(&Plan, Date) -> bool,
 ) -> Result<(), TrainingError> {
     let plan = Plan::load(&tx)?;
     let stock = Stock {
         before,
+        is_smaller,
         ..Stock::load(&tx, &plan, edit.today, own_changes)?
     };
     for (monday, targets) in &plan.weeks {
@@ -287,6 +310,8 @@ struct Filling<'a> {
     undone: Vec<&'a Entry>,
     filled: Vec<(&'a TypicalWorkout, WorkoutDraft)>,
     gone: Gone,
+    /// Whether a week that gets smaller has room for all as it is planned.
+    fits: bool,
 }
 
 impl<'a> Filling<'a> {
@@ -374,6 +399,7 @@ impl<'a> Filling<'a> {
                 .filter_map(|entry| Some((entry.stands_for(monday)?.0, &entry.workout.draft)))
                 .collect(),
             before: stock.before.as_ref(),
+            is_smaller: stock.is_smaller,
             typical: unplaced,
             long: LongDay::new(monday, targets, typical),
             own: own
@@ -399,6 +425,7 @@ impl<'a> Filling<'a> {
         };
         Self {
             gone: week.gone_on_foot(),
+            fits: stock.is_smaller && week.fits(today),
             filled: fill(&week, today),
             undone: stock.entries.iter().filter(|e| is_undone(e)).collect(),
             replaced,
