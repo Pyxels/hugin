@@ -162,27 +162,20 @@ fun Mark(state: AvoidState, enabled: Boolean, size: Dp) {
     }
 }
 
-/** 3 free days, 1 more can go; 2 of 5 free days possible; or 2 of at most 3 */
+/** 1 of 2 used, 1 over the limit of 2, or 3 free days */
 @Composable
 fun AvoidWeek.text(): String =
     when (this) {
-        is AvoidWeek.Free -> {
-            val free = pluralStringResource(R.plurals.avoid_free_days, days.toInt(), days.toInt())
-            when (val spare = spare?.toInt()) {
-                null -> free
-                0 -> stringResource(R.string.avoid_spare_none, free)
-                else -> pluralStringResource(R.plurals.avoid_spare, spare, free, spare)
+        is AvoidWeek.Used -> {
+            val (used, limit) = used.toInt() to limit.toInt()
+            when {
+                used > limit -> stringResource(R.string.avoid_over, "${used - limit}", "$limit")
+                limit == 0 -> stringResource(R.string.avoid_not_once)
+                else -> stringResource(R.string.avoid_used, "$used", "$limit")
             }
         }
-        is AvoidWeek.Short ->
-            pluralStringResource(
-                if (over) R.plurals.avoid_short_over else R.plurals.avoid_short,
-                goal.toInt(),
-                days.toInt(),
-                goal.toInt(),
-            )
-        is AvoidWeek.Times ->
-            stringResource(R.string.avoid_week_times, times.toInt(), limit.toInt())
+        is AvoidWeek.Free ->
+            pluralStringResource(R.plurals.avoid_free_days, days.toInt(), days.toInt())
     }
 
 /** 12 days since the last time; null if it never happened. */

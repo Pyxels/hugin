@@ -371,14 +371,10 @@ pub enum AvoidGoal {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AvoidWeek {
-    /// `spare` more days may have it. None if the week does not have to reach the goal.
-    Free {
-        days: u32,
-        spare: Option<u32>,
-    },
-    /// The goal is out of reach: at most this many days without it.
-    Short(u32),
-    Times(u32),
+    /// The days with it, or the times, up to today and as many as the goal allows.
+    Used { used: u32, limit: u32 },
+    /// Days without it up to today, in a week that does not have to reach the goal.
+    Free(u32),
 }
 
 /// What the watch says of a day.

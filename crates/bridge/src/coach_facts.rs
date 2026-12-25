@@ -202,9 +202,8 @@ fn to_avoid(store: &Store, today: Date) -> Result<Vec<coach::ToAvoid>, BridgeErr
             habits::Goal::AtMost(times) => coach::AvoidGoal::AtMost(times),
         },
         this_week: match row.avoided.week {
-            habits::AvoidWeek::Free { days, spare } => coach::AvoidWeek::Free { days, spare },
-            habits::AvoidWeek::Short { days, .. } => coach::AvoidWeek::Short(days),
-            habits::AvoidWeek::Times { times, .. } => coach::AvoidWeek::Times(times),
+            habits::AvoidWeek::Used { used, limit } => coach::AvoidWeek::Used { used, limit },
+            habits::AvoidWeek::Free(days) => coach::AvoidWeek::Free(days),
         },
         streak: match row.streak {
             habits::Streak::Days(count) | habits::Streak::Weeks(count) => count,

@@ -100,9 +100,8 @@ pub enum HabitGoal {
 /// See [`habits::AvoidWeek`].
 #[derive(uniffi::Enum)]
 pub enum AvoidWeek {
-    Free { days: u32, spare: Option<u32> },
-    Short { days: u32, goal: u32, over: bool },
-    Times { times: u32, limit: u32 },
+    Used { used: u32, limit: u32 },
+    Free { days: u32 },
 }
 
 #[derive(uniffi::Enum)]
@@ -697,11 +696,8 @@ impl From<habits::Avoided> for AvoidState {
             goal: avoided.goal.into(),
             times: avoided.times,
             week: match avoided.week {
-                habits::AvoidWeek::Free { days, spare } => AvoidWeek::Free { days, spare },
-                habits::AvoidWeek::Short { days, goal, over } => {
-                    AvoidWeek::Short { days, goal, over }
-                }
-                habits::AvoidWeek::Times { times, limit } => AvoidWeek::Times { times, limit },
+                habits::AvoidWeek::Used { used, limit } => AvoidWeek::Used { used, limit },
+                habits::AvoidWeek::Free(days) => AvoidWeek::Free { days },
             },
             days_since: avoided.days_since,
         }

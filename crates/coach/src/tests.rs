@@ -299,10 +299,7 @@ fn a_question_comes_with_the_data_and_its_sums() {
     facts.to_avoid = vec![ToAvoid {
         name: "Snacks".to_owned(),
         goal: AvoidGoal::FreeDays(5),
-        this_week: AvoidWeek::Free {
-            days: 1,
-            spare: Some(2),
-        },
+        this_week: AvoidWeek::Used { used: 1, limit: 2 },
         streak: 3,
         days_since: Some(2),
     }];
@@ -365,8 +362,8 @@ fn a_question_comes_with_the_data_and_its_sums() {
         "- All of these days: slept 7 h 30 (2 nights); ate 2500 kcal (2 days); habits done: \"Read\" 1 of 2 days, \"Read\" 1 of 1 days \
          (any 3 a week wanted); habits to avoid happened: \"Snacks\" on 1 of 2 days, 2 times in all, \"Snacks\" on 1 of 2 days",
         "- Fri 18 Dec: ate 2000 kcal; habits to avoid that happened: \"Snacks\" 2 times",
-        "# Habits to avoid\n- \"Snacks\": goal at least 5 days a week without it; this week 1 days without it up to \
-         today, 2 more days with it still fit the goal; weeks in a row that reached the goal: 3; last happened 2 days ago",
+        "# Habits to avoid\n- \"Snacks\": goal at least 5 days a week without it; this week 1 days with it up to \
+         today, the goal allows 2; weeks in a row that reached the goal: 3; last happened 2 days ago",
         "# Now\nMonday 21 December 2026, 09:00\n# Question\nHow was it?",
     ] {
         assert!(text.contains(part), "{part}\n\nis not in\n\n{text}");

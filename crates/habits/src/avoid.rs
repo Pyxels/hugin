@@ -29,12 +29,11 @@ impl Goal {
 /// How a week stands. Days without a mark up to today are free.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum AvoidWeek {
-    /// `spare` days can still go. None when the week is over or does not have to reach the goal.
-    Free { days: u32, spare: Option<u32> },
-    /// The goal is out of reach: only `days` of its `goal` free days were or are still possible.
-    Short { days: u32, goal: u32, over: bool },
-    /// It can be more than the limit.
-    Times { times: u32, limit: u32 },
+    /// On how many days it happened and may happen, or how often: as the goal counts. It can be more
+    /// than the limit.
+    Used { used: u32, limit: u32 },
+    /// This many days so far, in a week with too few days that count to have to reach the goal.
+    Free(u32),
 }
 
 /// A habit to avoid on one day.
@@ -94,28 +93,23 @@ impl Habit {
     }
 
     fn avoid_week(&self, goal: Goal, day: Date, today: Date) -> AvoidWeek {
-        let is_over = *week(day).end() < today;
         let days = self.counting_days(day);
         let goal = match goal {
             Goal::AtMost(limit) => {
-                let times = self.times(&days);
-                return AvoidWeek::Times { times, limit };
+                let used = self.times(&days);
+                return AvoidWeek::Used { used, limit };
             }
             Goal::FreeDays(goal) => goal,
         };
+        let count = days.len() as u32;
         // Days to come have no marks yet.
-        let possible = self.free_days(&days);
-        let to_come = days.iter().filter(|day| **day > today).count() as u32;
-        match possible.checked_sub(goal) {
-            None if days.len() == 7 => AvoidWeek::Short {
-                days: possible,
-                goal,
-                over: is_over,
-            },
-            spare => AvoidWeek::Free {
-                days: possible - to_come,
-                spare: spare.filter(|_| !is_over),
-            },
+        let used = count - self.free_days(&days);
+        match count.checked_sub(goal) {
+            Some(limit) if used <= limit || count == 7 => AvoidWeek::Used { used, limit },
+            _ => {
+                let so_far = days.iter().filter(|day| **day <= today).count() as u32;
+                AvoidWeek::Free(so_far - used)
+            }
         }
     }
 
@@ -195,43 +189,23 @@ mod tests {
         }
     }
 
-    fn free(days: u32, spare: u32) -> AvoidWeek {
-        let spare = Some(spare);
-        AvoidWeek::Free { days, spare }
-    }
-
-    fn only_free(days: u32) -> AvoidWeek {
-        AvoidWeek::Free { days, spare: None }
-    }
-
-    fn times(times: u32, limit: u32) -> AvoidWeek {
-        AvoidWeek::Times { times, limit }
+    fn used(used: u32, limit: u32) -> AvoidWeek {
+        AvoidWeek::Used { used, limit }
     }
 
     #[test]
-    fn free_days_leave_as_many_as_the_week_has_to_spare() {
+    fn free_days_leave_the_other_days_of_the_week_to_use() {
         let habit = habit(Goal::FreeDays(5));
-        assert_eq!(habit.state(2, 2).week, free(1, 2));
+        assert_eq!(habit.state(2, 2).week, used(0, 2));
         habit.tick(&[2]);
-        assert_eq!(habit.state(2, 2).week, free(0, 1));
-        assert_eq!(habit.state(5, 5).week, free(3, 1));
+        assert_eq!(habit.state(2, 2).week, used(1, 2));
         habit.tick(&[5]);
-        assert_eq!(habit.state(5, 5).week, free(2, 0));
+        assert_eq!(habit.state(5, 5).week, used(2, 2));
         habit.tick(&[6]);
-        let short = |over| AvoidWeek::Short {
-            days: 4,
-            goal: 5,
-            over,
-        };
-        assert_eq!(habit.state(6, 6).week, short(false));
-        assert_eq!(habit.state(8, 8).week, short(false));
-        assert_eq!(habit.state(8, 9).week, short(true));
-        // Taken back it is in reach again, also afterwards.
-        habit.clear(6);
-        assert_eq!(habit.state(6, 6).week, free(3, 0));
-        assert_eq!(habit.state(6, 9).week, only_free(5));
+        assert_eq!(habit.state(6, 6).week, used(3, 2));
+        assert_eq!(habit.state(8, 9).week, used(3, 2));
         // Sunday is the last day of its week, Monday the first.
-        assert_eq!(habit.state(9, 9).week, free(1, 2));
+        assert_eq!(habit.state(9, 9).week, used(0, 2));
     }
 
     #[test]
@@ -241,15 +215,15 @@ mod tests {
             let id = &habit.id;
             add_one(&habit.store, Uuid::now_v7, 1, march(20), id, march(n)).unwrap();
         };
-        assert_eq!(habit.state(2, 2).week, times(0, 3));
+        assert_eq!(habit.state(2, 2).week, used(0, 3));
         add(2);
         add(2);
         add(8);
         assert_eq!(habit.state(2, 8).times, 2);
-        assert_eq!(habit.state(8, 8).week, times(3, 3));
+        assert_eq!(habit.state(8, 8).week, used(3, 3));
         assert_eq!(habit.weeks(9), (1, 1));
         add(8);
-        assert_eq!(habit.state(8, 8).week, times(4, 3));
+        assert_eq!(habit.state(8, 8).week, used(4, 3));
         assert_eq!(habit.weeks(9), (0, 0));
         habit.amount(2, 1).unwrap();
         assert_eq!(habit.weeks(9), (1, 1));
@@ -282,9 +256,9 @@ mod tests {
         // Friday to Sunday, so the goal is just in reach.
         let goal = Kind::Avoid(Goal::FreeDays(3));
         let habit = Fixture::new(march, 13, goal, Schedule::Daily);
-        assert_eq!(habit.state(13, 13).week, free(1, 0));
+        assert_eq!(habit.state(13, 13).week, used(0, 0));
         habit.tick(&[10, 13]);
-        assert_eq!(habit.state(14, 14).week, only_free(1));
+        assert_eq!(habit.state(14, 14).week, AvoidWeek::Free(1));
         assert_eq!(habit.weeks(16), (0, 0));
         assert_eq!(habit.weeks(23), (1, 1));
         habit.clear(13);
@@ -299,8 +273,8 @@ mod tests {
         habit.tick(&[9]);
         habit.leave_out(10);
         // Five are left, which is no miss but does not count either.
-        assert_eq!(habit.state(11, 11).week, only_free(1));
-        assert_eq!(habit.state(11, 16).week, only_free(5));
+        assert_eq!(habit.state(11, 11).week, AvoidWeek::Free(1));
+        assert_eq!(habit.state(11, 16).week, AvoidWeek::Free(5));
         assert_eq!(habit.weeks(16), (1, 1));
         assert_eq!(habit.weeks(23), (2, 2));
         unskip(&habit.store, 1, &habit.id, march(10)).unwrap();
@@ -356,30 +330,25 @@ mod tests {
         habit.tick(&[2, 3, 9, 10, 16]);
         habit.new_goal(12, Goal::FreeDays(6));
         assert_eq!(habit.weeks(9), (1, 1));
-        let short = AvoidWeek::Short {
-            days: 5,
-            goal: 6,
-            over: false,
-        };
-        assert_eq!(habit.state(9, 12).week, short);
+        assert_eq!(habit.state(9, 12).week, used(2, 1));
         // Changed again, and from days to times, which keeps the marks.
         habit.new_goal(13, Goal::AtMost(2));
-        assert_eq!(habit.state(9, 13).week, times(2, 2));
-        assert_eq!(habit.state(2, 13).week, only_free(5));
+        assert_eq!(habit.state(9, 13).week, used(2, 2));
+        assert_eq!(habit.state(2, 13).week, used(2, 2));
         assert_eq!(habit.weeks(16), (2, 2));
 
         // The archived days of the week stay archived: the 17th and 18th.
         archive(&habit.store, Uuid::now_v7, 1, march(17), &habit.id).unwrap();
         restore(&habit.store, Uuid::now_v7, 1, march(19), &habit.id).unwrap();
         habit.new_goal(20, Goal::FreeDays(5));
-        assert_eq!(habit.state(20, 20).week, only_free(2));
+        assert_eq!(habit.state(20, 20).week, AvoidWeek::Free(2));
         assert_eq!(habit.weeks(23), (2, 2));
 
         // In the week of the creation there is no rule on Monday.
         let goal = Kind::Avoid(Goal::FreeDays(5));
         let habit = Fixture::new(march, 4, goal, Schedule::Daily);
         habit.new_goal(6, Goal::FreeDays(4));
-        assert_eq!(habit.state(4, 6).week, free(3, 1));
+        assert_eq!(habit.state(4, 6).week, used(0, 1));
     }
 
     #[test]

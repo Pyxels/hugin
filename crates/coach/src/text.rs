@@ -814,16 +814,14 @@ fn to_avoid_text(habits: &[ToAvoid]) -> Vec<String> {
             AvoidGoal::AtMost(times) => format!("at most {times} times a week"),
         };
         let week = match habit.this_week {
-            AvoidWeek::Free { days, spare } => {
-                let spare = spare.map_or_else(String::new, |spare| {
-                    format!(", {spare} more days with it still fit the goal")
-                });
-                format!("{days} days without it up to today{spare}")
+            AvoidWeek::Used { used, limit } => {
+                let unit = match habit.goal {
+                    AvoidGoal::FreeDays(_) => "days with it",
+                    AvoidGoal::AtMost(_) => "times",
+                };
+                format!("{used} {unit} up to today, the goal allows {limit}")
             }
-            AvoidWeek::Short(days) => {
-                format!("at most {days} days without it, so the goal is out of reach")
-            }
-            AvoidWeek::Times(times) => format!("{times} times up to today"),
+            AvoidWeek::Free(days) => format!("{days} days without it up to today, no goal"),
         };
         let last = match habit.days_since {
             None => "has not happened since it was added".to_owned(),

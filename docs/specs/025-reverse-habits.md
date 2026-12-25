@@ -17,7 +17,8 @@ Marking
 - Any day up to today can be marked, also in the calendar. A day before the habit was created lists it only when marked. A day without a mark is free. Days before the habit was created and skipped days count neither way.
 
 Week
-- Monday to Sunday. The row says what is left: "3 free days, 1 more can go" or "2 of at most 3". Once the goal can no longer be reached it says so plainly: "2 of 5 free days possible". No red, no warnings.
+- Monday to Sunday. The row says what is used of what the goal allows, in days or times: "1 of 2 used", "2 of 2 used", then "1 over the limit of 2". If it allows none: "Not once". No red, no warnings.
+- A week with too few days that count to have to reach the goal has no limit and says only "3 free days".
 - The week in which the habit was created or that has skipped days never counts as missed.
 
 Streak
