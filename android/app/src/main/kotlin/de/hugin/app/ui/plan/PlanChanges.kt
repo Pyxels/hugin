@@ -22,7 +22,6 @@ import de.hugin.bridge.PlanCorrection
 import de.hugin.bridge.PlanDayAction
 import de.hugin.bridge.PlanPreview
 import de.hugin.bridge.PlanTypicalWeekDraft
-import de.hugin.bridge.PlanWeekChange
 import de.hugin.bridge.PlanWorkout
 import java.time.LocalDate
 import kotlin.coroutines.coroutineContext
@@ -199,11 +198,6 @@ fun rememberPlanChanges(core: Core, snackbar: SnackbarHostState): PlanChanges {
     return remember(core, snackbar, texts) { PlanChanges(core, scope, snackbar, texts) }
 }
 
-/** The weeks it adds to the plan, if it does nothing else to weeks. */
-fun PlanPreview.weeksAdded(): List<PlanWeekChange>? = weeks.takeIf {
-    it.isNotEmpty() && it.all { week -> week.before == null }
-}
-
 /** This week is 4 h now, 4 days changed */
 fun Resources.summary(preview: PlanPreview, today: LocalDate): String {
     val days = preview.changedDays.toInt()
@@ -211,7 +205,7 @@ fun Resources.summary(preview: PlanPreview, today: LocalDate): String {
         if (preview.pictures.size > 1) {
             val weeks = preview.pictures.size
             val text =
-                if (preview.weeksAdded() != null) R.plurals.plan_weeks_are_added
+                if (preview.addedUntil != null) R.plurals.plan_weeks_are_added
                 else R.plurals.plan_weeks_changed
             getQuantityString(text, weeks, weeks)
         } else getQuantityString(R.plurals.plan_days_changed, days, days)

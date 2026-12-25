@@ -470,6 +470,65 @@ mod tests {
     }
 
     #[test]
+    fn a_usual_week_without_hours_fills_the_plan_without_a_goal() {
+        use jiff::civil::Weekday::{Friday, Tuesday};
+        let sized = |weekday, kind, minutes, distance| crate::TypicalWorkout {
+            minutes,
+            distance,
+            ..crate::fixture::typical(weekday, kind, 0, 0, 0)
+        };
+        let by_distance = sized(Friday, Kind::Run, None, Some(12_000));
+        for (workouts, minutes) in [
+            (vec![by_distance.clone()], 0),
+            (vec![sized(Friday, Kind::Strength, Some(30), None)], 0),
+            // The hours of one of two runs are no goal for the week.
+            (
+                vec![sized(Tuesday, Kind::Run, Some(40), None), by_distance],
+                40,
+            ),
+        ] {
+            let store = store();
+            let set_up = Change::SaveTypicalWeek {
+                id: None,
+                draft: TypicalWeekDraft {
+                    name: "Build".to_owned(),
+                    workouts: workouts.clone(),
+                },
+            };
+            let edit = edit(MONDAY);
+            let preview = try_change(&store, &edit, LAST, set_up.clone()).unwrap();
+            assert_eq!(preview.added_until(), Some(day(83)));
+            for week in &preview.weeks {
+                assert_eq!(preview.has_hours(week), minutes > 0);
+            }
+            make_change(&store, &edit, LAST, set_up, "it").unwrap();
+            let weeks = crate::plan::Plan::load(store.conn()).unwrap().weeks;
+            assert_eq!(weeks.len(), 12);
+            for (monday, week) in weeks {
+                assert_eq!(week.minutes, None);
+                assert_eq!(
+                    crate::fixture::workouts(&store, monday).len(),
+                    workouts.len()
+                );
+            }
+            let usual = crate::overview(&store, MONDAY).unwrap().usual.unwrap();
+            assert_eq!((usual.minutes, usual.weeks), (None, 12));
+            let moment = crate::Moment {
+                now: MONDAY.at(8, 0, 0, 0),
+                read: None,
+                morning: LAST,
+                last: LAST,
+            };
+            let week = crate::training(&store, day(7), moment)
+                .unwrap()
+                .unwrap()
+                .week;
+            assert_eq!(week.status.unwrap().kind, crate::StatusKind::AsPlanned);
+            assert_eq!(week.has_hours, minutes > 0);
+        }
+    }
+
+    #[test]
     fn a_picture_says_what_stays_and_which_day_is_free() {
         let store = filled();
         let today = day(2);

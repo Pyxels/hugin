@@ -87,8 +87,10 @@ fun WeekCard(
         val bars = week.bars
         val sides = Modifier.padding(horizontal = Space.tight)
         if (inPlan != null && bars != null) {
-            Hours(bars, inPlan.draft, sides, onDetails) {
-                actions.onOpen(TrainingPage.Goals(week.monday))
+            if (week.hasHours) {
+                Hours(bars, inPlan.draft, sides, onDetails) {
+                    actions.onOpen(TrainingPage.Goals(week.monday))
+                }
             }
         } else {
             OutsidePlan(state, week.monday, actions, sides)

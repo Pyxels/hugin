@@ -122,8 +122,8 @@ pub struct PlanWeekRow {
 #[derive(uniffi::Record)]
 pub struct PlanUsualWeek {
     pub id: String,
-    /// On foot.
-    pub minutes: u32,
+    /// On foot. None if there are none, or some have no time.
+    pub minutes: Option<u32>,
     /// How many weeks from this one on use it.
     pub weeks: u32,
 }

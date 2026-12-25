@@ -16,6 +16,7 @@ Filling
 - On a race day the race is the only workout. On time off nothing is filled in, also today unless it is done. Once time off no longer covers today, what it took from today is back as it was, unless something alike was entered.
 - The long workout takes the longest day of the week as its distance; its time grows with it, and it gets at most 100 m of climbing per km. A kept run, hike or race on foot of the user takes its place if it has at least 90 % of the longest day, a hard one all of it, or any half of it on the same day; without a time or climbing it counts with the usual one.
 - Hard workouts, strength, bike and races keep their size. The hours still missing are spread over the other easy runs and hikes in proportion to their usual time, and the climbing over the easy workouts that usually have some, the long one included.
+- In the week of a race without a time no other run or hike gets longer than usual, however high the goal; the week then says why its hours stay below it.
 - The distance of an easy run or hike changes with its time. Times are rounded to 5 minutes, climbing to 50 m, distances to 100 m. No workout but the long one gets less than half or more than one and a half times its usual size. What then does not fit is said in the week: "1 h 20 less than the target".
 - The week says how many workouts on foot have no time, for its hours lack them; what they lack is then "up to", and so is the climbing while an own workout has none.
 

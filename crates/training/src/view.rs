@@ -8,8 +8,7 @@ use crate::TrainingError;
 use crate::actual::Actual;
 use crate::hint::{Hint, hints};
 use crate::plan::{
-    DateDraft, DateKind, KeyDate, Plan, Source, WeekDraft, Workout, WorkoutDraft, monday_of,
-    sunday_of,
+    DateDraft, DateKind, KeyDate, Plan, WeekDraft, Workout, WorkoutDraft, monday_of, sunday_of,
 };
 
 #[derive(Debug, PartialEq)]
@@ -98,8 +97,8 @@ pub struct WeekRow {
 #[derive(Debug, PartialEq)]
 pub struct UsualWeek {
     pub id: String,
-    /// On foot.
-    pub minutes: u32,
+    /// On foot. None if there are none, or some have no time.
+    pub minutes: Option<u32>,
     /// How many weeks from this one on use it.
     pub weeks: u32,
 }
@@ -196,10 +195,10 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
     let usual = plan.typical.iter().find(|typical| typical.is_usual);
     let usual = usual.map(|usual| {
         let ahead = plan.weeks.iter().filter(|(m, _)| *m >= monday_of(today));
-        let uses = |week: &WeekDraft| week.source == Source::Usual && week.has_goal();
+        let uses = |week: &WeekDraft| plan.typical_of(week).is_some_and(|t| t.is_usual);
         UsualWeek {
             id: usual.id.clone(),
-            minutes: usual.draft.minutes_on_foot(),
+            minutes: usual.draft.hours(),
             weeks: ahead.filter(|(_, week)| uses(week)).count() as u32,
         }
     });

@@ -103,13 +103,16 @@ fun WeekPicture(
     val picture = preview.pictures.firstOrNull() ?: return
     val week = preview.weeks.find { it.monday == picture.monday }
     val range = weekRange(picture.monday, today)
-    if (week != null) {
+    if (week?.hasHours == true) {
         val (before, after) = week.hours()
         val more =
             if (week.after?.lacksRace == true) stringResource(R.string.plan_and_race_in, range)
             else range
         HoursChange(before, after, about ?: more)
-    } else Label(range)
+    } else {
+        Label(range)
+        about?.let { About(it) }
+    }
     Days(picture, today, look)
     if (week != null && week.floors.isNotEmpty()) {
         week.after?.let { FactRow(R.drawable.ic_check, it.leastText(week.floors)) }
@@ -145,11 +148,10 @@ private fun PlanWeekSums.leastText(floors: List<PlanFloor>): String {
 @Composable
 private fun TypicalPicture(change: PlanTypicalChange, today: LocalDate) {
     val picture = planTypicalPicture(change.before, change.after, mondayOf(weekPage(today)))
-    HoursChange(
-        planTypicalMinutes(change.before),
-        planTypicalMinutes(change.after),
-        picture.freedDay?.let { stringResource(R.string.plan_day_off, it.dayOfWeek.long()) },
-    )
+    val after = planTypicalMinutes(change.after)
+    val freed = picture.freedDay?.let { stringResource(R.string.plan_day_off, it.dayOfWeek.long()) }
+    if (after > 0u) HoursChange(planTypicalMinutes(change.before), after, freed)
+    else freed?.let { About(it) }
     Days(picture, today = null, ColumnLook.Tall)
 }
 
@@ -165,7 +167,7 @@ fun MoreWeeks(preview: PlanPreview) {
     val weeks = preview.pictures.size
     if (weeks < 2) return
     HuginCard {
-        val last = preview.weeksAdded()?.last()?.monday?.plusDays(6)
+        val last = preview.addedUntil
         val (count, goals) =
             if (last == null)
                 pluralStringResource(R.plurals.plan_weeks_change, weeks, weeks) to

@@ -242,10 +242,13 @@ private fun Form(
                     error = null
                 }
             }
-            BigNumber(
-                PlanNumber.WEEK_MINUTES.valueText(planTypicalMinutes(draft)),
-                stringResource(R.string.plan_on_foot_word),
-            )
+            val minutes = planTypicalMinutes(draft)
+            if (minutes > 0u || draft.workouts.isEmpty()) {
+                BigNumber(
+                    PlanNumber.WEEK_MINUTES.valueText(minutes),
+                    stringResource(R.string.plan_on_foot_word),
+                )
+            }
             val monday = mondayOf(weekPage(today))
             val columns = planTypicalColumns(draft, monday)
             val pick = { day: LocalDate ->
@@ -433,9 +436,8 @@ fun UsualWeeksScreen(core: Core, snackbar: SnackbarHostState, actions: TrainingA
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(week.draft.name, style = MaterialTheme.typography.titleMedium)
-                            Caption(
-                                PlanNumber.WEEK_MINUTES.valueText(planTypicalMinutes(week.draft))
-                            )
+                            val minutes = planTypicalMinutes(week.draft)
+                            if (minutes > 0u) Caption(PlanNumber.WEEK_MINUTES.valueText(minutes))
                         }
                         Chevron()
                     }

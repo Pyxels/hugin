@@ -160,7 +160,9 @@ private fun GoalsForm(
                     },
                     onPick = {
                         isByHand = it == null
-                        other = it?.takeIf { week -> !week.isUsual }?.id
+                        // Without a goal a week names the usual one too.
+                        val isNamed = (start.source as? PlanWeekSource.Other)?.id == it?.id
+                        other = it?.takeIf { week -> !week.isUsual || isNamed }?.id
                         error = null
                     },
                 )

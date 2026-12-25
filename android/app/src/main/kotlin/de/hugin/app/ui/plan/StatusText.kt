@@ -108,8 +108,13 @@ fun PlanTraining.statusLook(today: LocalDate): StatusLook? {
                 if (week.isEmpty) stringResource(R.string.plan_status_nothing) else withPlanned,
                 stringResource(R.string.plan_status_no_goal),
             )
+        is PlanStatusKind.AsPlanned -> good(stringResource(R.string.plan_status_as_planned), null)
         is PlanStatusKind.Missed ->
-            quiet(R.drawable.ic_close, stringResource(R.string.plan_status_missed), withPlanned)
+            quiet(
+                R.drawable.ic_close,
+                stringResource(R.string.plan_status_missed),
+                withPlanned.takeIf { week.hasHours },
+            )
         is PlanStatusKind.Short ->
             quiet(R.drawable.ic_arrow_down, stringResource(R.string.plan_status_short), withPlanned)
         is PlanStatusKind.EasyWeek ->
@@ -130,8 +135,14 @@ fun PlanTraining.statusLook(today: LocalDate): StatusLook? {
             )
         is PlanStatusKind.OnTrack ->
             // It may be, but nothing says so.
-            if (bar?.all == 0u) quiet(R.drawable.ic_note, withPlanned, null)
-            else good(stringResource(R.string.plan_status_on_track), movedText() ?: withPlanned)
+            if (bar?.all == 0u && !week.isHeldByRace) quiet(R.drawable.ic_note, withPlanned, null)
+            else
+                good(
+                    stringResource(R.string.plan_status_on_track),
+                    movedText()
+                        ?: if (week.isHeldByRace) stringResource(R.string.plan_held_by_race)
+                        else withPlanned,
+                )
     }
 }
 

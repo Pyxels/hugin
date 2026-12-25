@@ -76,11 +76,10 @@ INSERT INTO plan_workout(id,day,kind,is_hard,minutes,distance,climb,note,updated
 UPDATE plan_workout SET minutes=30,distance=5000,state='own' WHERE id=printf('01900000-0000-7000-%04x-%012x',0x8602,12);
 -- A long ride tomorrow, on a Sunday today, makes this week harder than usual: Food suggests more calories.
 INSERT INTO plan_workout(id,day,kind,is_hard,minutes,distance,climb,note,updated_at) SELECT '01900000-0000-7000-8700-000000000001',min(date('now','localtime','+1 day'),date(monday,'6 days')),'bike',0,300,NULL,NULL,'Ride around the lake',0 FROM w WHERE i=10;
--- A race of last month, one soon and a far one, and time off across two weeks, which clears the runs and hikes of its days.
+-- A race of last month, one soon and a far one, and time off across two weeks, which clears what is filled in on its days.
 INSERT INTO plan_date(id,name,first_day,last_day,kind,note,sport,minutes,distance,climb,updated_at) SELECT printf('01900000-0000-7000-800a-%012x',i),v.column2,date(monday,v.column3||' days'),date(monday,v.column4||' days'),v.column5,v.column6,v.column7,v.column8,v.column9,v.column10,0
  FROM w JOIN (VALUES(6,'Hill Race',5,5,'race',NULL,'run',75,12000,400),(11,'Town Run',6,6,'race',NULL,'run',55,10000,40),(13,'Holiday by the sea',2,9,'no_running','No running shoes',NULL,NULL,NULL,NULL),(20,'Club evening',3,3,'note',NULL,NULL,NULL,NULL,NULL),(28,'Lake Trail',5,5,'race','Start at 9:00','run',NULL,42000,900)) v ON v.column1=i;
-DELETE FROM plan_workout WHERE state='filled' AND kind IN('run','hike') AND EXISTS(SELECT 1 FROM plan_date x WHERE x.kind='no_running' AND plan_workout.day BETWEEN x.first_day AND x.last_day);
-DELETE FROM plan_workout WHERE state='filled' AND EXISTS(SELECT 1 FROM plan_date x WHERE x.kind='race' AND plan_workout.day BETWEEN x.first_day AND x.last_day);
+DELETE FROM plan_workout WHERE state='filled' AND EXISTS(SELECT 1 FROM plan_date x WHERE x.kind IN('race','no_running') AND plan_workout.day BETWEEN x.first_day AND x.last_day);
 -- What was done of it, nearly as planned. Last week: Tuesday shorter, an extra walk on Wednesday, Thursday on a treadmill without climbing, no strength on Friday, Saturday faster.
 CREATE TEMP TABLE a AS SELECT 9000000000+p.rowid id,p.day,p.kind,w.i,strftime('%w',p.day) wd,p.minutes*60.0*(95+p.rowid%11)/100 s,p.distance*(97+p.rowid%7)/100.0 m,p.climb*1.05 c
  FROM (SELECT rowid,day,kind,minutes,distance,climb,deleted_at FROM plan_workout UNION ALL SELECT 5000+rowid,first_day,sport,minutes,distance,climb,deleted_at FROM plan_date WHERE kind='race') p JOIN w ON p.day BETWEEN w.monday AND date(w.monday,'6 days') WHERE p.deleted_at IS NULL AND p.kind<>'rest' AND p.day<date('now','localtime');

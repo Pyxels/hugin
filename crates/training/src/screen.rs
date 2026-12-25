@@ -59,6 +59,10 @@ pub struct TrainingWeek {
     pub columns: Vec<Column>,
     /// None outside the plan.
     pub bars: Option<Bars>,
+    /// Whether it says anything about its hours. Not if it is filled without a goal and has none.
+    pub has_hours: bool,
+    /// Whether a race to come has no time yet, for which the hours stay below their goal.
+    pub is_held_by_race: bool,
     /// Of all activities on foot. None without any heart rate.
     pub easy_share: Option<EasyShare>,
     /// Of this week, by the day they come from.
@@ -137,6 +141,8 @@ pub enum StatusKind {
     /// It has a goal, but no workouts.
     NothingPlanned,
     NoGoal,
+    /// Filled without any goal, and nothing was missed or moved.
+    AsPlanned,
     /// More than a tenth below the goal, also with what is planned: because of what was missed, or
     /// without that.
     Missed,
@@ -404,6 +410,9 @@ impl Known {
                 climb: bar(totals.climb, totals.is_known),
                 longest: bar(totals.longest, totals.is_known),
             }),
+            has_hours: !self.is_filled_without_goal(monday)
+                || minutes.is_some_and(|minutes| minutes.total > 0),
+            is_held_by_race: minutes.is_some_and(|m| self.is_held_by_race(monday, m, completing)),
             easy_share: easy_share(on_foot),
             missed: missed.collect(),
             status: match minutes {
@@ -495,8 +504,23 @@ impl Known {
             );
         }
         let is_empty = !in_week.clone().any(|(_, outcome)| outcome.is_some());
+        let is_moved = adapting.is_some_and(|adapting| {
+            let is_left_out = adapting.left_out.in_steps() != Amount::default();
+            is_left_out || !moves(adapting, &self.plan).is_empty()
+        });
+        let undoes = adapting.is_some_and(|adapting| adapting.can_be_put_back);
+        let undoes = undoes.then_some(StatusAction::StopMakingUp);
+        let missed = missed().find(|workout| !is_off(workout.draft.day));
         let Some(goal) = goal else {
-            return status(StatusKind::NoGoal, Some(StatusAction::SetGoal));
+            return match missed {
+                _ if !self.is_filled_without_goal(monday) => {
+                    status(StatusKind::NoGoal, Some(StatusAction::SetGoal))
+                }
+                _ if is_moved => status(StatusKind::OnTrack, undoes),
+                Some(missed) => status(StatusKind::Missed, mark(missed)),
+                None if is_empty => status(StatusKind::NothingPlanned, None),
+                None => status(StatusKind::AsPlanned, undoes),
+            };
         };
         if is_empty && minutes.done.unwrap_or(0) == 0 {
             let source = self.plan.week(monday).map(|week| &week.source);
@@ -511,11 +535,6 @@ impl Known {
         }
         // One without a time may be long enough.
         if is_near(goal) || minutes.lacks_some {
-            let undoes = adapting.is_some_and(|adapting| adapting.can_be_put_back);
-            let is_moved = adapting.is_some_and(|adapting| {
-                let is_left_out = adapting.left_out.in_steps() != Amount::default();
-                is_left_out || !moves(adapting, &self.plan).is_empty()
-            });
             let is_easy = self.plan.week(monday).is_some_and(|week| week.is_lighter);
             return status(
                 match goal {
@@ -524,13 +543,36 @@ impl Known {
                     _ if minutes.planned == goal => StatusKind::AsGoal,
                     _ => StatusKind::OnTrack,
                 },
-                undoes.then_some(StatusAction::StopMakingUp),
+                undoes,
             );
         }
-        match missed().find(|workout| !is_off(workout.draft.day)) {
+        match missed {
             Some(missed) => status(StatusKind::Missed, mark(missed)),
             None => status(StatusKind::Short, None),
         }
+    }
+
+    fn is_filled_without_goal(&self, monday: Date) -> bool {
+        let week = self.plan.week(monday).filter(|week| !week.has_goal());
+        week.is_some_and(|week| self.plan.typical_of(week).is_some())
+    }
+
+    /// Whether a race to come has no time, and what is filled around it stays below the goal for it.
+    fn is_held_by_race(
+        &self,
+        monday: Date,
+        minutes: Progress,
+        completing: &Completing<'_>,
+    ) -> bool {
+        let days = monday.series(1.day()).take(7);
+        let mut races = days.flat_map(|day| self.of_day(day));
+        let week = self.plan.week(monday);
+        week.is_some_and(|week| self.plan.typical_of(week).is_some())
+            && minutes.target.is_some_and(|goal| minutes.total < goal)
+            && races.any(|w| {
+                let is_ahead = self.outcome(w, completing) == Some(Outcome::Ahead);
+                w.race.is_some() && w.draft.minutes.is_none() && is_ahead
+            })
     }
 
     /// None once the training is kept.

@@ -58,7 +58,7 @@ INSERT INTO plan_date(id,name,first_day,last_day,kind,note,sport,minutes,distanc
 ('0190e4','Two-day mountain test','2027-07-17','2027-07-18','race',NULL,'hike',NULL,40000,2600,0),
 ('0190e5','Three Lakes Ultra','2027-09-11','2027-09-11','race',NULL,'run',NULL,62000,2400,0);
 DELETE FROM plan_workout WHERE EXISTS(SELECT 1 FROM plan_date x WHERE day BETWEEN first_day AND last_day
- AND (x.kind='race' OR x.kind='no_running' AND plan_workout.kind IN('run','hike')));
+ AND x.kind IN('race','no_running'));
 
 -- What was done up to the Tuesday, each week a bit more or less than planned.
 INSERT INTO activity(id,day,started_local,type,seconds,moving_seconds,metres,climb,kcal,load,zone_1,zone_2,zone_3,zone_4,zone_5)

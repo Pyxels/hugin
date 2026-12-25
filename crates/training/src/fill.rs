@@ -157,6 +157,11 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
             && !is_marked(day, DateKind::Race)
             && !is_marked(day, DateKind::TimeOff)
     };
+    // Nobody knows how much a race without its time adds, so no other run gets longer for the goal.
+    let has_open_race = week.own.iter().any(|own| {
+        let size = own.done.unwrap_or(own.planned);
+        own.is_race && size.minutes.is_none()
+    });
     let mut own = week.own.iter();
     let has_long = own.any(|own| week.long.is_like(own.planned, own.is_race));
     let placed = week
@@ -167,8 +172,10 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
         .map(|workout| (*workout, workout.on(day_of(workout))))
         .collect();
 
-    for (_, long) in filled.iter_mut().filter(|(typical, _)| typical.is_long) {
-        if let Some(longest) = week.targets.longest.filter(|longest| *longest > 0) {
+    for (typical, long) in filled.iter_mut().filter(|(typical, _)| typical.is_long) {
+        let is_longer = |longest| typical.distance.is_some_and(|usual| longest > usual);
+        let longest = week.targets.longest.filter(|longest| *longest > 0);
+        if let Some(longest) = longest.filter(|l| !(has_open_race && is_longer(*l))) {
             if let (Some(minutes), Some(distance @ 1..)) = (long.minutes, long.distance) {
                 long.minutes = Some(scaled(
                     minutes,
@@ -207,7 +214,10 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
             most,
         )
         .into_iter()
-        .for_each(|(workout, minutes)| workout.resize(minutes));
+        .for_each(|(workout, minutes)| {
+            let usual = workout.minutes.filter(|_| has_open_race);
+            workout.resize(usual.map_or(minutes, |usual| minutes.min(usual)));
+        });
     }
     if let Some(target) = week.targets.climb {
         let takes = |_: &TypicalWorkout, w: &WorkoutDraft| !w.is_hard;
@@ -537,8 +547,70 @@ mod tests {
         save_date(&store, &edit(BEFORE), "race", race).unwrap();
         save(&store, BEFORE, build(180));
         // Nothing until Thursday, no bike on Saturday, no long run beside the race. The one of
-        // Saturday has no time.
-        assert_eq!(minutes(&store, MONDAY), [(5, 90), (6, 0), (7, 50)]);
+        // Saturday has no time, so Friday's stays as usual.
+        assert_eq!(minutes(&store, MONDAY), [(5, 60), (6, 0), (7, 50)]);
+    }
+
+    #[test]
+    fn a_race_without_a_time_makes_no_run_longer() {
+        let sunday = date(2027, 1, 3);
+        let on_foot = |store: &Store| {
+            let all = minutes(store, MONDAY).into_iter();
+            all.filter(|(day, _)| [2, 3, 5].contains(day))
+                .collect::<Vec<_>>()
+        };
+        let usual = [(2, 40), (3, 60), (5, 60)];
+        for (goal, longest, distance, minutes, expected) in [
+            // The usual goal, a higher and a lower one, and one for the longest day.
+            (260, None, None, None, usual),
+            (260, None, Some(10_000), None, usual),
+            (400, None, None, None, usual),
+            (130, None, None, None, [(2, 30), (3, 60), (5, 40)]),
+            (400, Some(20_000), None, None, usual),
+            // With its time the others take what is left.
+            (
+                260,
+                None,
+                Some(10_000),
+                Some(70),
+                [(2, 50), (3, 60), (5, 80)],
+            ),
+        ] {
+            let store = store();
+            add_build_week(&store);
+            let race = DateDraft {
+                distance,
+                minutes,
+                ..date_of(DateKind::Race, sunday)
+            };
+            save_date(&store, &edit(BEFORE), "race", race).unwrap();
+            let draft = WeekDraft {
+                longest,
+                ..build(goal)
+            };
+            save(&store, BEFORE, draft);
+            assert_eq!(on_foot(&store), expected, "{goal} {distance:?} {minutes:?}");
+            let now = crate::Moment {
+                now: BEFORE.at(8, 0, 0, 0),
+                read: None,
+                morning: crate::Condition::default(),
+                last: crate::Condition::default(),
+            };
+            let week = crate::training(&store, MONDAY, now).unwrap().unwrap().week;
+            let is_held = minutes.is_none() && goal >= 260;
+            assert_eq!(week.is_held_by_race, is_held, "{goal} {minutes:?}");
+        }
+        // The long run beside it does not grow with the longest day either.
+        let store = store();
+        add_build_week(&store);
+        let race = date_of(DateKind::Race, date(2027, 1, 2));
+        save_date(&store, &edit(BEFORE), "race", race).unwrap();
+        let draft = WeekDraft {
+            longest: Some(20_000),
+            ..build(400)
+        };
+        save(&store, BEFORE, draft);
+        assert_eq!(minutes(&store, MONDAY).last(), Some(&(7, 100)));
     }
 
     #[test]

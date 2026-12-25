@@ -305,12 +305,14 @@ private fun UsualWeekCard(
                     if (usual == null) stringResource(R.string.plan_usual_none)
                     else {
                         val weeks = usual.weeks.toInt()
-                        pluralStringResource(
-                            R.plurals.plan_usual_used,
-                            weeks,
-                            PlanNumber.WEEK_MINUTES.valueText(usual.minutes),
-                            weeks,
-                        )
+                        usual.minutes?.let {
+                            pluralStringResource(
+                                R.plurals.plan_usual_used,
+                                weeks,
+                                PlanNumber.WEEK_MINUTES.valueText(it),
+                                weeks,
+                            )
+                        } ?: pluralStringResource(R.plurals.plan_usual_used_by, weeks, weeks)
                     }
                 )
             }

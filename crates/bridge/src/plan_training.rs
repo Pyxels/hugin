@@ -41,6 +41,10 @@ pub struct PlanTrainingWeek {
     pub columns: Vec<PlanColumn>,
     /// None outside the plan.
     pub bars: Option<PlanBars>,
+    /// Whether it says anything about its hours. Not if it is filled without a goal and has none.
+    pub has_hours: bool,
+    /// Whether a race to come has no time yet, for which the hours stay below their goal.
+    pub is_held_by_race: bool,
     /// Of all activities on foot. None without any heart rate.
     pub easy_share: Option<PlanEasyShare>,
     /// Empty outside the plan.
@@ -133,6 +137,8 @@ pub enum PlanStatusKind {
     },
     NothingPlanned,
     NoGoal,
+    /// Filled without any goal, and nothing was missed or moved.
+    AsPlanned,
     /// More than a tenth below the goal, because of what was missed or without that.
     Missed,
     Short,
@@ -266,6 +272,8 @@ impl Hugin {
                     climb: bars.climb.into(),
                     longest: bars.longest.into(),
                 }),
+                has_hours: week.has_hours,
+                is_held_by_race: week.is_held_by_race,
                 easy_share: week.easy_share.map(Into::into),
                 hints: week.hints.into_iter().map(Into::into).collect(),
                 can_be_filled: week.can_be_filled,
@@ -363,6 +371,7 @@ impl From<training::Status> for PlanStatus {
                 StatusKind::Under(off) => PlanStatusKind::Under { off },
                 StatusKind::NothingPlanned => PlanStatusKind::NothingPlanned,
                 StatusKind::NoGoal => PlanStatusKind::NoGoal,
+                StatusKind::AsPlanned => PlanStatusKind::AsPlanned,
                 StatusKind::Missed => PlanStatusKind::Missed,
                 StatusKind::Short => PlanStatusKind::Short,
                 StatusKind::EasyWeek(goal) => PlanStatusKind::EasyWeek { goal },

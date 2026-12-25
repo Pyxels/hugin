@@ -1205,6 +1205,9 @@
     <string name="plan_status_nothing_fill">Tap a day, or fill the whole week</string>
     <string name="plan_status_nothing_add">Tap a day to add a workout</string>
     <string name="plan_status_no_goal">This week has no goal</string>
+    <string name="plan_status_as_planned">As planned</string>
+    <!-- Why the hours of a week stay below its goal -->
+    <string name="plan_held_by_race">The race has no time yet, so no other run gets longer</string>
     <string name="plan_status_missed">Something was missed</string>
     <string name="plan_status_short">Less planned than the goal</string>
     <string name="plan_status_too_fast">Your training is growing fast</string>
@@ -1291,7 +1294,7 @@
         <item quantity="one">%1$d new week, up to %2$s</item>
         <item quantity="other">%1$d new weeks, up to %2$s</item>
     </plurals>
-    <string name="plan_weeks_as_usual">Each has the hours of your usual week</string>
+    <string name="plan_weeks_as_usual">Each is like your usual week</string>
     <plurals name="plan_weeks_are_added">
         <item quantity="one">%1$d week added</item>
         <item quantity="other">%1$d weeks added</item>
@@ -1304,6 +1307,10 @@
     <plurals name="plan_usual_used">
         <item quantity="one">%1$s, used by %2$d week</item>
         <item quantity="other">%1$s, used by %2$d weeks</item>
+    </plurals>
+    <plurals name="plan_usual_used_by">
+        <item quantity="one">Used by %1$d week</item>
+        <item quantity="other">Used by %1$d weeks</item>
     </plurals>
     <plurals name="plan_use_for">
         <item quantity="one">Use for %1$d week</item>

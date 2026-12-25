@@ -138,7 +138,7 @@ fun TrainingCard(
                 )
             }
             else -> {
-                training.week.bars?.minutes?.let { WeekLine(it) }
+                training.week.bars?.takeIf { training.week.hasHours }?.let { WeekLine(it.minutes) }
                 shown?.let { SkipOnTimeOff(it, changes) }
             }
         }

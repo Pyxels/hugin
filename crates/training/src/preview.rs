@@ -46,7 +46,6 @@ pub struct Picture {
 impl Picture {
     /// The one day that has something before and nothing afterwards.
     pub fn freed_day(&self) -> Option<Date> {
-        let is_free = |column: &Column| column.parts.iter().all(|part| part.kind == Kind::Rest);
         let both = self.before.iter().zip(&self.after);
         let mut freed = both.filter(|(old, new)| !is_free(old) && is_free(new));
         let day = freed.next()?.0.day;
@@ -77,6 +76,10 @@ impl Picture {
         let all = self.before.iter_mut().chain(&mut self.after);
         scale(&mut all.collect::<Vec<_>>());
     }
+}
+
+fn is_free(column: &Column) -> bool {
+    column.parts.iter().all(|part| part.kind == Kind::Rest)
 }
 
 /// A usual week before and after it is edited, from the Monday `monday` on.
@@ -176,6 +179,30 @@ impl WeekPreview {
 }
 
 impl Preview {
+    /// The last day of the weeks it adds to the plan, if it does nothing else to weeks.
+    pub fn added_until(&self) -> Option<Date> {
+        let is_new = self.weeks.iter().all(|week| week.before.is_none());
+        self.weeks
+            .last()
+            .filter(|_| is_new)
+            .map(|w| sunday_of(w.monday))
+    }
+
+    /// Whether the hours say what happens to one of its weeks: it has some afterwards, or they are
+    /// gone with all of its workouts.
+    pub fn has_hours(&self, week: &WeekPreview) -> bool {
+        let [before, after] = [&week.before, &week.after];
+        let minutes = |sums: &Option<WeekSums>| sums.as_ref().map_or(0, |sums| sums.minutes);
+        let goal = |sums: &Option<WeekSums>| sums.as_ref().and_then(|sums| sums.draft.minutes);
+        let has_other_goal = goal(before)
+            .zip(goal(after))
+            .is_some_and(|(old, new)| old != new);
+        let mut pictures = self.pictures.iter();
+        let picture = pictures.find(|picture| picture.monday == week.monday);
+        let is_free = picture.is_none_or(|picture| picture.after.iter().all(is_free));
+        has_other_goal || minutes(after) > 0 || (minutes(before) > 0 && is_free)
+    }
+
     /// Whether the first of the pictures shows all there is to see of a changed workout: it lies in
     /// that week, and its column looks different.
     pub fn is_pictured(&self, workout: &Changed<WorkoutDraft>) -> bool {

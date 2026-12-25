@@ -543,7 +543,7 @@ fn dates_text(dates: &[KeyDate], today: Date) -> Vec<String> {
     let lines = dates.iter().map(|date| {
         let kind = match date.kind {
             Aim::Race => "race",
-            Aim::NoRunning => "no running possible",
+            Aim::NoRunning => "time off, no training",
             Aim::Note => "note",
         };
         let days = if date.first_day == date.last_day {

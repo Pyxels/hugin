@@ -16,7 +16,7 @@ Dates
 Usual week
 - The plan has one usual week. It fills all weeks to come that have a goal; a week can use another usual week, or none.
 - The usual week used by most weeks becomes it at first.
-- The first one begins the plan with this week and 11 more. While a race lies after the last week, "Fill the weeks until June Trail" adds all up to it, after a look at before and after. New weeks have the hours of the usual week as their goal, all alike.
+- The first one begins the plan with this week and 11 more. While a race lies after the last week, "Fill the weeks until June Trail" adds all up to it, after a look at before and after. New weeks are filled from the usual week and have its hours as their goal, all alike. If it has none, or a run without a time, they have no goal, and nothing speaks of hours they do not have. They follow changes of that usual week, but not when another becomes the usual one.
 
 Own entries
 - Nothing asks any more: what was entered, changed, moved or imported by the user always stays, and the rest is fitted around it. On a day with an own run, hike or race nothing else on foot is filled in, and never a second workout of the same type. One that was filled in and only moved there leaves the others.
@@ -36,7 +36,7 @@ Before and after
 - Every change is one step with one Undo, however many days it touched, until something it touched is changed again, done or over. The last 20 are kept, and the last one is offered by its name, such as "Undo: Spring Run added". The Undo of moved time stops catching up until Sunday, also after an import.
 
 Status
-- At most one per week, the first that applies, or that the workouts have no time yet: time off; pain or a red or amber signal, until "Keep"; load above 1.5; waiting for the watch, for today from 18:00 on; no workouts, or no goal; more than a tenth short of the goal, because of what was missed or without that; on track. What fell on time off or before the week was filled is not short. A past week says whether it was within that tenth. Each has one sentence, one reason and at most one action.
+- At most one per week, the first that applies, or that the workouts have no time yet: time off; pain or a red or amber signal, until "Keep"; load above 1.5; waiting for the watch, for today from 18:00 on; no workouts, or no goal, which a week that was filled without one does not need; more than a tenth short of the goal, because of what was missed or without that; on track. What fell on time off or before the week was filled is not short. A past week says whether it was within that tenth. Each has one sentence, one reason and at most one action.
 
 ## Acceptance
 

@@ -72,6 +72,13 @@ impl TypicalWeekDraft {
         let on_foot = self.workouts.iter().filter(|w| w.kind.is_on_foot());
         on_foot.filter_map(|workout| workout.minutes).sum()
     }
+
+    /// The same as a goal for the hours. None if there are none, or a run or hike has no time.
+    pub(crate) fn hours(&self) -> Option<u32> {
+        let mut on_foot = self.workouts.iter().filter(|w| w.kind.is_on_foot());
+        let has_all = on_foot.all(|workout| workout.minutes.is_some());
+        Some(self.minutes_on_foot()).filter(|minutes| has_all && *minutes > 0)
+    }
 }
 
 /// Whether a workout can be the long one of a typical week.

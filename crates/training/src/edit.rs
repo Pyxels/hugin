@@ -21,8 +21,8 @@ pub fn add_week(store: &Store, edit: &Edit) -> Result<(), TrainingError> {
     add_weeks_until(store, edit, Date::MIN)
 }
 
-/// Adds the weeks after the last one up to that of `day`, but at least one, each with the hours of the
-/// usual week as its goal. The first week, and one after a plan that is over, is the week of `today`.
+/// Adds the weeks after the last one up to that of `day`, but at least one, each filled from the usual
+/// week and with its hours as the goal, if it has any. The first week, and one after a plan that is over, is the week of `today`.
 pub(crate) fn add_weeks_until(store: &Store, edit: &Edit, day: Date) -> Result<(), TrainingError> {
     let tx = store.transaction()?;
     let plan = Plan::load(&tx)?;
@@ -31,10 +31,12 @@ pub(crate) fn add_weeks_until(store: &Store, edit: &Edit, day: Date) -> Result<(
     let last = sunday_of(first).max(day);
     let usual = plan.typical.iter().find(|typical| typical.is_usual);
     let draft = WeekDraft {
-        minutes: usual
-            .map(|usual| usual.draft.minutes_on_foot())
-            .filter(|m| *m > 0),
+        minutes: usual.and_then(|usual| usual.draft.hours()),
         ..WeekDraft::default()
+    };
+    let draft = WeekDraft {
+        source: usual.map_or(Source::Usual, |usual| usual.as_source(draft.has_goal())),
+        ..draft
     }
     .checked()?;
     for monday in first.series(7.days()).take_while(|monday| *monday <= last) {

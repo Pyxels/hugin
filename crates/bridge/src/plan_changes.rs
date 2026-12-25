@@ -113,6 +113,8 @@ pub enum PlanWeekSize {
 pub struct PlanPreview {
     /// The seven days of each week that changes in more than its hints, all on one scale.
     pub pictures: Vec<PlanPicture>,
+    /// The last day of the weeks it adds to the plan, if it does nothing else to weeks.
+    pub added_until: Option<Date>,
     /// How many days then have other workouts or dates.
     pub changed_days: u32,
     /// Those that change themselves or in their workouts or hints.
@@ -168,6 +170,8 @@ pub struct PlanWeekChange {
     pub monday: Date,
     pub before: Option<PlanWeekSums>,
     pub after: Option<PlanWeekSums>,
+    /// Whether the hours say what happens to it.
+    pub has_hours: bool,
     /// Why it does not get as few hours as chosen. Empty if it does, or does not get fewer.
     pub floors: Vec<PlanFloor>,
 }
@@ -336,8 +340,12 @@ impl From<training::Preview> for PlanPreview {
         let workouts = std::mem::take(&mut preview.workouts);
         let pictured = workouts.iter().map(|workout| preview.is_pictured(workout));
         let pictured: Vec<_> = pictured.collect();
+        let added_until = preview.added_until();
+        let has_hours: Vec<_> = preview.weeks.iter().map(|w| preview.has_hours(w)).collect();
         let pictures = preview.pictures.into_iter().map(Into::into);
-        let weeks = preview.weeks.into_iter().map(|week| PlanWeekChange {
+        let weeks = preview.weeks.into_iter().zip(has_hours);
+        let weeks = weeks.map(|(week, has_hours)| PlanWeekChange {
+            has_hours,
             floors: week.floors().iter().copied().map(Into::into).collect(),
             monday: week.monday,
             before: week.before.map(Into::into),
@@ -369,6 +377,7 @@ impl From<training::Preview> for PlanPreview {
         });
         Self {
             pictures: pictures.collect(),
+            added_until,
             changed_days: preview.changed_days,
             weeks: weeks.collect(),
             workouts: workouts.collect(),

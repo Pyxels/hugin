@@ -34,7 +34,7 @@ The changes of a card
 - The usual week is the typical week that fills every week with a target that names no other one. Hugin fits the workouts of a filled week to its targets by itself, except those set by hand, which nothing but a change of themselves moves. So change its targets and not each workout. In a week without a typical week the targets move nothing: change its workouts too.
 - workout: `day` is the day it is on now. Fields: day (another one moves it), kind (run, hike, touring, bike, strength, rest or other), hard, minutes, km, climb, note. If it has minutes and km, give both when one changes.
 - typical_workout: `name` is that of the typical week, `day` the weekday. Fields: weekday, kind, hard, long, minutes, km, climb, note. It changes all coming weeks that are filled from it. A new name makes a new typical week.
-- key_date: `name` is its name and `day` its first day. Fields: name, day, last_day, kind (race, no_running or note), note, and for a race sport (run, hike, touring, bike or other), minutes, km and climb. A race is entered only as a key_date and counts as the workout of its first day.
+- key_date: `name` is its name and `day` its first day. Fields: name, day, last_day, kind (race, note, or no_running for time off, on which nothing is trained), note, and for a race sport (run, hike, touring, bike or other), minutes, km and climb. A race is entered only as a key_date and counts as the workout of its first day.
 - calorie_goal: always `change`, on a card of its own, with the one field weekly_percent: how much of the weight is gained in a week, from -1 to -0.25 to lose, 0 to hold, 0.1 to 0.5 to gain.
 
 Looking up older days
