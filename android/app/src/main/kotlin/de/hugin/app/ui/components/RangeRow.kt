@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,20 +28,24 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.hugin.app.R
-import de.hugin.app.ui.plan.isLargeFont
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
+import de.hugin.app.ui.theme.Radius
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.HealthGauge
+
+/** With a larger font "your normal" and "18 min" are wider than their columns. */
+private const val LARGEST_BESIDE = 1.3f
 
 /** Whether a name with a mark before it, its range and its value have room beside each other. */
 @Composable
 private fun BoxWithConstraintsScope.areBeside(hasLead: Boolean): Boolean {
-    val name = ChartMark.nameWidth * LocalDensity.current.fontScale
+    val font = LocalDensity.current.fontScale
+    val name = ChartMark.nameWidth * font
     val lead = if (hasLead) IconSize.small + Space.gap else 0.dp
     val needed = lead + name + ChartMark.gaugeWidth + ChartMark.valueWidth + Space.gap * 2
-    return !isLargeFont() && maxWidth >= needed
+    return font <= LARGEST_BESIDE && maxWidth >= needed
 }
 
 /**
@@ -83,7 +88,8 @@ fun RangeRow(
     val button =
         if (onClick == null) Modifier
         else
-            Modifier.clip(MaterialTheme.shapes.small)
+        // Rounder corners would cut the ends of a gauge below the name.
+        Modifier.clip(RoundedCornerShape(Radius.barEnd))
                 .clickable(role = Role.Button, onClick = onClick)
                 .heightIn(min = Space.touchTarget)
     val title =
