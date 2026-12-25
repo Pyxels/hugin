@@ -75,6 +75,7 @@ fun HealthScreen(
     val plan = core.query(now) { it.planDay(now.toLocalDate(), now) }
     val snackbar = remember { SnackbarHostState() }
     val changes = rememberPlanChanges(core, snackbar)
+    val hasNewAnswer = core.query { it.hasNewCoachAnswer() }?.value == true
     val status = core.query(today) { it.garminStatus(today) }?.value
     val dailySyncedAt = status?.dailySyncedAt
     val watchData = core.query(dailySyncedAt) { it.oldWatchData(utcOffset(dailySyncedAt)) }
@@ -127,6 +128,7 @@ fun HealthScreen(
                             plan.value,
                             day,
                             changes,
+                            hasNewAnswer,
                             onOpen = { onOpenTraining(false) },
                             onSetUp = { onOpenTraining(true) },
                         )

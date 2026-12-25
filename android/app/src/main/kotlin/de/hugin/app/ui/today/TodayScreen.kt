@@ -100,6 +100,7 @@ fun TodayScreen(
         }
     val snackbar = remember { SnackbarHostState() }
     val changes = rememberPlanChanges(core, snackbar)
+    val hasNewAnswer = core.query { it.hasNewCoachAnswer() }?.value == true
     dismissed?.let { DismissedMessage(core, it, snackbar, onEnded = { onDismissed(null) }) }
     Scaffold(bottomBar = bottomBar, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
@@ -151,6 +152,7 @@ fun TodayScreen(
                             training,
                             planDay,
                             changes,
+                            hasNewAnswer,
                             onOpen = { onOpenTraining(false) },
                             onSetUp = { onOpenTraining(true) },
                         )

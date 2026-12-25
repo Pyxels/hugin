@@ -9,7 +9,7 @@ The plan is seen before it is read: today's training on Today, the week as seven
 ## Behaviour
 
 Training card, at the top of Today and on Health
-- Today's training with effort, size and note, or rest, done, race or no plan; the week in small columns and as a bar; the signal of the morning. On a bad morning it has Easier, Rest and Keep. On time off it names that first, then what is still planned, with Skip. A tap opens Training.
+- Today's training with effort, size and note, or rest, done, race or no plan; the week in small columns and as a bar; the signal of the morning. On a bad morning it has Easier, Rest and Keep. On time off it names that first, then what is still planned, with Skip. A dot marks a new answer of the coach (022). A tap opens Training.
 - The green result of a morning check-in names today's training too. It is one row, "Green, all values look normal"; amber and red show only the values that stand out, a tap the rest. Once done, only the training card carries the signal on Today; without a plan it is one row of its own.
 
 Training

@@ -35,6 +35,7 @@ import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MainButton
+import de.hugin.app.ui.components.NewMark
 import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.ignoringTapsAfter
@@ -66,18 +67,20 @@ private val SampleShares = listOf(0.0, 0.47, 0.42, 0.45, 0.28, 1.0, 0.42)
 
 /**
  * Today's training on Today and Health, with its week and the signal of the morning, or without a
- * plan the way to one. A bad morning has its buttons here.
+ * plan the way to one. A bad morning has its buttons here. The coach is in Training, so a new
+ * answer of his is marked here too.
  */
 @Composable
 fun TrainingCard(
     plan: DayOfPlan?,
     today: LocalDate,
     changes: PlanChanges,
+    hasNewAnswer: Boolean,
     onOpen: () -> Unit,
     onSetUp: () -> Unit,
 ) {
     if (plan == null) {
-        NoPlan(onOpen, onSetUp)
+        NoPlan(hasNewAnswer, onOpen, onSetUp)
         return
     }
     val (training, easier) = plan
@@ -88,7 +91,7 @@ fun TrainingCard(
     val isRaceDay = shown?.workout?.race != null || shown == null && training.day.race != null
     // The second of a double tap must not open the plan.
     HuginCard(Modifier.ignoringTapsAfter(shown to changes.isWriting, SETTLE_MILLIS), onOpen) {
-        TopRow {
+        TopRow(hasNewAnswer) {
             if (isRaceDay) Strong(stringResource(R.string.plan_race_day))
             else if (shown?.isOver != true) Morning(training)
         }
@@ -163,9 +166,15 @@ private val PlanDayWorkout.isOver: Boolean
     get() = isDone || outcome is PlanOutcome.Skipped
 
 @Composable
-private fun TopRow(end: @Composable () -> Unit = {}) {
+private fun TopRow(hasNewAnswer: Boolean, end: @Composable () -> Unit = {}) {
     StartAndEnd(Modifier.fillMaxWidth(), end = { end() }) {
-        CardLabel(R.drawable.ic_run, stringResource(R.string.training))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Space.tight),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CardLabel(R.drawable.ic_run, stringResource(R.string.training))
+            if (hasNewAnswer) NewMark()
+        }
     }
 }
 
@@ -356,9 +365,9 @@ private fun WeekLine(bar: PlanBar) {
 }
 
 @Composable
-private fun NoPlan(onOpen: () -> Unit, onSetUp: () -> Unit) {
+private fun NoPlan(hasNewAnswer: Boolean, onOpen: () -> Unit, onSetUp: () -> Unit) {
     HuginCard(onClick = onOpen) {
-        TopRow()
+        TopRow(hasNewAnswer)
         Row(
             horizontalArrangement = Arrangement.spacedBy(Space.gap),
             verticalAlignment = Alignment.CenterVertically,
