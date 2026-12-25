@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.hugin.app.Core
@@ -343,9 +344,6 @@ private fun PhaseTitle(row: SeasonRow.Phase, today: LocalDate) {
 /** From here on the bar leaves no room for a word beside it. */
 private const val LONG_BAR = 0.75
 
-/** Below it the number does not fit into the bar. */
-private const val SHORT_BAR = 0.22
-
 /** The day it begins, and its hours or km as long as they are. */
 @Composable
 private fun WeekRow(
@@ -429,45 +427,55 @@ private fun WeekRow(
         val doneShare = week.doneShare?.takeIf { it > 0 }
         val isOver = done != null && !week.isThisWeek
         val length = maxOf(week.share, doneShare ?: 0.0)
+        val measurer = rememberTextMeasurer()
+        val sizeStyle = MaterialTheme.typography.labelLarge
+        val wordStyle = MaterialTheme.typography.bodySmall
+        val word = words.joinToString(DOT)
+        val (sizeWidth, wordWidth) =
+            with(LocalDensity.current) {
+                measurer.measure(size.orEmpty(), sizeStyle).size.width.toDp() to
+                    measurer.measure(word, wordStyle).size.width.toDp()
+            }
         BoxWithConstraints(Modifier.weight(1f).height(SeasonMark.row)) {
             val lane = maxWidth
             Lane(length, if (isOver) Palette.track else Palette.accentSoft)
             doneShare?.let { Lane(it, Palette.accent) }
-            val isShort = isOver && (doneShare ?: 0.0) < SHORT_BAR
             Row(
-                Modifier.fillMaxSize().padding(horizontal = Space.gap),
+                Modifier.fillMaxSize().padding(start = Space.gap),
+                horizontalArrangement = Arrangement.spacedBy(Space.tight),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Behind what is done of this week, for its goal to be on the lighter part.
-                val before =
-                    when {
-                        isShort -> lane * length.toFloat()
-                        week.isThisWeek && doneShare != null && doneShare < length / 2 ->
-                            lane * doneShare.toFloat()
-                        else -> 0.dp
-                    }
-                val inside = lane * length.toFloat() - before
-                Box(
-                    Modifier.padding(start = before)
-                        .widthIn(min = if (length > LONG_BAR) 0.dp else inside)
-                ) {
+                val dark = lane * (doneShare ?: 0.0).toFloat()
+                // Behind what is done if it does not fit into that, or for the goal of this week to
+                // be
+                // on the lighter part.
+                val isBehind =
+                    dark < Space.gap + sizeWidth ||
+                        week.isThisWeek && (doneShare ?: 0.0) < length / 2
+                val room = lane - Space.gap - sizeWidth
+                val before = if (isBehind) dark.coerceAtMost(room) else 0.dp
+                val inside = lane * length.toFloat() - before - Space.gap
+                val isLong = length > LONG_BAR
+                val number = if (isLong) sizeWidth else maxOf(inside, sizeWidth)
+                Box(Modifier.padding(start = before).widthIn(min = if (isLong) 0.dp else inside)) {
                     Text(
                         size.orEmpty(),
-                        Modifier.padding(end = Space.tight),
                         color =
                             if (doneShare != null && before == 0.dp) Palette.onAccent
                             else Palette.text,
                         maxLines = 1,
                         softWrap = false,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = sizeStyle,
                     )
                 }
-                if (length > LONG_BAR) Spacer(Modifier.weight(1f))
+                if (before + number + Space.tight + wordWidth > lane - Space.gap * 2) return@Row
+                if (isLong) Spacer(Modifier.weight(1f))
                 Text(
-                    words.joinToString(DOT),
+                    word,
+                    Modifier.padding(end = Space.gap),
                     maxLines = 1,
                     softWrap = false,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = wordStyle,
                 )
             }
         }
