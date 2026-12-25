@@ -71,7 +71,7 @@ impl Hugin {
         let dish = dish.ok_or(BridgeError::UnknownFood)?;
         let values = dish.values_of(&amount.into());
         Ok(AmountEffect {
-            left: balance.leaves(values.kcal - dish.kcal()),
+            day: balance.with(values.kcal - dish.kcal(), 0.0).map(Into::into),
             values: AmountValues {
                 shares: values.shares().into(),
                 values: values.into(),

@@ -250,6 +250,34 @@ impl Amount {
         self.quantity * self.portion.as_ref().map_or(1.0, |p| p.size)
     }
 
+    /// The next amount that a minus or plus leads to. None below the smallest one and above what
+    /// can be logged.
+    pub fn step(&self, base: Base, up: bool) -> Option<Self> {
+        let is_gram = self.portion.as_ref().is_some_and(|p| p.name == GRAM);
+        let is_counted = match self.portion {
+            Some(_) => !is_gram,
+            None => base == Base::Portion,
+        };
+        let step = match self.quantity {
+            _ if is_counted => 0.5,
+            // Down from 50 is 45, up is 60.
+            q if q < 50.0 || q == 50.0 && !up => 5.0,
+            q if q < 500.0 || q == 500.0 && !up => 10.0,
+            _ => 50.0,
+        };
+        let steps = self.quantity / step;
+        let next = if up {
+            steps.floor() + 1.0
+        } else {
+            steps.ceil() - 1.0
+        };
+        let next = Self {
+            quantity: next * step,
+            portion: self.portion.clone(),
+        };
+        next.check().is_ok().then_some(next)
+    }
+
     /// Whether it can be logged.
     pub fn check(&self) -> Result<(), FoodError> {
         if self.quantity <= 0.0 {
@@ -616,4 +644,44 @@ fn read_own(row: &Row<'_>) -> rusqlite::Result<Food> {
         base: row.get("base")?,
         values: Values::read(row)?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_amount_steps_to_round_ones() {
+        let step = |quantity, base, up| {
+            let amount = Amount {
+                quantity,
+                portion: None,
+            };
+            amount.step(base, up).map(|next| next.quantity)
+        };
+        let ends = |quantity, base| (step(quantity, base, false), step(quantity, base, true));
+        for (quantity, less, more) in [
+            (3.0, None, Some(5.0)),
+            (5.0, None, Some(10.0)),
+            (47.0, Some(45.0), Some(50.0)),
+            (50.0, Some(45.0), Some(60.0)),
+            (125.0, Some(120.0), Some(130.0)),
+            (500.0, Some(490.0), Some(550.0)),
+            (10_000.0, Some(9_950.0), None),
+        ] {
+            assert_eq!(ends(quantity, Base::Gram), (less, more), "{quantity}");
+        }
+        assert_eq!(ends(1.0, Base::Portion), (Some(0.5), Some(1.5)));
+        assert_eq!(ends(0.5, Base::Portion), (None, Some(1.0)));
+        assert_eq!(ends(1.2, Base::Portion), (Some(1.0), Some(1.5)));
+        let of = |name: &str| Amount {
+            quantity: 100.0,
+            portion: Some(Portion {
+                name: name.into(),
+                size: 2.0,
+            }),
+        };
+        let next = |name| of(name).step(Base::Gram, true).map(|next| next.quantity);
+        assert_eq!((next("slice"), next(GRAM)), (Some(100.5), Some(110.0)));
+    }
 }

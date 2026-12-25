@@ -38,6 +38,14 @@ pub struct Part {
     pub bar: Bar,
 }
 
+/// The kcal of a day while an amount is typed, which is in the tone of the plate.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Typing {
+    /// After all of it. Below 0 when it is more.
+    pub left: i32,
+    pub bar: Bar,
+}
+
 /// The parts of a bar from its start on, of its whole length 1. What is over the target makes the
 /// scale longer.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -112,37 +120,47 @@ impl Balance {
 
     /// The kcal left after eating `kcal` more, with the plate taken off.
     pub fn leaves(&self, kcal: f64) -> Option<i32> {
-        let plate = self.plate.map_or(0.0, |plate| plate.kcal);
-        Some(left(self.target?.kcal, self.eaten.kcal + plate + kcal))
+        Some(self.with(kcal, 0.0)?.left)
+    }
+
+    /// The kcal left and the bar of the day with `kcal` more on the plate and `eaten` more logged.
+    pub fn with(&self, kcal: f64, eaten: f64) -> Option<Typing> {
+        let target = self.target?.kcal;
+        let eaten = self.eaten.kcal + eaten;
+        let plate = self.plate.map_or(0.0, |plate| plate.kcal) + kcal;
+        Some(Typing {
+            left: left(target, eaten + plate),
+            bar: Bar::new(f64::from(target), eaten, plate),
+        })
     }
 }
 
-/// The kcal left of the day of `balance` with `kcal` of a food, which can take the place of an entry
-/// on the plate, also in a dish, or in the log.
-pub fn left_with(
+/// The kcal of the day of `balance` with `kcal` of a food, which can take the place of an entry on
+/// the plate, also in a dish, or in the log.
+pub fn typing(
     store: &Store,
     balance: &Balance,
     plate: &Plate,
     kcal: f64,
     replaces: Option<&str>,
-) -> Result<Option<i32>, FoodError> {
+) -> Result<Option<Typing>, FoodError> {
     let Some(id) = replaces else {
-        return Ok(balance.leaves(kcal));
+        return Ok(balance.with(kcal, 0.0));
     };
     let is_it = |entry: &&plate::Entry| entry.id == id;
     let of_dish = plate.dishes.iter().find_map(|dish| {
         let entry = dish.entries.iter().find(is_it)?;
         Some((entry.values().kcal, dish.share()))
     });
-    let (before, share) = match (of_dish, plate.entries.iter().find(is_it)) {
-        (Some(of_dish), _) => of_dish,
-        (None, Some(entry)) => (entry.values().kcal, 1.0),
-        (None, None) => {
-            let logged = log::one(store.conn(), id)?;
-            (logged.map_or(0.0, |entry| entry.values().kcal), 1.0)
-        }
-    };
-    Ok(balance.leaves((kcal - before) * share))
+    if let Some((before, share)) = of_dish {
+        return Ok(balance.with((kcal - before) * share, 0.0));
+    }
+    if let Some(entry) = plate.entries.iter().find(is_it) {
+        return Ok(balance.with(kcal - entry.values().kcal, 0.0));
+    }
+    let logged = log::one(store.conn(), id)?;
+    let before = logged.map_or(0.0, |entry| entry.values().kcal);
+    Ok(balance.with(kcal, -before))
 }
 
 /// Rounded once, not each part.
@@ -279,10 +297,16 @@ mod tests {
         assert_eq!(other.leaves(100.0), Some(300));
         let id = plate.entries[0].id.as_str();
         // Two buns in place of one.
-        assert_eq!(
-            left_with(&f.store, &today, &plate, 600.8, Some(id)).unwrap(),
-            Some(-201)
-        );
+        let typed = |kcal, id| {
+            let typed = typing(&f.store, &today, &plate, kcal, Some(id));
+            typed.unwrap().unwrap()
+        };
+        assert_eq!(typed(600.8, id).left, -201);
+        // Half of what was eaten, which is the plate then.
+        let logged = log::day(&f.store, day(0)).unwrap().meals;
+        let logged = logged.iter().find_map(|meal| meal.entries.first()).unwrap();
+        let typed = typed(1000.0, &logged.id);
+        assert_eq!((typed.left, typed.bar.eaten), (1100, 0.0));
     }
 
     #[test]

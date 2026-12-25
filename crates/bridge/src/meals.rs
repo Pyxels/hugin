@@ -289,8 +289,16 @@ pub struct MovePreview {
 #[derive(uniffi::Record)]
 pub struct AmountEffect {
     pub values: AmountValues,
-    /// The kcal left of the day with it and the plate, None without a goal.
-    pub left: Option<i32>,
+    /// None without a goal.
+    pub day: Option<DayWithAmount>,
+}
+
+/// The kcal of a day with an amount and the plate.
+#[derive(uniffi::Record)]
+pub struct DayWithAmount {
+    /// Below 0 when it is more.
+    pub left: i32,
+    pub bar: FoodBar,
 }
 
 #[uniffi::export]
@@ -534,7 +542,8 @@ impl Hugin {
         let values = amount_values(food, amount);
         let kcal = values.values.kcal;
         Ok(AmountEffect {
-            left: balance::left_with(&store, &balance, &plate, kcal, replaces.as_deref())?,
+            day: balance::typing(&store, &balance, &plate, kcal, replaces.as_deref())?
+                .map(Into::into),
             values,
         })
     }
@@ -638,13 +647,28 @@ impl From<balance::Part> for FoodPart {
             eaten: part.eaten,
             left: part.left,
             left_after: part.left_after,
-            bar: FoodBar {
-                eaten: part.bar.eaten,
-                plate: part.bar.plate,
-                over: part.bar.over,
-                plate_over: part.bar.plate_over,
-                target: part.bar.target,
-            },
+            bar: part.bar.into(),
+        }
+    }
+}
+
+impl From<balance::Typing> for DayWithAmount {
+    fn from(typing: balance::Typing) -> Self {
+        Self {
+            left: typing.left,
+            bar: typing.bar.into(),
+        }
+    }
+}
+
+impl From<balance::Bar> for FoodBar {
+    fn from(bar: balance::Bar) -> Self {
+        Self {
+            eaten: bar.eaten,
+            plate: bar.plate,
+            over: bar.over,
+            plate_over: bar.plate_over,
+            target: bar.target,
         }
     }
 }

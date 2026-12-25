@@ -285,6 +285,13 @@ pub fn start_amount(base: FoodBase, portion: Option<FoodPortion>) -> FoodAmount 
     food::Amount::start(base.into(), portion.map(Into::into)).into()
 }
 
+/// What the minus or plus beside an amount leads to, None at its ends.
+#[uniffi::export]
+pub fn step_amount(base: FoodBase, amount: FoodAmount, up: bool) -> Option<FoodAmount> {
+    let amount = food::Amount::from(amount);
+    amount.step(base.into(), up).map(Into::into)
+}
+
 #[uniffi::export]
 impl Hugin {
     pub fn food_card(&self, today: Date) -> Result<FoodCard, BridgeError> {
