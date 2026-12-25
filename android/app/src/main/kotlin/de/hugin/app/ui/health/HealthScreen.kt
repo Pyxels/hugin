@@ -1,15 +1,20 @@
 package de.hugin.app.ui.health
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -19,8 +24,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Claude
 import de.hugin.app.ClaudeKey
@@ -28,57 +35,98 @@ import de.hugin.app.Core
 import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.checkins.icon
+import de.hugin.app.ui.checkins.question
 import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.Appearing
+import de.hugin.app.ui.components.Caption
+import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.CardsBelow
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.LinkRow
+import de.hugin.app.ui.components.MainButton
 import de.hugin.app.ui.components.MainHeader
+import de.hugin.app.ui.components.ProgressBar
+import de.hugin.app.ui.components.QuietButton
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.app.ui.components.ignoringTapsAfter
+import de.hugin.app.ui.duration
+import de.hugin.app.ui.plan.BigNumber
+import de.hugin.app.ui.plan.Chevron
+import de.hugin.app.ui.plan.DOT
+import de.hugin.app.ui.plan.DayOfPlan
+import de.hugin.app.ui.plan.EffortBar
+import de.hugin.app.ui.plan.EffortKeys
+import de.hugin.app.ui.plan.IconRow
 import de.hugin.app.ui.plan.ReviewRow
 import de.hugin.app.ui.plan.TrainingCard
+import de.hugin.app.ui.plan.inside
+import de.hugin.app.ui.plan.isLargeFont
+import de.hugin.app.ui.plan.namedSignal
 import de.hugin.app.ui.plan.planDay
 import de.hugin.app.ui.plan.rememberPlanChanges
-import de.hugin.app.ui.settings.GarminConnectButton
+import de.hugin.app.ui.plan.sizes
+import de.hugin.app.ui.plan.word
 import de.hugin.app.ui.settings.GarminHintCard
 import de.hugin.app.ui.settings.garminConnectOpener
 import de.hugin.app.ui.settings.garminKeyHint
 import de.hugin.app.ui.settings.syncLine
 import de.hugin.app.ui.short
-import de.hugin.app.ui.shortWithWeekday
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.CheckInPart
 import de.hugin.bridge.GarminKeyHint
+import de.hugin.bridge.HealthBodyBattery
+import de.hugin.bridge.HealthDone
+import de.hugin.bridge.HealthGap
+import de.hugin.bridge.HealthInPlan
+import de.hugin.bridge.HealthMain
+import de.hugin.bridge.HealthMeasure
+import de.hugin.bridge.HealthMoment
+import de.hugin.bridge.HealthNormal
+import de.hugin.bridge.HealthRow
+import de.hugin.bridge.HealthValues
+import de.hugin.bridge.PlanGrowth
+import de.hugin.bridge.SignalMeasure
 import de.hugin.bridge.SyncTrigger
-import de.hugin.bridge.WatchData
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.ZoneId
 
-/** Last night, the daily numbers, the training plan and the latest activities. */
+/** Where the main screen of Health leads. */
+class HealthLinks(
+    val onOpenGarmin: () -> Unit,
+    val onOpenTraining: (setsUp: Boolean) -> Unit,
+    val onReviewWeek: () -> Unit,
+    val onOpenCheckIn: () -> Unit,
+    val onOpenValue: (HealthMeasure) -> Unit,
+    val onOpenNight: (LocalDate) -> Unit,
+    val onOpenActivity: (Long) -> Unit,
+    val onOpenWeek: () -> Unit,
+    val onOpenActivities: () -> Unit,
+    val onOpenPastCheckIns: () -> Unit,
+)
+
+/** This morning against your normal, below the training of today. */
 @Composable
 fun HealthScreen(
     core: Core,
     garmin: Garmin,
     claude: Claude,
     now: LocalDateTime,
+    /** Null until it is known whether there is a key. */
+    moment: HealthMoment?,
     bottomBar: @Composable () -> Unit,
-    onOpenGarmin: () -> Unit,
-    onOpenActivities: () -> Unit,
-    onOpenTraining: (setsUp: Boolean) -> Unit,
-    onReviewWeek: () -> Unit,
+    links: HealthLinks,
 ) {
     val today = now.toLocalDate()
-    val loaded = core.query(today) { today to it.healthScreen(today) }?.value
+    val loaded =
+        core.query(moment) { hugin -> moment?.let { it.today to hugin.healthNormal(it) } }?.value
     val plan = core.query(now) { it.planDay(now.toLocalDate(), now) }
     val snackbar = remember { SnackbarHostState() }
     val changes = rememberPlanChanges(core, snackbar)
     val hasNewAnswer = core.query { it.hasNewCoachAnswer() }?.value == true
     val status = core.query(today) { it.garminStatus(today) }?.value
-    val dailySyncedAt = status?.dailySyncedAt
-    val watchData = core.query(dailySyncedAt) { it.oldWatchData(utcOffset(dailySyncedAt)) }
     val garminState by garmin.state.collectAsStateWithLifecycle()
     val claudeState by claude.state.collectAsStateWithLifecycle()
     val isReviewDue = core.query(now) { it.isCoachReviewDue(now) }?.value
@@ -87,14 +135,13 @@ fun HealthScreen(
         // Composed with its cards only: an empty column would forget how far it was scrolled.
         val state = garminState
         if (plan == null) return@Scaffold
-        if (loaded == null || status == null || state == null || hint == null || watchData == null)
-            return@Scaffold
+        if (loaded == null || status == null || state == null || hint == null) return@Scaffold
         // It needs a key, so it does not nag without one.
         val asksForReview =
             isReviewDue?.and((claudeState ?: return@Scaffold).key == ClaudeKey.STORED)
                 ?: return@Scaffold
         val hasKey = state.expiresOn != null
-        val (day, screen) = loaded
+        val (day, normal) = loaded
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -104,9 +151,15 @@ fun HealthScreen(
                 .padding(Space.screen),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
-            val isRejected = hint.value == GarminKeyHint.Rejected
-            val line = syncLine(state, status, today, isRejected)
-            MainHeader(stringResource(R.string.health), line.text, line.isError) {
+            val line = syncLine(state, status, today, hint.value == GarminKeyHint.Rejected)
+            val until = normal.watchUntil.takeIf { hasKey && !line.isError && !state.isSyncing }
+            MainHeader(
+                stringResource(R.string.health),
+                until?.let { stringResource(R.string.health_watch_until, it.inside(today)) }
+                    ?: if (hasKey || line.isError) line.text
+                    else stringResource(R.string.health_not_connected),
+                line.isError,
+            ) {
                 if (hasKey) {
                     RoundButton(
                         R.drawable.ic_sync,
@@ -116,81 +169,154 @@ fun HealthScreen(
                     )
                 }
             }
-            hint.value?.let { GarminHintCard(it, onOpen = onOpenGarmin) }
-            if (!hasKey) ConnectCard(screen.cards.hasData, onOpenGarmin)
+            hint.value?.let { GarminHintCard(it, onOpen = links.onOpenGarmin) }
             // Another day is just there: nothing moves from one to the other.
             key(day) {
-                val isShown = hasKey || screen.cards.hasData
-                val oldData = watchData.value.takeIf { hasKey }
-                CardsBelow(listOf(asksForReview, oldData)) {
+                val isLate = normal.main?.missing == HealthGap.NOT_HERE_YET
+                val asksToCheckIn = normal.isCheckInOpen && !isLate
+                CardsBelow(listOf(asksForReview, isLate, asksToCheckIn)) {
                     Column {
                         TrainingCard(
                             plan.value,
                             day,
                             changes,
                             hasNewAnswer,
-                            onOpen = { onOpenTraining(false) },
-                            onSetUp = { onOpenTraining(true) },
+                            onOpen = { links.onOpenTraining(false) },
+                            onSetUp = { links.onOpenTraining(true) },
                         )
                         Appearing(asksForReview, above = Space.gap) {
                             ReviewRow(
-                                onReviewWeek,
+                                links.onReviewWeek,
                                 onDismiss = { core.send { it.dismissCoachReview(now) } },
                             )
                         }
-                    }
-                    if (isShown) {
-                        Column {
-                            Appearing(oldData, below = Space.gap) {
-                                OldWatchDataCard(it, garmin, today)
-                            }
-                            SleepCard(screen.cards, screen.week, today)
+                        Appearing(isLate, above = Space.gap) { LateCard(garmin, state.isSyncing) }
+                        Appearing(asksToCheckIn, above = Space.gap) {
+                            CheckInRow(links.onOpenCheckIn)
                         }
-                        AllNumbersCard(screen.cards.numbers, screen.moreNumbers, today)
                     }
-                    if (isShown) {
-                        ActivitiesCard(
-                            screen.activities,
-                            today,
-                            none = noneText(screen.hasFetchedActivities, R.string.activities_none),
-                            onOpenActivities,
-                        )
+                    if (!hasKey) ConnectCard(normal.hasData, links.onOpenGarmin)
+                    normal.done.forEach { done ->
+                        DoneCard(done, isOnly = normal.done.size == 1) {
+                            links.onOpenActivity(done.activity.id)
+                        }
                     }
+                    normal.bodyBattery?.let { BodyBatteryCard(it, day) }
+                    normal.main?.let { main ->
+                        ValuesCard(main, plan.value.named(), day) { measure, of ->
+                            when (measure) {
+                                HealthMeasure.SLEEP -> links.onOpenNight(of)
+                                HealthMeasure.LOAD -> links.onOpenWeek()
+                                else -> links.onOpenValue(measure)
+                            }
+                        }
+                        NeedsCard(main, links)
+                    }
+                    LinksCard(normal, hasKey, day, links)
                 }
             }
         }
     }
 }
 
-/** Of the phone at that instant, in seconds. */
-private fun utcOffset(millis: Long?): Int {
-    val at = millis?.let(Instant::ofEpochMilli) ?: Instant.now()
-    return ZoneId.systemDefault().rules.getOffset(at).totalSeconds
+/** What the training card says of the morning, so that it stands there only once. */
+private fun DayOfPlan?.named(): Set<HealthMeasure> {
+    val signal = this?.training?.namedSignal ?: return emptySet()
+    return signal.readings
+        .filter { it.flagged }
+        .map {
+            when (it.measure) {
+                SignalMeasure.SLEEP_MINUTES -> HealthMeasure.SLEEP
+                SignalMeasure.SLEEP_SCORE -> HealthMeasure.SLEEP_SCORE
+                SignalMeasure.HRV -> HealthMeasure.HRV
+                SignalMeasure.RESTING_HEART_RATE -> HealthMeasure.RESTING_HEART_RATE
+                SignalMeasure.BODY_BATTERY -> HealthMeasure.BODY_BATTERY
+            }
+        }
+        .toSet()
 }
 
-/** Says until when there is data of the watch, and offers to open Garmin Connect for more. */
+/** 07:12, or yesterday, 22:40 */
 @Composable
-private fun OldWatchDataCard(until: WatchData, garmin: Garmin, today: LocalDate) {
+private fun LocalDateTime.inside(today: LocalDate): String {
+    val day = toLocalDate()
+    val time = toLocalTime().short()
+    if (day == today) return time
+    val name = day.named(today)
+    return listOf(if (day == today.minusDays(1)) name.inside() else name, time).joinToString()
+}
+
+/** Last night is not here yet, and what brings it. */
+@Composable
+private fun LateCard(garmin: Garmin, isSyncing: Boolean) {
     val onOpen = garminConnectOpener(garmin)
-    HuginCard(
-        contentPadding =
-            PaddingValues(
-                start = Space.card,
-                top = Space.card,
-                end = Space.card,
-                bottom = if (onOpen == null) Space.card else Space.tight,
+    HuginCard {
+        IconRow(R.drawable.ic_sync, onClick = null) {
+            Text(
+                stringResource(R.string.night_missing),
+                style = MaterialTheme.typography.titleMedium,
             )
+            Caption(stringResource(R.string.health_watch_old_about))
+        }
+        val sync =
+            @Composable { modifier: Modifier ->
+                QuietButton(
+                    stringResource(
+                        if (isSyncing) R.string.garmin_syncing else R.string.garmin_sync
+                    ),
+                    { garmin.sync(SyncTrigger.BUTTON) },
+                    modifier,
+                    isMain = onOpen == null,
+                    enabled = !isSyncing,
+                )
+            }
+        val open =
+            @Composable { modifier: Modifier ->
+                if (onOpen != null) {
+                    QuietButton(
+                        stringResource(R.string.garmin_connect_open),
+                        onOpen,
+                        modifier,
+                        isMain = true,
+                    )
+                }
+            }
+        if (isLargeFont()) {
+            open(Modifier.fillMaxWidth())
+            sync(Modifier.fillMaxWidth())
+        } else {
+            Row(
+                Modifier.height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(Space.gap),
+            ) {
+                sync(Modifier.weight(1f).fillMaxHeight())
+                if (onOpen != null) open(Modifier.weight(OPEN_SHARE).fillMaxHeight())
+            }
+        }
+    }
+}
+
+/** Its words are longer than those beside it. */
+private const val OPEN_SHARE = 1.4f
+
+@Composable
+private fun CheckInRow(onClick: () -> Unit) {
+    HuginCard(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = Space.card, vertical = Space.tight),
     ) {
-        val time = until.time.short()
-        Text(
-            stringResource(
-                R.string.health_watch_old,
-                if (until.day == today) time else "${until.day.shortWithWeekday()}, $time",
-            ),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        About(stringResource(R.string.health_watch_old_about))
-        onOpen?.let { GarminConnectButton(it) }
+        IconRow(
+            CheckInPart.MORNING.icon,
+            onClick = null,
+            tint = Palette.accent,
+            end = { Chevron() },
+        ) {
+            Text(
+                stringResource(CheckInPart.MORNING.question),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Caption(stringResource(R.string.health_check_in_first))
+        }
     }
 }
 
@@ -202,18 +328,178 @@ private fun ConnectCard(hasData: Boolean, onOpenGarmin: () -> Unit) {
             stringResource(if (hasData) R.string.health_not_connected else R.string.health_connect),
             style = MaterialTheme.typography.titleMedium,
         )
-        Text(
+        About(
             stringResource(
                 if (hasData) R.string.health_not_connected_about else R.string.health_connect_about
-            ),
-            color = Palette.muted,
-            style = MaterialTheme.typography.titleSmall,
+            )
         )
-        Button(
+        MainButton(
+            stringResource(R.string.key_enter),
             onOpenGarmin,
-            Modifier.padding(top = Space.gap).fillMaxWidth().heightIn(min = Space.touchTarget),
-        ) {
-            Text(stringResource(R.string.key_enter))
+            Modifier.padding(top = Space.gap),
+        )
+    }
+}
+
+/**
+ * A workout of today with what the training card does not say: how hard it was, or all of it if it
+ * was not planned or not the [isOnly] one.
+ */
+@Composable
+private fun DoneCard(done: HealthDone, isOnly: Boolean, onClick: () -> Unit) {
+    val activity = done.activity
+    val zones = done.zones
+    val effort = zones?.text(done.plan)
+    val isPlanned = done.plan is HealthInPlan.Planned
+    HuginCard(onClick = onClick) {
+        IconRow(activity.sport.icon(), onClick = null, end = { Chevron() }) {
+            val title = done.plan.title(activity)
+            Text(
+                when {
+                    isPlanned && isOnly && effort != null -> effort
+                    done.plan is HealthInPlan.Extra ->
+                        stringResource(R.string.plan_not_planned, title)
+                    else -> title
+                },
+                style = MaterialTheme.typography.titleMedium,
+            )
+            if (!isPlanned || !isOnly) {
+                activity
+                    .sizes()
+                    .takeIf { it.isNotEmpty() }
+                    ?.let {
+                        Text(it.joinToString(DOT), style = MaterialTheme.typography.labelLarge)
+                    }
+            }
+            if ((done.plan as? HealthInPlan.Extra)?.counts == true)
+                Caption(stringResource(R.string.health_counts))
+            else done.beats()?.let { Caption(it) }
         }
+        zones?.let {
+            EffortBar(it)
+            EffortKeys(it)
+        }
+    }
+}
+
+/** What is left of it now. */
+@Composable
+private fun BodyBatteryCard(battery: HealthBodyBattery, today: LocalDate) {
+    val value = battery.value.toInt()
+    val at = battery.at?.let { stringResource(R.string.health_at, it.inside(today)) }
+    HuginCard {
+        Row(
+            Modifier.semantics(mergeDescendants = true) {},
+            horizontalArrangement = Arrangement.spacedBy(Space.gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.health_battery),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (isLargeFont()) Spacer(Modifier.weight(1f))
+            else ProgressBar(value / 100.0, Modifier.weight(1f), Palette.outline)
+            Text(
+                stringResource(R.string.signal_number, value),
+                Modifier.alignByBaseline(),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            at?.takeUnless { isLargeFont() }?.let { Caption(it, Modifier.alignByBaseline()) }
+        }
+        if (isLargeFont()) {
+            ProgressBar(value / 100.0, color = Palette.outline)
+            at?.let { Caption(it) }
+        }
+    }
+}
+
+/** What is slept too little and how fast training grows. */
+@Composable
+private fun NeedsCard(main: HealthMain, links: HealthLinks) {
+    val needed = main.sleepNeeded
+    val load = main.load
+    if (needed == null && load == null) return
+    HuginCard {
+        needed?.let { SleepNeededRow(it) { links.onOpenValue(HealthMeasure.SLEEP) } }
+        if (needed != null && load != null) HorizontalDivider(color = Palette.track)
+        load?.let { LoadRow(it, main.growth, links.onOpenWeek) }
+    }
+}
+
+@Composable
+private fun LoadRow(row: HealthRow, growth: PlanGrowth?, onClick: () -> Unit) {
+    val measure = HealthMeasure.LOAD
+    val value = measure.text(row.judged.value ?: return)
+    val usual = stringResource(R.string.health_times_usual)
+    val word = growth?.let { stringResource(it.word) }
+    val days = stringResource(R.string.health_last_days)
+    val name = stringResource(measure.label)
+    TextAndChart(
+        listOfNotNull(name, "$value $usual", word, days).joinToString(),
+        onClick,
+        text = {
+            CardLabel(measure.icon, name)
+            BigNumber(value, usual)
+            word?.let { Text(it, style = MaterialTheme.typography.labelLarge) }
+            Caption(days)
+        },
+    ) {
+        RowChart(row)
+    }
+}
+
+@get:StringRes
+private val PlanGrowth.word: Int
+    get() =
+        when (this) {
+            PlanGrowth.STEADY -> R.string.health_steady
+            PlanGrowth.RISING -> R.string.health_rising
+            PlanGrowth.TOO_FAST -> R.string.health_too_fast
+        }
+
+@Composable
+private fun LinksCard(
+    normal: HealthNormal,
+    hasKey: Boolean,
+    today: LocalDate,
+    links: HealthLinks,
+) {
+    val isLearning = normal.main?.values is HealthValues.Learning
+    HuginCard(contentPadding = PaddingValues(horizontal = Space.card, vertical = Space.gap)) {
+        if (hasKey && isLearning) {
+            LinkRow(
+                R.drawable.ic_sync,
+                stringResource(R.string.health_import),
+                onClick = links.onOpenGarmin,
+            )
+        }
+        if (hasKey || normal.hasData) {
+            LinkRow(
+                R.drawable.ic_calendar,
+                stringResource(R.string.health_week),
+                stringResource(R.string.plan_this_week).takeUnless { isLearning },
+                links.onOpenWeek,
+            )
+            val latest = normal.activities
+            LinkRow(
+                R.drawable.ic_run,
+                stringResource(R.string.activities),
+                latest?.let {
+                    if (isLearning) stringResource(R.string.health_so_far, it.count.toString())
+                    else
+                        listOfNotNull(
+                                it.day.named(today),
+                                it.minutes?.let { time -> duration(time) },
+                            )
+                            .joinToString()
+                },
+                links.onOpenActivities,
+            )
+        }
+        LinkRow(
+            R.drawable.ic_note,
+            stringResource(R.string.check_in_past),
+            onClick = links.onOpenPastCheckIns,
+        )
     }
 }

@@ -62,6 +62,7 @@ import de.hugin.app.Core
 import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.ui.components.About
+import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.LineButton
 import de.hugin.app.ui.components.MainButton
@@ -106,16 +107,18 @@ import de.hugin.bridge.PlanDayAction
 import de.hugin.bridge.WeightForm
 import java.time.LocalDate
 
-/** The five faces, [more] below them, and once answered a way on. */
+/** The five faces, [more] below them, and once answered a way on or to delete it all. */
 @Composable
 internal fun RatingStep(
     rating: Int?,
     onRate: (Int) -> Unit,
     onNext: () -> Unit,
+    onDelete: (() -> Unit)?,
     more: @Composable () -> Unit,
 ) {
     // Not for the answer just given: it goes on by itself.
     val wasAnswered = remember { rating != null }
+    val wasThere = remember { onDelete != null }
     RatingAnswers(rating, onRate)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Space.tight).clearAndSetSemantics {},
@@ -130,7 +133,12 @@ internal fun RatingStep(
         }
     }
     more()
-    if (wasAnswered) SkipButton(isAnswered = true, onNext)
+    if (onDelete != null && wasThere) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
+            DeleteButton(onClick = onDelete)
+            SkipButton(isAnswered = wasAnswered, onNext, Modifier.weight(1f))
+        }
+    } else if (wasAnswered) SkipButton(isAnswered = true, onNext)
 }
 
 @Composable
@@ -700,8 +708,8 @@ private fun EntryField(
 
 /** Leaves the step as it is. After Back there may be an answer already, which it keeps. */
 @Composable
-private fun SkipButton(isAnswered: Boolean, onSkip: () -> Unit) {
-    TextButton(onSkip, Modifier.fillMaxWidth().heightIn(min = Space.touchTarget)) {
+private fun SkipButton(isAnswered: Boolean, onSkip: () -> Unit, modifier: Modifier = Modifier) {
+    TextButton(onSkip, modifier.fillMaxWidth().heightIn(min = Space.touchTarget)) {
         Text(stringResource(if (isAnswered) R.string.check_in_next else R.string.check_in_skip))
     }
 }

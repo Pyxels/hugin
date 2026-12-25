@@ -32,7 +32,6 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.HealthNumbers
 import de.hugin.bridge.HealthTrend
 import de.hugin.bridge.LatestNumber
-import de.hugin.bridge.MoreHealthNumbers
 import java.time.LocalDate
 
 /** Steps, resting heart rate and Body Battery on Today. */
@@ -44,40 +43,6 @@ fun NumbersCard(numbers: HealthNumbers, today: LocalDate, onClick: () -> Unit) {
                 { Steps(numbers.steps, today) },
                 { RestingHeartRate(numbers.restingHeartRate, today) },
                 { Battery(numbers.bodyBattery, today) },
-            )
-        )
-    }
-}
-
-/** All daily numbers on Health. */
-@Composable
-fun AllNumbersCard(numbers: HealthNumbers, more: MoreHealthNumbers, today: LocalDate) {
-    HuginCard {
-        Tiles(
-            listOf(
-                { RestingHeartRate(numbers.restingHeartRate, today) },
-                {
-                    Trend(
-                        R.drawable.ic_pulse,
-                        R.string.health_hrv,
-                        R.string.health_unit_ms,
-                        more.hrv,
-                        today,
-                    )
-                },
-                { Share(R.drawable.ic_stress, R.string.health_stress, more.stress, today) },
-                { Battery(numbers.bodyBattery, today) },
-                { Steps(numbers.steps, today) },
-                {
-                    Share(
-                        R.drawable.ic_flame,
-                        R.string.health_active,
-                        more.activeKcal,
-                        today,
-                        unit = R.string.food_kcal_unit,
-                        whole = R.string.health_average,
-                    )
-                },
             )
         )
     }

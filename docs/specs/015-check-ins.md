@@ -26,7 +26,7 @@ Morning
 - Flags: slept under 6 h or a sleep score under 60; HRV last night below Garmin's balanced range; resting heart rate at least 5 above the median of the last 28 days; highest Body Battery of the day under 50.
 - A missing value raises no flag and is named. The median needs 14 days.
 - The check-in never waits for Garmin: the watch has often not synced yet. Everything can be answered and finished without it, and yesterday's values never stand in for last night's.
-- Without last night's sleep and HRV there is no signal. After finishing, the card shrinks to a line, "Last night is not here yet", with a sync button and one that opens Garmin Connect as on Health (006). Once the data arrives it shows the signal, until 12:00. After that it is in the history. Without a Garmin key none of this shows.
+- Without last night's sleep and HRV there is no signal. After finishing, the card shrinks to a line, "Last night is not here yet", with a sync button and one that opens Garmin Connect as on Health (031). Once the data arrives it shows the signal, until 12:00. After that it is in the history. Without a Garmin key none of this shows.
 - Noticeable pain shows a line to take it easy, whatever the signal says.
 - An amber or red signal has "Ask the coach": a new chat (022) with a question about what stands out in the field, pain first. Only with a Claude key.
 - Below it the habits due today.
@@ -39,7 +39,7 @@ Evening
 
 History
 - A page with a month, each day with the face of how it was, opened from the cards and from Settings.
-- Tapping a day shows both check-ins, the signal and the note. Every past day can be added, changed or, after a confirmation, deleted.
+- Tapping a day opens it (033). Every past day can be added, changed or, after a confirmation, deleted.
 
 Reminders
 - Settings has one for the morning and one for the evening, both off by default.

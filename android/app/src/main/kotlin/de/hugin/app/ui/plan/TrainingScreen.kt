@@ -71,7 +71,7 @@ val LastDay: LocalDate = LocalDate.of(2100, 12, 31)
 
 /**
  * The week of [day] as columns, or this one opened at today. When it [setsUp] a plan the usual week
- * is open over it. Over it the season and what changes the plan.
+ * is open over it, else the [workout] of that day. Over it the season and what changes the plan.
  */
 @Composable
 fun TrainingScreen(
@@ -79,6 +79,7 @@ fun TrainingScreen(
     now: LocalDateTime,
     day: LocalDate?,
     setsUp: Boolean,
+    workout: String?,
     onBack: () -> Unit,
     onImport: () -> Unit,
     onOpenCoach: (week: LocalDate) -> Unit,
@@ -104,7 +105,11 @@ fun TrainingScreen(
             listOfNotNull(TrainingPage.Week, TrainingPage.UsualWeek(null).takeIf { setsUp })
         )
     }
-    var sheet by rememberSaveable { mutableStateOf<TrainingSheet?>(null) }
+    var sheet by rememberSaveable {
+        mutableStateOf<TrainingSheet?>(
+            if (workout == null || day == null) null else TrainingSheet.Workout(workout, day)
+        )
+    }
     val snackbar = remember { SnackbarHostState() }
     val changes = rememberPlanChanges(core, snackbar)
     val back = { if (stack.size > 1) stack = stack.dropLast(1) else onBack() }

@@ -84,7 +84,13 @@ import de.hugin.app.ui.habits.HabitSheet
 import de.hugin.app.ui.habits.HabitsScreen
 import de.hugin.app.ui.habits.rememberTimerControls
 import de.hugin.app.ui.health.ActivitiesScreen
+import de.hugin.app.ui.health.ActivityScreen
+import de.hugin.app.ui.health.DayScreen
+import de.hugin.app.ui.health.HealthLinks
 import de.hugin.app.ui.health.HealthScreen
+import de.hugin.app.ui.health.HealthWeekScreen
+import de.hugin.app.ui.health.NightScreen
+import de.hugin.app.ui.health.ValueScreen
 import de.hugin.app.ui.plan.TrainingScreen
 import de.hugin.app.ui.settings.ClaudeScreen
 import de.hugin.app.ui.settings.FoodDataScreen
@@ -99,10 +105,14 @@ import de.hugin.app.ui.weight.WeightScreen
 import de.hugin.app.ui.weight.WeightSheet
 import de.hugin.bridge.Adjusted
 import de.hugin.bridge.BridgeException
+import de.hugin.bridge.CheckInPart
+import de.hugin.bridge.CheckInStep
 import de.hugin.bridge.CoachReady
 import de.hugin.bridge.Food
 import de.hugin.bridge.FoodBase
 import de.hugin.bridge.FoodLookup
+import de.hugin.bridge.HealthMeasure
+import de.hugin.bridge.HealthMoment
 import java.io.Serializable
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -121,8 +131,26 @@ private sealed interface Screen : Serializable {
 
     data object Activities : Screen
 
-    /** Opens at [day], else at today, and with the usual week over it when it [setsUp] a plan. */
-    data class Training(val day: LocalDate? = null, val setsUp: Boolean = false) : Screen
+    /** One value over time. */
+    data class HealthValue(val measure: HealthMeasure) : Screen
+
+    data class HealthNight(val day: LocalDate) : Screen
+
+    data class HealthActivity(val id: Long) : Screen
+
+    data object HealthWeek : Screen
+
+    data class HealthDay(val day: LocalDate) : Screen
+
+    /**
+     * Opens at [day], else at today, with the usual week over it when it [setsUp] a plan, or with
+     * the [workout] of that day.
+     */
+    data class Training(
+        val day: LocalDate? = null,
+        val setsUp: Boolean = false,
+        val workout: String? = null,
+    ) : Screen
 
     /** Opens with the [question] in the field, if there is one, and to ask about the [week]. */
     data class Coach(val question: CoachReady? = null, val week: LocalDate? = null) : Screen
@@ -289,6 +317,9 @@ private fun Screens(
     val today = now.toLocalDate()
     val timer = rememberTimerControls(core, habitTimer, today)
     val access by claude.state.collectAsStateWithLifecycle()
+    val garminState by garmin.state.collectAsStateWithLifecycle()
+    // The pages of Health wait until it is known whether there is a key.
+    val moment = garminState?.let { HealthMoment(today, now, it.expiresOn != null) }
 
     var stack by rememberSaveable { mutableStateOf<List<Screen>>(listOf(Screen.Today)) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -616,18 +647,91 @@ private fun Screens(
                             garmin = garmin,
                             claude = claude,
                             now = now,
+                            moment = moment,
                             bottomBar = { bottomBar(Tab.Health) },
-                            onOpenGarmin = { open(Screen.Garmin) },
-                            onOpenActivities = { open(Screen.Activities) },
-                            onOpenTraining = { open(Screen.Training(setsUp = it)) },
-                            onReviewWeek = { open(Screen.Coach(CoachReady.REVIEW_WEEK)) },
+                            links =
+                                HealthLinks(
+                                    onOpenGarmin = { open(Screen.Garmin) },
+                                    onOpenTraining = { open(Screen.Training(setsUp = it)) },
+                                    onReviewWeek = { open(Screen.Coach(CoachReady.REVIEW_WEEK)) },
+                                    onOpenCheckIn = {
+                                        openCheckIn(CheckInOnDay(today, CheckInPart.MORNING))
+                                    },
+                                    onOpenValue = { open(Screen.HealthValue(it)) },
+                                    onOpenNight = { open(Screen.HealthNight(it)) },
+                                    onOpenActivity = { open(Screen.HealthActivity(it)) },
+                                    onOpenWeek = { open(Screen.HealthWeek) },
+                                    onOpenActivities = { open(Screen.Activities) },
+                                    onOpenPastCheckIns = { open(Screen.CheckIns) },
+                                ),
                         )
+                    is Screen.HealthValue ->
+                        moment?.let {
+                            ValueScreen(
+                                core = core,
+                                measure = screen.measure,
+                                moment = it,
+                                onBack = back,
+                                onOpenDay = { day -> open(Screen.HealthDay(day)) },
+                            )
+                        }
+                    is Screen.HealthNight ->
+                        moment?.let {
+                            NightScreen(
+                                core = core,
+                                day = screen.day,
+                                moment = it,
+                                onBack = back,
+                                onOpenSleep = { open(Screen.HealthValue(HealthMeasure.SLEEP)) },
+                            )
+                        }
+                    is Screen.HealthActivity ->
+                        moment?.let {
+                            ActivityScreen(
+                                core = core,
+                                id = screen.id,
+                                moment = it,
+                                onBack = back,
+                                onOpenWorkout = { id, day ->
+                                    open(Screen.Training(day, workout = id))
+                                },
+                            )
+                        }
+                    Screen.HealthWeek ->
+                        moment?.let {
+                            HealthWeekScreen(
+                                core = core,
+                                claude = claude,
+                                moment = it,
+                                onBack = back,
+                                onOpenDay = { day -> open(Screen.HealthDay(day)) },
+                                onOpenValue = { measure -> open(Screen.HealthValue(measure)) },
+                                onReview = { week ->
+                                    open(Screen.Coach(CoachReady.REVIEW_WEEK, week))
+                                },
+                            )
+                        }
+                    is Screen.HealthDay ->
+                        moment?.let {
+                            DayScreen(
+                                core = core,
+                                day = screen.day,
+                                moment = it,
+                                onBack = back,
+                                onOpenNight = { day -> open(Screen.HealthNight(day)) },
+                                onOpenActivity = { id -> open(Screen.HealthActivity(id)) },
+                                onOpenCheckIn = { day, part ->
+                                    openCheckIn(CheckInOnDay(day, part, CheckInStep.RATING))
+                                },
+                            )
+                        }
                     is Screen.Training ->
                         TrainingScreen(
                             core = core,
                             now = now,
                             day = screen.day,
                             setsUp = screen.setsUp,
+                            workout = screen.workout,
                             onBack = back,
                             onImport = openData,
                             onOpenCoach = { open(Screen.Coach(week = it)) },
@@ -648,7 +752,13 @@ private fun Screens(
                             onOpenAbout = { open(Screen.CoachAbout) },
                         )
                     Screen.CoachAbout -> CoachAboutScreen(core, onBack = back)
-                    Screen.Activities -> ActivitiesScreen(core, onBack = back)
+                    Screen.Activities ->
+                        ActivitiesScreen(
+                            core = core,
+                            today = today,
+                            onBack = back,
+                            onOpen = { open(Screen.HealthActivity(it)) },
+                        )
                     Screen.Targets ->
                         TargetsScreen(
                             core = core,
@@ -691,7 +801,12 @@ private fun Screens(
                         YourDataScreen(core, backup, planImport, today, onBack = back)
                     Screen.FoodData -> FoodDataScreen(onBack = back)
                     Screen.CheckIns ->
-                        CheckInsScreen(core, today, onBack = back, onOpen = ::openCheckIn)
+                        CheckInsScreen(
+                            core = core,
+                            today = today,
+                            onBack = back,
+                            onOpen = { open(Screen.HealthDay(it)) },
+                        )
                     Screen.CheckInSettings ->
                         CheckInSettingsScreen(
                             core = core,

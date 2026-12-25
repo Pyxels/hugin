@@ -858,6 +858,7 @@
         <item quantity="other">%d nights so far</item>
     </plurals>
     <string name="health_with_nap">%1$s, with the nap</string>
+    <string name="health_watch_until">Watch data until %1$s</string>
     <string name="health_not_worn">Watch not worn</string>
     <string name="health_not_here_yet">Not here yet</string>
     <string name="health_this_morning">This morning</string>
@@ -872,11 +873,20 @@
     <string name="health_two_weeks">2 weeks ago</string>
     <string name="health_learning">Learning your normal</string>
     <string name="health_learning_about">Then Hugin shows what is unusual for you. Importing your history makes it faster.</string>
+    <string name="health_import">Import your Garmin history</string>
     <string name="health_no_signal">So there is no signal today.</string>
     <string name="health_up_to">Up to %1$s</string>
+    <string name="health_check_in_first">Check in first, then the signal shows</string>
+    <string name="health_counts">Counts for the week</string>
     <string name="health_extra_counts">Not planned, counts for the week</string>
     <string name="health_not_planned">Not planned</string>
+    <string name="health_at">at %1$s</string>
     <string name="health_times_usual">times usual</string>
+    <string name="health_last_days">Last 7 days</string>
+    <string name="health_steady">Steady</string>
+    <string name="health_rising">Rising</string>
+    <string name="health_too_fast">Too fast</string>
+    <string name="health_so_far">%1$s so far</string>
     <string name="health_load_about">Your last 7 days against your usual</string>
     <string name="health_hrv_about">Average of the night</string>
     <string name="health_resting_hr_about">Average of the day</string>
@@ -1004,6 +1014,11 @@
     <string name="activity_easy_days">easy days</string>
     <string name="activity_hard_days">hard days</string>
     <string name="activity_long_days">long days</string>
+    <!-- How many there are, and the first year -->
+    <string name="activities_since">%1$s since %2$s</string>
+    <!-- Thu 18 -->
+    <string name="activity_day">%1$s %2$d</string>
+    <string name="activity_not_planned">not planned</string>
 
     <string name="check_ins">Check-ins</string>
     <string name="check_in_channel">Check-in reminders</string>
@@ -1016,6 +1031,7 @@
     <string name="check_in_hide">Hide for today</string>
     <string name="check_in_past">Past check-ins</string>
     <string name="check_in_past_about">Look back, add or change a day</string>
+    <string name="check_in_past_open">Tap a day to open it</string>
     <string name="check_in_change_named">Change %1$s</string>
     <string name="check_in_close">Close</string>
     <string name="check_in_progress">Question %1$s of %2$s</string>
@@ -1616,17 +1632,4 @@
     <string name="plan_file_on_rest">A rest has only a note.</string>
     <string name="plan_file_outside_weeks">No week of the file has this day.</string>
     <string name="plan_file_ends_before_start">This is before the first day.</string>
-    <string name="health_watch_old">No watch data since %1$s</string>
-    <string name="health_stress">Stress</string>
-    <string name="health_active">Active</string>
-    <string name="health_average">avg %1$,d</string>
-    <string name="health_unit_ms">ms</string>
-    <string name="sleep_times">%1$s to %2$s</string>
-    <string name="sleep_day_times">%1$s, %2$s to %3$s</string>
-    <string name="sleep_nap">+ %1$s nap</string>
-    <string name="sleep_bar_needed">%1$s: %2$s, needed %3$s</string>
-    <string name="activities_all">All</string>
-    <string name="activity_km">%1$.1f km</string>
-    <string name="activity_metres">%1$.0f m</string>
-    <string name="check_in_change">Change</string>
 </resources>

@@ -19,8 +19,7 @@ Settings is a list of groups: a card each with title, a short state line (`error
 | Food to come: meals, plate, dishes, Food and weight (034 to 036) | `screens/food/` |
 | Add food | `screens/add-food` |
 | Habits | `screens/habits` |
-| Health as it is built | `screens/health.html` |
-| Health to come: main, week, day, values (031 to 033) | `screens/health/` |
+| Health: main, week, day, values | `screens/health/` |
 | Training: week, season, changes, states | `screens/training/` |
 
 Other screens, such as Settings, Weight and Targets, are derived from these.
@@ -28,6 +27,7 @@ Other screens, such as Settings, Weight and Targets, are derived from these.
 ## Patterns
 
 - The feather mark sits left of the title on the four main screens, in `text`.
+- What is normal for you is a `track` band behind the values, with its ends as numbers. A larger dot is outside it, a cross a night without the watch, a grey ring a value of an earlier day.
 - Every number has a mark that reads at a glance: a ring or bar for progress to a target, a sparkline for a trend, a split bar for a mix, seven dots for a habit's last week.
 - The accent is for progress, the current tab and actions. It never encodes a category.
 - Macros are always protein, carbs, fat in that order and in their own colours, with the name beside the mark.
@@ -36,7 +36,7 @@ Other screens, such as Settings, Weight and Targets, are derived from these.
 - In the plan `accent` is done and `accentSoft` still planned, a dashed outline missed, hatched moved time. A purple cap is hard, always with the word.
 - Text is `text` or `muted`, never a chart colour.
 - A line breaks where a day has no value. A value from before today says its day.
-- A week of training is seven columns, in four sizes from one component: Today and Health, Training, before and after, a month. Their height is time; from a font of 150 %, or when "50 min" does not fit, they are a list of days.
+- A week of training is seven columns, in sizes from one component: Today and Health, Training, before and after, a month, Training and recovery. Their height is time, in the last one load; from a font of 150 %, or when "50 min" does not fit, they are a list of days.
 - A question or change has its two answers side by side, the main one at the end.
 - A habit dot is filled for done, a ring for missed or still open today, `track` for not due or skipped. The calendar tells more apart: half a ring for partly done, a dashed ring for open, a stroke through skipped, always with a legend.
 - A habit to avoid is marked by a square: filled in `muted` on the days it happened, also in its dots and calendar, where free days are `track`. Its words only count, never judge.

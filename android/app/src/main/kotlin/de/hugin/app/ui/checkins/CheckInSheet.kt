@@ -41,6 +41,7 @@ import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.Appearing
+import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.MainButton
@@ -127,6 +128,7 @@ fun CheckInSheet(
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     var isWriting by remember { mutableStateOf(false) }
+    var isDeleting by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<BridgeException?>(null) }
 
     fun close() {
@@ -287,6 +289,7 @@ fun CheckInSheet(
                                 sheet.checkIn?.rating?.toInt(),
                                 onRate = { onAnswer(CheckInAnswer.Rating(it.toUByte())) },
                                 onNext = onSkip,
+                                onDelete = { isDeleting = true }.takeIf { sheet.checkIn != null },
                             ) {
                                 if (part == CheckInPart.MORNING) {
                                     HurtButton(hurts) {
@@ -349,6 +352,24 @@ fun CheckInSheet(
                 }
             }
         }
+    }
+    if (isDeleting) {
+        DeleteDialog(
+            stringResource(
+                when (part) {
+                    CheckInPart.MORNING -> R.string.check_in_delete_morning
+                    CheckInPart.EVENING -> R.string.check_in_delete_evening
+                },
+                day.withWeekday(),
+            ),
+            onDelete = {
+                goOn {
+                    it.deleteCheckIn(day, part)
+                    null
+                }
+            },
+            onClose = { isDeleting = false },
+        )
     }
 }
 

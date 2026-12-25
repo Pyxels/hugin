@@ -30,6 +30,11 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 - Streaks and a history calendar.
 - One order for all lists, set by dragging.
 
+### Health
+
+- This morning's sleep, HRV, resting heart rate and Body Battery against what is normal for you: what is outside shows since when and its last two weeks, with the sleep still needed and how fast training grows.
+- A page for each value over weeks and a year, for a night, an activity, a week of training and recovery, and a day as one story.
+
 ### Check-ins
 
 - A short check-in in the morning (how you feel, whether something hurts, then a signal from last night's sleep, HRV and resting heart rate) and in the evening (how the day was, tags and a note, what is still open). The first answer is one tap on Today.

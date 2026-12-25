@@ -9,9 +9,9 @@ See how the mood from the check-ins moves over time, and what goes with good and
 ## Behaviour
 
 Line
-- Below the month of Past check-ins and its chosen day stands "Mood", over 4 weeks, 3 months or a year. It shows morning and evening as two lines with a legend, told apart by more than colour, and the average of each.
+- Below the month of Past check-ins stands "Mood", over 4 weeks, 3 months or a year. It shows morning and evening as two lines with a legend, told apart by more than colour, and the average of each.
 - 4 weeks show each day, the longer ones the average of a week. A gap stays a gap. A week is Monday to Sunday, and the averages are of all answers. The scale is always 1 to 5, with the faces at its ends.
-- A tap on a point names the day or week and its values; from a day it leads to that check-in, up in the month.
+- A tap on a point names the day or week and its values; from a day it leads to that day (033).
 
 What goes with it
 - Below stand comparisons over the last 90 days as two averages with their number of days: "After 7 h of sleep or more 4.1 (32 days), after less 3.2 (15)".
