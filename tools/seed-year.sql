@@ -27,18 +27,37 @@ INSERT INTO habit_rule(id,habit_id,from_day,kind,target,unit,schedule,schedule_v
 ('01900000-0000-7000-8003-00000000000a','01900000-0000-7000-8002-00000000000a',date('now','localtime','-366 days'),'avoid_at_most',3,'','daily',0,0,0);
 INSERT INTO habit_day(id,habit_id,day,amount,updated_at) SELECT printf('01900000-0000-7000-8110-%012x',i),'01900000-0000-7000-8002-000000000009',day,1,0 FROM d WHERE i%5=2;
 INSERT INTO habit_day(id,habit_id,day,amount,updated_at) SELECT printf('01900000-0000-7000-8111-%012x',i),'01900000-0000-7000-8002-00000000000a',day,1+(i%2),0 FROM d WHERE i%4=1;
-CREATE TEMP TABLE f(meal,name,kcal,p,c,f,fi,su,sa,g,k);
-INSERT INTO f VALUES('breakfast','Oats',370,13,59,7,10,1,0.02,80,1),('breakfast','Skyr',63,11,4,0.2,0,4,0.1,250,2),('breakfast','Blueberries',46,0.6,9.5,0.4,3,8,0,125,3),('lunch','Lentil soup',95,6,13,2,4,2,0.9,450,4),('lunch','Rye bread',220,6,43,1.2,8,2,1.2,90,5),('dinner','Pasta',355,12.5,71,1.8,3,3,0.02,120,6),('dinner','Tomato sauce',52,1.5,7,1.9,1.6,6,0.9,200,7),('dinner','Parmesan',402,35,0,29,0,0,1.6,30,8),('snacks','Banana',90,1.1,20,0.3,2.3,17,0,120,9),('snacks','Almonds',610,24,6,53,11,5,0.02,30,10);
+-- Meals take turns: `days` are the remainders of the day by 3 that have the food. The lentil stew below fills the lunches left out here.
+CREATE TEMP TABLE f(meal,name,kcal,p,c,f,fi,su,sa,g,k,days);
+INSERT INTO f VALUES('breakfast','Oats',370,13,59,7,10,1,0.02,80,1,'0 1'),('breakfast','Skyr',63,11,4,0.2,0,4,0.1,250,2,'0 1'),('breakfast','Blueberries',46,0.6,9.5,0.4,3,8,0,125,3,'0 1'),('lunch','Lentil soup',95,6,13,2,4,2,0.9,450,4,'0 2'),('lunch','Rye bread',220,6,43,1.2,8,2,1.2,90,5,'0 2'),('dinner','Pasta',355,12.5,71,1.8,3,3,0.02,120,6,'0'),('dinner','Tomato sauce',52,1.5,7,1.9,1.6,6,0.9,200,7,'0'),('dinner','Parmesan',402,35,0,29,0,0,1.6,30,8,'0'),('snacks','Banana',90,1.1,20,0.3,2.3,17,0,120,9,'0 1 2'),('snacks','Almonds',610,24,6,53,11,5,0.02,30,10,'0 2'),
+ ('breakfast','Wholemeal bread',240,9,41,3,7,3,1.1,110,11,'2'),('breakfast','Gouda',356,25,0.1,28,0,0.1,2,40,12,'2'),('breakfast','Egg',137,12.5,0.7,9.3,0,0.7,0.35,60,13,'2'),('dinner','Salmon fillet, fried',208,22,0,13,0,0,0.12,200,14,'1'),('dinner','Potatoes, boiled',76,2,15.6,0.1,1.2,0.8,0.01,300,15,'1'),('dinner','Broccoli',34,3.8,2.7,0.2,3,2.5,0.04,200,16,'1'),('dinner','Rice, cooked',130,2.7,28,0.3,0.4,0.1,0.01,250,17,'2'),('dinner','Chicken breast (fried)',165,31,0,3.6,0,0,0.2,180,18,'2'),('snacks','Apple',52,0.3,11.4,0.4,2,10.3,0,150,19,'1'),('snacks','Quark',67,12,4,0.2,0,4,0.1,250,20,'1');
 INSERT INTO own_food SELECT printf('01900000-0000-7000-8004-%012x',k),name,'g',kcal,p,c,f,fi,su,sa,0,NULL,NULL FROM f;
 INSERT INTO food_entry(id,day,meal,food,name,base,kcal,protein,carbs,fat,fibre,sugar,salt,quantity,updated_at)
- SELECT printf('01900000-0000-7000-%04x-%012x',0x8200+f.k,d.i),d.day,f.meal,'own:'||printf('01900000-0000-7000-8004-%012x',k),f.name,'g',kcal,p,c,f,fi,su,sa,g+abs(random()%30),0 FROM d JOIN f WHERE (d.i<>3 OR f.k=1);
+ SELECT printf('01900000-0000-7000-%04x-%012x',0x8200+f.k,d.i),d.day,f.meal,'own:'||printf('01900000-0000-7000-8004-%012x',k),f.name,'g',kcal,p,c,f,fi,su,sa,g+abs(random()%30),0 FROM d JOIN f WHERE instr(f.days,d.i%3) AND (d.i<>3 OR f.k=1) AND d.i<>9;
 INSERT INTO food_entry(id,day,meal,food,name,base,kcal,protein,carbs,fat,fibre,sugar,salt,quantity,updated_at)
  SELECT printf('01900000-0000-7000-%04x-%012x',0x8200+f.k,0),date('now','localtime'),f.meal,'own:'||printf('01900000-0000-7000-8004-%012x',k),f.name,'g',kcal,p,c,f,fi,su,sa,g,0 FROM f WHERE k<4;
 INSERT INTO recipe VALUES('01900000-0000-7000-8005-000000000001','Lentil stew',4,1600,0,NULL),('01900000-0000-7000-8005-000000000002','Porridge',2,600,0,NULL);
 INSERT INTO recipe_ingredient SELECT '01900000-0000-7000-8005-000000000001',k,'own:'||printf('01900000-0000-7000-8004-%012x',k),name,'g',kcal,p,c,f,fi,su,sa,g*2,NULL,NULL FROM f WHERE k IN(4,5,7,8);
 INSERT INTO recipe_ingredient SELECT '01900000-0000-7000-8005-000000000002',k,'own:'||printf('01900000-0000-7000-8004-%012x',k),name,'g',kcal,p,c,f,fi,su,sa,g*2,NULL,NULL FROM f WHERE k<4;
-INSERT INTO target VALUES('01900000-0000-7000-8006-000000000001',date('now','localtime','-366 days'),-0.5,1500,1.8,30,96,15,2650,84,0,NULL);
-INSERT INTO expenditure VALUES('01900000-0000-7000-8007-000000000001',date('now','localtime','-366 days'),2650,'typed',NULL,0,0,NULL),('01900000-0000-7000-8007-000000000002',date('now','localtime','weekday 0','-6 days'),2420,'learned',80.4,0,0,NULL);
+-- The stew for a lunch in three, a portion each, as it was logged.
+INSERT INTO food_entry(id,day,meal,food,name,base,kcal,protein,carbs,fat,fibre,sugar,salt,quantity,updated_at,gram)
+ SELECT printf('01900000-0000-7000-82ff-%012x',d.i),d.day,'lunch','recipe:01900000-0000-7000-8005-000000000001','Lentil stew','portion',v.*,1,0,0.0025 FROM d
+ JOIN (SELECT sum(kcal*g)/200,sum(p*g)/200,sum(c*g)/200,sum(f*g)/200,sum(fi*g)/200,sum(su*g)/200,sum(sa*g)/200 FROM f WHERE k IN(4,5,7,8)) v WHERE d.i%3=1;
+INSERT INTO entry_ingredient(owner,position,food,name,base,kcal,protein,carbs,fat,fibre,sugar,salt,quantity)
+ SELECT printf('01900000-0000-7000-82ff-%012x',d.i),k,'own:'||printf('01900000-0000-7000-8004-%012x',k),f.name,'g',kcal,p,c,f,fi,su,sa,g/2.0 FROM d JOIN f WHERE d.i%3=1 AND k IN(4,5,7,8);
+INSERT INTO food_portion(id,food,base,name,size,updated_at) VALUES('01900000-0000-7000-800c-000000000001','own:01900000-0000-7000-8004-00000000000d','g','piece',60,0),('01900000-0000-7000-800c-000000000002','own:01900000-0000-7000-8004-00000000000b','g','slice',55,0);
+-- Nothing is logged 9 days ago, and 11 days ago is left out.
+INSERT INTO food_day(id,day,mark,updated_at) SELECT '01900000-0000-7000-800d-000000000001',day,'incomplete',0 FROM d WHERE i=11;
+-- A target kept and one accepted, five weeks ago, and the question of this Monday. The numbers of each lead to its target.
+CREATE TEMP TABLE m AS SELECT date('now','localtime','weekday 0','-6 days') monday;
+INSERT INTO target SELECT '01900000-0000-7000-8006-000000000001',date('now','localtime','-366 days'),-0.5,1500,1.8,30,96,15,2650,84,0,NULL
+ UNION ALL SELECT '01900000-0000-7000-8006-000000000002',date(monday,'-35 days'),-0.5,1500,1.8,30,96,15,2560,80.7,0,NULL FROM m;
+INSERT INTO expenditure SELECT '01900000-0000-7000-8007-000000000001',date('now','localtime','-366 days'),2650,'typed',NULL,0,0,NULL
+ UNION ALL SELECT printf('01900000-0000-7000-8007-%012x',v.column1),date(monday,v.column2||' days'),v.column3,'learned',v.column4,v.column5,0,NULL
+ FROM m JOIN (VALUES(2,-56,2590,81,1),(3,-35,2560,80.7,0),(4,0,2470,80.3,0)) v;
+INSERT INTO target_question(id,monday,eaten,weekly_kg,goal_kg,counted,days,burned_before,burned,kcal_before,kcal,answer,answered,updated_at)
+ SELECT printf('01900000-0000-7000-800e-%012x',v.column1),date(monday,v.column2||' days'),v.column3,v.column4,v.column5,v.column6,28,v.column7,v.column8,v.column9,v.column10,v.column11,iif(v.column11 IS NULL,NULL,date(monday,v.column2||' days')),0
+ FROM m JOIN (VALUES(1,-56,2491,-0.09,-0.4,28,2650,2590,2190,2140,'kept'),(2,-35,2450,-0.1,-0.4,28,2650,2560,2190,2120,'accepted'),(3,0,2375,-0.08,-0.4,26,2560,2470,2120,2030,NULL)) v;
 INSERT INTO checkin(id,day,part,rating,finished,updated_at) SELECT printf('01900000-0000-7000-%04x-%012x',0x8300+p.column1,i),day,p.column2,1+abs(random()%5),1,0 FROM d JOIN (VALUES(1,'morning'),(2,'evening')) p WHERE i>1;
 INSERT INTO daily_metric(day,key,value) SELECT day,v.column1,v.column2+abs(random()%v.column3) FROM (SELECT day FROM d UNION ALL SELECT date('now','localtime')) JOIN (VALUES('steps',5000,7000),('floors',3,12),('sleep_minutes',390,110),('sleep_score',65,30),('intensity_minutes',0,60),('resting_heart_rate',50,8),('hrv',45,20),('stress',20,20),('body_battery',60,40),('active_kcal',300,500),('total_kcal',2300,500)) v;
 -- A red morning, once its check-in is done: short sleep and a low HRV.

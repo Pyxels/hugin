@@ -78,3 +78,7 @@ UPDATE garmin_sleep SET started_local='2027-02-17T23:21:00',ended_local='2027-02
  asleep_seconds=444*60,deep_seconds=444*11,light_seconds=444*36,rem_seconds=444*13 WHERE day='2027-02-18';
 INSERT INTO checkin(id,day,part,rating,finished,updated_at) VALUES
 ('0190f1','2027-02-18','morning',4,1,0),('0190f2','2027-02-17','evening',4,1,0);
+
+-- The calorie target of the Monday was kept, so Today asks nothing.
+UPDATE target_question SET answer='kept',answered=monday WHERE monday='2027-02-15';
+UPDATE expenditure SET is_kept=1 WHERE day='2027-02-15';
