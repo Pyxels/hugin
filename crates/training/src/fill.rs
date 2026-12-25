@@ -33,8 +33,9 @@ pub(crate) struct Week<'a> {
     pub planned: Vec<(&'a str, &'a WorkoutDraft)>,
     /// What the goals were before, if they are what changes.
     pub before: Option<&'a WeekDraft>,
-    /// Whether nothing gets longer than usual, for nobody knows yet how much a race adds.
-    pub is_held: bool,
+    /// Whether it has one of [`crate::actual::Actual::open_races`], beside which nothing gets longer
+    /// than usual, not even the long workout.
+    pub has_open_race: bool,
     /// For a week that catches nothing up, which holds its hours.
     pub real: Option<Real>,
 }
@@ -53,6 +54,16 @@ impl Week<'_> {
     pub fn minutes_gone(&self) -> u32 {
         let gone = self.gone.iter().filter(|w| w.kind.is_on_foot());
         gone.filter_map(|workout| workout.minutes).sum()
+    }
+
+    /// Whether nobody knows how much time something on foot takes, one of `filled` or what else there
+    /// is. Nothing gets longer than usual to reach the goal for the hours then.
+    fn lacks_time(&self, filled: &[(&TypicalWorkout, WorkoutDraft)]) -> bool {
+        let own = self.own.iter().filter(|own| !own.is_race);
+        let own: Vec<_> = own.map(|own| self.long.counted(own)).collect();
+        let others = self.fixed.iter().copied().chain(&self.gone).chain(&own);
+        let mut all = others.chain(filled.iter().map(|(_, workout)| workout));
+        self.has_open_race || all.any(|w| w.kind.is_on_foot() && w.minutes.is_none())
     }
 
     /// How much a goal has grown. None where there was none.
@@ -172,7 +183,7 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
     for (typical, long) in filled.iter_mut().filter(|(typical, _)| typical.is_long) {
         let is_longer = |longest| typical.distance.is_some_and(|usual| longest > usual);
         let longest = week.targets.longest.filter(|longest| *longest > 0);
-        if let Some(longest) = longest.filter(|l| !(week.is_held && is_longer(*l))) {
+        if let Some(longest) = longest.filter(|l| !(week.has_open_race && is_longer(*l))) {
             if let (Some(minutes), Some(distance @ 1..)) = (long.minutes, long.distance) {
                 long.minutes = Some(scaled(
                     minutes,
@@ -197,6 +208,7 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
         };
         let counted = |w: &WorkoutDraft| w.minutes.filter(|_| w.kind.is_on_foot());
         let most = |_: &WorkoutDraft| None;
+        let is_held = week.lacks_time(&filled);
         fit(
             week,
             &mut filled,
@@ -212,7 +224,7 @@ pub(crate) fn fill<'a>(week: &Week<'a>, today: Date) -> Vec<(&'a TypicalWorkout,
         )
         .into_iter()
         .for_each(|(workout, minutes)| {
-            let usual = workout.minutes.filter(|_| week.is_held);
+            let usual = workout.minutes.filter(|_| is_held);
             workout.resize(usual.map_or(minutes, |usual| minutes.min(usual)));
         });
     }

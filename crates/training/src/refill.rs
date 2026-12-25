@@ -82,12 +82,12 @@ impl Stock {
         let shown = Plan::adapted(conn)?.workouts;
         let actual = Actual::load(conn)?;
         let completing = actual.completing(&shown);
-        // The time of a race that had none counts once it is done.
+        // The time of a workout that had none counts once it is done.
         for entry in &mut entries {
-            let race = &entry.workout;
-            if race.race.is_some() && race.draft.minutes.is_none() && entry.done.is_none() {
-                let activity = completing.get(race.id.as_str());
-                entry.done = activity.map(|activity| activity.size_of(race));
+            let workout = &entry.workout;
+            if workout.draft.minutes.is_none() && entry.done.is_none() {
+                let activity = completing.get(workout.id.as_str());
+                entry.done = activity.map(|activity| activity.size_of(workout));
             }
         }
         let entries = entries;
@@ -388,7 +388,7 @@ impl<'a> Filling<'a> {
                 .collect(),
             fixed: others.into_iter().map(Entry::size).collect(),
             dates: stock.dates.iter().collect(),
-            is_held: stock.open_races.contains(&monday),
+            has_open_race: stock.open_races.contains(&monday),
             real: stock.put_back.contains(&monday).then(|| {
                 let is_this_week = monday == monday_of(today);
                 if is_this_week {
@@ -537,8 +537,8 @@ mod tests {
 
     use super::*;
     use crate::fixture::{
-        add_build_week, add_typical_week, add_workout, build, date_of, edit, minutes, store,
-        typical, workout, workouts,
+        add_build_week, add_typical_week, add_workout, build, date_of, done, edit, minutes,
+        publish, store, typical, workout, workouts,
     };
     use crate::{
         DateKind, Kind, Source, TrainingError, TypicalWeekDraft, delete_date, delete_typical_week,
@@ -579,6 +579,27 @@ mod tests {
         let mut workout = workouts(store, MONDAY).remove(index);
         change(&mut workout);
         save_workout(store, &workout.id, 2, None, workout.draft).unwrap();
+    }
+
+    #[test]
+    fn a_run_without_a_time_makes_no_other_longer() {
+        let wednesday = date(2026, 12, 30);
+        // Tuesday, which is to come or gone by, then Friday.
+        for (index, is_done, today, day, expected) in [
+            (3, false, BEFORE, 2, 40),
+            (0, false, wednesday, 5, 60),
+            // With the 30 min it took there is something left for the others.
+            (0, true, wednesday, 5, 70),
+        ] {
+            let store = filled();
+            change(&store, index, |w| w.draft.minutes = None);
+            if is_done {
+                publish(&store, &done(1, date(2026, 12, 29), "running", 30, 5000));
+            }
+            save_week(&store, &edit(today), MONDAY, usual(261)).unwrap();
+            let all = minutes(&store, MONDAY);
+            assert!(all.contains(&(day, expected)), "{index} {is_done}: {all:?}");
+        }
     }
 
     #[test]
