@@ -88,7 +88,8 @@ pub struct Course {
     pub pace: Pace,
     /// None without a pace.
     pub direction: Option<Direction>,
-    /// In kg a week at the weight of today, below 0 for a loss. None without a goal.
+    /// What Hugin aims for, in kg a week at the weight of today, below 0 for a loss. None without a
+    /// goal.
     pub goal_kg: Option<f64>,
     /// None without a pace or a goal.
     pub verdict: Option<Verdict>,
@@ -103,7 +104,7 @@ pub fn read(store: &Store, today: Date) -> Result<Course, TargetError> {
     let pace = Pace::of(&entries, trend.as_ref(), today);
     let goal = plan::basis(store.conn(), today)?.map(|basis| {
         let kg = trend.as_ref().map_or(basis.kg, Trend::current);
-        basis.choice.goal.weekly_kg(kg)
+        basis.choice.goal.aimed_kg(kg)
     });
     let kg = pace.kg();
     let direction = kg.map(|kg| {
@@ -145,9 +146,9 @@ fn verdict(kg: f64, goal: f64) -> Verdict {
     }
 }
 
-/// The goal of a weight of `kg` in kg a week, as it is shown.
+/// What a goal aims for at a weight of `kg`, in kg a week, as it is shown.
 pub(crate) fn goal_kg(goal: Goal, kg: f64) -> f64 {
-    hundredths(goal.weekly_kg(kg))
+    hundredths(goal.aimed_kg(kg))
 }
 
 #[cfg(test)]
@@ -241,5 +242,15 @@ mod tests {
             (course().verdict, course().bar),
             (Some(Verdict::Away), None)
         );
+    }
+
+    #[test]
+    fn the_goal_is_what_the_target_aims_for() {
+        let f = Fixture::new(3000.0);
+        f.weigh_daily(0..15, 120.0);
+        f.choose(14, Choice::new(Goal::Lose(1.0)));
+        assert_eq!(read(&f.store, day(14)).unwrap().goal_kg, Some(-1.0));
+        assert_eq!(goal_kg(Goal::Lose(1.0), 120.0), -1.0);
+        assert_eq!(goal_kg(Goal::Gain(0.5), 120.0), 0.6);
     }
 }

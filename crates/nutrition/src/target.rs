@@ -71,6 +71,11 @@ impl Goal {
         kg * self.signed_percent() / 100.0
     }
 
+    /// What Hugin aims for, which is no faster a loss than fits.
+    pub(crate) fn aimed_kg(self, kg: f64) -> f64 {
+        self.weekly_kg(kg).max(-MOST_LOSS)
+    }
+
     /// The next rate up or down.
     fn stepped(self, up: bool) -> Option<Self> {
         match self {
@@ -246,7 +251,8 @@ impl Basis {
     /// The mean of the week, and the limit that decided it.
     pub fn kcal(&self) -> (u32, Option<Limit>) {
         let change = self.choice.goal.weekly_kg(self.kg);
-        let wanted = tens(self.expenditure + change.max(-MOST_LOSS) * KCAL_PER_WEEKLY_KG);
+        let aimed = self.choice.goal.aimed_kg(self.kg);
+        let wanted = tens(self.expenditure + aimed * KCAL_PER_WEEKLY_KG);
         let share = self.least_share();
         let floor = f64::from(self.choice.floor);
         let limit = if wanted < floor && share <= floor {
