@@ -143,7 +143,10 @@ fun DayScreen(
             }
             HorizontalPager(pager, key = { it }, verticalAlignment = Alignment.Top) { page ->
                 val of = dayOf(page)
-                val story = core.query(of, moment) { it.healthDay(of, moment) }?.value
+                val read = core.query(of, moment) { it.healthDay(of, moment) }?.value
+                // There at once when coming back, or the screen would forget how far it was
+                // scrolled.
+                val story = read ?: first.value.takeIf { it.day == of }
                 Column(sides, verticalArrangement = Arrangement.spacedBy(Space.gap)) {
                     if (story == null) return@Column
                     Story(story, onOpenNight, onOpenActivity, onOpenCheckIn)

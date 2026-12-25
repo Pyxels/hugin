@@ -28,6 +28,7 @@ import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.CheckInMonthDay
+import de.hugin.bridge.MoodSpan
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -40,9 +41,14 @@ fun CheckInsScreen(
     onOpen: (LocalDate) -> Unit,
 ) {
     var month by rememberSaveable { mutableStateOf(YearMonth.from(today)) }
+    var span by rememberSaveable { mutableStateOf(MoodSpan.FOUR_WEEKS) }
+    val monthDays = core.checkInDays(month, today)
+    val mood = core.query(span, today) { it.mood(span, today) }?.value
+    val comparisons = core.query(today) { it.moodComparisons(today) }?.value
     GroupScreen(
         stringResource(R.string.check_in_past),
         onBack,
+        isLoaded = monthDays != null && mood != null && comparisons != null,
         about = stringResource(R.string.check_in_past_open),
     ) {
         HuginCard {
@@ -50,7 +56,7 @@ fun CheckInsScreen(
                 today,
                 today,
                 onOpen,
-                legend = { Legend(core.checkInDays(month, today).orEmpty()) },
+                legend = { Legend(monthDays.orEmpty()) },
                 markBelow = IconSize.large + ChartMark.line * 2,
                 onTurned = { month = it },
             ) { shown ->
@@ -58,8 +64,8 @@ fun CheckInsScreen(
                 List(shown.lengthOfMonth()) { days?.getOrNull(it).day() }
             }
         }
-        MoodCard(core, today, onOpen)
-        MoodComparisonsCard(core, today)
+        mood?.let { MoodCard(it, span, today, onPick = { picked -> span = picked }, onOpen) }
+        comparisons?.let { MoodComparisonsCard(it) }
     }
 }
 

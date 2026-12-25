@@ -147,7 +147,10 @@ fun HealthWeekScreen(
             Box(Modifier.semantics { isTraversalGroup = true }) {
                 HorizontalPager(pager, key = { it }, verticalAlignment = Alignment.Top) { page ->
                     val first = mondayOf(page)
-                    val week = core.query(first, moment) { it.healthWeek(first, moment) }?.value
+                    val read = core.query(first, moment) { it.healthWeek(first, moment) }?.value
+                    // There at once when coming back, or the screen would forget how far it was
+                    // scrolled.
+                    val week = read ?: shown.takeIf { it.monday == first }
                     Box(sides) {
                         if (week != null) DaysCard(week, today, onOpenDay, onOpenValue)
                     }

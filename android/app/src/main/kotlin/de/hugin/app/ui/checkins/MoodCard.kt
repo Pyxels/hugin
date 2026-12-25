@@ -36,9 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.toSize
-import de.hugin.app.Core
 import de.hugin.app.R
-import de.hugin.app.query
 import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.ChartDays
@@ -67,13 +65,17 @@ import java.time.LocalDate
 private const val WORST = 1
 private const val BEST = 5
 
-/** The ratings over time. [onOpen] shows a day of them. */
+/** The ratings over a [span]. [onOpen] shows a day of them. */
 @Composable
-fun MoodCard(core: Core, today: LocalDate, onOpen: (LocalDate) -> Unit) {
-    var span by rememberSaveable { mutableStateOf(MoodSpan.FOUR_WEEKS) }
+fun MoodCard(
+    mood: Mood,
+    span: MoodSpan,
+    today: LocalDate,
+    onPick: (MoodSpan) -> Unit,
+    onOpen: (LocalDate) -> Unit,
+) {
     // The first day of the chosen point.
     var chosen by rememberSaveable { mutableStateOf<LocalDate?>(null) }
-    val mood = core.query(span, today) { it.mood(span, today) }?.value ?: return
     HuginCard {
         Text(
             stringResource(R.string.mood),
@@ -85,7 +87,7 @@ fun MoodCard(core: Core, today: LocalDate, onOpen: (LocalDate) -> Unit) {
             span,
             label = { stringResource(it.label()) },
             onPick = {
-                span = it
+                onPick(it)
                 chosen = null
             },
         )
@@ -278,8 +280,7 @@ private fun MoodPoint.text(): String {
 
 /** What goes with a good or a bad mood. */
 @Composable
-fun MoodComparisonsCard(core: Core, today: LocalDate) {
-    val comparisons = core.query(today) { it.moodComparisons(today) }?.value ?: return
+fun MoodComparisonsCard(comparisons: List<MoodComparison>) {
     HuginCard {
         Text(
             stringResource(R.string.mood_goes_with),
