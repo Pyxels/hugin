@@ -8,7 +8,7 @@
 - `show()` in `App.kt` clears a message once another screen is on top.
 - `SheetCloser` calls `onClose` after the hand-over: clear only the sheet that closed, not one it opened.
 - A write that may ask a question back has written nothing yet: guard the input until it is done.
-- `gradle lintDebug` in `android/` shows what fails in `just check` beyond the compiler. It may fix a source by itself: look at the diff. Do not edit while it runs: it then crashes in `AsyncExecutionService`; run it again. No gate finds an unused import.
+- `gradle lintDebug` in `android/` shows what fails in `just check` beyond the compiler. It may fix a source by itself: look at the diff. Do not edit while it runs: it then crashes in `AsyncExecutionService`; run it again. ktfmt removes unused imports, but not `getValue` or one whose name occurs elsewhere in the file.
 - Screens follow `docs/design/`. A screen without a design is derived from the designed ones.
 - ktfmt breaks a comment line that is a little too long into single words: write short sentences, one per line.
 - A receiver reads `intent.action`, or lint fails.

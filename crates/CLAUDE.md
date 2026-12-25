@@ -6,6 +6,7 @@
 - Network clients live in the module crates and are blocking. No async runtime, so the Claude API is called over `ureq`, not its SDK.
 - A new fact for the coach also goes into `claude_sends_*` in `strings.xml`, the list the user agrees to.
 - `bridge` holds no logic: it maps module results to records shaped for one screen or action. Take the store lock once per statement: guards in a struct literal live to its end, and a second one hangs.
+- `jiff` has no time zone database here: zones in tests are `TimeZone::posix`.
 - Errors are `thiserror` enums. No `unwrap` outside tests. Tests live in `src`; in a `tests/` folder clippy rejects `unwrap` in helpers.
 - Rows the user authors carry a UUIDv7 `id`, `updated_at` and `deleted_at` (soft delete). Passing state (a running timer) needs neither. Days are `YYYY-MM-DD` local dates, instants are UTC milliseconds.
 - `cargo clippy --workspace --all-targets -- -D warnings` shows while working what would fail in `just check`, also in tests.
