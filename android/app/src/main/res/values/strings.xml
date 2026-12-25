@@ -1183,6 +1183,10 @@
     <string name="plan_week_spoken">Week of %1$s</string>
     <string name="plan_show_week">Open the week</string>
     <string name="plan_this_week_range">This week, %1$s</string>
+    <!-- For the hours of a week, beside its km -->
+    <string name="plan_goal_beside">Goal %1$s</string>
+    <!-- 5 h, goal -->
+    <string name="plan_goal_word">goal</string>
     <string name="plan_set_goal">Set a goal</string>
     <string name="plan_climb_of">%1$s of %2$s up</string>
     <string name="plan_today_spoken">today</string>

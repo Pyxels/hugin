@@ -217,11 +217,11 @@ impl Plan {
         weeks.find(|(m, _)| *m == monday).map(|(_, week)| week)
     }
 
+    /// What is planned on foot in the week of `monday`.
     pub fn sizes(&self, monday: Date) -> Sizes {
-        let goal = self.week(monday).and_then(|week| week.minutes);
         let workouts = self.workouts.iter().map(|w| &w.draft);
         let on_foot = workouts.filter(|w| w.kind.is_on_foot() && monday_of(w.day) == monday);
-        Sizes::of(goal, on_foot.map(|w| (w.minutes, w.distance)))
+        Sizes::of(on_foot.map(|w| (w.minutes, w.distance)))
     }
 
     /// The typical week that `week` is filled from.

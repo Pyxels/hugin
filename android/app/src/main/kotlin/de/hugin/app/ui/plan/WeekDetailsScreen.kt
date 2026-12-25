@@ -196,7 +196,14 @@ private fun GoalsCard(
 ) {
     HuginCard {
         val longest = week.columns.filter { it.parts.any { part -> part.isLong } }
-        week.number?.let { Goal(it, bars.of(it)) }
+        week.number?.let { number ->
+            Goal(number, bars.of(number))
+            bars.goalBeside(number)?.let { goal ->
+                // What was done has a time, whatever the plan says.
+                if ((bars.minutes.done ?: 0u) > 0u) Goal(PlanNumber.WEEK_MINUTES, bars.minutes)
+                else Caption(goal, Modifier.padding(bottom = Space.gap))
+            }
+        }
         if (week.isHeldByRace) {
             Caption(
                 stringResource(R.string.plan_held_by_race),

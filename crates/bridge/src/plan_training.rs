@@ -41,8 +41,8 @@ pub struct PlanTrainingWeek {
     pub columns: Vec<PlanColumn>,
     /// None outside the plan.
     pub bars: Option<PlanBars>,
-    /// What it is measured in: `WeekMinutes`, or `WeekDistance` if its plan has no hours. None if it
-    /// is filled without a goal and has neither.
+    /// What it is measured in: `WeekMinutes`, or `WeekDistance` if its runs and hikes have km instead
+    /// of times, even with a goal for the hours. None if it is filled without a goal and has neither.
     pub number: Option<PlanNumber>,
     /// Whether a race to come has no time yet, for which the hours stay below their goal.
     pub is_held_by_race: bool,

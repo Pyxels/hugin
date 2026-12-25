@@ -176,6 +176,13 @@ val PlanNumber.unit: Int
 fun PlanBars.of(number: PlanNumber): PlanBar =
     if (number == PlanNumber.WEEK_DISTANCE) distance else minutes
 
+/** The goal for the hours of a week that is measured in km. */
+@Composable
+fun PlanBars.goalBeside(number: PlanNumber): String? =
+    minutes.goal
+        ?.takeIf { number == PlanNumber.WEEK_DISTANCE }
+        ?.let { stringResource(R.string.plan_goal_beside, PlanNumber.WEEK_MINUTES.valueText(it)) }
+
 /** 7 h 30, 21.1 km or 1,250 m */
 @Composable
 fun PlanNumber.valueText(value: UInt): String =

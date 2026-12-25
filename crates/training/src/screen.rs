@@ -59,8 +59,8 @@ pub struct TrainingWeek {
     pub columns: Vec<Column>,
     /// None outside the plan.
     pub bars: Option<Bars>,
-    /// What it is measured in: hours, or km if its plan has no hours. None if it is filled without a
-    /// goal and has neither.
+    /// What it is measured in: hours, or km if its runs and hikes have those instead of times, even
+    /// with a goal for the hours. None if it is filled without a goal and has neither.
     pub number: Option<Number>,
     /// Whether a race to come has no time yet, for which the hours stay below their goal.
     pub is_held_by_race: bool,
@@ -548,7 +548,7 @@ impl Known {
                 match goal {
                     _ if is_moved => StatusKind::OnTrack,
                     _ if is_easy => StatusKind::EasyWeek(goal),
-                    _ if minutes.planned == goal => StatusKind::AsGoal,
+                    _ if minutes.planned == goal && !minutes.lacks_some => StatusKind::AsGoal,
                     _ => StatusKind::OnTrack,
                 },
                 undoes,
@@ -987,6 +987,51 @@ mod tests {
         };
         assert_eq!(status(&store, evening(7)).0, StatusKind::Waiting(today));
         assert_eq!(status(&store, evening(18)).0, StatusKind::Missed);
+    }
+
+    #[test]
+    fn a_week_is_told_in_km_while_its_runs_have_no_time() {
+        let run = |offset, minutes, distance| WorkoutDraft {
+            minutes,
+            distance,
+            ..workout(day(offset), Kind::Run)
+        };
+        let [km, time] = [Number::WeekDistance, Number::WeekMinutes];
+        let by_km = |offset| run(offset, None, Some(8000));
+        let by_time = |offset| run(offset, Some(50), None);
+        let by_both = |offset| run(offset, Some(50), Some(8000));
+        for (runs, number, planned) in [
+            (vec![by_km(8), by_km(10)], km, 16_000),
+            // 50 min are not the whole week.
+            (vec![by_both(8), by_km(10)], km, 16_000),
+            (vec![by_time(8), by_time(10)], time, 100),
+            (vec![by_both(8), by_both(10)], time, 100),
+            // It is said to be at least that.
+            (vec![by_time(8), by_km(10)], time, 50),
+            (vec![], time, 0),
+        ] {
+            for goal in [Some(300), None] {
+                let store = store();
+                let week = WeekDraft {
+                    minutes: goal,
+                    ..WeekDraft::default()
+                };
+                save_week(&store, &edit(MONDAY), day(7), week).unwrap();
+                for run in &runs {
+                    add_workout(&store, run.clone());
+                }
+                let week = at(&store, day(8), moment(MONDAY)).week;
+                assert_eq!(week.number, Some(number), "{goal:?} {runs:?}");
+                let bars = week.bars.unwrap();
+                let bar = if number == km {
+                    bars.distance
+                } else {
+                    bars.minutes
+                };
+                assert_eq!(bar.planned, planned);
+                assert_eq!(bars.minutes.goal, goal);
+            }
+        }
     }
 
     #[test]

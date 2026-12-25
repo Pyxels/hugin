@@ -76,7 +76,7 @@ impl TypicalWeekDraft {
 
     pub(crate) fn sizes(&self) -> Sizes {
         let on_foot = self.workouts.iter().filter(|w| w.kind.is_on_foot());
-        Sizes::of(None, on_foot.map(|w| (w.minutes, w.distance)))
+        Sizes::of(on_foot.map(|w| (w.minutes, w.distance)))
     }
 
     /// The same as a goal for the hours. None if there are none, or a run or hike has no time.

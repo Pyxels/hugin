@@ -16,7 +16,7 @@ Plan
 - A workout has a day, a type (run, hike, touring, bike, strength, rest, other), easy or hard, and optionally a time, distance, climbing and a note. A day can have several.
 - A date has a name, a first and last day, a note and one of three kinds: race, time off, or only a note. A race also has a sport and its size, and is the workout of its first day (027).
 - Runs, hikes and races on foot count towards the hours. Climbing also counts touring.
-- A week without a goal whose runs and hikes do not all have a time is measured in km if they all have a distance. No time is guessed.
+- A week whose runs and hikes do not all have a time is measured in km if they all have a distance, with its goal for the hours beside it. No time is guessed.
 - Past days can be edited too.
 
 Import

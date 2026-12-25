@@ -13,29 +13,36 @@ pub(crate) struct Sizes {
 struct Size {
     /// The goal, or what is planned without one. None if there is neither.
     amount: Option<u32>,
-    /// Whether it is a goal, or every run and hike says it.
+    /// Whether it is a goal, or no run or hike lacks it.
     is_whole: bool,
 }
 
 impl Sizes {
     /// `workouts` are the time and distance of those on foot.
-    pub fn of(
-        goal: Option<u32>,
-        workouts: impl Iterator<Item = (Option<u32>, Option<u32>)>,
-    ) -> Self {
+    pub fn of(workouts: impl Iterator<Item = (Option<u32>, Option<u32>)>) -> Self {
         let (minutes, distances): (Vec<_>, Vec<_>) = workouts.unzip();
-        let size = |goal: Option<u32>, planned: Vec<Option<u32>>| {
+        let size = |planned: Vec<Option<u32>>| {
             let sum: u32 = planned.iter().flatten().sum();
-            let amount = goal.or((sum > 0).then_some(sum));
-            let is_whole = planned.iter().all(Option::is_some);
             Size {
-                is_whole: goal.is_some() || amount.is_some() && is_whole,
-                amount,
+                amount: (sum > 0).then_some(sum),
+                is_whole: planned.iter().all(Option::is_some),
             }
         };
         Self {
-            minutes: size(goal, minutes),
-            distance: size(None, distances),
+            minutes: size(minutes),
+            distance: size(distances),
+        }
+    }
+
+    /// With a goal for the hours, if there is one, instead of what is planned.
+    pub fn or_goal(self, goal: Option<u32>) -> Self {
+        let whole = |goal| Size {
+            amount: Some(goal),
+            is_whole: true,
+        };
+        Self {
+            minutes: goal.map_or(self.minutes, whole),
+            ..self
         }
     }
 
@@ -117,7 +124,7 @@ mod tests {
             (None, &[time, km], (HOURS, Some(50)), (KM, Some(8000))),
         ];
         for (goal, workouts, by_hours, by_km) in cases {
-            let sizes = Sizes::of(goal, workouts.iter().copied());
+            let sizes = Sizes::of(workouts.iter().copied()).or_goal(goal);
             let shown = [HOURS, KM].map(|lead| {
                 let number = sizes.number(lead);
                 (number, sizes.amount(number))
@@ -128,9 +135,9 @@ mod tests {
 
     #[test]
     fn the_season_is_measured_in_what_most_weeks_have() {
-        let hours = Sizes::of(Some(300), iter::empty());
-        let km = Sizes::of(None, iter::once((None, Some(8000))));
-        let none = Sizes::of(None, iter::once((None, None)));
+        let hours = Sizes::of(iter::empty()).or_goal(Some(300));
+        let km = Sizes::of(iter::once((None, Some(8000))));
+        let none = Sizes::of(iter::once((None, None)));
         let cases: [(&[_], _); 5] = [
             (&[], None),
             (&[none], None),

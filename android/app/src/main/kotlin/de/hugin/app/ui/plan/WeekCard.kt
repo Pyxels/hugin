@@ -186,7 +186,7 @@ private fun Turn(@DrawableRes icon: Int, @StringRes text: Int, onClick: () -> Un
     }
 }
 
-/** 57 min of 5 h 30, or 8 km done, and the climbing; a tap says more. */
+/** 57 min of 5 h 30 and the climbing, or 8 km done and the goal; a tap says more. */
 @Composable
 private fun Hours(
     number: PlanNumber,
@@ -212,8 +212,10 @@ private fun Hours(
             end = {
                 val climb = bars.climb
                 val metres = climb.goal
-                // The goal is one for the hours.
-                if (goal == null && number == PlanNumber.WEEK_MINUTES) {
+                val hours = bars.goalBeside(number)
+                if (hours != null) {
+                    Caption(hours)
+                } else if (goal == null && number == PlanNumber.WEEK_MINUTES) {
                     TextButton(onSetGoal, contentPadding = PaddingValues()) {
                         Text(stringResource(R.string.plan_set_goal))
                     }
@@ -230,6 +232,8 @@ private fun Hours(
         ) {
             val (value, about) =
                 when {
+                    done == null && goal != null && bar.planned == 0u ->
+                        goal to stringResource(R.string.plan_goal_word)
                     done == null ->
                         bar.planned to
                             if (goal == null || goal == bar.planned)

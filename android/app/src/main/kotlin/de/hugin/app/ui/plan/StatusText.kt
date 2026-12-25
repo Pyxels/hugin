@@ -126,7 +126,7 @@ fun PlanTraining.statusLook(today: LocalDate): StatusLook? {
             quiet(
                 R.drawable.ic_arrow_down,
                 stringResource(R.string.plan_easy_week),
-                if (bar?.planned != kind.goal) withPlanned
+                if (number != PlanNumber.WEEK_MINUTES || bar?.planned != kind.goal) withPlanned
                 else
                     stringResource(
                         R.string.plan_status_goal,

@@ -44,7 +44,7 @@ import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.SeasonMark
 import de.hugin.app.ui.theme.Space
-import de.hugin.bridge.PlanBar
+import de.hugin.bridge.PlanBars
 import de.hugin.bridge.PlanColumn
 import de.hugin.bridge.PlanColumnPart
 import de.hugin.bridge.PlanDateDraft
@@ -142,7 +142,7 @@ fun TrainingCard(
             }
             else -> {
                 training.week.number?.let { number ->
-                    training.week.bars?.let { WeekLine(number, it.of(number)) }
+                    training.week.bars?.let { WeekLine(number, it) }
                 }
                 shown?.let { SkipOnTimeOff(it, changes) }
             }
@@ -329,7 +329,8 @@ private fun Free(training: PlanTraining, today: LocalDate, left: List<PlanDayWor
 
 /** What is done and planned of the week, or what is planned while it has no goal. */
 @Composable
-private fun WeekLine(number: PlanNumber, bar: PlanBar) {
+private fun WeekLine(number: PlanNumber, bars: PlanBars) {
+    val bar = bars.of(number)
     val goal = bar.goal ?: bar.all
     if (goal == 0u) return
     val done = number.valueText(bar.done ?: 0u)
@@ -363,6 +364,7 @@ private fun WeekLine(number: PlanNumber, bar: PlanBar) {
             words()
         }
     }
+    bars.goalBeside(number)?.let { Caption(it) }
 }
 
 @Composable

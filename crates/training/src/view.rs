@@ -196,9 +196,10 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
     let completing = actual.completing(&shown);
     let race_ahead = race_ahead(&plan, today);
     let usual = plan.typical.iter().find(|typical| typical.is_usual);
+    let sizes = |(monday, week): &(Date, WeekDraft)| plan.sizes(*monday).or_goal(week.minutes);
     let lead = |from: Date| {
-        let mondays = plan.weeks.iter().map(|(monday, _)| *monday);
-        size::lead(mondays.filter(|m| *m >= from).map(|m| plan.sizes(m)))
+        let weeks = plan.weeks.iter().filter(|(monday, _)| *monday >= from);
+        size::lead(weeks.map(sizes))
     };
     let lead = lead(monday_of(today)).or_else(|| lead(Date::MIN));
     let lead = lead.unwrap_or(Number::WeekMinutes);
@@ -224,7 +225,7 @@ pub fn overview(store: &Store, today: Date) -> Result<Overview, TrainingError> {
                 let mut dates = plan.dates.iter().map(|date| &date.draft);
                 dates.any(|date| date.kind == kind && date.covers(day))
             };
-            let sizes = plan.sizes(monday);
+            let sizes = plan.sizes(monday).or_goal(week.minutes);
             let done = |number| actual.done_on_foot(monday, number, &shown, &completing, today);
             // Of a week that is over the watch says both.
             let is_over = sunday < today && done(lead).is_some();
