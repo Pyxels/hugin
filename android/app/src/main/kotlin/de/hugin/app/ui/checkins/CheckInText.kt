@@ -21,13 +21,14 @@ import java.io.Serializable
 import java.time.LocalDate
 
 /**
- * The check-in in the sheet and the [step] it shows, null while the core decides where it goes on.
- * The day stays when midnight passes.
+ * The check-in in the sheet and the [step] it shows, null while the core decides where it goes on:
+ * with a [rating], given on the card, after saving that. The day stays when midnight passes.
  */
 data class CheckInOnDay(
     val day: LocalDate,
     val part: CheckInPart,
     val step: CheckInStep? = null,
+    val rating: Int? = null,
 ) : Serializable
 
 @get:DrawableRes
@@ -62,9 +63,8 @@ fun CheckInStep.question(part: CheckInPart, isToday: Boolean): Int =
         CheckInStep.PAIN -> R.string.check_in_pain
         CheckInStep.PLACE -> R.string.check_in_place
         CheckInStep.WEIGHT -> R.string.check_in_weight
-        CheckInStep.TAGS -> R.string.check_in_tags
         CheckInStep.AVOID -> if (isToday) R.string.check_in_avoid else R.string.check_in_avoid_past
-        CheckInStep.NOTE -> R.string.check_in_note
+        CheckInStep.NOTES -> R.string.check_in_tags
         CheckInStep.OPEN -> R.string.check_in_open
         CheckInStep.RESULT -> R.string.check_in_result
     }

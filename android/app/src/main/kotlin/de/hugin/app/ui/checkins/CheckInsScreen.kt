@@ -149,16 +149,17 @@ private fun PartCard(
 
 @Composable
 private fun Answers(checkIn: CheckIn) {
-    val rating = checkIn.rating.toInt()
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(Space.gap),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RatingFace(rating, IconSize.mark)
-        Text(
-            stringResource(RatingWords[rating - 1]),
-            style = MaterialTheme.typography.titleLarge,
-        )
+    checkIn.rating?.toInt()?.let { rating ->
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Space.gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RatingFace(rating, IconSize.mark)
+            Text(
+                stringResource(RatingWords[rating - 1]),
+                style = MaterialTheme.typography.titleLarge,
+            )
+        }
     }
     checkIn.pain?.let { pain ->
         val text = stringResource(pain.label)

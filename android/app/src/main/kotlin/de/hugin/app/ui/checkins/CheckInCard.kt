@@ -29,6 +29,7 @@ import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.CheckInCard
 import de.hugin.bridge.CheckInCardState
+import de.hugin.bridge.CheckInPart
 import java.time.LocalDate
 
 /** The check-in that is due, on Today, or what a finished morning still waits for. */
@@ -40,12 +41,15 @@ fun CheckInCard(
     card: CheckInCard,
     today: LocalDate,
     onOpen: () -> Unit,
+    onRate: (Int) -> Unit,
+    onHurt: () -> Unit,
     onOpenPast: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     when (val state = card.state) {
-        is CheckInCardState.NotBegun -> DueCard(card, today, onOpen, onDismiss, onOpenPast)
-        is CheckInCardState.Begun -> DueCard(card, today, onOpen, onDismiss, onOpenPast)
+        is CheckInCardState.NotBegun,
+        is CheckInCardState.Begun ->
+            DueCard(card, today, onOpen, onRate, onHurt, onDismiss, onOpenPast)
         is CheckInCardState.AwaitsNight ->
             HuginCard(
                 onClick = onOpen,
@@ -78,16 +82,19 @@ fun CheckInCard(
     }
 }
 
+/** Takes the first answer itself. Once that is given it only leads on. */
 @Composable
 private fun DueCard(
     card: CheckInCard,
     today: LocalDate,
     onOpen: () -> Unit,
+    onRate: (Int) -> Unit,
+    onHurt: () -> Unit,
     onDismiss: () -> Unit,
     onOpenPast: () -> Unit,
 ) {
     HuginCard(
-        onClick = onOpen,
+        onClick = onOpen.takeUnless { card.isRatingOpen },
         contentPadding =
             PaddingValues(
                 start = Space.card,
@@ -97,14 +104,20 @@ private fun DueCard(
             ),
     ) {
         CardLabel(card.part.icon, stringResource(card.part.title))
-        val isBegun = card.state is CheckInCardState.Begun
         Text(
-            stringResource(if (isBegun) R.string.check_in_unfinished else card.part.question),
+            stringResource(
+                if (card.isRatingOpen) card.part.question else R.string.check_in_unfinished
+            ),
             style = MaterialTheme.typography.titleLarge,
         )
         // After midnight it is still about the day before.
         if (card.day != today) About(card.day.long())
-        About(stringResource(if (isBegun) R.string.check_in_go_on else R.string.check_in_about))
+        if (card.isRatingOpen) {
+            RatingAnswers(rating = null, onRate)
+            if (card.part == CheckInPart.MORNING) HurtButton(card.hurts, onHurt)
+        } else {
+            About(stringResource(R.string.check_in_go_on))
+        }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onDismiss, contentPadding = PaddingValues()) {
                 Text(stringResource(R.string.check_in_dismiss))

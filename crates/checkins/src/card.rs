@@ -4,7 +4,7 @@ use hugin_store::Store;
 use hugin_store::day::{self, MORNING};
 use jiff::civil::{Date, DateTime};
 
-use crate::{CheckInError, Signal, check_in, reminder, signal};
+use crate::{CheckIn, CheckInError, Signal, check_in, reminder, signal};
 
 pub(crate) const NOON: i8 = 12;
 const EVENING: i8 = 19;
@@ -35,6 +35,10 @@ pub struct Due {
 pub struct Card {
     pub due: Due,
     pub state: CardState,
+    /// Whether the first question has no answer yet, also with [`CardState::Begun`].
+    pub is_rating_open: bool,
+    /// Whether pain was told.
+    pub hurts: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -88,7 +92,10 @@ pub fn card(store: &Store, at: DateTime, has_key: bool) -> Result<Option<Card>, 
     if reminder::is_dismissed(store, due.day, due.part)? {
         return Ok(None);
     }
-    let state = match check_in(store, due.day, due.part)? {
+    let check_in = check_in(store, due.day, due.part)?;
+    let is_rating_open = check_in.as_ref().is_none_or(|c| c.rating.is_none());
+    let hurts = check_in.as_ref().is_some_and(CheckIn::hurts);
+    let state = match check_in {
         None => CardState::NotBegun,
         Some(check_in) if !check_in.finished => CardState::Begun,
         Some(check_in) if check_in.awaits_night && has_key => match signal(store, due.day)? {
@@ -97,7 +104,12 @@ pub fn card(store: &Store, at: DateTime, has_key: bool) -> Result<Option<Card>, 
         },
         Some(_) => return Ok(None),
     };
-    Ok(Some(Card { due, state }))
+    Ok(Some(Card {
+        due,
+        state,
+        is_rating_open,
+        hurts,
+    }))
 }
 
 #[cfg(test)]

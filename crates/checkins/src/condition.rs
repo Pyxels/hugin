@@ -12,7 +12,7 @@ pub struct Condition {
     pub level: Option<Level>,
     /// The day of the level.
     pub level_on: Option<Date>,
-    /// None before the question is answered.
+    /// None before the morning has an answer.
     pub pain: Option<Pain>,
 }
 
@@ -68,8 +68,8 @@ mod tests {
     use hugin_store::metric;
 
     use super::*;
-    use crate::fixture::{TODAY, publish, rated, store};
-    use crate::{delete, finish, set_pain};
+    use crate::fixture::{TODAY, hurting, publish, rated, store};
+    use crate::{delete, finish};
 
     fn day(days_ago: i32) -> Date {
         TODAY.saturating_sub(days_ago.days())
@@ -80,7 +80,7 @@ mod tests {
         let day = day(days_ago);
         rated(store, day, Part::Morning, 3);
         if let Some(pain) = pain {
-            set_pain(store, 1, day, pain).unwrap();
+            hurting(store, day, pain);
         }
         if let Some(sleep) = sleep {
             publish(store, day, metric::SLEEP_MINUTES, sleep);
@@ -100,17 +100,17 @@ mod tests {
         assert_eq!(last(), (None, None), "too long ago");
         wake(&store, 6, Some(300), Some(Pain::Noticeable));
         assert_eq!(last(), (Some(Level::Amber), Some(Pain::Noticeable)));
-        // The night is not here yet, and the question about pain was skipped.
+        // The night is not here yet, and nothing hurts any more.
         wake(&store, 1, None, None);
-        assert_eq!(last(), (Some(Level::Amber), None));
+        assert_eq!(last(), (Some(Level::Amber), Some(Pain::None)));
         let on = last_condition(&store, TODAY).unwrap().level_on;
         assert_eq!(on, Some(day(6)));
 
-        // One that has just begun says nothing yet, also not about its signal.
+        // One that has just begun says nothing yet about its signal.
         publish(&store, TODAY, metric::SLEEP_MINUTES, 480);
         rated(&store, TODAY, Part::Morning, 3);
-        assert_eq!(last(), (Some(Level::Amber), None));
-        set_pain(&store, 1, TODAY, Pain::Minor).unwrap();
+        assert_eq!(last(), (Some(Level::Amber), Some(Pain::None)));
+        hurting(&store, TODAY, Pain::Minor);
         assert_eq!(last(), (Some(Level::Amber), Some(Pain::Minor)));
         let of_today = || condition(&store, TODAY).unwrap();
         assert_eq!(of_today().level, None);
@@ -119,7 +119,7 @@ mod tests {
         assert_eq!(of_today().level, Some(Level::Green));
 
         delete(&store, 2, TODAY, &[Part::Morning]).unwrap();
-        assert_eq!(last(), (Some(Level::Amber), None));
+        assert_eq!(last(), (Some(Level::Amber), Some(Pain::None)));
         assert_eq!(of_today(), Condition::default());
     }
 }

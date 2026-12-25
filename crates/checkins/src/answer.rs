@@ -40,8 +40,9 @@ impl Pain {
 #[derive(Debug, PartialEq)]
 pub struct CheckIn {
     /// How you feel in the morning, how the day was in the evening: 1 to 5.
-    pub rating: u8,
-    /// None while not answered.
+    /// None while only the pain was told.
+    pub rating: Option<u8>,
+    /// None only on a morning from before it was told with the first answer.
     pub pain: Option<Pain>,
     pub place: Option<String>,
     /// Hidden ones too.
@@ -70,7 +71,7 @@ pub fn check_in(store: &Store, day: Date, part: Part) -> Result<Option<CheckIn>,
             |row| {
                 let pain: Option<String> = row.get(2)?;
                 let check_in = CheckIn {
-                    rating: row.get(1)?,
+                    rating: Some(row.get(1)?).filter(|rating| *rating > 0),
                     pain: pain.and_then(|name| Pain::ALL.into_iter().find(|p| p.name() == name)),
                     place: row.get(3)?,
                     tags: Vec::new(),
@@ -90,7 +91,8 @@ pub fn check_in(store: &Store, day: Date, part: Part) -> Result<Option<CheckIn>,
     Ok(Some(check_in))
 }
 
-/// Answers the first question, which begins a check-in. `id` is used if the day has no row yet.
+/// Answers how it is. The first answer of a morning says that nothing hurts, unless [`set_pain`]
+/// came before. `id` is used if the day has no row yet.
 pub fn set_rating(
     store: &Store,
     id: Uuid,
@@ -103,31 +105,52 @@ pub fn set_rating(
     if !(1..=5).contains(&rating) {
         return Err(CheckInError::RatingOutOfRange);
     }
+    let tx = store.conn().unchecked_transaction()?;
+    let is_new = begin(&tx, id, now, today, day, part)?;
+    if is_new && part == Part::Morning {
+        set(&tx, now, day, part, "pain", Pain::None.name())?;
+    }
+    set(&tx, now, day, part, "rating", rating)?;
+    Ok(tx.commit()?)
+}
+
+/// Begins a check-in that has no answer yet, with the rating still open. False if there is one.
+fn begin(
+    conn: &Connection,
+    id: Uuid,
+    now: i64,
+    today: Date,
+    day: Date,
+    part: Part,
+) -> Result<bool, CheckInError> {
     if day > today {
         return Err(CheckInError::FutureDay);
     }
-    let changed = store.conn().execute(
-        "UPDATE checkin SET rating = ?1, updated_at = ?2
-         WHERE day = ?3 AND part = ?4 AND deleted_at IS NULL",
-        (rating, now, day, part.name()),
+    // Of a deleted one nothing comes back.
+    let changed = conn.execute(
+        "INSERT INTO checkin (id, day, part, rating, updated_at) VALUES (?1, ?2, ?3, 0, ?4)
+         ON CONFLICT (day, part) DO UPDATE SET
+            rating = 0, pain = NULL, place = NULL, note = NULL, passed = '',
+            finished = 0, awaits_night = 0, updated_at = excluded.updated_at,
+            deleted_at = NULL
+         WHERE deleted_at IS NOT NULL",
+        (id.to_string(), day, part.name(), now),
     )?;
-    if changed == 0 {
-        // Of a deleted one nothing comes back.
-        store.conn().execute(
-            "INSERT INTO checkin (id, day, part, rating, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT (day, part) DO UPDATE SET
-                rating = excluded.rating, pain = NULL, place = NULL, note = NULL, passed = '',
-                finished = 0, awaits_night = 0, updated_at = excluded.updated_at,
-                deleted_at = NULL",
-            (id.to_string(), day, part.name(), rating, now),
-        )?;
-    }
-    Ok(())
+    Ok(changed > 0)
 }
 
-/// Without pain there is no place.
-pub fn set_pain(store: &Store, now: i64, day: Date, pain: Pain) -> Result<(), CheckInError> {
+/// Can come before the rating. Without pain there is no place. `id` is used if the day has no row
+/// yet.
+pub fn set_pain(
+    store: &Store,
+    id: Uuid,
+    now: i64,
+    today: Date,
+    day: Date,
+    pain: Pain,
+) -> Result<(), CheckInError> {
     let tx = store.conn().unchecked_transaction()?;
+    begin(&tx, id, now, today, day, Part::Morning)?;
     set(&tx, now, day, Part::Morning, "pain", pain.name())?;
     if pain == Pain::None {
         set(&tx, now, day, Part::Morning, "place", None::<String>)?;
@@ -141,7 +164,7 @@ pub fn set_pain(store: &Store, now: i64, day: Date, pain: Pain) -> Result<(), Ch
 
 /// Does nothing without pain.
 pub fn set_place(store: &Store, now: i64, day: Date, place: &str) -> Result<(), CheckInError> {
-    let morning = check_in(store, day, Part::Morning)?.ok_or(CheckInError::RatingMissing)?;
+    let morning = check_in(store, day, Part::Morning)?.ok_or(CheckInError::NotBegun)?;
     if !morning.hurts() {
         return Ok(());
     }
@@ -185,7 +208,7 @@ pub fn set_tag(
             |row| row.get(0),
         )
         .optional()?
-        .ok_or(CheckInError::RatingMissing)?;
+        .ok_or(CheckInError::NotBegun)?;
     if chosen {
         store.conn().execute(
             "INSERT INTO checkin_chosen_tag (id, checkin_id, tag_id, updated_at)
@@ -285,7 +308,7 @@ fn passed(conn: &Connection, day: Date, part: Part) -> Result<Vec<Step>, CheckIn
             |row| row.get(0),
         )
         .optional()?;
-    Ok(Step::read(&names.ok_or(CheckInError::RatingMissing)?))
+    Ok(Step::read(&names.ok_or(CheckInError::NotBegun)?))
 }
 
 /// Changes one column of a check-in that has begun.
@@ -305,7 +328,7 @@ fn set(
         (value, now, day, part.name()),
     )?;
     if changed == 0 {
-        return Err(CheckInError::RatingMissing);
+        return Err(CheckInError::NotBegun);
     }
     Ok(())
 }
@@ -313,7 +336,7 @@ fn set(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixture::{ALCOHOL, TODAY, rated, store};
+    use crate::fixture::{ALCOHOL, TODAY, hurting, rated, store};
     use crate::{MIGRATIONS, holding};
     use hugin_store::metric;
 
@@ -329,7 +352,7 @@ mod tests {
         let tomorrow = TODAY.tomorrow().unwrap();
         assert!(matches!(set(tomorrow, 3), Err(CheckInError::FutureDay)));
         let early = set_note(&store, 1, TODAY, "Early");
-        assert!(matches!(early, Err(CheckInError::RatingMissing)));
+        assert!(matches!(early, Err(CheckInError::NotBegun)));
 
         set(TODAY, 3).unwrap();
         set_note(&store, 1, TODAY, " Long walk ").unwrap();
@@ -338,7 +361,7 @@ mod tests {
         set(TODAY, 5).unwrap();
         let read = || check_in(&store, TODAY, Part::Evening).unwrap();
         let evening = read().unwrap();
-        assert_eq!((evening.rating, evening.finished), (5, true));
+        assert_eq!((evening.rating, evening.finished), (Some(5), true));
         assert_eq!(evening.note.as_deref(), Some("Long walk"));
         assert_eq!(evening.tags.len(), 1);
         set_tag(&store, Uuid::now_v7(), 1, TODAY, ALCOHOL, false).unwrap();
@@ -352,7 +375,7 @@ mod tests {
         rated(&store, TODAY, Part::Evening, 2);
         set_note(&store, 1, TODAY, "Tired").unwrap();
         set_tag(&store, Uuid::now_v7(), 1, TODAY, ALCOHOL, true).unwrap();
-        pass(&store, 1, TODAY, Part::Evening, Step::Tags).unwrap();
+        pass(&store, 1, TODAY, Part::Evening, Step::Notes).unwrap();
         finish(&store, 1, TODAY, Part::Evening).unwrap();
         delete(&store, 2, TODAY, &[Part::Evening]).unwrap();
         assert_eq!(check_in(&store, TODAY, Part::Evening).unwrap(), None);
@@ -367,6 +390,32 @@ mod tests {
     }
 
     #[test]
+    fn a_first_answer_says_that_nothing_hurts_unless_it_was_told() {
+        let store = store();
+        let read = || check_in(&store, TODAY, Part::Morning).unwrap().unwrap();
+        rated(&store, TODAY, Part::Morning, 4);
+        assert_eq!(read().pain, Some(Pain::None));
+        hurting(&store, TODAY, Pain::Noticeable);
+        rated(&store, TODAY, Part::Morning, 2);
+        assert_eq!(read().pain, Some(Pain::Noticeable));
+
+        delete(&store, 2, TODAY, &[Part::Morning]).unwrap();
+        hurting(&store, TODAY, Pain::Minor);
+        assert_eq!((read().rating, read().pain), (None, Some(Pain::Minor)));
+        rated(&store, TODAY, Part::Morning, 2);
+        assert_eq!((read().rating, read().pain), (Some(2), Some(Pain::Minor)));
+
+        // One from before keeps that it does not say.
+        let yesterday = TODAY.yesterday().unwrap();
+        rated(&store, yesterday, Part::Morning, 3);
+        let sql = "UPDATE checkin SET pain = NULL WHERE day = ?1";
+        store.conn().execute(sql, (yesterday,)).unwrap();
+        rated(&store, yesterday, Part::Morning, 5);
+        let old = check_in(&store, yesterday, Part::Morning).unwrap().unwrap();
+        assert_eq!((old.rating, old.pain), (Some(5), None));
+    }
+
+    #[test]
     fn places_entered_before_come_first() {
         let store = store();
         let days = [0, 1, 2, 3].map(|n| TODAY.saturating_sub(jiff::Span::new().days(n)));
@@ -375,7 +424,7 @@ mod tests {
             .zip(["knee", "Left heel", "KNEE", "left heel"])
         {
             rated(&store, day, Part::Morning, 3);
-            set_pain(&store, 1, day, Pain::Minor).unwrap();
+            hurting(&store, day, Pain::Minor);
             set_place(&store, 1, day, place).unwrap();
         }
         let places = places(&store).unwrap();

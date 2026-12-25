@@ -26,7 +26,7 @@ pub struct Day {
 /// Every day of the month `day` is in.
 pub fn month(store: &Store, day: Date) -> Result<Vec<MonthDay>, CheckInError> {
     let mut stmt = store.conn().prepare(
-        "SELECT day, max(iif(part = ?1, rating, NULL)) FROM checkin
+        "SELECT day, max(iif(part = ?1, nullif(rating, 0), NULL)) FROM checkin
          WHERE day BETWEEN ?2 AND ?3 AND deleted_at IS NULL GROUP BY day",
     )?;
     let (first, last) = (day.first_of_month(), day.last_of_month());

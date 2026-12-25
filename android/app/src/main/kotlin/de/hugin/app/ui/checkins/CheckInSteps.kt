@@ -1,6 +1,7 @@
 package de.hugin.app.ui.checkins
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,11 +10,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -102,10 +105,35 @@ import de.hugin.bridge.PlanDayAction
 import de.hugin.bridge.WeightForm
 import java.time.LocalDate
 
+/** The five faces, [more] below them, and once answered a way on. */
 @Composable
-internal fun RatingStep(rating: Int?, onRate: (Int) -> Unit, onNext: () -> Unit) {
+internal fun RatingStep(
+    rating: Int?,
+    onRate: (Int) -> Unit,
+    onNext: () -> Unit,
+    more: @Composable () -> Unit,
+) {
     // Not for the answer just given: it goes on by itself.
     val wasAnswered = remember { rating != null }
+    RatingAnswers(rating, onRate)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Space.tight).clearAndSetSemantics {},
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        listOf(RatingWords.first(), RatingWords.last()).forEach {
+            Text(
+                stringResource(it),
+                color = Palette.muted,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+    }
+    more()
+    if (wasAnswered) SkipButton(isAnswered = true, onNext)
+}
+
+@Composable
+internal fun RatingAnswers(rating: Int?, onRate: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().selectableGroup()) {
         RatingWords.forEachIndexed { index, word ->
             val value = index + 1
@@ -126,51 +154,57 @@ internal fun RatingStep(rating: Int?, onRate: (Int) -> Unit, onNext: () -> Unit)
             ) {
                 val ring = if (isChosen) Palette.accent else Color.Transparent
                 Box(Modifier.border(ChartMark.ringLine, ring, CircleShape).padding(Space.tight)) {
-                    RatingFace(value, CheckInMark.face)
+                    // Smaller where five of them need it.
+                    val size = Modifier.widthIn(max = CheckInMark.face).fillMaxWidth()
+                    Canvas(size.aspectRatio(1f)) { ratingFace(value) }
                 }
             }
         }
     }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = Space.tight).clearAndSetSemantics {},
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        listOf(RatingWords.first(), RatingWords.last()).forEach {
-            Text(
-                stringResource(it),
-                color = Palette.muted,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-        }
-    }
-    if (wasAnswered) SkipButton(isAnswered = true, onNext)
 }
 
+/** Leads to the questions about pain, filled once there is some. */
+@Composable
+internal fun HurtButton(hurts: Boolean, onClick: () -> Unit) {
+    Answer(
+        stringResource(R.string.check_in_hurts),
+        hurts,
+        Modifier.fillMaxWidth()
+            .heightIn(min = Space.touchTarget)
+            .clip(CircleShape)
+            .selectable(hurts, role = Role.Button, onClick = onClick),
+    )
+}
+
+/** How much it hurts, and once told that nothing does any more. */
 @Composable
 internal fun PainStep(
     pain: CheckInPain?,
     onAnswer: (CheckInAnswer) -> Unit,
-    onSkip: () -> Unit,
+    onNext: () -> Unit,
 ) {
+    val hurts = remember { pain != null && pain != CheckInPain.NONE }
     Column(
         Modifier.selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(Space.gap),
     ) {
-        CheckInPain.entries.forEach {
-            val isChosen = it == pain
-            Answer(
-                stringResource(it.answer),
-                isChosen,
-                Modifier.fillMaxWidth()
-                    .heightIn(min = CheckInMark.answer)
-                    .clip(CircleShape)
-                    .selectable(isChosen, role = Role.RadioButton) {
-                        onAnswer(CheckInAnswer.Pain(it))
-                    },
-            )
-        }
+        CheckInPain.entries
+            .filter { it != CheckInPain.NONE || hurts }
+            .forEach {
+                val isChosen = it == pain
+                Answer(
+                    stringResource(it.answer),
+                    isChosen,
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = CheckInMark.answer)
+                        .clip(CircleShape)
+                        .selectable(isChosen, role = Role.RadioButton) {
+                            onAnswer(CheckInAnswer.Pain(it))
+                        },
+                )
+            }
     }
-    SkipButton(isAnswered = pain != null, onSkip)
+    if (hurts) SkipButton(isAnswered = true, onNext)
 }
 
 @Composable
@@ -242,13 +276,15 @@ internal fun WeightStep(
     SkipButton(isAnswered = form.logged, onSkip)
 }
 
-/** [onNext] gets an own tag that is typed but not added yet. */
+/** The tags and the note. [onDone] gets an own tag that is typed but not added yet, too. */
 @Composable
-internal fun TagsStep(
+internal fun NotesStep(
     core: Core,
     day: LocalDate,
     tags: List<CheckInTag>,
-    onNext: (typed: String?) -> Unit,
+    savedNote: String,
+    isLast: Boolean,
+    onDone: (ownTag: String?, note: String) -> Unit,
 ) {
     var entering by rememberSaveable { mutableStateOf(false) }
     var typed by rememberSaveable { mutableStateOf("") }
@@ -283,9 +319,33 @@ internal fun TagsStep(
             },
         )
     }
+    var note by rememberSaveable { mutableStateOf(savedNote) }
+    // What is typed is kept when the step or the app is left in another way than with the button.
+    var kept by remember { mutableStateOf(savedNote) }
+    val typedNote by rememberUpdatedState(note)
+    LifecycleStartEffect(day) {
+        onStopOrDispose {
+            val last = typedNote
+            if (last != kept) {
+                kept = last
+                core.send { it.saveCheckInNote(day, last) }
+            }
+        }
+    }
+    OutlinedTextField(
+        note,
+        { note = it },
+        Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.check_in_note)) },
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
+        shape = MaterialTheme.shapes.small,
+    )
     MainButton(
-        stringResource(R.string.check_in_next),
-        { onNext(typed.takeIf { it.isNotBlank() }) },
+        stringResource(if (isLast) R.string.check_in_done else R.string.check_in_next),
+        {
+            kept = note
+            onDone(typed.takeIf { it.isNotBlank() }, note)
+        },
     )
 }
 
@@ -342,44 +402,6 @@ private fun AvoidAnswer(habit: HabitToAvoid, timer: TimerControls, day: LocalDat
             )
         }
     }
-}
-
-@Composable
-internal fun NoteStep(
-    core: Core,
-    day: LocalDate,
-    saved: String,
-    onAnswer: (CheckInAnswer) -> Unit,
-) {
-    var text by rememberSaveable { mutableStateOf(saved) }
-    // What is typed is kept when the step or the app is left in another way than with Next.
-    var kept by remember { mutableStateOf(saved) }
-    val typed by rememberUpdatedState(text)
-    LifecycleStartEffect(day) {
-        onStopOrDispose {
-            val note = typed
-            if (note != kept) {
-                kept = note
-                core.send { it.saveCheckInNote(day, note) }
-            }
-        }
-    }
-    OutlinedTextField(
-        text,
-        { text = it },
-        Modifier.fillMaxWidth(),
-        label = { Text(stringResource(R.string.note)) },
-        minLines = 3,
-        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
-        shape = MaterialTheme.shapes.small,
-    )
-    MainButton(
-        stringResource(R.string.check_in_next),
-        {
-            kept = text
-            onAnswer(CheckInAnswer.Note(text))
-        },
-    )
 }
 
 @Composable

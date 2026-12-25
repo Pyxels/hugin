@@ -25,6 +25,9 @@ pub struct CheckInCard {
     pub day: Date,
     pub part: CheckInPart,
     pub state: CheckInCardState,
+    /// Whether the first question has no answer yet, which the card can take.
+    pub is_rating_open: bool,
+    pub hurts: bool,
 }
 
 #[derive(uniffi::Enum)]
@@ -85,13 +88,14 @@ pub enum SignalMeasure {
 #[derive(Clone, Copy, PartialEq, uniffi::Enum)]
 pub enum CheckInStep {
     Rating,
+    /// Only for who says that something hurts.
     Pain,
     Place,
     Weight,
-    Tags,
     /// Which of the habits to avoid happened.
     Avoid,
-    Note,
+    /// The tags and the note.
+    Notes,
     /// The habits, the plate and the meals still open.
     Open,
     /// What a morning ends with. Not a question.
@@ -151,9 +155,9 @@ pub struct CheckInSheet {
 
 #[derive(uniffi::Record)]
 pub struct CheckIn {
-    /// 1 to 5.
-    pub rating: u8,
-    /// None while not answered.
+    /// 1 to 5. None while only the pain was told.
+    pub rating: Option<u8>,
+    /// None only on a morning from before it was told with the first answer.
     pub pain: Option<CheckInPain>,
     pub place: Option<String>,
     /// The names of its tags, hidden ones too.
@@ -241,6 +245,8 @@ impl Hugin {
         Ok(card.map(|card| CheckInCard {
             day: card.due.day,
             part: card.due.part.into(),
+            is_rating_open: card.is_rating_open,
+            hurts: card.hurts,
             state: card.state.into(),
         }))
     }
@@ -255,11 +261,13 @@ impl Hugin {
         Ok(checkins::bring_back(&self.store(), day, part.into())?)
     }
 
-    /// `at` is the local time, here and below.
+    /// `visited` are the steps the sheet has shown, the present one last. `at` is the local time,
+    /// here and below.
     pub fn check_in_sheet(
         &self,
         day: Date,
         part: CheckInPart,
+        visited: Vec<CheckInStep>,
         at: DateTime,
     ) -> Result<CheckInSheet, BridgeError> {
         let store = self.store();
@@ -270,8 +278,9 @@ impl Hugin {
         let habits = habits_of(&store, day, part, at)?;
         let open_meals = days::open_meals(&store, day)?;
         let on_plate = on_plate(&store, day, at)?;
+        let visited: Vec<_> = visited.iter().filter_map(|step| step.question()).collect();
         let todo = todo_of(&weight, &habits, &open_meals, on_plate);
-        let steps = checkins::steps(part, check_in.as_ref(), todo);
+        let steps = checkins::steps(part, check_in.as_ref(), todo, &visited);
         Ok(CheckInSheet {
             steps: steps.into_iter().map(Into::into).collect(),
             check_in: check_in.map(Into::into),
@@ -304,11 +313,8 @@ impl Hugin {
     ) -> Result<Option<CheckInStep>, BridgeError> {
         let store = self.store();
         let check_in = checkins::check_in(&store, day, part.into())?;
-        let steps = checkins::steps(
-            part.into(),
-            check_in.as_ref(),
-            todo(&store, day, part.into(), at)?,
-        );
+        let todo = todo(&store, day, part.into(), at)?;
+        let steps = checkins::steps(part.into(), check_in.as_ref(), todo, &[]);
         let next = checkins::open_at(part.into(), &steps, check_in.as_ref());
         go_on(&store, day, part, next)
     }
@@ -331,7 +337,8 @@ impl Hugin {
                 Step::Rating
             }
             CheckInAnswer::Pain { pain } => {
-                checkins::set_pain(&store, now(), day, pain.into())?;
+                let id = Uuid::now_v7();
+                checkins::set_pain(&store, id, now(), today, day, pain.into())?;
                 Step::Pain
             }
             CheckInAnswer::Place { place } => {
@@ -345,8 +352,8 @@ impl Hugin {
             }
             CheckInAnswer::Note { note } => {
                 checkins::set_note(&store, now(), day, &note)?;
-                checkins::pass(&store, now(), day, part.into(), Step::Note)?;
-                Step::Note
+                checkins::pass(&store, now(), day, part.into(), Step::Notes)?;
+                Step::Notes
             }
         };
         after(&store, day, part, step, at)
@@ -572,12 +579,10 @@ fn after(
     at: DateTime,
 ) -> Result<Option<CheckInStep>, BridgeError> {
     let check_in = checkins::check_in(store, day, part.into())?;
-    let steps = checkins::steps(
-        part.into(),
-        check_in.as_ref(),
-        todo(store, day, part.into(), at)?,
-    );
-    go_on(store, day, part, checkins::after(&steps, step))
+    let todo = todo(store, day, part.into(), at)?;
+    let steps = checkins::steps(part.into(), check_in.as_ref(), todo, &[]);
+    let next = checkins::after(&steps, check_in.as_ref(), step);
+    go_on(store, day, part, next)
 }
 
 fn go_on(
@@ -598,15 +603,15 @@ fn go_on(
 }
 
 impl CheckInStep {
+    /// None for what is none.
     fn question(self) -> Option<Step> {
         Some(match self {
             Self::Rating => Step::Rating,
             Self::Pain => Step::Pain,
             Self::Place => Step::Place,
             Self::Weight => Step::Weight,
-            Self::Tags => Step::Tags,
             Self::Avoid => Step::Avoid,
-            Self::Note => Step::Note,
+            Self::Notes => Step::Notes,
             Self::Open => Step::Open,
             Self::Result => return None,
         })
@@ -621,7 +626,7 @@ impl From<CheckInError> for BridgeError {
             // The screens offer nothing that leads to the others.
             CheckInError::Sqlite(_)
             | CheckInError::RatingOutOfRange
-            | CheckInError::RatingMissing
+            | CheckInError::NotBegun
             | CheckInError::TagNameMissing => Self::Store(e.to_string()),
         }
     }
@@ -715,7 +720,7 @@ impl From<PhoneAlarms> for checkins::Alarms {
 
 same_variants!(Part => CheckInPart: Morning Evening);
 same_variants!(CheckInPart => Part: Morning Evening);
-same_variants!(Step => CheckInStep: Rating Pain Place Weight Tags Avoid Note Open);
+same_variants!(Step => CheckInStep: Rating Pain Place Weight Avoid Notes Open);
 same_variants!(checkins::Pain => CheckInPain: None Minor Noticeable);
 same_variants!(CheckInPain => checkins::Pain: None Minor Noticeable);
 same_variants!(checkins::Level => SignalLevel: Green Amber Red);

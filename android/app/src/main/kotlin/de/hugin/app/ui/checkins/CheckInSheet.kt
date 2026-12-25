@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,7 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.CheckInAnswer
+import de.hugin.bridge.CheckInPain
 import de.hugin.bridge.CheckInPart
 import de.hugin.bridge.CheckInStep
 import de.hugin.bridge.Hugin
@@ -88,13 +90,20 @@ fun CheckInSheet(
     onOpenPlate: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val (day, part, step) = checkIn
+    val (day, part, step, rating) = checkIn
+    // The present step comes last.
+    var seen by rememberSaveable { mutableStateOf(emptyList<CheckInStep>()) }
+    val visited = if (step == null) seen else seen - step + step
     val today = now.toLocalDate()
     val loaded =
         core
-            .query(day, part, now) {
+            .query(day, part, visited, now) {
                 val hasOffers = part == CheckInPart.MORNING && day == today
-                it.checkInSheet(day, part, now) to if (hasOffers) it.planDay(today, now) else null
+                Triple(
+                    it.checkInSheet(day, part, visited, now),
+                    if (hasOffers) it.planDay(today, now) else null,
+                    step,
+                )
             }
             ?.value
     val sheet = loaded?.first
@@ -141,20 +150,28 @@ fun CheckInSheet(
         }
     }
     LaunchedEffect(step) {
-        if (step == null) goOn { it.continueCheckIn(day, part, now) }
+        seen = visited
+        if (step == null) {
+            goOn {
+                if (rating == null) it.continueCheckIn(day, part, now)
+                else it.answerCheckIn(day, part, CheckInAnswer.Rating(rating.toUByte()), now)
+            }
+        }
         scroll.scrollTo(0)
     }
 
-    // One that is done while it is shown stays.
-    val questions =
-        sheet?.steps.orEmpty().let {
-            if (step == null || step == CheckInStep.RESULT || step in it) it
-            else (it + step).sorted()
-        }
-    val position = if (step == CheckInStep.RESULT) questions.size else questions.indexOf(step)
-    val previous = questions.getOrNull(position - 1)
+    val questions = sheet?.steps.orEmpty()
+    // The step they were read for, which the shown one is ahead of for a moment.
+    val readStep = loaded?.third
+    val position =
+        if (readStep == CheckInStep.RESULT) questions.size else questions.indexOf(readStep)
+    val hurts = sheet?.checkIn?.pain.let { it != null && it != CheckInPain.NONE }
+    // The pain can be the first question, but its button stands with the rating.
+    val previous =
+        if (readStep == CheckInStep.PAIN && !hurts) CheckInStep.RATING
+        else questions.getOrNull(position - 1)
     fun goBack() {
-        if (previous == null || isWriting) return
+        if (previous == null || isWriting || readStep != step) return
         error = null
         onStep(previous)
     }
@@ -253,7 +270,13 @@ fun CheckInSheet(
                                 sheet.checkIn?.rating?.toInt(),
                                 onRate = { onAnswer(CheckInAnswer.Rating(it.toUByte())) },
                                 onNext = onSkip,
-                            )
+                            ) {
+                                if (part == CheckInPart.MORNING) {
+                                    HurtButton(hurts) {
+                                        if (!isWriting) onStep(CheckInStep.PAIN)
+                                    }
+                                }
+                            }
                         CheckInStep.PAIN -> PainStep(sheet.checkIn?.pain, ::onAnswer, onSkip)
                         CheckInStep.PLACE ->
                             PlaceStep(sheet.places, sheet.checkIn?.place, ::onAnswer, onSkip)
@@ -266,16 +289,20 @@ fun CheckInSheet(
                                 ::onAnswer,
                                 onSkip,
                             )
-                        CheckInStep.TAGS ->
-                            TagsStep(core, day, sheet.tags) { typed ->
+                        CheckInStep.AVOID -> AvoidStep(timer, sheet.avoid, day, onNext = onSkip)
+                        CheckInStep.NOTES ->
+                            NotesStep(
+                                core,
+                                day,
+                                sheet.tags,
+                                sheet.checkIn?.note.orEmpty(),
+                                isLast = questions.lastOrNull() == step,
+                            ) { ownTag, note ->
                                 goOn {
-                                    if (typed != null) it.addCheckInTag(day, typed)
-                                    it.passCheckInStep(day, part, step, now)
+                                    if (ownTag != null) it.addCheckInTag(day, ownTag)
+                                    it.answerCheckIn(day, part, CheckInAnswer.Note(note), now)
                                 }
                             }
-                        CheckInStep.AVOID -> AvoidStep(timer, sheet.avoid, day, onNext = onSkip)
-                        CheckInStep.NOTE ->
-                            NoteStep(core, day, sheet.checkIn?.note.orEmpty(), ::onAnswer)
                         CheckInStep.OPEN ->
                             OpenStep(
                                 core,

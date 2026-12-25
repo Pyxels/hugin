@@ -799,7 +799,9 @@ private fun Screens(
                         LogMessages(foodLogger, snackbar, ofLog = true)
                         SnackbarHost(snackbar)
                     },
-                    onStep = { checkIn = opened.copy(checkIn = shown.copy(step = it)) },
+                    onStep = {
+                        checkIn = opened.copy(checkIn = shown.copy(step = it, rating = null))
+                    },
                     onAddFood = { meal ->
                         val food = Screen.AddFood(MealOnDay(shown.day, meal))
                         // A reminder can have opened the sheet over that very screen.

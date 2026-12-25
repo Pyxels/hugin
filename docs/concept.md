@@ -32,7 +32,7 @@ Personal dashboard for one person on one Android phone. English, metric, 24 h cl
 
 ### Check-ins
 
-- A short check-in in the morning (how you feel, pain, then a signal from last night's sleep, HRV and resting heart rate) and in the evening (what is still open, how the day was, tags, a note).
+- A short check-in in the morning (how you feel, whether something hurts, then a signal from last night's sleep, HRV and resting heart rate) and in the evening (how the day was, tags and a note, what is still open). The first answer is one tap on Today.
 - Past ones in a month calendar. Reminders are optional.
 
 ### Training plan

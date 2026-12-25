@@ -4,7 +4,7 @@ use hugin_store::{Store, metric};
 use jiff::civil::{Date, date};
 use uuid::Uuid;
 
-use crate::{Part, set_rating};
+use crate::{Pain, Part, set_pain, set_rating};
 
 pub const TODAY: Date = date(2026, 12, 20);
 
@@ -17,6 +17,10 @@ pub fn store() -> Store {
 
 pub fn rated(store: &Store, day: Date, part: Part, rating: u8) {
     set_rating(store, Uuid::now_v7(), 1, TODAY, day, part, rating).unwrap();
+}
+
+pub fn hurting(store: &Store, day: Date, pain: Pain) {
+    set_pain(store, Uuid::now_v7(), 1, TODAY, day, pain).unwrap();
 }
 
 pub fn publish(store: &Store, day: Date, key: &str, value: u32) {

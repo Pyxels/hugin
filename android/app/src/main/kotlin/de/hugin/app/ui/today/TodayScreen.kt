@@ -53,6 +53,7 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.weight.WeightCard
 import de.hugin.bridge.CheckInCard
 import de.hugin.bridge.CheckInCardState
+import de.hugin.bridge.CheckInStep
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -167,6 +168,12 @@ fun TodayScreen(
                                 it,
                                 today,
                                 onOpen = { onOpenCheckIn(CheckInOnDay(it.day, it.part)) },
+                                onRate = { rating ->
+                                    onOpenCheckIn(CheckInOnDay(it.day, it.part, rating = rating))
+                                },
+                                onHurt = {
+                                    onOpenCheckIn(CheckInOnDay(it.day, it.part, CheckInStep.PAIN))
+                                },
                                 onOpenPast = onOpenPastCheckIns,
                                 onDismiss = {
                                     core.send { hugin -> hugin.dismissCheckIn(it.day, it.part) }

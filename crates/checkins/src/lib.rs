@@ -30,7 +30,8 @@ pub use signal::{Level, Measure, Normal, Reading, Signal, signal};
 pub use step::{Next, Step, Todo, after, open_at, steps};
 pub use tag::{Choice, Tag, add_tag, choices, delete_tag, hide_tag, rename_tag, tags};
 
-/// `checkin` has a row once the first question is answered. `passed` names the steps left with
+/// `checkin` has a row once a question is answered, with 0 as rating while that has no answer but
+/// the pain does. `passed` names the steps left with
 /// Next or Skip, and `awaits_night` says that last night was missing when it was finished.
 /// The tags to start with have the same ids in every database. `checkin_dismissed` is passing
 /// state: the cards sent away for their day.
@@ -100,8 +101,8 @@ pub enum CheckInError {
     Sqlite(#[from] rusqlite::Error),
     #[error("a rating is between 1 and 5")]
     RatingOutOfRange,
-    #[error("the first question has no answer")]
-    RatingMissing,
+    #[error("the check-in has not begun")]
+    NotBegun,
     #[error("a future day has no check-in")]
     FutureDay,
     #[error("a tag needs a name")]

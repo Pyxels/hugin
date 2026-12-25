@@ -842,7 +842,6 @@
     <string name="check_in_channel">Check-in reminders</string>
     <string name="check_in_morning">Morning check-in</string>
     <string name="check_in_evening">Evening check-in</string>
-    <string name="check_in_about">A few taps, about 20 seconds</string>
     <string name="check_in_unfinished">Not finished yet</string>
     <string name="check_in_go_on">Go on where you left off</string>
     <string name="check_in_dismiss">Not today</string>
@@ -857,7 +856,8 @@
     <string name="check_in_done">Done</string>
     <string name="check_in_feeling">How do you feel?</string>
     <string name="check_in_day">How was the day?</string>
-    <string name="check_in_pain">Any pain?</string>
+    <string name="check_in_hurts">Something hurts</string>
+    <string name="check_in_pain">How much does it hurt?</string>
     <string name="check_in_place">Where does it hurt?</string>
     <string name="check_in_weight">What do you weigh?</string>
     <string name="check_in_tags">What was part of the day?</string>
@@ -873,8 +873,8 @@
     <string name="rating_4">Good</string>
     <string name="rating_5">Great</string>
     <string name="rating_description">%1$s, %2$s of 5</string>
-    <string name="pain_none">None</string>
-    <string name="pain_minor">Minor</string>
+    <string name="pain_none">Nothing hurts</string>
+    <string name="pain_minor">A little</string>
     <string name="pain_noticeable">Noticeable</string>
     <string name="pain_no_pain">No pain</string>
     <string name="pain_minor_pain">Minor pain</string>
@@ -891,7 +891,6 @@
     <string name="tag_rename_about">Past days get the new name too.</string>
     <string name="tag_name_taken">Another tag has this name.</string>
     <string name="tag_delete_question">Delete the tag \u201c%1$s\u201d? Past days keep it. New ones can no longer choose it.</string>
-    <string name="note">Note</string>
     <string name="open_done">All done</string>
     <string name="open_habits">Habits</string>
     <string name="open_meals">Meals without an entry</string>

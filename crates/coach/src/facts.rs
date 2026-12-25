@@ -308,7 +308,7 @@ pub struct Day {
 #[derive(Debug, Clone, Default)]
 pub struct CheckIn {
     /// 1 to 5.
-    pub rating: u8,
+    pub rating: Option<u8>,
     pub pain: Option<Pain>,
     /// Of the body.
     pub place: Option<String>,

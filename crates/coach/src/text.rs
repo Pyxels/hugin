@@ -643,7 +643,9 @@ fn watch_text(watch: &Watch) -> Vec<String> {
 }
 
 fn check_in_text(check_in: &CheckIn, name: &str) -> String {
-    let mut text = format!("{name} {} of 5", check_in.rating);
+    let rating = check_in.rating;
+    let rating = rating.map_or_else(|| "not told".to_owned(), |rating| format!("{rating} of 5"));
+    let mut text = format!("{name} {rating}");
     if let Some(pain) = check_in.pain {
         let place = check_in.place.as_deref().filter(|_| pain != Pain::None);
         text.push_str(match pain {
@@ -722,7 +724,7 @@ fn average(days: &[(&Day, &Watch)], weight: Option<&WeightTrend>, today: Date) -
     add(of_watch(|w| w.hrv), "HRV", " ms", 0);
     let beats = of_watch(|w| w.resting_heart_rate);
     add(beats, "resting heart rate", "", 0);
-    let rating = |check_in: &Option<CheckIn>| check_in.as_ref().map(|c| f64::from(c.rating));
+    let rating = |check_in: &Option<CheckIn>| check_in.as_ref()?.rating.map(f64::from);
     let morning = of_days(&|d| rating(&d.morning));
     add(morning, "morning feeling", " of 5", 1);
     let evening = of_days(&|d| rating(&d.evening));
