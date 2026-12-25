@@ -419,7 +419,7 @@ mod tests {
             for draft in planned {
                 add_workout(&store, draft);
             }
-            publish(&store, &done(1, day(-6), "running", 100, 20_000));
+            publish(&store, &done(1, day(-6), "running", 100, 20_040));
             publish(&store, &done(2, day(0), "running", 50, 10_000));
             let items = overview(&store, day(1)).unwrap().items.into_iter();
             let weeks = items.map(|item| match item {

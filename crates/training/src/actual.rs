@@ -876,8 +876,10 @@ impl Sums {
         self.climb.round() as u32
     }
 
+    /// To 100 m, as a week says it.
     fn distance(&self) -> u32 {
-        self.distances.values().sum::<f64>().round() as u32
+        let hundreds = self.distances.values().sum::<f64>() / 100.0;
+        hundreds.round() as u32 * 100
     }
 
     fn distance_on(&self, day: Date) -> f64 {
