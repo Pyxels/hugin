@@ -2,6 +2,7 @@
 
 Run it:  nix develop -c nix run nixpkgs#python3 -- tools/drive.py < target/steps.py
 Steps:   start(); tap("Food"); write("Search foods", "apple"); show(); shot("food")
+States:  save() after seeding, enter the keys, then restore("2027-02-18 07:40:00", "DELETE FROM checkin") for each
 
 The steps are Python and use the functions below. A step that finds nothing ends the run.
 """
@@ -14,14 +15,21 @@ import time
 from pathlib import Path
 
 ACTIVITY = "de.hugin.app.debug/de.hugin.app.MainActivity"
+FILES = "/data/data/de.hugin.app.debug/files"
 
 
-def adb(*args):
-    return subprocess.run(["adb", "-s", "emulator-5554", *args], check=True, capture_output=True).stdout
+def adb(*args, text=None):
+    command = ["adb", "-s", "emulator-5554", *args]
+    done = subprocess.run(command, input=text, stdout=subprocess.PIPE)
+    return done.stdout if done.returncode == 0 else sys.exit(f"Failed: {' '.join(args)}")
 
 
-def shell(command):
-    return adb("shell", command).decode()
+def just(*args):
+    subprocess.run(["just", *args], check=True, stdout=subprocess.DEVNULL)
+
+
+def shell(command, text=None):
+    return adb("shell", command, text=text and text.encode()).decode()
 
 
 def elements():
@@ -114,6 +122,31 @@ def start():
 def restart():
     """Opens the app anew, at Today."""
     shell("am force-stop de.hugin.app.debug")
+    start()
+
+
+def size(dp=None, font=1):
+    """Sets the width of the screen and the font, such as `size(360, 2)`. `size()` is normal again."""
+    just("density", str(1080 * 160 // dp) if dp else "reset")
+    just("font", str(font))
+    time.sleep(3)
+
+
+def save():
+    """Keeps the data for restore(), in the app's folder on the emulator, until `just reset`."""
+    just("sql", "SELECT 1")  # as root
+    copy = "sqlite3 hugin.db 'PRAGMA wal_checkpoint(TRUNCATE)' && cp -p hugin.db saved.db"
+    shell(f"am force-stop de.hugin.app.debug; cd {FILES} && {copy}")
+    start()
+
+
+def restore(clock, sql=""):
+    """Sets the clock, brings back what save() kept as if just synced, runs `sql` on it and opens the app
+    at Today. Its keys stay as they are now."""
+    just("clock", clock)
+    shell(f"am force-stop de.hugin.app.debug; cd {FILES} && cp -p saved.db hugin.db && rm -f hugin.db-*")
+    synced = "UPDATE garmin_sync SET synced_at = strftime('%s', 'now') * 1000;"
+    shell(f"sqlite3 -bail {FILES}/hugin.db", f"PRAGMA foreign_keys = ON; {synced} {sql}")
     start()
 
 
