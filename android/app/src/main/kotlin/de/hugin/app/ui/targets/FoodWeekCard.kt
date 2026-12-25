@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -120,7 +121,11 @@ fun FoodWeeks(
             val monday = first.plusWeeks(at.toLong())
             val read = core.query(monday, today) { it.foodWeek(monday, today) }?.value
             val week = read ?: shown.takeIf { it.start == monday }
-            Box(modifier) { if (week != null) WeekCard(week, today, onOpenDay) }
+            if (week != null) Box(modifier) { WeekCard(week, today, onOpenDay) }
+            else {
+                // As high until it is read: a shorter screen would scroll the arrows away.
+                Box(modifier.alpha(0f).clearAndSetSemantics {}) { WeekCard(shown, today) {} }
+            }
         }
         WeekArrows(
             // The week it is on its way to, after several fast taps.
