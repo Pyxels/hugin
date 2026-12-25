@@ -641,6 +641,7 @@ impl From<HabitError> for BridgeError {
     fn from(e: HabitError) -> Self {
         match e {
             HabitError::Sqlite(e) => Self::Store(e.to_string()),
+            HabitError::Gone => Self::Gone,
             HabitError::NameMissing => Self::HabitNameMissing,
             HabitError::UnitMissing => Self::HabitUnitMissing,
             HabitError::NoWeekday => Self::HabitNoWeekday,

@@ -62,7 +62,7 @@ class PlanChanges(
     fun make(
         change: PlanChange,
         message: String,
-        onError: (BridgeException) -> Unit = core::fail,
+        onError: (BridgeException) -> Unit = core::report,
         name: String = message,
         onDone: () -> Unit = {},
     ) =
@@ -113,7 +113,7 @@ class PlanChanges(
         change: PlanChange,
         title: String,
         message: String,
-        onError: (BridgeException) -> Unit = core::fail,
+        onError: (BridgeException) -> Unit = core::report,
         about: String? = null,
         typical: PlanTypicalChange? = null,
         onDone: () -> Unit = {},
@@ -140,8 +140,15 @@ class PlanChanges(
         onDone: () -> Unit,
     ) = make(change, texts.summary(preview, LocalDate.now()), onError, name, onDone)
 
-    /** Offers what was changed last again, also after a restart. */
-    fun undoLast(id: String) = whileWriting(core::fail) { undo(id) }
+    /** Takes back the change [id] if it is still the last one, also after a restart. */
+    fun undoLast(id: String) =
+        whileWriting(core::report) {
+            val isUndone = core.write { it.undoPlanChange(id, LocalDate.now()) }
+            coroutineContext.ensureActive()
+            snackbar.currentSnackbarData?.dismiss()
+            val text = if (isUndone) R.string.plan_undone else R.string.plan_undo_failed
+            scope.launch { snackbar.showSnackbar(texts.getString(text)) }
+        }
 
     private fun whileWriting(
         onError: (BridgeException) -> Unit,
@@ -171,23 +178,8 @@ class PlanChanges(
                     texts.getString(R.string.undo),
                     duration = SnackbarDuration.Long,
                 )
-            if (result == SnackbarResult.ActionPerformed) undo(id)
+            if (result == SnackbarResult.ActionPerformed) undoLast(id)
         }
-    }
-
-    private suspend fun undo(id: String) {
-        val isUndone =
-            try {
-                core.write { it.undoPlanChange(id, LocalDate.now()) }
-            } catch (e: BridgeException) {
-                coroutineContext.ensureActive()
-                core.fail(e)
-                return
-            }
-        coroutineContext.ensureActive()
-        snackbar.currentSnackbarData?.dismiss()
-        val text = if (isUndone) R.string.plan_undone else R.string.plan_undo_failed
-        scope.launch { snackbar.showSnackbar(texts.getString(text)) }
     }
 }
 

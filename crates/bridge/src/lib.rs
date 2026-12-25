@@ -114,6 +114,9 @@ const MODULES: [Migrations; 10] = [
 pub enum BridgeError {
     #[error("{0}")]
     Store(String),
+    /// What was to change was deleted before, as by the tap just before this one.
+    #[error("what was to change is gone")]
+    Gone,
     #[error("the weight is out of range")]
     WeightOutOfRange,
     #[error("the day is in the future")]

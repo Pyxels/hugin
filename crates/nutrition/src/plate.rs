@@ -432,7 +432,7 @@ pub fn update(store: &Store, now: i64, id: &str, amount: &Amount) -> Result<(), 
         ),
     )?;
     if changed == 0 {
-        return Err(rusqlite::Error::QueryReturnedNoRows.into());
+        return Err(FoodError::Gone);
     }
     Ok(())
 }
@@ -774,7 +774,8 @@ mod tests {
         let ids = [100.0, 200.0, 300.0].map(|g| put(&store, &skyr, plain(g)));
         remove(&store, 2, &ids[1..2]).unwrap();
         assert_eq!(read(&store).unwrap().totals.kcal, 240.0);
-        assert!(update(&store, 2, &ids[1], &plain(1.0)).is_err());
+        let late = update(&store, 2, &ids[1], &plain(1.0));
+        assert!(matches!(late, Err(FoodError::Gone)));
         assert!(update(&store, 2, &ids[0], &plain(0.0)).is_err());
         put_back(&store, 3, &ids[1]).unwrap();
         let quantities: Vec<_> = on_plate(&store).into_iter().map(|e| e.1).collect();

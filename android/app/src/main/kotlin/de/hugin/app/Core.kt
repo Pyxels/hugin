@@ -37,11 +37,28 @@ class Core(open: () -> Hugin) {
     val changes: SharedFlow<Unit> = _changes
 
     private val _failure = MutableStateFlow<BridgeException?>(null)
-    /** The failed [query], which the app shows in place of the screens. */
+    /** What could not be read or written, which the app shows in place of the screens. */
     val failure: StateFlow<BridgeException?> = _failure
 
     fun fail(e: BridgeException) {
         _failure.value = e
+    }
+
+    private val _refusal = MutableStateFlow<BridgeException?>(null)
+    /** Why the last write was refused, which the app says over the screens. */
+    val refusal: StateFlow<BridgeException?> = _refusal
+
+    /** For a write without a form that says why it failed. Damaged data is always a [failure]. */
+    fun report(e: BridgeException) {
+        when (e) {
+            is BridgeException.Store,
+            is BridgeException.DataDamaged -> fail(e)
+            else -> _refusal.value = e
+        }
+    }
+
+    fun refusalShown() {
+        _refusal.value = null
     }
 
     /** Clears a [failure] and lets every query read again. */
@@ -77,14 +94,14 @@ class Core(open: () -> Hugin) {
 
     /**
      * A [write] nobody waits for: it also happens when the screen that sent it is left at once. One
-     * that fails goes to [failure].
+     * that fails goes to [report].
      */
     fun send(call: (Hugin) -> Unit) {
         scope.launch {
             try {
                 write(call)
             } catch (e: BridgeException) {
-                fail(e)
+                report(e)
             }
         }
     }

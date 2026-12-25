@@ -130,7 +130,7 @@ pub fn start(
     let habit = existing(&tx, habit_id)?;
     let rule = habit.rule(today);
     if !rule.can_be_timed() {
-        return Err(rusqlite::Error::QueryReturnedNoRows.into());
+        return Err(HabitError::Gone);
     }
     match current(&tx)? {
         Some(timer) if timer.habit_id == habit_id && timer.day == today => {
@@ -196,7 +196,7 @@ pub fn catch_up(store: &Store, now: i64) -> Result<bool, HabitError> {
     let Some(timer) = current(&tx)? else {
         return Ok(false);
     };
-    let habit = existing(&tx, &timer.habit_id)?;
+    let habit = timed(&tx, &timer)?;
     if timer.has_reached_by(&habit, now) || timer.since.is_some_and(|since| since > now) {
         bank(&tx, now, &timer)?;
     }
@@ -230,10 +230,16 @@ pub(crate) fn of_habit(conn: &Connection, habit_id: &str) -> Result<Option<Timer
     Ok(current(conn)?.filter(|timer| timer.habit_id == habit_id))
 }
 
+/// The habit of a timer. It is deleted together with the timer, so without it the data is damaged.
+fn timed(conn: &Connection, timer: &Timer) -> Result<Habit, HabitError> {
+    let habit = history::find(conn, &timer.habit_id)?;
+    Ok(habit.ok_or(rusqlite::Error::QueryReturnedNoRows)?)
+}
+
 /// Banks the time up to now, and keeps the signal for [`catch_up`] if the timer has reached the
 /// target. Done before a change by hand, so that a target which that change reaches gives none.
 pub(crate) fn bank(conn: &Connection, now: i64, timer: &Timer) -> Result<(), HabitError> {
-    let habit = existing(conn, &timer.habit_id)?;
+    let habit = timed(conn, timer)?;
     conn.execute(
         "UPDATE habit_timer SET banked = ?1, since = ?2,
             signal = CASE WHEN ?3 AND signal = 'none' THEN 'reached' ELSE signal END
@@ -250,7 +256,7 @@ pub(crate) fn log(
     now: i64,
     timer: &Timer,
 ) -> Result<(), HabitError> {
-    let habit = existing(conn, &timer.habit_id)?;
+    let habit = timed(conn, timer)?;
     let minutes = timer.minutes(&habit, now);
     if minutes > habit.amount(timer.day) {
         upsert_day(conn, new_id(), now, &habit.id, timer.day, minutes, false)?;
@@ -614,7 +620,7 @@ mod tests {
         assert!(!habit.has_timer());
         assert_eq!(habit.logged(2), (10, true));
         let again = start(&habit.store, Uuid::now_v7, 0, march(2), &habit.id);
-        assert!(again.is_err());
+        assert!(matches!(again, Err(HabitError::Gone)));
 
         let habit = stretch(20);
         habit.start(at("10:00"), 2);

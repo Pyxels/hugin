@@ -692,10 +692,10 @@ impl From<CheckInError> for BridgeError {
         match e {
             CheckInError::FutureDay => Self::FutureDay,
             CheckInError::TagNameTaken => Self::TagNameTaken,
+            CheckInError::NotBegun => Self::Gone,
             // The screens offer nothing that leads to the others.
             CheckInError::Sqlite(_)
             | CheckInError::RatingOutOfRange
-            | CheckInError::NotBegun
             | CheckInError::TagNameMissing => Self::Store(e.to_string()),
         }
     }

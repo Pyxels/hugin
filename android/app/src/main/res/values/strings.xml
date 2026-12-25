@@ -12,6 +12,7 @@
     <string name="less">Less</string>
     <string name="more">More</string>
     <string name="future_day">This day is still to come</string>
+    <string name="gone">That is no longer there</string>
     <string name="write_failed">That did not work: %1$s</string>
 
     <string name="tab_today">Today</string>

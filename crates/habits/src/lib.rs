@@ -111,6 +111,8 @@ pub fn holding(store: &Store) -> Result<Holding, HabitError> {
 pub enum HabitError {
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
+    #[error("there is no such habit, or its timer")]
+    Gone,
     #[error("a habit needs a name")]
     NameMissing,
     #[error("a counted habit needs a unit")]

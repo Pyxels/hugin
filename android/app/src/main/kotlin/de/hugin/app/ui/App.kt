@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -280,6 +281,7 @@ fun App(
         reminders.onShown()
         onStopOrDispose { garmin.onAppHidden() }
     }
+    Refusal(core)
     failure?.let {
         Text(
             stringResource(
@@ -310,6 +312,20 @@ fun App(
             checkInToOpen,
             onCheckInOpened,
         )
+    }
+}
+
+/** Says why a write was refused. A toast, for a sheet would cover a snackbar. */
+@Composable
+private fun Refusal(core: Core) {
+    val refusal by core.refusal.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    refusal?.let {
+        val text = it.text()
+        LaunchedEffect(it) {
+            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+            core.refusalShown()
+        }
     }
 }
 

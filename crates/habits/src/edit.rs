@@ -429,7 +429,7 @@ fn not_in_future(day: Date, today: Date) -> Result<(), HabitError> {
 }
 
 pub(crate) fn existing(conn: &Connection, id: &str) -> Result<Habit, HabitError> {
-    Ok(history::find(conn, id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?)
+    history::find(conn, id)?.ok_or(HabitError::Gone)
 }
 
 fn set_archived(
@@ -604,6 +604,22 @@ mod tests {
     fn names(store: &Store) -> String {
         let habits = order(store, TODAY).unwrap();
         habits.into_iter().map(|habit| habit.name).collect()
+    }
+
+    #[test]
+    fn a_deleted_habit_is_gone() {
+        let store = with(&["a"]);
+        let a = id(&store, "a");
+        delete(&store, 2, &a).unwrap();
+        let late = [
+            complete(&store, Uuid::now_v7, 3, TODAY, &a, TODAY),
+            skip(&store, Uuid::now_v7, 3, TODAY, &a, TODAY),
+            set_amount(&store, Uuid::now_v7, 3, TODAY, &a, TODAY, 1),
+            add_one(&store, Uuid::now_v7, 3, TODAY, &a, TODAY),
+            restore(&store, Uuid::now_v7, 3, TODAY, &a),
+            timer::start(&store, Uuid::now_v7, 3, TODAY, &a),
+        ];
+        assert!(late.iter().all(|tap| matches!(tap, Err(HabitError::Gone))));
     }
 
     #[test]

@@ -26,6 +26,8 @@ pub enum FoodError {
     Sqlite(#[from] rusqlite::Error),
     #[error("there is no such food")]
     UnknownFood,
+    #[error("there is no such entry")]
+    Gone,
     #[error("a food or portion needs a name")]
     NameMissing,
     #[error("the name {GRAM} is taken by the grams of a recipe")]

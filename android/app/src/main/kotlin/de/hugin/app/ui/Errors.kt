@@ -11,6 +11,7 @@ import de.hugin.bridge.PlanNumber
 @Composable
 fun BridgeException.text(): String =
     when (this) {
+        is BridgeException.Gone -> stringResource(R.string.gone)
         is BridgeException.WeightOutOfRange -> stringResource(R.string.weight_out_of_range)
         is BridgeException.WeightDayTaken -> stringResource(R.string.weight_day_taken, kg)
         is BridgeException.FutureDay -> stringResource(R.string.future_day)

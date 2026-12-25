@@ -325,7 +325,7 @@ fn save(
         (meal, amount.quantity, portion, size, now, id),
     )?;
     if changed == 0 {
-        return Err(rusqlite::Error::QueryReturnedNoRows.into());
+        return Err(FoodError::Gone);
     }
     Ok(())
 }
@@ -703,7 +703,8 @@ mod tests {
         let id = log(&store, Meal::Lunch, &food, plain(100.0));
         delete(&store, 2, &id).unwrap();
         assert_eq!(kcal(&store), 0.0);
-        assert!(update(&store, 2, &id, Meal::Dinner, &plain(1.0)).is_err());
+        let late = update(&store, 2, &id, Meal::Dinner, &plain(1.0));
+        assert!(matches!(late, Err(FoodError::Gone)));
     }
 
     #[test]

@@ -341,6 +341,7 @@ impl From<FoodError> for BridgeError {
     fn from(e: FoodError) -> Self {
         match e {
             FoodError::Sqlite(e) => Self::Store(e.to_string()),
+            FoodError::Gone => Self::Gone,
             FoodError::UnknownFood => Self::UnknownFood,
             FoodError::NameMissing => Self::FoodNameMissing,
             FoodError::NameTaken => Self::PortionNameTaken,
