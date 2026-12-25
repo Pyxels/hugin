@@ -75,6 +75,7 @@ fun SheetButtons(
     @StringRes save: Int = R.string.save,
     onDelete: (() -> Unit)?,
     onSave: () -> Unit,
+    canSave: Boolean = true,
 ) {
     Column(
         Modifier.padding(start = Space.screen, end = Space.screen, bottom = Space.screen),
@@ -83,7 +84,11 @@ fun SheetButtons(
         error?.let { ErrorText(it.text(), Modifier.fillMaxWidth(), TextAlign.Center) }
         Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
             onDelete?.let { DeleteButton(stringResource(delete), it) }
-            Button(onSave, Modifier.weight(1f).heightIn(min = Space.touchTarget)) {
+            Button(
+                onSave,
+                Modifier.weight(1f).heightIn(min = Space.touchTarget),
+                enabled = canSave,
+            ) {
                 Text(stringResource(save))
             }
         }

@@ -6,7 +6,7 @@ use hugin_store::Store;
 use rusqlite::Connection;
 
 use crate::bls;
-use crate::food::{self, Amount, Food, FoodError, FoodId, Portions};
+use crate::food::{self, Amount, Food, FoodError, FoodId, Portions, Values};
 use crate::{log, product, recipe};
 
 /// More than anyone scrolls through. Logged foods are listed beyond it.
@@ -22,9 +22,8 @@ pub struct Found {
 
 impl Found {
     /// What the last amount holds with the values of the food as they are now.
-    pub fn last_kcal(&self) -> Option<f64> {
-        let last = self.last.as_ref()?;
-        Some(self.food.values_of(last).kcal)
+    pub fn last_values(&self) -> Option<Values> {
+        Some(self.food.values_of(self.last.as_ref()?))
     }
 }
 

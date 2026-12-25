@@ -71,7 +71,6 @@ import de.hugin.app.ui.components.mondayOf
 import de.hugin.app.ui.components.movingRow
 import de.hugin.app.ui.components.weekPage
 import de.hugin.app.ui.dayAndMonth
-import de.hugin.app.ui.food.add
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.SeasonMark

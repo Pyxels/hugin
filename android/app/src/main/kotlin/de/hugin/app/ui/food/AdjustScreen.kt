@@ -28,8 +28,11 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.Core
 import de.hugin.app.LabelReader
+import de.hugin.app.LogMessage
+import de.hugin.app.LoggedName
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
+import de.hugin.app.isRecipeKept
 import de.hugin.app.query
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.ErrorText
@@ -41,17 +44,17 @@ import de.hugin.app.ui.short
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
-import de.hugin.bridge.AdjustStart
+import de.hugin.bridge.AddToPlate
 import de.hugin.bridge.Adjusted
 import de.hugin.bridge.Adjustment
 import de.hugin.bridge.BridgeException
-import de.hugin.bridge.FoodAmount
 import de.hugin.bridge.FoodBase
-import de.hugin.bridge.FoodPortion
-import de.hugin.bridge.Hugin
+import de.hugin.bridge.FoodPlace
+import de.hugin.bridge.PlateAnswer
+import de.hugin.bridge.PlateFirst
 import de.hugin.bridge.ingredientTotals
 import java.io.Serializable
-import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.launch
 
 /**
@@ -60,49 +63,26 @@ import kotlinx.coroutines.launch
 data class ToAdjust(
     val id: String,
     val meal: MealOnDay?,
-    private val quantity: Double,
-    private val portionName: String?,
-    private val portionSize: Double?,
+    private val saved: SavedAmount,
 ) : Serializable {
-    constructor(
-        id: String,
-        meal: MealOnDay?,
-        amount: FoodAmount,
-    ) : this(
-        id,
-        meal,
-        amount.quantity,
-        amount.portion?.name,
-        amount.portion?.size,
-    )
-
-    val amount: FoodAmount
-        get() {
-            val portion = portionName?.let { name -> portionSize?.let { FoodPortion(name, it) } }
-            return FoodAmount(quantity, portion)
-        }
+    val amount
+        get() = saved.amount
 }
 
-/** Something was saved with other ingredients. */
-class AdjustedEntry(
-    val recipe: String,
-    val name: String,
-    val entryId: String,
-    val adjusted: Adjusted,
-    /** Whether the recipe was to get the change too. */
-    val updatesRecipe: Boolean,
-)
-
-/** Changes the ingredients of one entry of a recipe, and those of the recipe only if asked to. */
+/**
+ * Changes the ingredients of one entry of a recipe, and those of the recipe only if asked to.
+ * Without a meal in the [target] it goes on the plate for [plateFor].
+ */
 @Composable
 fun AdjustScreen(
     core: Core,
     finder: ProductFinder,
     labels: LabelReader,
     target: ToAdjust,
-    today: LocalDate,
+    plateFor: MealOnDay,
+    now: LocalDateTime,
     onBack: () -> Unit,
-    onSaved: (AdjustedEntry) -> Unit,
+    onSaved: (Adjusted, LogMessage.Added?) -> Unit,
 ) {
     val loaded =
         core.query(target) {
@@ -117,20 +97,47 @@ fun AdjustScreen(
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
 
-    fun save() {
+    // The meal the plate is still for: asks what happens to it.
+    var waits by remember { mutableStateOf<FoodPlace?>(null) }
+    val name = LoggedName.Food(start.recipe, start.name, FoodBase.PORTION, target.amount)
+    val today = now.toLocalDate()
+    /** False while the plate waits for another meal. */
+    suspend fun write(adjustment: Adjustment, first: PlateFirst?): Boolean {
+        val meal = target.meal
+        if (meal != null) {
+            val adjusted = core.write {
+                it.saveAdjusted(target.id, meal.meal, target.amount, adjustment)
+            }
+            onSaved(adjusted, null)
+            return true
+        }
+        val add = AddToPlate.Adjusted(target.id, target.amount, adjustment)
+        when (val answer = core.write { it.addForMeal(add, plateFor.place, first, today) }) {
+            is PlateAnswer.Waits -> {
+                waits = answer.place
+                return false
+            }
+            is PlateAnswer.Done -> {
+                val change = answer.change
+                val updated = adjustment.updatesRecipe && !change.isRecipeKept
+                onSaved(change.adjusted, LogMessage.Added(name, change, updated))
+            }
+        }
+        return true
+    }
+    fun save(first: PlateFirst? = null) {
         if (saving) return
         saving = true
         val adjustment = Adjustment(ingredients.list, updates && start.hasRecipe)
         scope.launch {
             try {
-                onSaved(core.write { it.save(target, start, adjustment) })
+                saving = write(adjustment, first)
             } catch (e: BridgeException) {
                 error = e
                 saving = false
             }
         }
     }
-
     val back = askingBack(ingredients.list != start.ingredients || updates, onBack)
     IngredientsEditor(core, finder, labels, ingredients) {
         LaunchedEffect(ingredients.list) { error = null }
@@ -180,7 +187,7 @@ fun AdjustScreen(
                 error?.let {
                     ErrorText(it.text(), Modifier.padding(horizontal = Space.tight))
                 }
-                Button(::save, Modifier.fillMaxWidth().heightIn(min = Space.touchTarget)) {
+                Button({ save() }, Modifier.fillMaxWidth().heightIn(min = Space.touchTarget)) {
                     Text(
                         stringResource(
                             if (target.meal != null) R.string.save else R.string.plate_add
@@ -190,21 +197,15 @@ fun AdjustScreen(
             }
         }
     }
-}
-
-private fun Hugin.save(
-    target: ToAdjust,
-    start: AdjustStart,
-    adjustment: Adjustment,
-): AdjustedEntry {
-    val meal = target.meal
-    val updates = adjustment.updatesRecipe
-    if (meal != null) {
-        val adjusted = saveAdjusted(target.id, meal.meal, target.amount, adjustment)
-        return AdjustedEntry(start.recipe, start.name, target.id, adjusted, updates)
-    }
-    val added = addAdjustedToPlate(target.id, target.amount, adjustment)
-    return AdjustedEntry(start.recipe, start.name, added.entryId, added.adjusted, updates)
+    PlateQuestionSheet(
+        core,
+        waits,
+        plateFor.place,
+        name,
+        now,
+        onAnswer = { save(it) },
+        onClose = { waits = null },
+    )
 }
 
 /** The finished [weight] of the recipe does not follow a change, so it is named. */

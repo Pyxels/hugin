@@ -193,7 +193,7 @@ private fun Targets(
     val outlook = screen.outlook
     val proposal = screen.proposal
     Column {
-        Appearing(proposal, below = Space.gap, id = { it.day }) { ProposalCard(core, it) }
+        Appearing(proposal, below = Space.gap, id = { it.day }) { ProposalCard(core, it, null) }
         Appearing(
             screen.trainingSuggestion.takeIf { it.isNotEmpty() },
             below = Space.gap,

@@ -1,6 +1,5 @@
 package de.hugin.app.ui.food
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,9 +25,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import de.hugin.app.R
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.MenuItem
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.health.named
+import de.hugin.app.ui.plan.isLargeFont
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -81,9 +82,12 @@ fun mealChoice(
     )
 }
 
-/** The [title] names the meal and opens the choice of it. After midnight the days are below. */
+/**
+ * Names the meal and opens the choice of it, with the kcal [left] of its day. After midnight the
+ * days are below.
+ */
 @Composable
-fun MealHeader(choice: MealChoice, @StringRes title: Int, button: @Composable () -> Unit) {
+fun MealHeader(choice: MealChoice, left: Int?, button: @Composable () -> Unit) {
     val meal = choice.meal
     var choosing by remember { mutableStateOf(false) }
     Row(
@@ -104,11 +108,16 @@ fun MealHeader(choice: MealChoice, @StringRes title: Int, button: @Composable ()
             ) {
                 Column(Modifier.weight(1f, fill = false)) {
                     Text(
-                        stringResource(title, stringResource(meal.meal.label)),
+                        stringResource(meal.meal.label).let {
+                            if (isLargeFont()) it else stringResource(R.string.food_add_to, it)
+                        },
                         Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleLarge,
                     )
                     if (choice.isDayNamed) OtherDay(meal.day)
+                    left?.let {
+                        Caption(leftText(it, R.string.food_kcal_left, R.string.food_kcal_over))
+                    }
                 }
                 Icon(
                     painterResource(R.drawable.ic_chevron_down),

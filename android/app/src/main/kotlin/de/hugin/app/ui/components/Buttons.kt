@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -70,6 +71,17 @@ fun QuietButton(
     isMain: Boolean = false,
     enabled: Boolean = true,
 ) {
+    QuietButton(onClick, modifier, isMain, enabled) { ButtonText(text, about) }
+}
+
+@Composable
+private fun QuietButton(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    isMain: Boolean = false,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
     Button(
         onClick,
         modifier.heightIn(min = Space.touchTarget),
@@ -79,8 +91,29 @@ fun QuietButton(
             else ButtonDefaults.buttonColors(Palette.ground, Palette.text),
         // Less than usual at the sides, for long words in large type.
         contentPadding = PaddingValues(horizontal = Space.gap, vertical = Space.tight),
-    ) {
-        ButtonText(text, about)
+        content = content,
+    )
+}
+
+/** One of the ways beside each other in a card, with an [icon] before its [text] or alone. */
+@Composable
+fun IconAndTextButton(
+    @DrawableRes icon: Int,
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isTextShown: Boolean = true,
+) {
+    QuietButton(onClick, modifier) {
+        Icon(
+            painterResource(icon),
+            contentDescription = text.takeUnless { isTextShown },
+            Modifier.size(if (isTextShown) IconSize.small else IconSize.large),
+        )
+        if (isTextShown) {
+            Spacer(Modifier.width(Space.tight))
+            Text(text, textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -127,6 +160,7 @@ fun TwoButtons(
     onYes: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    canAccept: Boolean = true,
 ) {
     Row(
         modifier.height(IntrinsicSize.Min),
@@ -137,6 +171,8 @@ fun TwoButtons(
         OutlinedButton(onNo, half, enabled, contentPadding = padding) {
             ButtonText(no, about = null)
         }
-        Button(onYes, half, enabled, contentPadding = padding) { ButtonText(yes, about = null) }
+        Button(onYes, half, enabled && canAccept, contentPadding = padding) {
+            ButtonText(yes, about = null)
+        }
     }
 }

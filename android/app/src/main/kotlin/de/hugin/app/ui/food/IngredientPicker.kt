@@ -6,20 +6,28 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.Core
 import de.hugin.app.LabelReader
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
+import de.hugin.app.query
 import de.hugin.app.ui.components.MovingScreens
 import de.hugin.app.ui.components.SubHeader
+import de.hugin.bridge.BridgeException
+import de.hugin.bridge.FoodAmount
 import de.hugin.bridge.FoodLookup
 import de.hugin.bridge.Hugin
 import de.hugin.bridge.Ingredient
 import java.io.Serializable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
 private sealed interface Step : Serializable {
     data object Search : Step
@@ -59,6 +67,25 @@ fun IngredientPicker(
         go(Step.Search)
         asked = id
     }
+    val scope = rememberCoroutineScope()
+    var isSwapping by remember { mutableStateOf(false) }
+    /** Takes the food at once: the amount stays. */
+    fun swap(old: Ingredient, id: String, amount: FoodAmount) {
+        if (isSwapping) return
+        isSwapping = true
+        scope.launch {
+            val food =
+                try {
+                    core.read { it.swapSheet(old, id) }?.food
+                } catch (_: BridgeException) {
+                    null
+                }
+            ensureActive()
+            isSwapping = false
+            // Its sheet says what is wrong with it.
+            if (food == null) ask(id) else onPicked(Ingredient(food, amount))
+        }
+    }
     fun openFound(found: FoodLookup) =
         when (found) {
             is FoodLookup.Food -> ask(found.id)
@@ -75,7 +102,6 @@ fun IngredientPicker(
         }
     val title =
         when {
-            swapped != null -> R.string.describe_swap
             isMeal -> R.string.describe_add
             else -> R.string.ingredient_add
         }
@@ -90,13 +116,28 @@ fun IngredientPicker(
             when (val step = shown.step) {
                 Step.Search -> {
                     finder.OnFound(::openFound)
+                    // A recipe can be part of a meal, but not of another recipe.
+                    val search = { hugin: Hugin, text: String ->
+                        val foods =
+                            when {
+                                swapped != null -> hugin.searchSwap(swapped, text)
+                                isMeal -> hugin.searchFoods(text)
+                                else -> hugin.searchIngredients(text)
+                            }
+                        ToAdd(emptyList(), foods)
+                    }
+                    val start = core.query(swapped, isMeal) { search(it, "") }
                     FoodSearch(
                         core,
                         finder,
-                        // A recipe can be part of a meal, but not of another recipe.
-                        search = if (isMeal) Hugin::searchFoods else Hugin::searchIngredients,
+                        start?.value,
+                        search,
                         onAdd = null,
-                        onOpen = { ask(it.id) },
+                        onOpen = { food ->
+                            val typed = food.typed
+                            if (swapped == null || typed == null) ask(food.id)
+                            else swap(swapped, food.id, typed.amount)
+                        },
                         onNewFood = { go(Step.NewFood(null, it)) },
                         ways =
                             listOf(
@@ -105,7 +146,23 @@ fun IngredientPicker(
                                     go(Step.NewFood(null))
                                 },
                             ),
-                        header = { SubHeader(stringResource(title), ::back) },
+                        title = stringResource(R.string.food_recent),
+                        header = {
+                            if (swapped == null) SubHeader(stringResource(title), ::back)
+                            else {
+                                val amount =
+                                    LocalResources.current.amount(
+                                        swapped.food.id,
+                                        swapped.food.base,
+                                        swapped.amount,
+                                    )
+                                SubHeader(
+                                    stringResource(R.string.describe_swap, swapped.food.name),
+                                    ::back,
+                                    about = stringResource(R.string.describe_swap_about, amount),
+                                )
+                            }
+                        },
                     )
                 }
                 Step.Barcode ->

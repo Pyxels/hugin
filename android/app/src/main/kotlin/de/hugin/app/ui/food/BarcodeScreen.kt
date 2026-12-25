@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -32,9 +34,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import de.hugin.app.Asked
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
+import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.SubHeader
+import de.hugin.app.ui.components.TwoButtons
+import de.hugin.app.ui.components.rememberSheetCloser
+import de.hugin.app.ui.plan.SheetTitle
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -61,6 +68,15 @@ fun BarcodeScreen(
     var typed by rememberSaveable { mutableStateOf("") }
     finder.OnFound(onFound)
     val permission = rememberCameraPermission()
+    val offline = finder.lookup?.takeIf { it.error is BridgeException.ProductsOffline }
+    var closed by remember { mutableStateOf<Asked<FoodLookup>?>(null) }
+    if (offline != null && offline !== closed) {
+        OfflineSheet(
+            onByHand = { onByHand(readCode(offline.text)) },
+            onTryAgain = { finder.lookUp(offline.text) },
+            onClose = { closed = offline },
+        )
+    }
 
     Scaffold { padding ->
         Column(
@@ -87,6 +103,25 @@ fun BarcodeScreen(
                 onByHand = { onByHand(readCode(typed)) },
             )
         }
+    }
+}
+
+/** What to do about a new barcode without a connection. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OfflineSheet(onByHand: () -> Unit, onTryAgain: () -> Unit, onClose: () -> Unit) {
+    val closer = rememberSheetCloser(onClose)
+    HuginSheet(onClose, closer.state) {
+        Column {
+            SheetTitle(stringResource(R.string.no_connection))
+            About(stringResource(R.string.barcode_offline))
+        }
+        TwoButtons(
+            stringResource(R.string.barcode_type_in),
+            onNo = { closer.close(onByHand) },
+            stringResource(R.string.barcode_try_again),
+            onYes = { closer.close(onTryAgain) },
+        )
     }
 }
 

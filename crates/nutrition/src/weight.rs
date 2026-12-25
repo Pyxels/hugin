@@ -47,7 +47,6 @@ pub struct Form {
 #[derive(Debug)]
 pub struct Summary {
     pub trend_kg: f64,
-    pub pace: Pace,
     pub sparkline: Line,
 }
 
@@ -188,7 +187,6 @@ pub fn summary(store: &Store, today: Date) -> Result<Option<Summary>, WeightErro
     let entries = entries(store)?;
     Ok(Trend::of(&entries).map(|trend| Summary {
         trend_kg: trend.current(),
-        pace: Pace::of(&entries, Some(&trend), today),
         sparkline: line(trend.window(Some(SPARKLINE_DAYS), today).1, &[]),
     }))
 }
@@ -374,7 +372,6 @@ mod tests {
         log(&store, 0, 80.0);
         let summary = summary(&store, day(9)).unwrap().unwrap();
         assert_eq!(summary.trend_kg, 80.0);
-        assert_eq!(summary.pace, Pace::Early { days: 1 });
         assert_eq!(summary.sparkline.values, vec![80.0; 10]);
         assert_eq!(
             (summary.sparkline.low, summary.sparkline.high),

@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::dish::PlateDish;
 use crate::food::{
-    AmountValues, Food, FoodAmount, FoodBase, FoodEntry, FoodPlace, FoodTotals, FoundFood, Meal,
+    AmountValues, Food, FoodAmount, FoodEntry, FoodPlace, FoodTotals, FoundFood, Meal,
     amount_values,
 };
 use crate::food_and_weight::WeightPace;
@@ -89,9 +89,8 @@ pub struct MealOffer {
     /// What `AddToPlate.Again` takes.
     pub entries: Vec<String>,
     pub names: FoodNames,
-    /// The amount of a single food. None for a meal.
-    pub amount: Option<FoodAmount>,
-    pub base: Option<FoodBase>,
+    /// None for a meal.
+    pub single: Option<Ingredient>,
     pub day: Date,
     pub when: OfferDay,
     pub meal: Meal,
@@ -199,8 +198,6 @@ pub struct FoodNow {
 /// Add food before anything is typed.
 #[derive(uniffi::Record)]
 pub struct AddFoodStart {
-    /// The kcal left of the day, None without a goal.
-    pub left: Option<i32>,
     pub offers: Vec<MealOffer>,
     /// Whether "All" shows more of them.
     pub has_more: bool,
@@ -376,6 +373,18 @@ impl Hugin {
         view(&store, plate, log::place_at(at))
     }
 
+    /// The kcal left of a day, None without a goal.
+    pub fn kcal_left(
+        &self,
+        day: Date,
+        today: Date,
+        at: DateTime,
+    ) -> Result<Option<i32>, BridgeError> {
+        let store = self.adapted(today)?;
+        let table = Table::read(&store, day, today, at)?;
+        Ok(table.balance.kcal().map(|kcal| kcal.left))
+    }
+
     pub fn add_food_start(
         &self,
         place: FoodPlace,
@@ -386,7 +395,6 @@ impl Hugin {
         let table = Table::read(&store, place.day, today, at)?;
         let offers = meals::last_meals(&store, place, ON_ADD_FOOD)?;
         Ok(AddFoodStart {
-            left: table.balance.kcal().map(|kcal| kcal.left),
             has_more: offers.has_more,
             offers: table.offers(offers),
             foods: into_all(meals::often(&store, place)?),
@@ -592,15 +600,13 @@ impl Table {
 }
 
 fn meal_offer(offer: meals::Offer, when: meals::When, leaves: Option<i32>) -> MealOffer {
-    let (base, amount) = offer.single.unzip();
     MealOffer {
         when: when.into(),
         leaves,
         is_other_meal: offer.is_other_meal,
         entries: offer.entries,
         names: offer.names.into(),
-        amount: amount.map(Into::into),
-        base: base.map(Into::into),
+        single: offer.single.map(Into::into),
         day: offer.place.day,
         meal: offer.place.meal.into(),
         kcal: offer.kcal,

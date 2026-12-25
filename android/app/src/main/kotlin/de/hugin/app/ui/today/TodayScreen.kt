@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Core
+import de.hugin.app.FoodLogger
 import de.hugin.app.Garmin
 import de.hugin.app.R
 import de.hugin.app.query
@@ -35,8 +36,6 @@ import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.CardsBelow
 import de.hugin.app.ui.components.MainHeader
 import de.hugin.app.ui.components.RoundButton
-import de.hugin.app.ui.food.FoodCard
-import de.hugin.app.ui.food.PlateNote
 import de.hugin.app.ui.habits.HabitsCard
 import de.hugin.app.ui.habits.TimerControls
 import de.hugin.app.ui.health.NumbersCard
@@ -60,6 +59,7 @@ import java.time.LocalDateTime
 @Composable
 fun TodayScreen(
     core: Core,
+    logger: FoodLogger,
     garmin: Garmin,
     timer: TimerControls,
     now: LocalDateTime,
@@ -68,8 +68,8 @@ fun TodayScreen(
     onOpenPlate: () -> Unit,
     onOpenTraining: (setsUp: Boolean) -> Unit,
     onOpenHealth: () -> Unit,
-    onOpenTargets: () -> Unit,
-    onOpenWeight: () -> Unit,
+    onOpenFoodAndWeight: () -> Unit,
+    onLogWeight: () -> Unit,
     onOpenHabit: (id: String, day: LocalDate) -> Unit,
     onOpenHabits: () -> Unit,
     onNewHabit: () -> Unit,
@@ -83,7 +83,11 @@ fun TodayScreen(
 ) {
     val today = now.toLocalDate()
     // With what they are about: for another day a card is just there, nothing moves to it.
-    val food = core.query(today) { today to it.foodCard(today) }
+    val food =
+        core.query(now) {
+            val day = now.toLocalDate()
+            Triple(day, it.foodNow(day, now), it.foodQuestions(day))
+        }
     val plan = core.query(now) { now.toLocalDate() to it.planDay(now.toLocalDate(), now) }
     val weight = core.query(today) { it.weightCard(today) }
     val health = core.query(today) { today to it.healthCards(today) }
@@ -108,7 +112,7 @@ fun TodayScreen(
         if (health == null || reminder == null || !timer.isRead) return@Scaffold
         val access = garminState
         if (access == null || keyHint == null || checkIn == null) return@Scaffold
-        val (foodDay, foodCard) = food.value
+        val (foodDay, foodNow, questions) = food.value
         val (healthDay, healthCards) = health.value
         val (hintFor, hint) = keyHint.value
         val (reminderDay, reminderCard) = reminder.value
@@ -132,13 +136,13 @@ fun TodayScreen(
                     onOpenSettings,
                 )
             }
-            val onPlate = foodCard.onPlate.toInt()
             CardsBelow(
                 listOf(
                     checkInCard,
-                    foodCard.proposal,
-                    foodCard.trainingSuggestion.isEmpty(),
-                    onPlate > 0,
+                    questions.proposal,
+                    questions.trainingSuggestion.isEmpty(),
+                    foodNow.plate == null,
+                    foodNow.offer == null,
                 )
             ) {
                 Column {
@@ -185,20 +189,28 @@ fun TodayScreen(
                         }
                     }
                     key(foodDay) {
-                        Appearing(onPlate.takeIf { it > 0 }, above = Space.gap) {
-                            PlateNote(it, onOpenPlate)
-                        }
-                        Appearing(foodCard.proposal, above = Space.gap, id = { it.day }) {
-                            ProposalCard(core, it)
+                        Appearing(
+                            questions.proposal?.let { it to questions.numbers },
+                            above = Space.gap,
+                            id = { it.first.day },
+                        ) { (proposal, numbers) ->
+                            ProposalCard(core, proposal, numbers)
                         }
                         Appearing(
-                            foodCard.trainingSuggestion.takeIf { it.isNotEmpty() },
+                            questions.trainingSuggestion.takeIf { it.isNotEmpty() },
                             above = Space.gap,
                         ) {
                             FollowTrainingCard(core, it, foodDay)
                         }
                         Spacer(Modifier.height(Space.gap))
-                        FoodCard(foodCard, onOpenFood, onSetGoal = onOpenTargets)
+                        FoodCard(
+                            foodNow,
+                            logger,
+                            foodDay,
+                            onOpenFood,
+                            onOpenPlate,
+                            onSetGoal = onOpenFoodAndWeight,
+                        )
                     }
                 }
                 key(healthDay) {
@@ -209,11 +221,11 @@ fun TodayScreen(
                         ) {
                             val half = Modifier.weight(1f).fillMaxHeight()
                             SmallSleepCard(healthCards, today, onOpenHealth, half)
-                            WeightCard(weight.value, onOpenWeight, half)
+                            WeightCard(weight.value, onOpenFoodAndWeight, onLogWeight, half)
                         }
                         NumbersCard(healthCards.numbers, today, onOpenHealth)
                     } else {
-                        WeightCard(weight.value, onOpenWeight)
+                        WeightCard(weight.value, onOpenFoodAndWeight, onLogWeight)
                     }
                 }
                 Column {

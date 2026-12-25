@@ -6,9 +6,11 @@ import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +24,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,38 +43,58 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.hugin.app.Core
 import de.hugin.app.LabelReader
 import de.hugin.app.LogMessage
+import de.hugin.app.LoggedName
 import de.hugin.app.MealReader
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
 import de.hugin.app.Undoable
+import de.hugin.app.query
 import de.hugin.app.ui.ClaudeNote
 import de.hugin.app.ui.claudeCost
 import de.hugin.app.ui.claudeErrorText
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
-import de.hugin.app.ui.components.Label
+import de.hugin.app.ui.components.MainButton
+import de.hugin.app.ui.components.RoundButton
+import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.app.ui.components.ScreenOver
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.askingBack
+import de.hugin.app.ui.components.ignoringTapsAfter
 import de.hugin.app.ui.text
 import de.hugin.app.ui.theme.CameraView
+import de.hugin.app.ui.theme.ChartMark
+import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
+import de.hugin.bridge.PlateFirst
+import de.hugin.bridge.amountValues
+import de.hugin.bridge.foodNames
 import de.hugin.bridge.ingredientTotals
+import java.time.LocalDateTime
 
-/** Has Claude list the foods of a meal from a text, a photo or both, to be checked and added. */
+/**
+ * Has Claude list the foods of a meal from a text, a photo or both, to be checked and added to the
+ * plate for the [choice].
+ */
 @Composable
 fun DescribeScreen(
     core: Core,
     finder: ProductFinder,
     labels: LabelReader,
     reader: MealReader,
+    choice: MealChoice,
+    now: LocalDateTime,
     onBack: () -> Unit,
     onAdded: (Undoable) -> Unit,
 ) {
@@ -99,13 +125,15 @@ fun DescribeScreen(
         hasPhoto = false
         reader.clear()
     }
-    LaunchedEffect(reader.added) { (reader.added as? LogMessage.AddedMeal)?.let(onAdded) }
+    LaunchedEffect(reader.added) { (reader.added as? LogMessage.Added)?.let(onAdded) }
 
     val hasInput =
         if (cost == null) text.isNotBlank() || reader.photo != null else foods.foods.isNotEmpty()
     val back = askingBack(hasInput, onBack, stringResource(R.string.describe_discard_question))
     val leave = { if (!reader.isAdding) back() }
     BackHandler(reader.isAdding) {}
+    val place = choice.meal.place
+    fun add(first: PlateFirst? = null) = reader.add(foods.list, place, now.toLocalDate(), first)
     ScreenOver(
         isPhotographing,
         onClose = { isPhotographing = false },
@@ -123,13 +151,36 @@ fun DescribeScreen(
         },
     ) {
         IngredientsEditor(core, finder, labels, foods) {
-            Page(if (cost == null) inputScroll else listScroll, onBack = leave) {
+            val left =
+                core.query(choice.meal.day, now) {
+                    it.kcalLeft(choice.meal.day, now.toLocalDate(), now)
+                }
+            val snackbar = remember { SnackbarHostState() }
+            var removed by remember { mutableStateOf<RemovedFood?>(null) }
+            removed?.let { RemovedMessage(it, foods, snackbar, onEnded = { removed = null }) }
+            Page(
+                if (cost == null) inputScroll else listScroll,
+                snackbar,
+                header = {
+                    if (cost == null) SubHeader(stringResource(R.string.describe_title), leave)
+                    else {
+                        MealHeader(choice, left?.value) {
+                            RoundButton(R.drawable.ic_close, stringResource(R.string.back), leave)
+                        }
+                    }
+                },
+            ) {
                 cost?.let {
                     MealList(
                         foods,
                         it,
                         reader,
-                        onAdd = { reader.add(foods.list) },
+                        onRemove = { at ->
+                            removed = RemovedFood(at, foods.foods[at])
+                            foods.remove(at)
+                        },
+                        onDiscard = leave,
+                        onAdd = { add() },
                     )
                 }
                     ?: MealInput(
@@ -155,15 +206,44 @@ fun DescribeScreen(
             }
         }
     }
+    PlateQuestionSheet(
+        core,
+        reader.waits,
+        place,
+        remember(foods.foods) { LoggedName.Foods(foodNames(foods.list)) },
+        now,
+        onAnswer = { add(it) },
+        onClose = reader::endQuestion,
+    )
+}
+
+private class RemovedFood(val at: Int, val food: ListedFood)
+
+/** Says what was removed from the list, with Undo. */
+@Composable
+private fun RemovedMessage(
+    removed: RemovedFood,
+    foods: IngredientsInput,
+    snackbar: SnackbarHostState,
+    onEnded: () -> Unit,
+) {
+    val text = stringResource(R.string.describe_removed, removed.food.ingredient.food.name)
+    val undo = stringResource(R.string.undo)
+    LaunchedEffect(removed) {
+        val result = snackbar.showSnackbar(text, undo, duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed) foods.insert(removed.at, removed.food)
+        onEnded()
+    }
 }
 
 @Composable
 private fun Page(
     scroll: ScrollState,
-    onBack: () -> Unit,
+    snackbar: SnackbarHostState,
+    header: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Scaffold { padding ->
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -173,7 +253,7 @@ private fun Page(
                 .padding(Space.screen),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
-            SubHeader(stringResource(R.string.describe_title), onBack)
+            header()
             content()
         }
     }
@@ -291,30 +371,75 @@ private fun ColumnScope.Photo(jpeg: ByteArray) {
     )
 }
 
-/** The foods to check, what they hold together, and what the answer cost. */
+/** The foods to check, what they hold together, and what the answer cost. A name swaps the food. */
 @Composable
 private fun MealList(
     foods: IngredientsInput,
     cost: Double,
     reader: MealReader,
+    onRemove: (Int) -> Unit,
+    onDiscard: () -> Unit,
     onAdd: () -> Unit,
 ) {
-    HuginCard {
-        Line(stringResource(R.string.describe_check))
+    HuginCard(Modifier.border(ChartMark.line, Palette.accent, MaterialTheme.shapes.medium)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.describe_check),
+                Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+            )
+            TextButton(onDiscard) { Text(stringResource(R.string.describe_discard)) }
+        }
+        if (foods.foods.isEmpty()) Caption(stringResource(R.string.describe_none))
+        Column(Modifier.ignoringTapsAfter(foods.foods.size, SETTLE_MILLIS)) {
+            foods.foods.forEachIndexed { at, food ->
+                ListedRow(
+                    food,
+                    onSwap = { foods.pick(swapped = at) },
+                    onAmount = { foods.edited = at },
+                    onRemove = { onRemove(at) },
+                )
+            }
+            AddRow { foods.pick() }
+        }
+        if (foods.foods.isNotEmpty()) Caption(stringResource(R.string.describe_swap_hint))
         Cost(cost, R.string.describe_cost)
+        val totals = remember(foods.foods) { ingredientTotals(foods.list) }
+        Total(totals.kcal, totals.protein, totals.carbs, totals.fat)
+        (reader.added as? LogMessage.Refused)?.let { ErrorText(it.error.text()) }
+        MainButton(
+            stringResource(R.string.plate_add),
+            onAdd,
+            enabled = foods.foods.isNotEmpty() && !reader.isAdding,
+        )
     }
-    IngredientsCard(foods, stringResource(R.string.describe_none))
-    TotalsCard(remember(foods.foods) { ingredientTotals(foods.list) }) {
-        Label(stringResource(R.string.describe_total))
-    }
-    (reader.added as? LogMessage.Refused)?.let {
-        ErrorText(it.error.text(), Modifier.padding(horizontal = Space.tight))
-    }
-    Button(
-        onAdd,
-        Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
-        enabled = foods.foods.isNotEmpty() && !reader.isAdding,
-    ) {
-        Text(stringResource(R.string.plate_add))
-    }
+}
+
+@Composable
+private fun ListedRow(
+    listed: ListedFood,
+    onSwap: () -> Unit,
+    onAmount: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val ingredient = listed.ingredient
+    val (food, amount) = ingredient
+    val called = listed.estimate?.food?.name?.takeIf { listed.isMatched && it != food.name }
+    AmountRow(
+        food.name,
+        when {
+            food.isEstimate -> stringResource(R.string.food_source_estimate)
+            called != null -> stringResource(R.string.describe_called, called)
+            else -> null
+        },
+        LocalResources.current.amount(food.id, food.base, amount),
+        remember(ingredient) { amountValues(food, amount) }.values.kcal,
+        onAmount,
+        onRemove,
+        onName = onSwap,
+        extra =
+            if (listed.isDoubtful) {
+                { Doubt(stringResource(R.string.describe_doubtful)) }
+            } else null,
+    )
 }

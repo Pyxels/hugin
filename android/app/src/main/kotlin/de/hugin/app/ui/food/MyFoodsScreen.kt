@@ -17,8 +17,7 @@ import de.hugin.app.query
 import de.hugin.app.ui.components.MenuItem
 import de.hugin.app.ui.components.PillButton
 import de.hugin.app.ui.components.SubHeader
-import de.hugin.bridge.Hugin
-import java.time.LocalDate
+import java.time.LocalDateTime
 
 /**
  * The own foods and recipes, to add to the plate and log to the [meal] like on the Add food screen.
@@ -29,37 +28,43 @@ fun MyFoodsScreen(
     core: Core,
     logger: FoodLogger,
     meal: MealOnDay,
-    today: LocalDate,
+    now: LocalDateTime,
     onBack: () -> Unit,
-    onOpen: (id: String) -> Unit,
+    onOpen: (OpenFood) -> Unit,
     onNewFood: (name: String) -> Unit,
     onNewRecipe: () -> Unit,
     onPlate: () -> Unit,
 ) {
-    val plate = core.query { it.plateBar() }
+    val today = now.toLocalDate()
+    val start = core.query { ToAdd(emptyList(), it.searchMyFoods("")) }
+    val plate = core.query(now) { it.plateView(now.toLocalDate(), now) }
     val snackbar = remember { SnackbarHostState() }
     LogMessages(logger, snackbar)
     FoodSearch(
         core,
         finder = null,
-        search = Hugin::searchMyFoods,
-        onAdd = { logger.add(it, onAsk = { onOpen(it.id) }) },
-        onOpen = { onOpen(it.id) },
+        start?.value,
+        search = { hugin, text -> ToAdd(emptyList(), hugin.searchMyFoods(text)) },
+        onAdd = { food ->
+            food.forPlate(meal.place)?.let { logger.add(it, today) }
+                ?: run { if (!logger.isSettling) onOpen(food.toOpen()) }
+        },
+        onOpen = { onOpen(it.toOpen()) },
         onNewFood = onNewFood,
-        title = R.string.food_own_by_name,
         none = R.string.food_own_none,
-        isInFixedOrder = true,
+        hint = R.string.food_search_own,
+        isOwn = true,
         plate = plate?.value,
         added = logger.lastAdded,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = { isShort ->
-            if (plate != null) PlateBar(plate.value, logger, meal, today, isShort, onPlate)
+            if (plate != null) PlateBar(plate.value, logger, today, isShort, onPlate)
         },
         header = {
             SubHeader(
                 stringResource(R.string.food_own_all),
                 onBack,
-                about = stringResource(R.string.food_add_to, meal.text(today)),
+                about = stringResource(R.string.food_add_to, meal.place.text(today)),
             ) {
                 New(onFood = { onNewFood("") }, onNewRecipe)
             }

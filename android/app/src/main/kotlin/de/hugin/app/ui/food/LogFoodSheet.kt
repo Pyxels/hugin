@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,64 +20,116 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import de.hugin.app.Core
+import de.hugin.app.LogMessage
+import de.hugin.app.LoggedName
 import de.hugin.app.R
 import de.hugin.app.query
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.HuginSheet
+import de.hugin.app.ui.components.MainButton
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SheetWriter
+import de.hugin.app.ui.components.asFooter
 import de.hugin.app.ui.components.rememberSheetWriter
+import de.hugin.app.ui.plan.SheetTitle
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.AddToPlate
 import de.hugin.bridge.Food
 import de.hugin.bridge.FoodAmount
+import de.hugin.bridge.FoodPlace
 import de.hugin.bridge.FoodPortion
+import de.hugin.bridge.PlateAnswer
+import de.hugin.bridge.PlateFirst
 import de.hugin.bridge.isGram
 import de.hugin.bridge.startAmount
+import java.io.Serializable
+import java.time.LocalDateTime
+
+/** An amount as the app saves it. */
+data class SavedAmount(
+    private val quantity: Double,
+    private val portionName: String?,
+    private val portionSize: Double?,
+) : Serializable {
+    constructor(
+        amount: FoodAmount
+    ) : this(amount.quantity, amount.portion?.name, amount.portion?.size)
+
+    val amount: FoodAmount
+        get() {
+            val portion = portionName?.let { name -> portionSize?.let { FoodPortion(name, it) } }
+            return FoodAmount(quantity, portion)
+        }
+}
+
+/** The food in the amount sheet, with the amount that was typed in the search. */
+data class OpenFood(val id: String, val typed: SavedAmount? = null) : Serializable
 
 /**
- * Asks how much of a food to put on the plate. Its portions are added and changed here too. Leads
- * to its form and to adjusting a recipe.
+ * Asks how much of a food to put on the plate for the [meal]. Its portions are added and changed
+ * here too. Leads to its form and to adjusting a recipe.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogFoodSheet(
     core: Core,
-    id: String,
+    open: OpenFood,
+    meal: MealOnDay,
+    now: LocalDateTime,
     onEditFood: (isRecipe: Boolean) -> Unit,
     onAdjust: (FoodAmount) -> Unit,
-    onAdded: (Food, FoodAmount, entryId: String) -> Unit,
+    onAdded: (LogMessage.Added) -> Unit,
     onClose: () -> Unit,
 ) {
+    val id = open.id
+    val today = now.toLocalDate()
     val sheet = (core.query(id) { it.foodSheet(id) } ?: return).value ?: return
     val food = sheet.food
-    val input = rememberAmountInput(sheet.amount)
+    val input = rememberAmountInput(open.typed?.amount ?: sheet.amount)
     val writer = rememberSheetWriter(core, onClose)
     var creatingPortion by remember { mutableStateOf(false) }
     var editedPortion by remember { mutableStateOf<FoodPortion?>(null) }
-
+    // The meal the plate is still for: asks what happens to it.
+    var waits by remember { mutableStateOf<FoodPlace?>(null) }
     val amount = input.amount
-    fun add() {
-        if (amount == null) return
-        writer.writeAndClose({ onAdded(food, amount, it) }) { it.addToPlate(id, amount) }
+    val name = amount?.let { LoggedName.Food(food.id, food.name, food.base, it) }
+    fun add(first: PlateFirst? = null) {
+        if (amount == null || name == null) return
+        val place = meal.place
+        writer.write({ it.addForMeal(AddToPlate.Food(id, amount), place, first, today) }) {
+            when (it) {
+                is PlateAnswer.Done -> onAdded(LogMessage.Added(name, it.change))
+                is PlateAnswer.Waits -> waits = it.place
+            }
+            it is PlateAnswer.Done
+        }
     }
     fun startFrom(portion: FoodPortion?) {
         input.set(startAmount(food.base, portion))
         writer.error = null
     }
-
-    HuginSheet(onClose, writer.state) {
+    HuginSheet(
+        onClose,
+        writer.state,
+        footer = {
+            MainButton(
+                stringResource(R.string.plate_add),
+                { add() },
+                Modifier.asFooter(),
+                enabled = amount != null,
+            )
+        },
+    ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(Space.gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                food.name,
-                Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.titleLarge,
-            )
+            Column(Modifier.weight(1f)) {
+                SheetTitle(food.name)
+                Caption(food.sourceText())
+            }
             if (food.isOwn || food.isProduct || food.isRecipe) {
                 RoundButton(
                     R.drawable.ic_pencil,
@@ -102,8 +153,8 @@ fun LogFoodSheet(
             sheet.portions,
             writer.error,
             onChange = { writer.error = null },
-            onUnit = { startFrom(it) },
-            onDone = ::add,
+            onDone = { add() },
+            day = core.dayWithAmount(food, amount, meal.day, now),
         ) {
             input.portion
                 ?.takeUnless { isGram(food.id, it) }
@@ -117,13 +168,6 @@ fun LogFoodSheet(
             }
         }
         if (food.isRecipe) AdjustButton(amount, writer, onAdjust)
-        Button(
-            ::add,
-            Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
-            enabled = amount != null,
-        ) {
-            Text(stringResource(R.string.plate_add))
-        }
     }
     if (creatingPortion || editedPortion != null) {
         PortionDialog(
@@ -138,6 +182,15 @@ fun LogFoodSheet(
             },
         )
     }
+    PlateQuestionSheet(
+        core,
+        waits,
+        meal.place,
+        name,
+        now,
+        onAnswer = { add(it) },
+        onClose = { waits = null },
+    )
 }
 
 /** Leads from the [amount] in a sheet to the ingredients in it, if there can be that much. */

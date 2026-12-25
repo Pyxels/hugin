@@ -22,6 +22,12 @@ object Palette {
     val protein = Color(0xFF00B894)
     val carbs = Color(0xFFF47230)
     val fat = Color(0xFF257DE0)
+
+    /** What is on the plate, and what of it is beyond the target. For kcal it is [accentSoft]. */
+    val proteinSoft = Color(0xFF99E3D4)
+    val carbsSoft = Color(0xFFFBC7AC)
+    val fatSoft = Color(0xFFA8CBF3)
+    val overSoft = Color(0xFFB7C1BC)
     val sleepDeep = Color(0xFF1F55AE)
     val sleepLight = Color(0xFF5A9BEA)
     val sleepRem = Color(0xFFA9CBF7)

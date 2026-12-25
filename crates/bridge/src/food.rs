@@ -129,6 +129,7 @@ pub struct FoundFood {
 pub struct LastAmount {
     pub amount: FoodAmount,
     pub kcal: f64,
+    pub protein: f64,
 }
 
 /// What the amount sheet of a food opens with.
@@ -556,10 +557,11 @@ impl From<food::Sheet> for FoodSheet {
 
 impl From<search::Found> for FoundFood {
     fn from(found: search::Found) -> Self {
-        let kcal = found.last_kcal();
-        let last = found.last.zip(kcal).map(|(amount, kcal)| LastAmount {
+        let values = found.last_values();
+        let last = found.last.zip(values).map(|(amount, values)| LastAmount {
             amount: amount.into(),
-            kcal,
+            kcal: values.kcal,
+            protein: values.protein,
         });
         let food = found.food;
         Self {
@@ -584,6 +586,7 @@ impl From<typed::Hit> for FoundFood {
         let typed = hit.typed.zip(values).map(|(amount, values)| LastAmount {
             amount: amount.into(),
             kcal: values.kcal,
+            protein: values.protein,
         });
         Self {
             typed,

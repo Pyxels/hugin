@@ -3,11 +3,18 @@ package de.hugin.app
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import de.hugin.bridge.AddToPlate
+import de.hugin.bridge.Adjusted
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.FoodAmount
 import de.hugin.bridge.FoodBase
+import de.hugin.bridge.FoodNames
+import de.hugin.bridge.FoodPlace
 import de.hugin.bridge.Hugin
-import de.hugin.bridge.Meal
+import de.hugin.bridge.MovedFood
+import de.hugin.bridge.PlateAnswer
+import de.hugin.bridge.PlateChange
+import de.hugin.bridge.PlateFirst
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.MainScope
@@ -17,43 +24,48 @@ import kotlinx.coroutines.launch
 /** Long enough for a double tap. */
 private val SettleTime = 600.milliseconds
 
-/** What the screens say about the last change of the plate. */
+/** How a message names what it is about. */
+sealed interface LoggedName {
+    class Food(
+        val id: String,
+        val name: String,
+        val base: FoodBase,
+        val amount: FoodAmount,
+    ) : LoggedName
+
+    class Foods(val names: FoodNames) : LoggedName
+}
+
+/** What goes on the plate for a day and meal. */
+class NewOnPlate(val add: AddToPlate, val name: LoggedName, val place: FoodPlace)
+
+/** What the screens say about the last change of the plate or the log. */
 sealed interface LogMessage {
     class Added(
-        val food: String,
-        val name: String,
-        val base: FoodBase,
-        val amount: FoodAmount,
-        val entryId: String,
+        val name: LoggedName,
+        val change: PlateChange,
         val updatedRecipe: Boolean = false,
-    ) : Undoable({ it.takeOffPlate(listOf(entryId)) })
+    ) : Undoable({ it.undoPlateChange(change) })
 
-    /** Several foods at once. */
-    class AddedMeal(val entryIds: List<String>) : Undoable({ it.takeOffPlate(entryIds) })
-
-    class Changed(
-        val food: String,
-        val name: String,
-        val base: FoodBase,
-        val amount: FoodAmount,
-        before: FoodAmount,
-        entryId: String,
-    ) : Undoable({ it.updatePlateEntry(entryId, before) })
+    class Changed(val name: LoggedName.Food, before: FoodAmount, entryId: String) :
+        Undoable({ it.updatePlateEntry(entryId, before) })
 
     class TakenOff(val name: String, entryId: String) : Undoable({ it.putBackOnPlate(entryId) })
 
-    /** The whole plate. The only one that is said after Add food closed. */
-    class Logged(
-        val day: LocalDate,
-        val meal: Meal,
-        val today: LocalDate,
-        val entryIds: List<String>,
-    ) : Undoable({ it.undoPlateLog(entryIds) })
+    /** The whole plate. The only one that is said after Add food or the plate closed. */
+    class Logged(val place: FoodPlace, val today: LocalDate, val entryIds: List<String>) :
+        Undoable({ it.undoPlateLog(entryIds) })
+
+    /** A meal, or a food of one. */
+    class Moved(val moved: MovedFood, val today: LocalDate) : Undoable({ it.undoMove(moved) })
 
     class Refused(val error: BridgeException) : LogMessage
 }
 
 sealed class Undoable(val undo: (Hugin) -> Unit) : LogMessage
+
+/** What was to be [added] while the plate is for the meal [on]. Nothing of it is written yet. */
+class PlateQuestion(val added: NewOnPlate, val on: FoodPlace, val today: LocalDate)
 
 /**
  * Puts foods on the plate with one tap, logs the plate and undoes both. Outlives the activity, so
@@ -63,6 +75,10 @@ class FoodLogger(private val core: Core) {
     private val scope = MainScope()
 
     var message by mutableStateOf<LogMessage?>(null)
+        private set
+
+    /** Asked while a plate for another meal waits. */
+    var question by mutableStateOf<PlateQuestion?>(null)
         private set
 
     /** The entry that was added last, also once its message is gone. */
@@ -76,36 +92,35 @@ class FoodLogger(private val core: Core) {
     var isLogging by mutableStateOf(false)
         private set
 
-    fun add(food: String, name: String, base: FoodBase, amount: FoodAmount) {
-        if (isSettling) return
+    fun add(new: NewOnPlate, today: LocalDate) {
+        if (isSettling || question != null) return
         settle()
-        write {
-            val id = core.write { it.addToPlate(food, amount) }
-            offerUndo(LogMessage.Added(food, name, base, amount, id))
+        add(new, today, first = null)
+    }
+
+    /** Adds what the [asked] question was about. */
+    fun answer(asked: PlateQuestion, first: PlateFirst) = add(asked.added, asked.today, first)
+
+    /** Ends the [asked] question, not one that came after it. */
+    fun endQuestion(asked: PlateQuestion) {
+        if (question === asked) question = null
+    }
+
+    private fun add(new: NewOnPlate, today: LocalDate, first: PlateFirst?) = write {
+        when (val answer = core.write { it.addForMeal(new.add, new.place, first, today) }) {
+            is PlateAnswer.Done -> offerUndo(LogMessage.Added(new.name, answer.change))
+            is PlateAnswer.Waits -> question = PlateQuestion(new, answer.place, today)
         }
     }
 
-    /** Adds what the meal was the day before, then calls [onAdded] before it says so. */
-    fun repeat(day: LocalDate, meal: Meal, onAdded: () -> Unit) {
-        if (isSettling) return
-        settle()
-        write {
-            val ids = core.write { it.repeatMeal(day, meal) }
-            if (ids.isNotEmpty()) {
-                onAdded()
-                offerUndo(LogMessage.AddedMeal(ids))
-            }
-        }
-    }
-
-    /** Logs the plate. A second tap finds it empty and says nothing. */
-    fun logPlate(day: LocalDate, meal: Meal, today: LocalDate) {
+    /** Logs the plate, which is for the [place]. A second tap finds it empty and says nothing. */
+    fun logPlate(place: FoodPlace, today: LocalDate) {
         if (isLogging) return
         isLogging = true
         write {
             try {
-                val ids = core.write { it.logPlate(day, meal, today) }
-                if (ids.isNotEmpty()) message = LogMessage.Logged(day, meal, today, ids)
+                val ids = core.write { it.logPlate(place.day, place.meal, today) }
+                if (ids.isNotEmpty()) message = LogMessage.Logged(place, today, ids)
             } finally {
                 isLogging = false
             }
@@ -117,10 +132,16 @@ class FoodLogger(private val core: Core) {
      */
     fun offerUndo(done: Undoable) {
         message = done
-        when (done) {
-            is LogMessage.Added -> lastAdded = done.entryId
-            is LogMessage.AddedMeal -> lastAdded = done.entryIds.firstOrNull()
-            else -> {}
+        if (done is LogMessage.Added) lastAdded = done.change.entries.firstOrNull()
+    }
+
+    /** Takes a food off the plate. The next one moves under the finger, so a second tap is lost. */
+    fun takeOff(entryId: String, name: String) {
+        if (isSettling) return
+        settle()
+        write {
+            core.write { it.takeOffPlate(listOf(entryId)) }
+            offerUndo(LogMessage.TakenOff(name, entryId))
         }
     }
 
@@ -152,3 +173,7 @@ class FoodLogger(private val core: Core) {
         }
     }
 }
+
+/** Whether a recipe was to get a change and could not. */
+val PlateChange.isRecipeKept
+    get() = adjusted == Adjusted.RECIPE_KEPT

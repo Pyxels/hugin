@@ -1,32 +1,34 @@
 package de.hugin.app.ui.weight
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.R
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.CardLabel
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.Sparkline
-import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
-import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.PaceState
 import de.hugin.bridge.WeightCard
-import kotlin.math.abs
+import de.hugin.bridge.WeightPace
 
-/** Weight on Today, [card] null without entries. */
+/**
+ * Weight on Today with its pace, [card] null without entries. After a long pause it leads to the
+ * scale.
+ */
 @Composable
-fun WeightCard(card: WeightCard?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun WeightCard(
+    card: WeightCard?,
+    onClick: () -> Unit,
+    onLogWeight: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     HuginCard(modifier, onClick) {
-        CardLabel(R.drawable.ic_weight, stringResource(R.string.weight_trend))
+        CardLabel(R.drawable.ic_weight, stringResource(R.string.weight))
         if (card == null) {
             Text(
                 stringResource(R.string.weight_none),
@@ -39,33 +41,17 @@ fun WeightCard(card: WeightCard?, onClick: () -> Unit, modifier: Modifier = Modi
                 style = MaterialTheme.typography.headlineSmall,
             )
             Sparkline(card.sparkline)
-            card.weeklyChangeKg?.let { WeeklyChange(it) }
+            Pace(card.pace, onLogWeight)
         }
     }
 }
 
+/** Losing 0.25 kg a week, goal 0.4 kg */
 @Composable
-fun WeeklyChange(kg: Double) {
-    val (direction, degrees) =
-        when {
-            kg > 0 -> R.string.weight_change_up to 180f
-            kg < 0 -> R.string.weight_change_down to 0f
-            else -> R.string.weight_change_steady to -90f
-        }
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(Space.tight),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            painterResource(R.drawable.ic_arrow_down),
-            stringResource(direction),
-            Modifier.size(IconSize.inline).rotate(degrees),
-            tint = Palette.muted,
-        )
-        Text(
-            stringResource(R.string.weight_change, abs(kg)),
-            color = Palette.muted,
-            style = MaterialTheme.typography.bodySmall,
-        )
+fun Pace(pace: WeightPace, onLogWeight: () -> Unit) {
+    Column {
+        Text(pace.state.text(), style = MaterialTheme.typography.labelLarge)
+        pace.about()?.let { Caption(it) }
+        if (pace.state == PaceState.Paused) LogWeight(onLogWeight)
     }
 }

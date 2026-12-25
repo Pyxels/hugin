@@ -7,7 +7,7 @@ use jiff::ToSpan;
 use jiff::civil::Date;
 
 use crate::balance::Balance;
-use crate::food::{Amount, Base, FoodError, FoodId, key};
+use crate::food::{FoodError, FoodId, key};
 use crate::log::{self, Entry, Meal, MealLog, Place};
 use crate::plan::TargetError;
 use crate::plate::Plate;
@@ -67,8 +67,8 @@ pub struct Offer {
     /// For [`crate::plate::Adding::Logged`].
     pub entries: Vec<String>,
     pub names: Names,
-    /// The amount of a single food. None for a meal.
-    pub single: Option<(Base, Amount)>,
+    /// None for a meal.
+    pub single: Option<Ingredient>,
     pub kcal: f64,
     pub protein: f64,
 }
@@ -85,7 +85,10 @@ impl Offer {
             is_other_meal: first.meal != asked,
             entries: entries.iter().map(|entry| entry.id.clone()).collect(),
             names: Names::of_entries(entries),
-            single: single.then(|| (first.food.base, first.amount.clone())),
+            single: single.then(|| Ingredient {
+                food: first.food.clone(),
+                amount: first.amount.clone(),
+            }),
             kcal: sum(|entry| entry.values().kcal),
             protein: sum(|entry| entry.values().protein),
         })
@@ -340,7 +343,7 @@ fn singles<'a>(
 mod tests {
     use super::*;
     use crate::fixture::{Fixture, day};
-    use crate::food::{self, Draft, Values};
+    use crate::food::{self, Amount, Base, Draft, Values};
     use crate::plate::{self, Adding, Answer, First};
     use crate::target::{Choice, Goal};
     use crate::{dish, plan, recipe};
@@ -510,7 +513,11 @@ mod tests {
             ["99 Bread Cheese", "99 Coffee", "98 Nuts"]
         );
         let snacks = last(&k.f.store, place(TODAY, Meal::Snacks), 1).unwrap();
-        assert_eq!(snacks.offers[0].single, Some((Base::Gram, amount(7.0))));
+        let single = snacks.offers[0].single.as_ref().unwrap();
+        assert_eq!(
+            (&*single.food.name, &single.amount),
+            ("Coffee", &amount(7.0))
+        );
         assert!(snacks.has_more && !snacks.offers[0].is_other_meal);
         assert_eq!(
             lines(&last_meals(&k.f.store, place(TODAY, Meal::Snacks), 9).unwrap()),

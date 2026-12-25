@@ -23,9 +23,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import de.hugin.app.R
 import de.hugin.app.ui.checkins.advice
@@ -40,6 +37,7 @@ import de.hugin.app.ui.components.NewMark
 import de.hugin.app.ui.components.SETTLE_MILLIS
 import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.ignoringTapsAfter
+import de.hugin.app.ui.components.withStrong
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
@@ -345,15 +343,7 @@ private fun WeekLine(number: PlanNumber, bars: PlanBars) {
     val words =
         @Composable {
             Text(
-                buildAnnotatedString {
-                    append(text)
-                    val at = text.indexOf(done)
-                    addStyle(
-                        SpanStyle(Palette.text, fontWeight = FontWeight.ExtraBold),
-                        at,
-                        at + done.length,
-                    )
-                },
+                withStrong(text, done),
                 color = Palette.muted,
                 style = MaterialTheme.typography.bodySmall,
             )

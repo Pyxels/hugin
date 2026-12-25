@@ -1,12 +1,14 @@
 //! Recipes: their form, and other ingredients for one entry of the log.
 
 use hugin_nutrition::food::{self, FoodId};
+use hugin_nutrition::meals::Names;
 use hugin_nutrition::recipe::{self, RecipeError};
 use hugin_nutrition::{log, search};
 use jiff::civil::Date;
 use uuid::Uuid;
 
 use crate::food::{Food, FoodAmount, FoodPortion, FoodTotals, FoundFood, Meal};
+use crate::meals::FoodNames;
 use crate::{BridgeError, Hugin, now};
 
 /// An amount of a food in a recipe or in an entry of one. One that the user leaves alone goes back
@@ -73,6 +75,14 @@ pub fn recipe_totals(draft: RecipeDraft) -> RecipeTotals {
         portion: draft.totals().into(),
         per_100_g: draft.totals_per_100_g().map(Into::into),
     }
+}
+
+/// What a list of foods is called.
+#[uniffi::export]
+pub fn food_names(foods: Vec<Ingredient>) -> FoodNames {
+    let foods: Vec<recipe::Ingredient> = into_all(foods);
+    let foods = foods.iter();
+    Names::of(foods.map(|item| (&*item.food.name, item.food.values_of(&item.amount).kcal))).into()
 }
 
 /// What the ingredients of an entry add up to.

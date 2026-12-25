@@ -30,7 +30,6 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.Ingredient
 import de.hugin.bridge.estimateAgain
-import de.hugin.bridge.startAmount
 
 /**
  * Asks how much of the food [id] a recipe, an entry of one or a meal gets. Its portions are not
@@ -70,10 +69,6 @@ fun NewIngredientSheet(
             sheet.portions,
             error,
             onChange = { error = null },
-            onUnit = {
-                input.set(startAmount(sheet.food.base, it))
-                error = null
-            },
             onDone = ::add,
         )
         Button(
@@ -92,8 +87,8 @@ fun NewIngredientSheet(
 }
 
 /**
- * Changes how much of the food [listed] there is, or removes it. With [onSwap] it leads to another
- * food for its place, and one that Claude described can have the values of Claude.
+ * Changes how much of the food [listed] there is, or removes it. One that Claude described can have
+ * the values of Claude.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,7 +96,6 @@ fun IngredientSheet(
     core: Core,
     listed: ListedFood,
     onChange: (Ingredient) -> Unit,
-    onSwap: ((Ingredient) -> Unit)?,
     onRemove: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -120,7 +114,7 @@ fun IngredientSheet(
         error = amount.problem()
         if (error == null) closer.close { onChange(Ingredient(food, amount)) }
     }
-    // What is swapped keeps the amount that is typed, unless there cannot be that much.
+    // The estimate keeps the amount that is typed, unless there cannot be that much.
     fun current() = Ingredient(food, amount?.takeIf { it.problem() == null } ?: start.amount)
     HuginSheet(onClose, closer.state) {
         Title(food.name)
@@ -132,20 +126,8 @@ fun IngredientSheet(
             portions,
             error,
             onChange = { error = null },
-            onUnit = {
-                input.set(startAmount(food.base, it))
-                error = null
-            },
             onDone = ::change,
         )
-        if (onSwap != null) {
-            TextButton(
-                { onSwap(current()) },
-                Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
-            ) {
-                Text(stringResource(R.string.describe_swap))
-            }
-        }
         opened.estimate
             ?.takeIf { opened.isMatched }
             ?.let {

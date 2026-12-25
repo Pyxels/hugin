@@ -6,23 +6,34 @@ import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.R
+import de.hugin.app.ui.dayAndLongMonth
+import de.hugin.app.ui.health.named
+import de.hugin.app.ui.long
+import de.hugin.app.ui.plan.inside
 import de.hugin.app.ui.short
+import de.hugin.app.ui.targets.names
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.withWeekday
 import de.hugin.bridge.Food
 import de.hugin.bridge.FoodAmount
 import de.hugin.bridge.FoodBase
+import de.hugin.bridge.FoodNames
+import de.hugin.bridge.FoodPlace
 import de.hugin.bridge.FoodPortion
 import de.hugin.bridge.Meal
+import de.hugin.bridge.MealOffer
+import de.hugin.bridge.OfferDay
 import de.hugin.bridge.amountTotal
 import de.hugin.bridge.foodPlaces
 import de.hugin.bridge.isGram
 import java.io.Serializable
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlin.math.abs
 
 @get:StringRes
 val Meal.label: Int
@@ -70,12 +81,105 @@ val FoodBase.label: Int
             FoodBase.PORTION -> R.string.food_base_portion
         }
 
-/** Where a food is logged to. */
-data class MealOnDay(val day: LocalDate, val meal: Meal) : Serializable
+/** Where a food is logged to, as the screens keep it. */
+data class MealOnDay(val day: LocalDate, val meal: Meal) : Serializable {
+    constructor(place: FoodPlace) : this(place.day, place.meal)
+
+    val place
+        get() = FoodPlace(day, meal)
+}
 
 /** The days and meals to log to while none is picked, the one to start with first. */
-fun placesAt(now: LocalDateTime): List<MealOnDay> =
-    foodPlaces(now).map { MealOnDay(it.day, it.meal) }
+fun placesAt(now: LocalDateTime): List<MealOnDay> = foodPlaces(now).map(::MealOnDay)
+
+/** Dinner, or on another day than today: Dinner, yesterday */
+@Composable
+fun FoodPlace.text(today: LocalDate): String {
+    val meal = stringResource(meal.label)
+    return when (day) {
+        today -> meal
+        today.minusDays(1) -> stringResource(R.string.meal_yesterday, meal)
+        else -> stringResource(R.string.meal_on_day, meal, day.named(today))
+    }
+}
+
+/** Oats, Skyr, Blueberries and 2 more */
+@Composable
+fun FoodNames.text(): String {
+    val names = names.joinToString()
+    return if (more == 0u) names
+    else stringResource(R.string.food_names_more, names, more.toString())
+}
+
+/** A meal by its foods, a single food with its amount. */
+@Composable
+fun MealOffer.name(): String {
+    val (food, amount) = single ?: return names.text()
+    return LocalResources.current.nameAndAmount(food.id, food.name, food.base, amount)
+}
+
+/** Skyr, 250 g */
+fun Resources.nameAndAmount(
+    food: String,
+    name: String,
+    base: FoodBase,
+    amount: FoodAmount,
+): String = getString(R.string.food_name_and_amount, name, amount(food, base, amount))
+
+/**
+ * Same as yesterday, Tuesday or 8 February, with the meal if it was another one. A single food is
+ * only from a day.
+ */
+@Composable
+fun MealOffer.whenText(isToday: Boolean): String {
+    val isSame = single == null && !isOtherMeal
+    val on =
+        when (`when`) {
+            OfferDay.SAME_DAY ->
+                stringResource(if (isToday) R.string.offer_today else R.string.offer_this_day)
+            OfferDay.YESTERDAY ->
+                stringResource(
+                    if (isSame) R.string.offer_same_yesterday else R.string.offer_yesterday
+                )
+            OfferDay.DAY_BEFORE ->
+                stringResource(
+                    if (isSame) R.string.offer_same_day_before else R.string.offer_day_before
+                )
+            OfferDay.WEEKDAY -> day.dayOfWeek.long()
+            OfferDay.DATE -> day.dayAndLongMonth()
+        }
+    return if (isOtherMeal)
+        stringResource(R.string.meal_on_day, on, stringResource(meal.label).inside())
+    else on
+}
+
+/** Whether it says that it is the meal of the day before. */
+val MealOffer.isSameAsBefore
+    get() =
+        single == null &&
+            !isOtherMeal &&
+            (`when` == OfferDay.YESTERDAY || `when` == OfferDay.DAY_BEFORE)
+
+/** leaves 190, or 70 over */
+@Composable
+fun leavesText(left: Int): String = leftText(left, R.string.offer_leaves, R.string.target_over)
+
+/** 190 left, or 70 over */
+@Composable
+fun leftText(
+    left: Int,
+    @StringRes under: Int = R.string.target_left,
+    @StringRes over: Int = R.string.target_over,
+): String = stringResource(if (left < 0) over else under, abs(left).toDouble())
+
+/** 55 left after the plate, or 70 over with the plate */
+@Composable
+fun afterPlateText(left: Int): String =
+    leftText(left, R.string.plate_left_after, R.string.plate_over_with)
+
+/** 1 portion, or 350 g once the dish has a weight */
+fun Resources.dishAmount(amount: FoodAmount): String =
+    size(if (amount.portion == null) FoodBase.PORTION else FoodBase.GRAM, amount.quantity)
 
 /** Says that something is not logged to today. */
 @Composable

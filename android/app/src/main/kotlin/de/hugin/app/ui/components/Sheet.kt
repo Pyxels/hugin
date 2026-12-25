@@ -57,6 +57,10 @@ fun HuginSheet(
     }
 }
 
+/** The room around the buttons that are the footer of a sheet. */
+fun Modifier.asFooter(): Modifier =
+    padding(start = Space.screen, end = Space.screen, top = Space.gap, bottom = Space.screen)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun rememberHuginSheetState(opensHalf: Boolean = false): SheetState =

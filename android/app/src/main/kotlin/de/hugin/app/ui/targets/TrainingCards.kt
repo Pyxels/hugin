@@ -9,13 +9,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.QuietButton
+import de.hugin.app.ui.components.withStrong
 import de.hugin.app.ui.plan.CircleIcon
 import de.hugin.app.ui.plan.isLargeFont
 import de.hugin.app.ui.plan.text
@@ -37,16 +35,11 @@ fun FollowTrainingCard(core: Core, days: List<TrainingDay>, today: LocalDate) {
                 )
                 val changed = days.text()
                 val text = stringResource(R.string.training_question_about, changed)
-                val shown = buildAnnotatedString {
-                    append(text)
-                    val start = text.indexOf(changed)
-                    addStyle(
-                        SpanStyle(Palette.text, fontWeight = FontWeight.Bold),
-                        start,
-                        start + changed.length,
-                    )
-                }
-                Text(shown, color = Palette.muted, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    withStrong(text, changed),
+                    color = Palette.muted,
+                    style = MaterialTheme.typography.titleSmall,
+                )
             }
         }
         Row(Modifier.padding(top = Space.tight), Arrangement.spacedBy(Space.gap)) {

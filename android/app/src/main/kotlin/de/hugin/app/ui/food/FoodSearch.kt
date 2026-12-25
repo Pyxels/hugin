@@ -6,11 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,12 +22,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +39,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -60,12 +63,20 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import de.hugin.app.Core
 import de.hugin.app.FoodLogger
 import de.hugin.app.LogMessage
+import de.hugin.app.LoggedName
+import de.hugin.app.NewOnPlate
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
 import de.hugin.app.Undoable
@@ -74,22 +85,38 @@ import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.cardRow
 import de.hugin.app.ui.components.movingRow
-import de.hugin.app.ui.health.named
+import de.hugin.app.ui.plan.isLargeFont
 import de.hugin.app.ui.text
-import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.AddToPlate
 import de.hugin.bridge.FoodBase
+import de.hugin.bridge.FoodPlace
 import de.hugin.bridge.FoundFood
 import de.hugin.bridge.Hugin
-import de.hugin.bridge.LastAmount
-import de.hugin.bridge.PlateBar
-import java.time.LocalDate
+import de.hugin.bridge.MealOffer
+import de.hugin.bridge.PlateView
 import kotlinx.coroutines.flow.first
 
-/** The foods found by [text]. */
-private class Results(val text: String, val foods: List<FoundFood>)
+/** What there is to add: meals to eat again, [hasMore] of them when asked, and foods. */
+class ToAdd(
+    val meals: List<MealOffer>,
+    val foods: List<FoundFood>,
+    val hasMore: Boolean = false,
+)
+
+/** What was found by [text]. */
+private class Results(val text: String, val found: ToAdd)
+
+/** How the search shows meals. */
+class MealsInSearch(
+    val title: String,
+    val isToday: Boolean,
+    val showsAll: Boolean,
+    val onShowAll: (Boolean) -> Unit,
+    val onAdd: (MealOffer) -> Unit,
+)
 
 /** In the order of [ids]; what is not among them joins at the end, so no food moves once shown. */
 private fun List<FoundFood>.inOrder(ids: MutableList<String>): List<FoundFood> {
@@ -104,33 +131,38 @@ private fun List<FoundFood>.inOrder(ids: MutableList<String>): List<FoundFood> {
 private const val SHORT_HEIGHT = 320
 
 /**
- * Lists what [search] finds on the phone, then with a [finder] at Open Food Facts. Without a text
- * the list has a [title], or says that there are [none]. Unless it [isInFixedOrder], a food stays
- * where it was shown when its place changes, as by logging it. A food opens with [onOpen]; Plus is
- * only there with [onAdd]. The [ways] make room for the results of a text; one without any can be
- * the name for [onNewFood]. The rows show what is on the [plate]. After each new id in [added] the
- * next food can be typed.
+ * Lists the [start], with a [title] or saying that there are [none], and what [search] finds on the
+ * phone for a text [on] a day and meal, then with a [finder] at Open Food Facts. A food stays where
+ * it was shown when its place changes, as by logging it, but not in the list of what [isOwn]. A
+ * food opens with [onOpen]; Plus is only there with [onAdd]. The [ways] make room for the results
+ * of a text; one without any can be the name for [onNewFood]. The rows show what is on the [plate].
+ * After each new id in [added] the next food can be typed.
  */
 @Composable
 fun FoodSearch(
     core: Core,
     finder: ProductFinder?,
-    search: (Hugin, String) -> List<FoundFood>,
+    start: ToAdd?,
+    search: (Hugin, String) -> ToAdd,
     onAdd: ((FoundFood) -> Unit)?,
     onOpen: (FoundFood) -> Unit,
     onNewFood: (name: String) -> Unit,
+    on: MealOnDay? = null,
+    meals: MealsInSearch? = null,
     ways: List<Way> = emptyList(),
-    @StringRes title: Int = R.string.food_recent,
+    title: String? = null,
     @StringRes none: Int = R.string.food_none_recent,
-    isInFixedOrder: Boolean = false,
-    plate: PlateBar? = null,
+    @StringRes hint: Int = R.string.food_search,
+    isOwn: Boolean = false,
+    plate: PlateView? = null,
     added: String? = null,
     snackbarHost: @Composable () -> Unit = {},
     bottomBar: @Composable (isShort: Boolean) -> Unit = {},
     header: @Composable () -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
-    val results = core.query(text) { Results(text, search(it, text)) }?.value
+    val found =
+        core.query(text, on) { if (text.isBlank()) null else Results(text, search(it, text)) }
     val focus = LocalFocusManager.current
     val field = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -155,16 +187,25 @@ fun FoodSearch(
                     verticalArrangement = Arrangement.spacedBy(Space.gap),
                 ) {
                     header()
-                    SearchField(text, onChange = { text = it }, Modifier.focusRequester(field))
+                    SearchField(
+                        text,
+                        hint,
+                        onChange = { text = it },
+                        Modifier.focusRequester(field),
+                    )
                 }
-                if (results == null) return@Column
+                // The start stays until there are results.
+                val results =
+                    found?.value?.takeIf { text.isNotBlank() }
+                        ?: Results("", start ?: return@Column)
                 // The results of another text start at the top.
                 val list =
                     rememberSaveable(results.text, saver = LazyListState.Saver) { LazyListState() }
                 val order = rememberSaveable(results.text) { ArrayList<String>() }
+                val shown = results.found
                 val foods =
-                    remember(results) {
-                        if (isInFixedOrder) results.foods else results.foods.inOrder(order)
+                    remember(shown, order) {
+                        if (isOwn) shown.foods else shown.foods.inOrder(order)
                     }
                 LazyColumn(
                     state = list,
@@ -175,17 +216,23 @@ fun FoodSearch(
                             bottom = Space.screen,
                         ),
                 ) {
-                    val isSearch = results.text.isNotBlank()
-                    if (!isSearch && ways.isNotEmpty()) item { Ways(ways) }
-                    item {
-                        if (foods.isEmpty()) {
+                    val isSearch = results.text.isNotEmpty()
+                    if (!isSearch && ways.isNotEmpty()) item("ways") { Ways(ways) }
+                    if (meals != null) meals(meals, shown, isSearch, isShort)
+                    val hasTitle = !isShort && (isSearch || title != null)
+                    if (foods.isNotEmpty() && hasTitle) {
+                        item("foods") {
+                            ListTitle(
+                                title?.takeUnless { isSearch }
+                                    ?: stringResource(R.string.food_results)
+                            )
+                        }
+                    }
+                    if (foods.isEmpty() && shown.meals.isEmpty()) {
+                        item("none") {
                             NoFoods(
                                 stringResource(if (isSearch) R.string.food_none_found else none),
                                 onNew = { onNewFood(results.text.trim()) }.takeIf { isSearch },
-                            )
-                        } else if (!isShort) {
-                            ListTitle(
-                                stringResource(if (isSearch) R.string.food_results else title)
                             )
                         }
                     }
@@ -197,7 +244,8 @@ fun FoodSearch(
                             onClick = { onOpen(food) },
                             Modifier.movingRow(this),
                             onPlate = plate.count(food),
-                            isFirst = isShort && index == 0,
+                            isFirst = index == 0 && !hasTitle,
+                            isOwn = isOwn,
                         )
                     }
                     if (isSearch && finder != null) {
@@ -216,61 +264,82 @@ fun FoodSearch(
     }
 }
 
-/** What Plus does: adds the last amount of [food] to the plate, or lets [onAsk] ask for one. */
-fun FoodLogger.add(food: FoundFood, onAsk: () -> Unit) {
-    val last = food.last?.amount
-    when {
-        isSettling -> {}
-        last == null -> onAsk()
-        else -> add(food.id, food.name, food.base, last)
+private fun LazyListScope.meals(
+    meals: MealsInSearch,
+    shown: ToAdd,
+    isSearch: Boolean,
+    isShort: Boolean,
+) {
+    val offers = shown.meals
+    if (offers.isEmpty()) return
+    if (!isShort) {
+        item("meals") {
+            ListTitle(if (isSearch) stringResource(R.string.food_meals) else meals.title) {
+                if (!isSearch && shown.hasMore) {
+                    TextButton({ meals.onShowAll(!meals.showsAll) }) {
+                        Text(
+                            stringResource(
+                                if (meals.showsAll) R.string.offers_fewer else R.string.offers_all
+                            )
+                        )
+                    }
+                }
+            }
+        }
     }
+    itemsIndexed(offers, key = { _, offer -> "meal ${offer.entries.first()}" }) { index, offer ->
+        Column(
+            Modifier.movingRow(this)
+                .cardRow(isShort && index == 0, index == offers.lastIndex)
+                .padding(horizontal = Space.card)
+        ) {
+            if (index > 0) HorizontalDivider(color = Palette.track)
+            OfferRow(offer, meals.isToday, onAdd = { meals.onAdd(offer) })
+        }
+    }
+    item("below meals") { Spacer(Modifier.height(Space.gap)) }
+}
+
+/** The food as Plus puts it on the plate for a [place], or null when it has to ask how much. */
+fun FoundFood.forPlate(place: FoodPlace): NewOnPlate? {
+    val amount = (typed ?: last)?.amount ?: return null
+    return NewOnPlate(AddToPlate.Food(id, amount), LoggedName.Food(id, name, base, amount), place)
 }
 
 /** How many entries of [food] are on the plate. */
-fun PlateBar?.count(food: FoundFood): Int =
+fun PlateView?.count(food: FoundFood): Int =
     this?.foods?.find { it.food == food.id }?.count?.toInt() ?: 0
 
 /**
- * Shows what the [logger] has to say, with Undo. That the plate was logged is for the screen below
- * Add food, which closes then: only that one shows it, [ofLog], and what failed after Add food was
- * left.
+ * Shows what the [logger] has to say, with Undo. That the plate was logged is not for the screens
+ * that close then, unless it is shown over all, [ofLog].
  */
 @Composable
 fun LogMessages(logger: FoodLogger, snackbar: SnackbarHostState, ofLog: Boolean = false) {
-    val message =
-        logger.message?.takeIf {
-            it is LogMessage.Refused || (it is LogMessage.Logged) == ofLog
-        } ?: return
-    val resources = LocalResources.current
+    val message = logger.message?.takeIf { ofLog || it !is LogMessage.Logged } ?: return
     val text =
         when (message) {
             is LogMessage.Added ->
                 stringResource(
                     if (message.updatedRecipe) R.string.adjust_added_and_updated
                     else R.string.plate_added,
-                    message.name,
-                    resources.amount(message.food, message.base, message.amount),
-                )
-            is LogMessage.AddedMeal ->
-                pluralStringResource(
-                    R.plurals.plate_added_foods,
-                    message.entryIds.size,
-                    message.entryIds.size,
+                    message.name.text(),
                 )
             is LogMessage.Changed ->
                 stringResource(
                     R.string.plate_changed,
-                    message.name,
-                    resources.amount(message.food, message.base, message.amount),
+                    message.name.name,
+                    LocalResources.current.amount(
+                        message.name.id,
+                        message.name.base,
+                        message.name.amount,
+                    ),
                 )
             is LogMessage.TakenOff -> stringResource(R.string.plate_taken_off, message.name)
             is LogMessage.Logged ->
-                pluralStringResource(
-                    R.plurals.plate_logged,
-                    message.entryIds.size,
-                    message.entryIds.size,
-                    MealOnDay(message.day, message.meal).text(message.today),
-                )
+                stringResource(R.string.plate_logged, message.place.text(message.today))
+            is LogMessage.Moved ->
+                stringResource(R.string.meal_moved, message.moved.to.text(message.today))
             is LogMessage.Refused -> message.error.text()
         }
     val undo =
@@ -282,8 +351,8 @@ fun LogMessages(logger: FoodLogger, snackbar: SnackbarHostState, ofLog: Boolean 
             else -> stringResource(R.string.undo)
         }
     // What was added can be taken off the plate later too.
-    val isAdded = message is LogMessage.Added || message is LogMessage.AddedMeal
-    val duration = if (isAdded) SnackbarDuration.Short else SnackbarDuration.Long
+    val duration =
+        if (message is LogMessage.Added) SnackbarDuration.Short else SnackbarDuration.Long
     LaunchedEffect(message) {
         val result = snackbar.showSnackbar(text, undo, duration = duration)
         if (result == SnackbarResult.ActionPerformed && message is Undoable) logger.undo(message)
@@ -291,19 +360,13 @@ fun LogMessages(logger: FoodLogger, snackbar: SnackbarHostState, ofLog: Boolean 
     }
 }
 
-/** Dinner, or on another day than today: Dinner, yesterday */
 @Composable
-fun MealOnDay.text(today: LocalDate): String {
-    val meal = stringResource(meal.label)
-    return when (day) {
-        today -> meal
-        today.minusDays(1) -> stringResource(R.string.meal_yesterday, meal)
-        else -> stringResource(R.string.meal_on_day, meal, day.named(today))
-    }
-}
-
-@Composable
-private fun SearchField(text: String, onChange: (String) -> Unit, modifier: Modifier) {
+private fun SearchField(
+    text: String,
+    @StringRes hint: Int,
+    onChange: (String) -> Unit,
+    modifier: Modifier,
+) {
     val focus = LocalFocusManager.current
     Surface(shape = CircleShape, color = Palette.surface, shadowElevation = Space.lift) {
         TextField(
@@ -313,7 +376,7 @@ private fun SearchField(text: String, onChange: (String) -> Unit, modifier: Modi
             textStyle = MaterialTheme.typography.bodyLarge,
             placeholder = {
                 Text(
-                    stringResource(R.string.food_search),
+                    stringResource(hint),
                     style = MaterialTheme.typography.bodyLarge,
                 )
             },
@@ -353,6 +416,8 @@ private fun SearchField(text: String, onChange: (String) -> Unit, modifier: Modi
 class Way(
     @param:DrawableRes val icon: Int,
     @param:StringRes val text: Int,
+    /** Why it leads to nothing now. */
+    @param:StringRes val about: Int? = null,
     val onClick: () -> Unit,
 )
 
@@ -398,6 +463,13 @@ private fun RowScope.WayCard(way: Way) {
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.labelLarge,
         )
+        way.about?.let {
+            Caption(
+                stringResource(it),
+                Modifier.align(Alignment.CenterHorizontally),
+                TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -420,28 +492,35 @@ fun NoFoods(text: String, onNew: (() -> Unit)? = null) {
     }
 }
 
+/** The title of the card of a list, with an [action] at the end. */
 @Composable
-fun ListTitle(text: String) {
-    FlowRow(
+fun ListTitle(text: String, action: @Composable RowScope.() -> Unit = {}) {
+    Column(
         Modifier.fillMaxWidth()
             .cardRow(isFirst = true, isLast = false)
-            .padding(start = Space.card, top = Space.card, end = Space.card),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        itemVerticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = Space.card)
+            .padding(top = Space.tight)
     ) {
-        Text(
-            text,
-            color = Palette.muted,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        MacroLegend()
+        Row(
+            Modifier.heightIn(min = Space.touchTarget),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text,
+                Modifier.weight(1f).semantics { heading() },
+                color = Palette.muted,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            action()
+        }
+        HorizontalDivider(color = Palette.track)
     }
 }
 
 /**
- * [onAdd] is for the Plus, which is only there with it. The row then shows what that adds, if it
- * does not have to ask, and that [onPlate] entries of the food are on the plate. It [isFirst] in a
- * card without a title.
+ * [onAdd] is for the Plus, which is only there with it. The row shows what that adds, if it does
+ * not have to ask, and that [onPlate] entries of the food are on the plate. It [isFirst] in a card
+ * without a title. In the list of what [isOwn] it says what it is.
  */
 @Composable
 fun FoodRow(
@@ -452,8 +531,8 @@ fun FoodRow(
     modifier: Modifier = Modifier,
     onPlate: Int = 0,
     isFirst: Boolean = false,
+    isOwn: Boolean = false,
 ) {
-    val last = food.last?.takeIf { onAdd != null }
     Row(
         modifier
             .fillMaxWidth()
@@ -464,35 +543,16 @@ fun FoodRow(
                 top = if (isFirst) Space.tight else 0.dp,
                 bottom = if (isLast) Space.tight else 0.dp,
             ),
-        horizontalArrangement = Arrangement.spacedBy(Space.tight),
+        horizontalArrangement = Arrangement.spacedBy(Space.gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val kcal = stringResource(R.string.food_kcal, (food.typed ?: food.last)?.kcal ?: food.kcal)
         Column(Modifier.weight(1f)) {
             Text(food.name, style = MaterialTheme.typography.bodyLarge)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Space.tight),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (onPlate > 0) {
-                    Icon(
-                        painterResource(R.drawable.ic_done),
-                        contentDescription = null,
-                        Modifier.size(IconSize.inline),
-                        tint = Palette.accent,
-                    )
-                }
-                Caption(food.about(last, onPlate))
-            }
-            MacroBar(
-                food.shares,
-                Modifier.padding(top = Space.tight).width(ChartMark.barSmallWidth),
-                ChartMark.barSmall,
-            )
+            About(food, onPlate, isOwn)
+            if (isLargeFont()) Text(kcal, style = MaterialTheme.typography.labelLarge)
         }
-        Text(
-            stringResource(R.string.food_kcal, last?.kcal ?: food.kcal),
-            style = MaterialTheme.typography.labelLarge,
-        )
+        if (!isLargeFont()) Text(kcal, style = MaterialTheme.typography.labelLarge)
         if (onAdd == null) return@Row
         IconButton(
             onAdd,
@@ -500,7 +560,9 @@ fun FoodRow(
             Modifier.offset(x = (Space.touchTarget - IconSize.circle) / 2).size(Space.touchTarget),
         ) {
             Icon(
-                painterResource(R.drawable.ic_plus_circle),
+                painterResource(
+                    if (onPlate > 0) R.drawable.ic_check_circle else R.drawable.ic_plus_circle
+                ),
                 stringResource(R.string.plate_add_one, food.name),
                 Modifier.size(IconSize.circle),
                 tint = Palette.accent,
@@ -510,18 +572,58 @@ fun FoodRow(
 }
 
 /**
- * Where the food is from, or that it is on the plate, and what the kcal are for: BLS · last 60 g,
- * else BLS · per 100 g
+ * On the plate, the amount in the text in bold, and the last one. Where a food is from stands only
+ * where it was never logged, or on an estimate.
  */
 @Composable
-private fun FoundFood.about(last: LastAmount?, onPlate: Int): String {
-    val from =
-        if (onPlate > 0) pluralStringResource(R.plurals.plate_has, onPlate, onPlate)
-        else sourceText(isOwn, isRecipe, isProduct, isEstimate)
-    if (last == null) {
-        val per = stringResource(if (base == FoodBase.PORTION) base.unit else base.label)
-        return stringResource(R.string.food_source, from, per)
-    }
-    val amount = LocalResources.current.amount(id, base, last.amount)
-    return stringResource(R.string.food_source_last, from, amount)
+private fun About(food: FoundFood, onPlate: Int, isOwn: Boolean) {
+    val resources = LocalResources.current
+    val plate =
+        if (onPlate == 0) null else pluralStringResource(R.plurals.plate_has, onPlate, onPlate)
+    val typed = food.typed?.let { resources.amount(food.id, food.base, it.amount) }
+    val last =
+        food.last?.let {
+            stringResource(
+                R.string.food_last,
+                resources.amount(food.id, food.base, it.amount),
+            )
+        }
+    val kind =
+        when {
+            food.isEstimate || (typed == null && last == null && !isOwn) -> food.sourceText()
+            isOwn -> stringResource(if (food.isRecipe) R.string.recipe else R.string.food)
+            else -> null
+        }
+    val per =
+        if (typed != null || last != null) null
+        else {
+            stringResource(
+                R.string.food_per,
+                stringResource(
+                    if (food.base == FoodBase.PORTION) food.base.unit else food.base.label
+                ),
+            )
+        }
+    val protein =
+        food.last?.takeIf { isOwn }?.let { stringResource(R.string.food_grams_protein, it.protein) }
+    val dot = stringResource(R.string.food_meal_and_amount, "", "")
+    Text(
+        buildAnnotatedString {
+            listOfNotNull(plate, typed, kind, last, per, protein).forEachIndexed { index, part ->
+                if (index > 0) append(dot)
+                when (part) {
+                    plate -> withStyle(Strong.copy(Palette.accent)) { append(part) }
+                    typed -> withStyle(Strong) { append(part) }
+                    else -> append(part)
+                }
+            }
+        },
+        color = Palette.muted,
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
+
+private val Strong = SpanStyle(Palette.text, fontWeight = FontWeight.ExtraBold)
+
+@Composable
+private fun FoundFood.sourceText(): String = sourceText(isOwn, isRecipe, isProduct, isEstimate)

@@ -11,7 +11,6 @@ use crate::{BridgeError, Hugin, now};
 #[derive(uniffi::Record)]
 pub struct WeightCard {
     pub trend_kg: f64,
-    pub weekly_change_kg: Option<f64>,
     pub pace: WeightPace,
     pub sparkline: ChartLine,
 }
@@ -19,7 +18,7 @@ pub struct WeightCard {
 #[derive(uniffi::Record)]
 pub struct WeightScreen {
     pub trend_kg: f64,
-    pub weekly_change_kg: Option<f64>,
+    pub pace: WeightPace,
     pub chart: WeightChart,
     /// Newest first.
     pub entries: Vec<WeightEntry>,
@@ -85,7 +84,6 @@ impl Hugin {
         };
         Ok(Some(WeightCard {
             trend_kg: s.trend_kg,
-            weekly_change_kg: s.pace.kg(),
             pace: pace::read(&store, today)?.into(),
             sparkline: s.sparkline.into(),
         }))
@@ -97,10 +95,13 @@ impl Hugin {
         range: WeightRange,
         today: Date,
     ) -> Result<Option<WeightScreen>, BridgeError> {
-        let history = weight::history(&self.store(), range.into(), today)?;
-        Ok(history.map(|h| WeightScreen {
+        let store = self.store();
+        let Some(h) = weight::history(&store, range.into(), today)? else {
+            return Ok(None);
+        };
+        Ok(Some(WeightScreen {
             trend_kg: h.trend_kg,
-            weekly_change_kg: h.pace.kg(),
+            pace: pace::read(&store, today)?.into(),
             chart: h.chart.into(),
             entries: h.entries.into_iter().map(Into::into).collect(),
         }))

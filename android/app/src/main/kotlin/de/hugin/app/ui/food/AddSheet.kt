@@ -18,17 +18,37 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import de.hugin.app.Core
+import de.hugin.app.FoodLogger
 import de.hugin.app.R
+import de.hugin.app.query
 import de.hugin.app.ui.components.HuginSheet
+import de.hugin.app.ui.components.SETTLE_MILLIS
+import de.hugin.app.ui.components.ignoringTapsAfter
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.FoodNow
+import java.time.LocalDate
+import java.time.LocalDateTime
 
-/** What the centre "+" logs. */
+/** What the centre "+" logs, above it the plate, or else the last one of the meal of the time. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddSheet(onFood: () -> Unit, onWeight: () -> Unit, onClose: () -> Unit) {
+fun AddSheet(
+    core: Core,
+    logger: FoodLogger,
+    now: LocalDateTime,
+    onOpenPlate: () -> Unit,
+    onFood: () -> Unit,
+    onWeight: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val today = now.toLocalDate()
+    // Read before the sheet opens, or it would grow under the finger.
+    val food = core.query(now) { it.foodNow(now.toLocalDate(), now) }?.value ?: return
     HuginSheet(onClose) {
+        FoodNowRow(food, logger, today, onOpenPlate)
         Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
             Tile(R.drawable.ic_weight, stringResource(R.string.weight), onWeight)
             Tile(R.drawable.ic_food, stringResource(R.string.food), onFood)
@@ -56,6 +76,23 @@ private fun RowScope.Tile(@DrawableRes icon: Int, label: String, onClick: () -> 
                 tint = Palette.accent,
             )
             Text(label, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** The waiting plate, or the offer for the meal of the time, while there is one of them. */
+@Composable
+fun FoodNowRow(food: FoodNow, logger: FoodLogger, today: LocalDate, onOpenPlate: () -> Unit) {
+    val plate = food.plate
+    val offer = food.offer
+    // A tap leaves another button in its place.
+    Column(Modifier.ignoringTapsAfter(plate == null, SETTLE_MILLIS)) {
+        when {
+            plate != null -> PlateRow(plate, logger, today, onOpenPlate)
+            offer != null ->
+                OfferRow(offer, isToday = food.place.day == today, food.place.meal) {
+                    logger.add(offer.forPlate(food.place), today)
+                }
         }
     }
 }

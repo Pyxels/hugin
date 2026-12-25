@@ -1,23 +1,11 @@
 package de.hugin.app.ui.food
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -33,58 +21,69 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import de.hugin.app.Core
+import de.hugin.app.FoodLogger
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.Appearing
 import de.hugin.app.ui.components.CardsBelow
+import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.LinkRow
 import de.hugin.app.ui.components.MainHeader
-import de.hugin.app.ui.components.MenuItem
-import de.hugin.app.ui.components.MovingRows
 import de.hugin.app.ui.components.RoundButton
-import de.hugin.app.ui.components.StartAndEnd
-import de.hugin.app.ui.shortWithWeekday
+import de.hugin.app.ui.dayAndLongMonth
+import de.hugin.app.ui.long
 import de.hugin.app.ui.targets.DoubtCard
 import de.hugin.app.ui.targets.MarkCard
-import de.hugin.app.ui.theme.IconSize
-import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
-import de.hugin.bridge.FoodEntry
-import de.hugin.bridge.Meal
-import de.hugin.bridge.MealLog
+import de.hugin.app.ui.weight.PaceCard
+import de.hugin.bridge.FoodScreen
 import java.time.LocalDate
+import java.time.LocalDateTime
+
+/** Where Food leads to. */
+class FoodLinks(
+    val onAdd: (MealOnDay) -> Unit,
+    val onOpen: (entryId: String, LocalDate) -> Unit,
+    val onMove: (ToMove) -> Unit,
+    val onBarcode: (MealOnDay) -> Unit,
+    val onDescribe: (MealOnDay) -> Unit,
+    val onOpenPlate: () -> Unit,
+    val onOpenWeek: () -> Unit,
+    val onLogWeight: () -> Unit,
+    val onOpenTraining: (LocalDate) -> Unit,
+    val onSaveAsRecipe: (MealOnDay) -> Unit,
+)
 
 /**
- * The log of a day by meal. The arrows go to other days, up to today. After a meal became a recipe,
- * [isRecipeSaved] until [onRecipeSeen], it offers to open that.
+ * The food of a day: what is left, the meal to log now or the plate, and the other meals. It opens
+ * at the [start], null for today. After a meal became a recipe, [isRecipeSaved] until
+ * [onRecipeSeen], it offers to open that.
  */
 @Composable
 fun FoodScreen(
     core: Core,
-    today: LocalDate,
+    logger: FoodLogger,
+    now: LocalDateTime,
+    start: LocalDate?,
     bottomBar: @Composable () -> Unit,
-    onAdd: (LocalDate, Meal) -> Unit,
-    onRepeat: (LocalDate, Meal) -> Unit,
-    onOpen: (entryId: String, LocalDate) -> Unit,
-    onOpenTargets: () -> Unit,
-    onOpenPlate: () -> Unit,
-    onOpenTraining: (LocalDate) -> Unit,
-    onSaveAsRecipe: (LocalDate, Meal) -> Unit,
+    links: FoodLinks,
     isRecipeSaved: Boolean,
     onOpenRecipe: () -> Unit,
     onRecipeSeen: () -> Unit,
 ) {
+    val today = now.toLocalDate()
     // Null is today, also after midnight.
-    var picked by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var picked by rememberSaveable { mutableStateOf(start) }
     val day = picked?.takeIf { it < today } ?: today
+    val pick = { next: LocalDate -> picked = next.takeIf { it < today } }
     var showsAll by rememberSaveable { mutableStateOf(false) }
-    val loaded = core.query(day, today) { day to it.foodDay(day, today) }
+    var edit by rememberSaveable { mutableStateOf<PlateEdit?>(null) }
+    var deleting by rememberSaveable { mutableStateOf<MealOnDay?>(null) }
+    val loaded = core.query(day, now) { day to it.foodScreen(day, now.toLocalDate(), now) }
     val snackbar = remember { SnackbarHostState() }
     if (isRecipeSaved) {
         val text = stringResource(R.string.recipe_saved)
@@ -96,7 +95,7 @@ fun FoodScreen(
     }
     Scaffold(bottomBar = bottomBar, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         // Composed with its cards only: an empty column would forget how far it was scrolled.
-        val (shownDay, log) = loaded?.value ?: return@Scaffold
+        val (shownDay, food) = loaded?.value ?: return@Scaffold
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
@@ -104,197 +103,134 @@ fun FoodScreen(
                 .padding(Space.screen),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
-            MainHeader(stringResource(R.string.food)) {
-                DayPicker(day, today, onPick = { picked = it.takeIf { day -> day < today } })
-            }
-            val onPlate = log.onPlate.toInt()
-            CardsBelow(listOf(onPlate > 0, log.doubt)) {
+            Header(day, today, pick)
+            CardsBelow(
+                listOf(food.doubt, food.isPlateCard, food.plate == null, food.open?.meal, shownDay)
+            ) {
                 // Another day is just there: nothing moves from one to the other.
                 key(shownDay) {
-                    Column {
-                        Appearing(onPlate.takeIf { it > 0 }, below = Space.gap) {
-                            PlateNote(it, onOpenPlate)
-                        }
-                        Appearing(log.doubt, below = Space.gap, id = { it.day }) {
-                            DoubtCard(core, it, today, onOpen = { picked = it.day })
-                        }
-                        DayTotalsCard(
-                            log,
-                            showsAll,
-                            onShowAll = { showsAll = it },
-                            onOpenTargets,
-                            onOpenTraining = { onOpenTraining(shownDay) },
-                        )
-                    }
-                    log.meals.forEach { meal ->
-                        MealCard(
-                            meal,
-                            isToday = shownDay == today,
-                            onAdd = { onAdd(shownDay, meal.meal) },
-                            onRepeat = { onRepeat(shownDay, meal.meal) },
-                            onOpen = { onOpen(it.id, shownDay) },
-                            onSaveAsRecipe = { onSaveAsRecipe(shownDay, meal.meal) },
-                        )
-                    }
-                    if (log.hasGoal && shownDay < today) MarkCard(core, log, shownDay, today)
+                    FoodOfDay(
+                        core,
+                        logger,
+                        food,
+                        shownDay,
+                        today,
+                        links,
+                        showsAll,
+                        onShowAll = { showsAll = it },
+                        onPick = pick,
+                        onEdit = { edit = it },
+                        onDelete = { deleting = it },
+                    )
                 }
             }
         }
     }
-}
-
-/** The name of another day leads back to today. */
-@Composable
-private fun DayPicker(day: LocalDate, today: LocalDate, onPick: (LocalDate) -> Unit) {
-    RoundButton(
-        R.drawable.ic_chevron_left,
-        stringResource(R.string.food_previous_day),
-        onClick = { onPick(day.minusDays(1)) },
-    )
-    if (day == today) {
-        Text(stringResource(R.string.tab_today), style = MaterialTheme.typography.labelLarge)
-    } else {
-        TextButton({ onPick(today) }, contentPadding = PaddingValues()) {
-            Text(day.shortWithWeekday(), style = MaterialTheme.typography.labelLarge)
-        }
-    }
-    RoundButton(
-        R.drawable.ic_chevron_right,
-        stringResource(R.string.food_next_day),
-        onClick = { onPick(day.plusDays(1)) },
-        enabled = day < today,
-    )
-}
-
-@Composable
-private fun MealCard(
-    log: MealLog,
-    isToday: Boolean,
-    onAdd: () -> Unit,
-    onRepeat: () -> Unit,
-    onOpen: (FoodEntry) -> Unit,
-    onSaveAsRecipe: () -> Unit,
-) {
-    val name = stringResource(log.meal.label)
-    val isEmpty = log.entries.isEmpty()
-    // An empty meal is only a row, so that all four fit below the totals.
-    HuginCard(contentPadding = PaddingValues(horizontal = Space.card)) {
-        Column {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Space.gap),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painterResource(log.meal.icon),
-                    contentDescription = null,
-                    Modifier.size(IconSize.small),
-                    tint = Palette.muted,
-                )
-                StartAndEnd(
-                    Modifier.weight(1f),
-                    end = {
-                        if (log.canRepeat) {
-                            TextButton(
-                                onRepeat,
-                                contentPadding = PaddingValues(horizontal = Space.gap),
-                            ) {
-                                Text(
-                                    stringResource(
-                                        if (isToday) R.string.meal_repeat_yesterday
-                                        else R.string.meal_repeat_day_before
-                                    )
-                                )
-                            }
-                        }
-                        if (!isEmpty) {
-                            Text(
-                                stringResource(R.string.food_kcal, log.kcal),
-                                Modifier.padding(horizontal = Space.gap),
-                                color = Palette.muted,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                        if (log.makesRecipe) MealMenu(name, onSaveAsRecipe)
-                        IconButton(
-                            onAdd,
-                            // The plus lines up with the numbers, not its touch target.
-                            Modifier.offset(x = (Space.touchTarget - IconSize.large) / 2)
-                                .size(Space.touchTarget),
-                        ) {
-                            Icon(
-                                painterResource(R.drawable.ic_plus),
-                                stringResource(R.string.food_add_to, name),
-                                Modifier.size(IconSize.large),
-                                tint = Palette.accent,
-                            )
-                        }
-                    },
-                ) {
-                    Text(name, style = MaterialTheme.typography.titleMedium)
-                }
-            }
-            Column {
-                Appearing(
-                    log.shares.takeIf { !isEmpty },
-                    above = Space.tight,
-                    below = Space.tight,
-                ) {
-                    MacroBar(it)
-                }
-                MovingRows(log.entries, { it.id }) { entry ->
-                    EntryRow(entry, onClick = { onOpen(entry) })
-                }
-                // The room below the last entry.
-                Appearing(!isEmpty, above = Space.gap) {}
-            }
-        }
-    }
-}
-
-@Composable
-private fun MealMenu(meal: String, onSaveAsRecipe: () -> Unit) {
-    var isOpen by remember { mutableStateOf(false) }
-    Box {
-        IconButton({ isOpen = true }, Modifier.size(Space.touchTarget)) {
-            Icon(
-                painterResource(R.drawable.ic_more),
-                stringResource(R.string.meal_more, meal),
-                Modifier.size(IconSize.large),
-                tint = Palette.muted,
-            )
-        }
-        DropdownMenu(isOpen, { isOpen = false }) {
-            MenuItem(R.drawable.ic_recipe, stringResource(R.string.recipe_save_meal)) {
-                isOpen = false
-                onSaveAsRecipe()
-            }
-        }
-    }
-}
-
-/** A food in a meal or on the plate. */
-@Composable
-fun EntryRow(entry: FoodEntry, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth()
-            .clickable(onClick = onClick)
-            .heightIn(min = Space.touchTarget)
-            .padding(vertical = Space.tight),
-        horizontalArrangement = Arrangement.spacedBy(Space.gap),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(entry.name, style = MaterialTheme.typography.bodyLarge)
-            val amount = LocalResources.current.amount(entry.food, entry.base, entry.amount)
-            Text(
-                if (entry.isRecipe) stringResource(R.string.recipe_entry, amount) else amount,
-                color = Palette.muted,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        Text(
-            stringResource(R.string.food_kcal_number, entry.kcal),
-            style = MaterialTheme.typography.labelLarge,
+    PlateSheets(core, logger, loaded?.value?.second?.plate, edit, now, onClose = { edit = null })
+    deleting?.let { meal ->
+        DeleteDialog(
+            stringResource(R.string.meal_delete_question, meal.place.text(today)),
+            onDelete = { core.send { it.deleteMeal(meal.place) } },
+            onClose = { deleting = null },
         )
     }
+}
+
+/** On another day than today there is a way back, beside the arrows from day to day. */
+@Composable
+private fun Header(day: LocalDate, today: LocalDate, onPick: (LocalDate) -> Unit) {
+    val isToday = day == today
+    MainHeader(
+        stringResource(R.string.food),
+        if (isToday) stringResource(R.string.food_today, day.dayAndLongMonth()) else day.long(),
+    ) {
+        if (!isToday) {
+            TextButton({ onPick(today) }) { Text(stringResource(R.string.tab_today)) }
+        }
+        RoundButton(
+            R.drawable.ic_chevron_left,
+            stringResource(R.string.food_previous_day),
+            onClick = { onPick(day.minusDays(1)) },
+        )
+        RoundButton(
+            R.drawable.ic_chevron_right,
+            stringResource(R.string.food_next_day),
+            onClick = { onPick(day.plusDays(1)) },
+            enabled = !isToday,
+        )
+    }
+}
+
+@Composable
+private fun FoodOfDay(
+    core: Core,
+    logger: FoodLogger,
+    food: FoodScreen,
+    day: LocalDate,
+    today: LocalDate,
+    links: FoodLinks,
+    showsAll: Boolean,
+    onShowAll: (Boolean) -> Unit,
+    onPick: (LocalDate) -> Unit,
+    onEdit: (PlateEdit) -> Unit,
+    onDelete: (MealOnDay) -> Unit,
+) {
+    val plate = food.plate?.let { it to food.isPlateCard }
+    Column {
+        DayTotalsCard(
+            food,
+            showsAll,
+            onShowAll,
+            onOpenTraining = { links.onOpenTraining(day) },
+            onOpenWeek = links.onOpenWeek,
+        )
+        // The question stands on its day, the food of today only leads there.
+        Appearing(food.doubt, above = Space.gap, id = { it.day }) { doubt ->
+            if (doubt.day == day) DoubtCard(core, doubt, today)
+            else {
+                HuginCard {
+                    LinkRow(R.drawable.ic_food, stringResource(R.string.doubt, doubt.day.long())) {
+                        onPick(doubt.day)
+                    }
+                }
+            }
+        }
+        Appearing(plate, above = Space.gap, id = { "${it.second}" }) { (it, isCard) ->
+            if (isCard) {
+                PlateCard(
+                    core,
+                    logger,
+                    it,
+                    today,
+                    onEdit,
+                    onAddFood = { links.onAdd(MealOnDay(it.place)) },
+                )
+            } else HuginCard { PlateRow(it, logger, today, links.onOpenPlate) }
+        }
+        Appearing(food.open, above = Space.gap, id = { it.meal.name }) { open ->
+            val place = MealOnDay(day, open.meal)
+            OpenMealCard(
+                open,
+                food.isToday,
+                onAdd = { logger.add(it.forPlate(place.place), today) },
+                onSearch = { links.onAdd(place) },
+                onBarcode = { links.onBarcode(place) },
+                onDescribe = { links.onDescribe(place) },
+            )
+        }
+    }
+    MealLines(
+        food.meals,
+        MealActions(
+            onAdd = { links.onAdd(MealOnDay(day, it)) },
+            onOpen = { links.onOpen(it.id, day) },
+            onMove = { line, name, foods ->
+                links.onMove(ToMove(MealOnDay(day, line.meal), null, name, foods))
+            },
+            onSaveAsRecipe = { links.onSaveAsRecipe(MealOnDay(day, it)) },
+            onDelete = { onDelete(MealOnDay(day, it)) },
+        ),
+    )
+    if (food.hasGoal && !food.isToday && food.doubt == null) MarkCard(core, food, day, today)
+    PaceCard(food.pace, food.hasGoal, links.onOpenWeek, links.onLogWeight)
 }

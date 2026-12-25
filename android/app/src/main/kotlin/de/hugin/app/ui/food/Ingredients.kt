@@ -33,6 +33,7 @@ import de.hugin.app.LabelReader
 import de.hugin.app.ProductFinder
 import de.hugin.app.R
 import de.hugin.app.ui.components.Appearing
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MovingRows
 import de.hugin.app.ui.components.ScreenOver
@@ -132,6 +133,11 @@ private constructor(
 
     operator fun set(at: Int, new: Ingredient) {
         foods = foods.mapIndexed { i, old -> if (i == at) old.copy(ingredient = new) else old }
+    }
+
+    /** Brings back what [remove] took away. */
+    fun insert(at: Int, food: ListedFood) {
+        foods = foods.toMutableList().apply { add(at.coerceAtMost(size), food) }
     }
 
     fun remove(at: Int) {
@@ -258,13 +264,6 @@ fun IngredientsEditor(
         core,
         input.foods[edited],
         onChange = { input[edited] = it },
-        onSwap =
-            if (input.isMeal) {
-                {
-                    input[edited] = it
-                    input.pick(swapped = edited)
-                }
-            } else null,
         onRemove = { input.remove(edited) },
         onClose = { input.edited = null },
     )
@@ -288,7 +287,7 @@ fun IngredientsCard(input: IngredientsInput, about: String) {
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                stringResource(if (input.isMeal) R.string.describe_foods else R.string.ingredients),
+                stringResource(R.string.ingredients),
                 color = Palette.muted,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -307,8 +306,8 @@ fun IngredientsCard(input: IngredientsInput, about: String) {
                 input.foods.withIndex().toList(),
                 // The same food can be there twice.
                 { (at, _) -> ids[at] to ids.take(at).count { it == ids[at] } },
-            ) { (at, food) ->
-                IngredientRow(food, input.isMeal) { input.edited = at }
+            ) { (at, listed) ->
+                IngredientRow(listed.ingredient) { input.edited = at }
             }
         }
         TextButton({ input.pick() }, contentPadding = PaddingValues()) {
@@ -317,59 +316,35 @@ fun IngredientsCard(input: IngredientsInput, about: String) {
                 contentDescription = null,
                 Modifier.padding(end = Space.tight).size(IconSize.small),
             )
-            Text(
-                stringResource(if (input.isMeal) R.string.describe_add else R.string.ingredient_add)
-            )
+            Text(stringResource(R.string.ingredient_add))
         }
     }
 }
 
 @Composable
-private fun IngredientRow(listed: ListedFood, isMeal: Boolean, onClick: () -> Unit) {
-    val ingredient = listed.ingredient
+private fun IngredientRow(ingredient: Ingredient, onClick: () -> Unit) {
     val (food, amount) = ingredient
-    val text = LocalResources.current.amount(food.id, food.base, amount)
     val holds = remember(ingredient) { amountValues(food, amount) }
-    Column(
+    Row(
         Modifier.fillMaxWidth()
             .clickable(onClick = onClick)
             .heightIn(min = Space.touchTarget)
             .padding(vertical = Space.tight),
-        verticalArrangement = Arrangement.spacedBy(Space.tight, Alignment.CenterVertically),
+        horizontalArrangement = Arrangement.spacedBy(Space.gap),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(Space.gap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(food.name, style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    if (isMeal)
-                        stringResource(R.string.food_meal_and_amount, text, food.sourceText())
-                    else text,
-                    color = Palette.muted,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                listed.estimate
-                    ?.takeIf { listed.isMatched && it.food.name != food.name }
-                    ?.let {
-                        Text(
-                            stringResource(R.string.describe_called, it.food.name),
-                            color = Palette.muted,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                MacroBar(
-                    holds.shares,
-                    Modifier.padding(top = Space.tight).width(ChartMark.barSmallWidth),
-                    ChartMark.barSmall,
-                )
-            }
-            Text(
-                stringResource(R.string.food_kcal, holds.values.kcal),
-                style = MaterialTheme.typography.labelLarge,
+        Column(Modifier.weight(1f)) {
+            Text(food.name, style = MaterialTheme.typography.bodyLarge)
+            Caption(LocalResources.current.amount(food.id, food.base, amount))
+            MacroBar(
+                holds.shares,
+                Modifier.padding(top = Space.tight).width(ChartMark.barSmallWidth),
+                ChartMark.barSmall,
             )
         }
-        if (listed.isDoubtful) Doubt(stringResource(R.string.describe_doubtful))
+        Text(
+            stringResource(R.string.food_kcal, holds.values.kcal),
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 }

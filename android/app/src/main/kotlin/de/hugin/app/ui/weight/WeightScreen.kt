@@ -28,6 +28,7 @@ import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.ChartDays
 import de.hugin.app.ui.components.HuginCard
+import de.hugin.app.ui.components.Label
 import de.hugin.app.ui.components.LineChart
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.RoundButton
@@ -39,6 +40,7 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.withWeekday
 import de.hugin.bridge.WeightChart
 import de.hugin.bridge.WeightEntry
+import de.hugin.bridge.WeightPace
 import de.hugin.bridge.WeightRange
 import java.time.LocalDate
 
@@ -56,7 +58,7 @@ fun WeightScreen(
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Box(Modifier.padding(Space.screen)) {
-                SubHeader(stringResource(R.string.weight), onBack) {
+                SubHeader(stringResource(R.string.weigh_ins), onBack) {
                     RoundButton(
                         R.drawable.ic_plus,
                         stringResource(R.string.weight_log),
@@ -84,7 +86,7 @@ fun WeightScreen(
                                 style = MaterialTheme.typography.bodyLarge,
                             )
                         } else {
-                            Trend(screen.trendKg, screen.weeklyChangeKg)
+                            Trend(screen.trendKg, screen.pace, onLog)
                             PillPicker(
                                 WeightRange.entries,
                                 range,
@@ -112,23 +114,13 @@ fun WeightScreen(
 }
 
 @Composable
-private fun Trend(kg: Double, weeklyChangeKg: Double?) {
+private fun Trend(kg: Double, pace: WeightPace, onLog: () -> Unit) {
+    Label(stringResource(R.string.weight_trend))
     Text(
-        stringResource(R.string.weight_trend),
-        color = Palette.muted,
-        style = MaterialTheme.typography.bodyMedium,
+        stringResource(R.string.weight_kg, kg),
+        style = MaterialTheme.typography.displaySmall,
     )
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringResource(R.string.weight_kg, kg),
-            style = MaterialTheme.typography.displaySmall,
-        )
-        weeklyChangeKg?.let { WeeklyChange(it) }
-    }
+    Pace(pace, onLog)
 }
 
 private fun WeightRange.label() =

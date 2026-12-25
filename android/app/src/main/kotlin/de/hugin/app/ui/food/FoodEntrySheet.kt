@@ -1,12 +1,11 @@
 package de.hugin.app.ui.food
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,29 +13,36 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
-import de.hugin.app.ui.components.DeleteButton
+import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.DeleteDialog
 import de.hugin.app.ui.components.HuginSheet
-import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.rememberSheetWriter
+import de.hugin.app.ui.plan.SheetButtons
+import de.hugin.app.ui.plan.SheetTitle
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.FoodAmount
 import de.hugin.bridge.FoodEntrySheet
 import de.hugin.bridge.Meal
-import de.hugin.bridge.startAmount
+import java.time.LocalDate
+import java.time.LocalDateTime
 
-/** Changes the amount or meal of something logged, or deletes it. Leads to adjusting a recipe. */
+/**
+ * Changes the amount of something logged, or deletes it. Leads to moving it and to adjusting a
+ * recipe.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FoodEntrySheet(
     core: Core,
     id: String,
+    day: LocalDate,
+    now: LocalDateTime,
+    onMove: (ToMove) -> Unit,
     onAdjust: (Meal, FoodAmount) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -46,27 +52,30 @@ fun FoodEntrySheet(
     val entry = first ?: loaded?.also { first = it } ?: return
     val food = entry.food
     val input = rememberAmountInput(entry.amount)
-    var meal by rememberSaveable { mutableStateOf(entry.meal) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     val writer = rememberSheetWriter(core, onClose)
 
     val amount = input.amount
     fun save() {
-        if (amount != null) writer.writeAndClose { it.updateFoodEntry(id, meal, amount) }
+        if (amount != null) writer.writeAndClose { it.updateFoodEntry(id, entry.meal, amount) }
     }
 
-    HuginSheet(onClose, writer.state) {
-        Text(
-            food.name,
-            Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleLarge,
-        )
-        PillPicker(
-            Meal.entries,
-            meal,
-            label = { stringResource(it.label) },
-            onPick = { meal = it },
-        )
+    HuginSheet(
+        onClose,
+        writer.state,
+        footer = {
+            SheetButtons(
+                error = null,
+                onDelete = { deleting = true },
+                onSave = ::save,
+                canSave = amount != null,
+            )
+        },
+    ) {
+        Column {
+            SheetTitle(food.name)
+            Caption(MealOnDay(day, entry.meal).place.text(now.toLocalDate()))
+        }
         AmountFields(
             writer.state,
             food,
@@ -74,23 +83,17 @@ fun FoodEntrySheet(
             entry.portions,
             writer.error,
             onChange = { writer.error = null },
-            onUnit = {
-                input.set(startAmount(food.base, it))
-                writer.error = null
-            },
             onDone = ::save,
+            day = core.dayWithAmount(food, amount, day, now, replace = id),
         )
-        if (food.isRecipe) AdjustButton(amount, writer) { onAdjust(meal, it) }
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
-            DeleteButton { deleting = true }
-            Button(
-                ::save,
-                Modifier.weight(1f).heightIn(min = Space.touchTarget),
-                enabled = amount != null,
-            ) {
-                Text(stringResource(R.string.save))
-            }
+        val text = LocalResources.current.amount(food.id, food.base, entry.amount)
+        TextButton(
+            { onMove(ToMove(MealOnDay(day, entry.meal), id, food.name, text)) },
+            Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
+        ) {
+            Text(stringResource(R.string.food_move))
         }
+        if (food.isRecipe) AdjustButton(amount, writer) { onAdjust(entry.meal, it) }
     }
     if (deleting) {
         DeleteDialog(
