@@ -1,5 +1,6 @@
 package de.hugin.app.ui.settings
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,6 +32,7 @@ import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.targets.rateText
 import de.hugin.app.ui.theme.IconSize
+import de.hugin.app.ui.theme.Motion
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.TargetsScreen
@@ -103,7 +106,7 @@ private fun targetLine(targets: TargetsScreen): String =
 /** What a [GroupRow] says about its group, or a header about the sync. */
 class GroupLine(val text: String, val isError: Boolean)
 
-/** Leads to a group, or [unfolds] it below. */
+/** Leads to a group, or unfolds it below, for which [isOpen] is not null. */
 @Composable
 fun GroupRow(
     title: String,
@@ -111,8 +114,10 @@ fun GroupRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isError: Boolean = false,
-    unfolds: Boolean = false,
+    isOpen: Boolean? = null,
 ) {
+    val turn =
+        animateFloatAsState(if (isOpen == true) 180f else 0f, Motion.change(), label = "arrow")
     HuginCard(modifier, onClick) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(Space.gap),
@@ -131,10 +136,10 @@ fun GroupRow(
             }
             Icon(
                 painterResource(
-                    if (unfolds) R.drawable.ic_chevron_down else R.drawable.ic_chevron_right
+                    if (isOpen == null) R.drawable.ic_chevron_right else R.drawable.ic_chevron_down
                 ),
                 contentDescription = null,
-                Modifier.size(IconSize.large),
+                Modifier.size(IconSize.large).graphicsLayer { rotationZ = turn.value },
                 tint = Palette.muted,
             )
         }

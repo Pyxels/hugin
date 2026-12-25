@@ -3,12 +3,14 @@ package de.hugin.app.ui.settings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -29,6 +31,7 @@ import de.hugin.app.ui.ClaudeNote
 import de.hugin.app.ui.ClaudeSends
 import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.Appearing
+import de.hugin.app.ui.components.CardsBelow
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MainButton
 import de.hugin.app.ui.components.PillFlow
@@ -37,6 +40,7 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.ClaudeCosts
 import de.hugin.bridge.ClaudeModel
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 /** The key of the Claude API, the models, the page about the user and what Claude cost. */
 @Composable
@@ -50,19 +54,30 @@ fun ClaudeScreen(
     val costs = core.query(today) { it.claudeCosts(today) }?.value
     val models = core.query { Models(it.claudeModel(), it.coachModel()) }?.value
     val state by claude.state.collectAsStateWithLifecycle()
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
     GroupScreen(
         stringResource(R.string.claude),
         onBack,
         isLoaded = costs != null && models != null && state != null,
+        scroll,
     ) {
-        Cards(
-            core,
-            claude,
-            state ?: return@GroupScreen,
-            models ?: return@GroupScreen,
-            costs ?: return@GroupScreen,
-            onOpenAbout,
-        )
+        val access = state ?: return@GroupScreen
+        CardsBelow(listOf(access.agreed.isToAll)) {
+            Cards(
+                core,
+                claude,
+                access,
+                models ?: return@CardsBelow,
+                costs ?: return@CardsBelow,
+                onAgree = {
+                    claude.agree()
+                    // The way to a key takes the place of the list, above the button.
+                    scope.launch { scroll.scrollTo(0) }
+                },
+                onOpenAbout,
+            )
+        }
     }
 }
 
@@ -93,6 +108,7 @@ private fun Cards(
     state: ClaudeState,
     models: Models,
     costs: ClaudeCosts,
+    onAgree: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
     // Not saved: the typed key is not either.
@@ -102,7 +118,7 @@ private fun Cards(
         entering = true
     }
     val hasKey = state.key != ClaudeKey.NONE
-    if (!hasKey) NoKeyCard(state.agreed.isToAll, onAgree = claude::agree, onEnter)
+    if (!hasKey) NoKeyCard(state.agreed.isToAll, onAgree, onEnter)
     else {
         KeyRow(state.key == ClaudeKey.UNREADABLE, onEnter, onRemove = claude::removeKey)
     }
@@ -219,7 +235,7 @@ private fun Advanced(core: Core, models: Models) {
                 }
                 if (isOpen) collapse(action = action) else expand(action = action)
             },
-            unfolds = true,
+            isOpen = isOpen,
         )
         Appearing(isOpen, above = Space.gap) {
             ModelCard(R.string.claude_model, models.reading, { it.about }) { model ->
