@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -33,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -275,14 +275,26 @@ private fun Part(
     }
 }
 
-/** What the part is, beside the middle of its icon. */
+/**
+ * What the part is, beside the middle of its icon. The touch target of a button at its [end]
+ * reaches over the row.
+ */
 @Composable
 private fun PartTitle(
     text: String,
     mark: @Composable () -> Unit = {},
+    hasButton: Boolean = false,
     end: @Composable RowScope.() -> Unit,
 ) {
-    StartAndEnd(Modifier.fillMaxWidth().heightIn(min = IconSize.mark), end = end) {
+    val inRow =
+        Modifier.fillMaxWidth().layout { measurable, constraints ->
+            val row = measurable.measure(constraints)
+            val mark = IconSize.mark.roundToPx()
+            val isTarget = hasButton && row.height <= Space.touchTarget.roundToPx()
+            val height = if (isTarget) mark else maxOf(row.height, mark)
+            layout(row.width, height) { row.place(0, (height - row.height) / 2) }
+        }
+    StartAndEnd(inRow, end = end) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(Space.gap),
             verticalAlignment = Alignment.CenterVertically,
@@ -365,6 +377,7 @@ private fun CheckInStory(
     Part(if (part == CheckInPart.MORNING) R.drawable.ic_sunrise else R.drawable.ic_smile, isLast) {
         PartTitle(
             title,
+            hasButton = true,
             end = {
                 val rating = checkIn?.rating?.toInt()
                 if (rating != null) {
