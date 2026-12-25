@@ -105,7 +105,9 @@ import de.hugin.bridge.HabitToAvoid
 import de.hugin.bridge.Meal
 import de.hugin.bridge.PlanDayAction
 import de.hugin.bridge.WeightForm
+import de.hugin.bridge.dayAt
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /** The five faces, [more] below them, and once answered a way on or to delete it all. */
 @Composable
@@ -527,8 +529,9 @@ internal fun ResultStep(
     changes: PlanChanges,
     onAskCoach: (() -> Unit)?,
     day: LocalDate,
-    today: LocalDate,
+    now: LocalDateTime,
 ) {
+    val isToday = day == dayAt(now)
     val access by garmin.state.collectAsStateWithLifecycle()
     val signal = sheet.signal
     val garminState = access
@@ -546,14 +549,13 @@ internal fun ResultStep(
         if (signal != null) {
             SignalView(signal)
         } else if (garminState?.expiresOn != null) {
-            if (day == today) {
-                NightMissing(core, garmin, garminState, today)
+            if (isToday) {
+                NightMissing(core, garmin, garminState, now)
                 About(stringResource(R.string.night_missing_about))
             } else {
                 About(stringResource(R.string.night_missing_past))
             }
         }
-        val isToday = day == today
         if (isToday && checkIn.pain == CheckInPain.NOTICEABLE) {
             Text(
                 stringResource(R.string.pain_ease),

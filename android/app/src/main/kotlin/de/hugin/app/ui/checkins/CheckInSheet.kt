@@ -352,7 +352,7 @@ fun CheckInSheet(
                                 if (question == null || onAskCoach == null) null
                                 else ({ onAskCoach(question) }),
                                 day,
-                                today,
+                                now,
                             )
                     }
                     error?.let { ErrorText(it.text()) }

@@ -73,6 +73,7 @@ import de.hugin.app.ui.settings.garminConnectOpener
 import de.hugin.app.ui.settings.garminKeyHint
 import de.hugin.app.ui.settings.syncLine
 import de.hugin.app.ui.short
+import de.hugin.app.ui.shortWithWeekday
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.CheckInPart
@@ -127,7 +128,7 @@ fun HealthScreen(
     val snackbar = remember { SnackbarHostState() }
     val changes = rememberPlanChanges(core, snackbar)
     val hasNewAnswer = core.query { it.hasNewCoachAnswer() }?.value == true
-    val status = core.query(today) { it.garminStatus(today) }?.value
+    val status = core.query(now) { it.garminStatus(now) }?.value
     val garminState by garmin.state.collectAsStateWithLifecycle()
     val claudeState by claude.state.collectAsStateWithLifecycle()
     val isReviewDue = core.query(now) { it.isCoachReviewDue(now) }?.value
@@ -156,7 +157,7 @@ fun HealthScreen(
             val until = normal.watchUntil.takeIf { hasKey && !line.isError && !state.isSyncing }
             MainHeader(
                 stringResource(R.string.health),
-                until?.let { stringResource(R.string.health_watch_until, it.inside(today)) }
+                until?.let { stringResource(R.string.health_watch_until, it.inside(now)) }
                     ?: if (hasKey || line.isError) line.text
                     else stringResource(R.string.health_not_connected),
                 line.isError,
@@ -202,7 +203,7 @@ fun HealthScreen(
                             links.onOpenActivity(done.activity.id)
                         }
                     }
-                    normal.bodyBattery?.let { BodyBatteryCard(it, day) }
+                    normal.bodyBattery?.let { BodyBatteryCard(it, now) }
                     normal.main?.let { main ->
                         ValuesCard(main, plan.value.named(), day) { measure, of ->
                             when (measure) {
@@ -237,14 +238,23 @@ private fun DayOfPlan?.named(): Set<HealthMeasure> {
         .toSet()
 }
 
-/** 07:12, or yesterday, 22:40 */
+/** 07:12, or yesterday, 22:40, or Thu, 24 Dec, 01:00 */
 @Composable
-private fun LocalDateTime.inside(today: LocalDate): String {
+private fun LocalDateTime.inside(now: LocalDateTime): String {
     val time = toLocalTime().short()
-    if (dayAt(this) == today) return time
+    val today = dayAt(now)
+    val dayOfApp = dayAt(this)
+    if (dayOfApp == today) return time
     val day = toLocalDate()
-    val name = day.named(today)
-    return listOf(if (day >= today.minusDays(1)) name.inside() else name, time).joinToString()
+    // Seen before 4:00, "today, 01:00" would be a day ago.
+    val isMisleading = now.toLocalDate() != today && dayOfApp != day
+    val name =
+        when {
+            isMisleading -> day.shortWithWeekday()
+            day >= today.minusDays(1) -> day.named(today).inside()
+            else -> day.named(today)
+        }
+    return listOf(name, time).joinToString()
 }
 
 /** Last night is not here yet, and what brings it. */
@@ -390,9 +400,9 @@ private fun DoneCard(done: HealthDone, isOnly: Boolean, onClick: () -> Unit) {
 
 /** What is left of it now. */
 @Composable
-private fun BodyBatteryCard(battery: HealthBodyBattery, today: LocalDate) {
+private fun BodyBatteryCard(battery: HealthBodyBattery, now: LocalDateTime) {
     val value = battery.value.toInt()
-    val at = battery.at?.let { stringResource(R.string.health_at, it.inside(today)) }
+    val at = battery.at?.let { stringResource(R.string.health_at, it.inside(now)) }
     HuginCard {
         Row(
             Modifier.semantics(mergeDescendants = true) {},

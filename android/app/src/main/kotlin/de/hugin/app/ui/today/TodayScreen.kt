@@ -172,7 +172,7 @@ fun TodayScreen(
                                 garmin,
                                 access,
                                 it,
-                                today,
+                                now,
                                 onOpen = { onOpenCheckIn(CheckInOnDay(it.day, it.part)) },
                                 onRate = { rating ->
                                     onOpenCheckIn(CheckInOnDay(it.day, it.part, rating = rating))

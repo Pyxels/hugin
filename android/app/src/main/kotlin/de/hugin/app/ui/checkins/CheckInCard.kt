@@ -29,7 +29,7 @@ import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.CheckInCard
 import de.hugin.bridge.CheckInCardState
 import de.hugin.bridge.CheckInPart
-import java.time.LocalDate
+import java.time.LocalDateTime
 
 /** The check-in that is due, on Today, or what a finished morning still waits for. */
 @Composable
@@ -38,7 +38,7 @@ fun CheckInCard(
     garmin: Garmin,
     garminState: GarminState,
     card: CheckInCard,
-    today: LocalDate,
+    now: LocalDateTime,
     onOpen: () -> Unit,
     onRate: (Int) -> Unit,
     onHurt: () -> Unit,
@@ -59,7 +59,7 @@ fun CheckInCard(
                         bottom = Space.tight,
                     ),
             ) {
-                NightMissing(core, garmin, garminState, today) { HideButton(onDismiss) }
+                NightMissing(core, garmin, garminState, now) { HideButton(onDismiss) }
             }
         is CheckInCardState.Signal ->
             HuginCard(

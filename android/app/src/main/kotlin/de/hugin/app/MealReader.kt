@@ -56,7 +56,7 @@ class MealReader(val claude: Claude, private val core: Core) {
             val ended =
                 try {
                     val meal = claude.ask { hugin, key, agreed ->
-                        hugin.describeMeal(key, agreed, text, photo, LocalDate.now())
+                        hugin.describeMeal(key, agreed, text, photo, currentDay())
                     }
                     MealRequest(meal)
                 } catch (e: BridgeException) {

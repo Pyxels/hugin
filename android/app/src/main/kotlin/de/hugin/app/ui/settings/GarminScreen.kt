@@ -54,7 +54,7 @@ import java.time.LocalDateTime
 @Composable
 fun GarminScreen(core: Core, garmin: Garmin, now: LocalDateTime, onBack: () -> Unit) {
     val today = dayAt(now)
-    val status = core.query(today) { it.garminStatus(today) }?.value
+    val status = core.query(now) { it.garminStatus(now) }?.value
     val state by garmin.state.collectAsStateWithLifecycle()
     GroupScreen(
         stringResource(R.string.garmin),
@@ -68,11 +68,10 @@ fun GarminScreen(core: Core, garmin: Garmin, now: LocalDateTime, onBack: () -> U
 /** How the sync and the key are, for the list of the settings. Null until it is read. */
 @Composable
 fun garminLine(core: Core, state: GarminState, now: LocalDateTime): GroupLine? {
-    val today = dayAt(now)
-    val status = core.query(today) { it.garminStatus(today) }?.value
+    val status = core.query(now) { it.garminStatus(now) }?.value
     val hint = core.garminKeyHint(state.expiresOn, now)
     if (status == null || hint == null) return null
-    val line = syncLine(state, status, today)
+    val line = syncLine(state, status, dayAt(now))
     val attention = hint.value?.text()?.takeUnless { state.isSyncing || line.isError }
     return attention?.let { GroupLine(it, isError = true) } ?: line
 }
@@ -153,7 +152,7 @@ private fun Cards(
             state.newKey,
             isAnother = state.expiresOn != null,
             now,
-            onSave = { key, expiresOn -> garmin.save(key, expiresOn, dayAt(now)) },
+            onSave = { key, expiresOn -> garmin.save(key, expiresOn, now) },
             onClose = {
                 entering = false
                 garmin.clearNewKey()
@@ -294,7 +293,7 @@ private fun KeyRow(
             }
         }
     }
-    if (pickingDay) ExpiryPicker(expiresOn, dayAt(now), onExpiry) { pickingDay = false }
+    if (pickingDay) ExpiryPicker(expiresOn, now, onExpiry) { pickingDay = false }
 }
 
 /** Asks for a key, or [isAnother] one, and until when it is valid. */
@@ -342,16 +341,17 @@ private fun GarminKeySheet(
             if (it != null) expiresOn = garminKeyExpiry(it, now)
         }
     }
-    if (pickingDay) ExpiryPicker(expiresOn, dayAt(now), { expiresOn = it }) { pickingDay = false }
+    if (pickingDay) ExpiryPicker(expiresOn, now, { expiresOn = it }) { pickingDay = false }
 }
 
+/** From the day of the calendar on, as the key expires by it. */
 @Composable
 private fun ExpiryPicker(
     day: LocalDate?,
-    today: LocalDate,
+    now: LocalDateTime,
     onPick: (LocalDate) -> Unit,
     onClose: () -> Unit,
-) = DayPicker(day, last = null, onPick, onClose, first = today)
+) = DayPicker(day, last = null, onPick, onClose, first = now.toLocalDate())
 
 @Composable
 private fun KeyValidity.label(): String =

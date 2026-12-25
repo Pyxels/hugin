@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import de.hugin.bridge.BridgeException
 import de.hugin.bridge.FoodLabel
-import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -38,7 +37,7 @@ class LabelReader(val claude: Claude) {
             request =
                 try {
                     val label = claude.ask { hugin, key, agreed ->
-                        hugin.readLabel(key, agreed, photo, LocalDate.now())
+                        hugin.readLabel(key, agreed, photo, currentDay())
                     }
                     LabelRequest(photo, label)
                 } catch (e: BridgeException) {

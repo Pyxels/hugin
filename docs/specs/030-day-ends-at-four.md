@@ -13,8 +13,10 @@ Until 4:00 the whole app still shows and fills the day before, so a late evening
 - Weeks and seasons follow: Monday begins at 4:00.
 - A screen that is open at 4:00 moves on to the new day. An open sheet keeps the day it was opened for.
 - The Yesterday and Today switch for food goes. Between midnight and 4:00 food is offered for dinner.
+- What Claude costs counts for the month of that day.
 - Garmin's values, nights and activities keep the day Garmin gives them, with its midnight.
-- Times shown and stored stay the real ones, and so do things that last or wait: a running timer, a pause of the sync, the date of a key, the time of a reminder.
+- Times shown and stored stay the real ones, and so do things that last or wait: a running timer, a pause of the sync, the time of a reminder.
+- The key for Garmin expires by the calendar.
 - Days that are stored already do not change.
 
 ## Acceptance

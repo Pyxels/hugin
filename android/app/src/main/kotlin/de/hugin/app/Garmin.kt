@@ -166,7 +166,7 @@ class Garmin(private val context: Context, private val core: Core) {
     }
 
     /** Has Garmin check a new key and stores it if it is accepted. The one before stays if not. */
-    fun save(key: String, expiresOn: LocalDate, today: LocalDate) {
+    fun save(key: String, expiresOn: LocalDate, now: LocalDateTime) {
         change { it.copy(newKey = NewKey.Checking) }
         syncing?.cancel()
         checking = scope.launch {
@@ -174,7 +174,7 @@ class Garmin(private val context: Context, private val core: Core) {
             var next = SyncTrigger.APP_OPENED
             try {
                 asking.withLock {
-                    val token = core.writeOverNetwork { it.checkGarminKey(key, today) }
+                    val token = core.writeOverNetwork { it.checkGarminKey(key, now) }
                     if (keep(key, expiresOn, token)) next = SyncTrigger.BUTTON
                 }
             } catch (e: BridgeException) {

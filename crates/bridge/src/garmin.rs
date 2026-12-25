@@ -119,8 +119,8 @@ impl GarminClient {
 /// Garmin and its key go by the calendar, so what depends on that takes the local time `at`.
 #[uniffi::export]
 impl Hugin {
-    pub fn garmin_status(&self, today: Date) -> Result<GarminStatus, BridgeError> {
-        let status = self.read_garmin_status(today)?;
+    pub fn garmin_status(&self, at: DateTime) -> Result<GarminStatus, BridgeError> {
+        let status = self.read_garmin_status(at.date())?;
         Ok(GarminStatus {
             synced_at: status.synced_at,
             problem: status.failure.map(|failure| match failure {
@@ -156,9 +156,9 @@ impl Hugin {
     }
 
     /// Asks Garmin whether it accepts a new key. Once it is stored, call `garmin_key_stored`.
-    pub fn check_garmin_key(&self, key: String, today: Date) -> Result<GarminToken, BridgeError> {
+    pub fn check_garmin_key(&self, key: String, at: DateTime) -> Result<GarminToken, BridgeError> {
         let _alone = self.ask_garmin()?;
-        let token = garmin::check_key(&self.store, &key, today, now(), pause)?;
+        let token = garmin::check_key(&self.store, &key, at.date(), now(), pause)?;
         Ok(token.into())
     }
 

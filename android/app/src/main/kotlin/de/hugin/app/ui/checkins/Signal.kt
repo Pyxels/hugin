@@ -50,7 +50,8 @@ import de.hugin.bridge.SignalLevel
 import de.hugin.bridge.SignalMeasure
 import de.hugin.bridge.SignalReading
 import de.hugin.bridge.SyncTrigger
-import java.time.LocalDate
+import de.hugin.bridge.dayAt
+import java.time.LocalDateTime
 
 /** The colour in one row with its word, and [text] below it. */
 @Composable
@@ -239,11 +240,11 @@ fun NightMissing(
     core: Core,
     garmin: Garmin,
     state: GarminState,
-    today: LocalDate,
+    now: LocalDateTime,
     more: @Composable RowScope.() -> Unit = {},
 ) {
-    val status = core.query(today) { it.garminStatus(today) }?.value
-    val problem = status?.let { syncLine(state, it, today) }?.takeIf { it.isError }
+    val status = core.query(now) { it.garminStatus(now) }?.value
+    val problem = status?.let { syncLine(state, it, dayAt(now)) }?.takeIf { it.isError }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
