@@ -185,7 +185,6 @@ fun AmountRow(
         @Composable { modifier: Modifier ->
             Column(
                 modifier
-                    .clip(MaterialTheme.shapes.small)
                     .clickable(onClick = onName ?: onAmount)
                     .heightIn(min = Space.touchTarget)
                     .padding(vertical = Space.tight),
