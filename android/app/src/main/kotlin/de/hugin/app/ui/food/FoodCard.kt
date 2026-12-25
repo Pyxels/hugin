@@ -35,6 +35,7 @@ import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.ProgressBar
 import de.hugin.app.ui.plan.Chevron
 import de.hugin.app.ui.plan.inside
+import de.hugin.app.ui.targets.MacroTargets
 import de.hugin.app.ui.targets.TargetProgress
 import de.hugin.app.ui.targets.leftText
 import de.hugin.app.ui.theme.ChartMark
@@ -129,7 +130,7 @@ fun DayTotalsCard(
         if (target == null) MacroBar(totals.shares, height = ChartMark.barLarge)
         else ProgressBar(target.share, height = ChartMark.barLarge)
         Column {
-            GramsAndMore(totals, showsAll)
+            GramsAndMore(totals, showsAll, target)
             Appearing(target?.training?.takeIf { it != 0 }) {
                 TrainingRow(it, log.training, onOpenTraining)
             }
@@ -226,9 +227,10 @@ fun TotalsCard(
 }
 
 @Composable
-private fun GramsAndMore(totals: FoodTotals, showsAll: Boolean) {
+private fun GramsAndMore(totals: FoodTotals, showsAll: Boolean, target: DayTarget? = null) {
     Column {
-        MacroGrams(totals.protein, totals.carbs, totals.fat)
+        if (target == null) MacroGrams(totals.protein, totals.carbs, totals.fat)
+        else MacroTargets(totals, target)
         Appearing(showsAll, above = Space.tight) { MoreValues(totals) }
     }
 }

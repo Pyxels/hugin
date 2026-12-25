@@ -47,14 +47,6 @@ import kotlin.math.abs
 fun TargetProgress(totals: FoodTotals?, target: DayTarget) {
     // The ring grows with the number in it. When that leaves no room beside it, the bars go below.
     val ring = ChartMark.ringLarge * LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val macros =
-        @Composable { modifier: Modifier ->
-            Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.gap)) {
-                Macro(R.string.food_protein, totals?.protein, target.protein, Palette.protein)
-                Macro(R.string.food_carbs, totals?.carbs, target.carbs, Palette.carbs)
-                Macro(R.string.food_fat, totals?.fat, target.fat, Palette.fat)
-            }
-        }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= ring * 2 + Space.card) {
             Row(
@@ -62,7 +54,7 @@ fun TargetProgress(totals: FoodTotals?, target: DayTarget) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RingAndTraining(target, ring)
-                macros(Modifier.weight(1f))
+                MacroTargets(totals, target, Modifier.weight(1f))
             }
         } else {
             Column(
@@ -70,7 +62,7 @@ fun TargetProgress(totals: FoodTotals?, target: DayTarget) {
                 verticalArrangement = Arrangement.spacedBy(Space.gap),
             ) {
                 RingAndTraining(target, ring)
-                macros(Modifier)
+                MacroTargets(totals, target)
             }
         }
     }
@@ -132,6 +124,16 @@ private fun Ring(target: DayTarget, size: Dp) {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+    }
+}
+
+/** The macros of a day beside their targets, as bars. */
+@Composable
+fun MacroTargets(totals: FoodTotals?, target: DayTarget, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.gap)) {
+        Macro(R.string.food_protein, totals?.protein, target.protein, Palette.protein)
+        Macro(R.string.food_carbs, totals?.carbs, target.carbs, Palette.carbs)
+        Macro(R.string.food_fat, totals?.fat, target.fat, Palette.fat)
     }
 }
 
