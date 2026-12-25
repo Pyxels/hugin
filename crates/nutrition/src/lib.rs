@@ -3,6 +3,7 @@
 use hugin_store::Migrations;
 
 pub mod aim;
+pub mod balance;
 mod bls;
 pub mod claude;
 pub mod code;
@@ -16,6 +17,7 @@ mod kept;
 pub mod label;
 pub mod log;
 mod matching;
+pub mod meals;
 mod net;
 pub mod off;
 pub mod plan;
@@ -39,7 +41,9 @@ pub mod weight;
 /// recipe gets the same change.
 /// `plate_entry`, `plate_ingredient` and `plate_original` hold the same for what is on the plate and
 /// not logged yet. Logging and undoing it copies the rows from one to the other.
-/// `day` and `meal` of a `plate_entry` are what it was repeated for or logged to before.
+/// `day` and `meal` are the same for every `plate_entry`: what the plate is for. None for what was put
+/// there before a plate had a meal. `logged` is the entry it became in the log, which a deleted one
+/// can come back from.
 /// `expenditure` is its course: a row holds from its day on and is never calculated again. `kg` is
 /// the trend weight a weekly check proposes a target with, `is_kept` that the old target stayed.
 /// `target` holds what a target follows from; its day and the ones after it get that target.
@@ -280,6 +284,7 @@ pub const MIGRATIONS: Migrations = Migrations {
              AND monday = (SELECT max(monday) FROM training_week WHERE deleted_at IS NULL);
          DROP TABLE training_week",
         "ALTER TABLE plate_entry ADD COLUMN day TEXT;
-        ALTER TABLE plate_entry ADD COLUMN meal TEXT",
+        ALTER TABLE plate_entry ADD COLUMN meal TEXT;
+        ALTER TABLE plate_entry ADD COLUMN logged TEXT REFERENCES food_entry (id)",
     ],
 };

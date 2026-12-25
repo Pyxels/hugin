@@ -8,7 +8,7 @@ use jiff::civil::{Date, date};
 use uuid::Uuid;
 
 use crate::days::Mark;
-use crate::food::{Amount, Base, Draft, Values};
+use crate::food::{Amount, Base, Draft, FoodId, Values};
 use crate::log::{self, Meal, New};
 use crate::plan::{self, TargetError};
 use crate::target::{Choice, Goal};
@@ -17,6 +17,14 @@ use crate::{days, expenditure, food, weight};
 /// Day 0 and every seventh day are Mondays.
 pub fn day(n: i32) -> Date {
     date(2026, 3, 2).saturating_add(n.days())
+}
+
+/// One portion of a food.
+pub fn portion() -> Amount {
+    Amount {
+        quantity: 1.0,
+        portion: None,
+    }
 }
 
 pub struct Fixture {
@@ -61,9 +69,10 @@ impl Fixture {
         days.for_each(|n| self.weigh(n, kg));
     }
 
-    pub fn eat(&self, n: i32, kcal: f64) {
+    /// With `kcal` in a portion and nothing else.
+    pub fn food(&self, name: &str, kcal: f64) -> FoodId {
         let draft = Draft {
-            name: "Food".to_owned(),
+            name: name.to_owned(),
             base: Base::Portion,
             values: Values {
                 kcal,
@@ -75,14 +84,15 @@ impl Fixture {
                 salt: None,
             },
         };
+        food::create(&self.store, Uuid::now_v7(), 1, &draft).unwrap()
+    }
+
+    pub fn eat(&self, n: i32, kcal: f64) {
         let new = New {
             day: day(n),
             meal: Meal::Lunch,
-            food: food::create(&self.store, Uuid::now_v7(), 1, &draft).unwrap(),
-            amount: Amount {
-                quantity: 1.0,
-                portion: None,
-            },
+            food: self.food("Food", kcal),
+            amount: portion(),
         };
         log::add(&self.store, Uuid::now_v7(), 1, day(n), &new).unwrap();
     }

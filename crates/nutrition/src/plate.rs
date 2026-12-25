@@ -1,14 +1,15 @@
-//! The plate: foods that are collected first and then logged together. There is one, without a day
-//! or a meal, and nothing on it counts anywhere until it is logged.
+//! The plate: foods that are collected first and then logged together. There is one, for one day and
+//! meal, and nothing on it counts anywhere until it is logged.
 
 use hugin_store::{Holding, Store};
 use jiff::civil::Date;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, Params, params};
 use uuid::Uuid;
 
 use crate::food::{self, Amount, Food, FoodError, FoodId, Portion, Values};
 use crate::kept::{LOG, PLATE, VALUES};
-use crate::log::{self, Adjusted, Adjustment, Meal, Totals};
+use crate::log::{self, Adjusted, Adjustment, Meal, Place, Totals};
+use crate::meals::Names;
 use crate::recipe::{self, Ingredient, RecipeError};
 
 /// A food on the plate, as it was when it was put there.
@@ -27,12 +28,28 @@ impl Entry {
 
 #[derive(Debug, PartialEq)]
 pub struct Plate {
+    /// The day and meal of its first food. None while nothing on it was put there for a meal.
+    pub place: Option<Place>,
     /// In the order they were put there.
     pub entries: Vec<Entry>,
     pub totals: Totals,
 }
 
 impl Plate {
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn names(&self) -> Names {
+        let entries = self.entries.iter();
+        Names::of(entries.map(|e| (&*e.food.name, e.values().kcal)))
+    }
+
+    /// How many foods it has.
+    pub fn count(&self) -> u32 {
+        self.entries.len() as u32
+    }
+
     /// Each food once, with how many entries it has.
     pub fn foods(&self) -> Vec<(FoodId, u32)> {
         let mut foods: Vec<(FoodId, u32)> = Vec::new();
@@ -53,9 +70,50 @@ pub fn read(store: &Store) -> Result<Plate, FoodError> {
         foods.extend(PLATE.foods(store.conn(), id, food, amount)?);
     }
     Ok(Plate {
+        place: place(store.conn())?,
         entries,
         totals: Totals::of(&foods),
     })
+}
+
+/// Where the plate will be logged to.
+fn place(conn: &Connection) -> Result<Option<Place>, FoodError> {
+    place_where(conn, "deleted_at IS NULL", ())
+}
+
+fn place_where(
+    conn: &Connection,
+    filter: &str,
+    params: impl Params,
+) -> Result<Option<Place>, FoodError> {
+    let sql = format!(
+        "SELECT day, meal FROM plate_entry
+         WHERE {filter} AND day IS NOT NULL AND meal IS NOT NULL ORDER BY id LIMIT 1"
+    );
+    let place = conn.query_row(&sql, params, |row| {
+        Ok(Place {
+            day: row.get(0)?,
+            meal: row.get(1)?,
+        })
+    });
+    Ok(place.optional()?)
+}
+
+/// Gives the plate another day and meal.
+pub fn move_to(store: &Store, now: i64, today: Date, to: Place) -> Result<(), FoodError> {
+    if to.day > today {
+        return Err(FoodError::FutureDay);
+    }
+    Ok(set_place(store.conn(), now, to)?)
+}
+
+fn set_place(conn: &Connection, now: i64, to: Place) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE plate_entry SET day = ?1, meal = ?2, updated_at = ?3
+         WHERE deleted_at IS NULL AND (day IS NOT ?1 OR meal IS NOT ?2)",
+        (to.day, to.meal, now),
+    )?;
+    Ok(())
 }
 
 /// How many entries are on the plate.
@@ -109,6 +167,121 @@ pub(crate) fn meals_for(conn: &Connection, day: Date) -> Result<Vec<Meal>, FoodE
     Ok(meals.collect::<Result<_, _>>()?)
 }
 
+/// What [`put`] puts on the plate.
+pub enum Adding<'a> {
+    /// With the values it has now.
+    Food(&'a FoodId, &'a Amount),
+    /// As in [`add_all`].
+    Foods(&'a [Ingredient]),
+    /// As in [`add_adjusted`].
+    Adjusted(&'a FoodId, &'a Amount, &'a Adjustment),
+    /// Entries of the log, with the amounts and values they have there, also if their foods were
+    /// changed or deleted since.
+    Logged(&'a [String]),
+}
+
+/// What happens to a plate that waits for another meal before something is added.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum First {
+    /// It is logged to its own meal.
+    Log,
+    /// It goes to the new meal, and the new food beside it.
+    Move,
+}
+
+/// What [`put`] did, for [`take_back`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Put {
+    /// The new entries on the plate.
+    pub entries: Vec<String>,
+    /// The entries in the log of what waited before.
+    pub logged: Vec<String>,
+    /// Where the plate was before it was moved.
+    pub moved_from: Option<Place>,
+    pub adjusted: Adjusted,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Answer {
+    Done(Put),
+    /// Nothing happened yet: the plate waits for this other meal.
+    Waits(Place),
+}
+
+/// Puts something on the plate for a meal, all or nothing. While the plate waits for another one it
+/// asks what to do `first`.
+pub fn put(
+    store: &Store,
+    mut new_id: impl FnMut() -> Uuid,
+    now: i64,
+    today: Date,
+    to: Place,
+    adding: &Adding<'_>,
+    first: Option<First>,
+) -> Result<Answer, RecipeError> {
+    if to.day > today {
+        return Err(FoodError::FutureDay.into());
+    }
+    let tx = store.transaction()?;
+    let (mut logged, mut moved_from) = (Vec::new(), None);
+    if let Some(waits) = place(&tx)?.filter(|waits| *waits != to) {
+        match first {
+            None => return Ok(Answer::Waits(waits)),
+            Some(First::Log) => {
+                logged = log(store, &mut new_id, now, today, waits.day, waits.meal)?;
+            }
+            Some(First::Move) => moved_from = Some(waits),
+        }
+    }
+    let mut adjusted = Adjusted::Done;
+    let entries = match adding {
+        Adding::Food(food, amount) => {
+            let id = new_id();
+            find_and_insert(&tx, id, now, food, amount)?;
+            vec![id.to_string()]
+        }
+        Adding::Foods(foods) => add_all(store, &mut new_id, now, foods)?,
+        Adding::Adjusted(recipe, amount, adjustment) => {
+            let id = new_id();
+            adjusted = add_adjusted(store, id, now, recipe, amount, adjustment)?;
+            vec![id.to_string()]
+        }
+        Adding::Logged(ids) => {
+            let mut entries = Vec::new();
+            for logged in *ids {
+                let id = new_id();
+                copy_logged(&tx, id, now, logged, to)?;
+                entries.push(id.to_string());
+            }
+            entries
+        }
+    };
+    set_place(&tx, now, to)?;
+    tx.commit()?;
+    Ok(Answer::Done(Put {
+        entries,
+        logged,
+        moved_from,
+        adjusted,
+    }))
+}
+
+/// Undoes [`put`]: the new entries go, and what waited is back where it was.
+pub fn take_back(
+    store: &Store,
+    new_id: impl FnMut() -> Uuid,
+    now: i64,
+    put: &Put,
+) -> Result<(), FoodError> {
+    let tx = store.transaction()?;
+    remove(store, now, &put.entries)?;
+    if let Some(from) = put.moved_from {
+        set_place(&tx, now, from)?;
+    }
+    undo_log(store, new_id, now, &put.logged)?;
+    Ok(tx.commit()?)
+}
+
 /// Puts a food on the plate with the values it has now.
 pub fn add(
     store: &Store,
@@ -117,7 +290,7 @@ pub fn add(
     food: &FoodId,
     amount: &Amount,
 ) -> Result<(), FoodError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     find_and_insert(&tx, id, now, food, amount)?;
     tx.commit()?;
     Ok(())
@@ -131,7 +304,7 @@ pub fn add_all(
     now: i64,
     foods: &[Ingredient],
 ) -> Result<Vec<String>, FoodError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     let mut entries = Vec::new();
     for Ingredient { food, amount } in foods {
         let id = new_id();
@@ -158,7 +331,7 @@ pub fn add_adjusted(
     amount: &Amount,
     adjustment: &Adjustment,
 ) -> Result<Adjusted, RecipeError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     find_and_insert(&tx, id, now, recipe, amount)?;
     let given = adjustment.ingredients.iter().cloned();
     let adjustment = Adjustment {
@@ -246,7 +419,7 @@ pub fn update(store: &Store, now: i64, id: &str, amount: &Amount) -> Result<(), 
 
 /// Takes entries off the plate, all or none.
 pub fn remove(store: &Store, now: i64, ids: &[String]) -> Result<(), FoodError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     for id in ids {
         PLATE.delete(&tx, now, id)?;
     }
@@ -254,13 +427,18 @@ pub fn remove(store: &Store, now: i64, ids: &[String]) -> Result<(), FoodError> 
     Ok(())
 }
 
-/// Undoes [`remove`] for one entry.
+/// Undoes [`remove`] for one entry. The plate can be for another meal by now.
 pub fn put_back(store: &Store, now: i64, id: &str) -> Result<(), FoodError> {
-    store.conn().execute(
+    let tx = store.transaction()?;
+    let place = place(&tx)?;
+    tx.execute(
         "UPDATE plate_entry SET updated_at = ?1, deleted_at = NULL WHERE id = ?2",
         (now, id),
     )?;
-    Ok(())
+    if let Some(place) = place {
+        set_place(&tx, now, place)?;
+    }
+    Ok(tx.commit()?)
 }
 
 pub fn clear(store: &Store, now: i64) -> Result<(), FoodError> {
@@ -284,7 +462,7 @@ pub fn log(
     if day > today {
         return Err(FoodError::FutureDay);
     }
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     let mut logged = Vec::new();
     for Entry { id, .. } in entries(&tx)? {
         // The latest id is the last amount of its food, so it is one of now.
@@ -298,6 +476,10 @@ pub fn log(
         )?;
         PLATE.copy_ingredients(&tx, &id, &LOG, &new)?;
         PLATE.delete(&tx, now, &id)?;
+        tx.execute(
+            "UPDATE plate_entry SET logged = ?1 WHERE id = ?2",
+            [&new, &id],
+        )?;
         logged.push(new);
     }
     tx.commit()?;
@@ -305,16 +487,20 @@ pub fn log(
 }
 
 /// Moves what [`log`] logged back onto the plate, all or nothing, as it is by now. What was deleted
-/// from the log since stays gone.
+/// from the log since stays gone. The plate is for the meal it was for before, or stays for the one it
+/// is for by now.
 pub fn undo_log(
     store: &Store,
     mut new_id: impl FnMut() -> Uuid,
     now: i64,
     logged: &[String],
 ) -> Result<(), FoodError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
+    let waits = place(&tx)?;
     for id in logged {
         if let Some(place) = log::place(&tx, id)? {
+            let before = place_where(&tx, "logged = ?1", [id])?;
+            let place = waits.or(before).unwrap_or(place);
             copy_logged(&tx, new_id(), now, id, place)?;
             LOG.delete(&tx, now, id)?;
         }
@@ -332,12 +518,12 @@ pub fn repeat(
     day: Date,
     meal: Meal,
 ) -> Result<Vec<String>, FoodError> {
-    let tx = store.conn().unchecked_transaction()?;
+    let tx = store.transaction()?;
     let mut entries = Vec::new();
     for entry in log::of_day_before(&tx, day)? {
         if entry.meal == meal {
             let id = new_id();
-            copy_logged(&tx, id, now, &entry.id, (day, meal))?;
+            copy_logged(&tx, id, now, &entry.id, Place { day, meal })?;
             entries.push(id.to_string());
         }
     }
@@ -351,7 +537,7 @@ fn copy_logged(
     new: Uuid,
     now: i64,
     logged: &str,
-    (day, meal): (Date, Meal),
+    Place { day, meal }: Place,
 ) -> Result<(), FoodError> {
     let new = new.to_string();
     conn.execute(
@@ -616,6 +802,9 @@ mod tests {
         // Undone it is empty again, but its foods are on the plate until they are taken off.
         undo(&store, &logged);
         assert_eq!(offered(TODAY), [false, false, true, false]);
+        // Also when they went to another meal than the plate was for.
+        undo(&store, &log_to(&store, Meal::Dinner));
+        assert_eq!(offered(TODAY), [false, false, true, false]);
         clear(&store, 6).unwrap();
         assert_eq!(offered(TODAY), [false, true, true, false]);
     }
@@ -707,5 +896,78 @@ mod tests {
         assert_eq!((day.left, after(&f)), (400, Some(99)));
         put(&f.store, &bun, plain(1.0));
         assert_eq!(after(&f), Some(-201));
+    }
+
+    #[test]
+    fn it_keeps_its_day_and_meal_and_asks_before_another() {
+        let store = store();
+        let skyr = own(&store, "Skyr", Base::Gram, 60.0, None);
+        let amount = plain(100.0);
+        let put_first = |to, first| {
+            let adding = Adding::Food(&skyr, &amount);
+            super::put(&store, Uuid::now_v7, 1, TODAY, to, &adding, first).unwrap()
+        };
+        let state = || {
+            let plate = read(&store).unwrap();
+            (plate.place, plate.count(), eaten(&store))
+        };
+        // The evening of the last day of February goes on until 4:00.
+        let dinner = log::place_at(TODAY.at(3, 59, 0, 0));
+        let breakfast = log::place_at(TODAY.at(4, 0, 0, 0));
+        assert_eq!(dinner.day, date(2026, 2, 28));
+        put_first(dinner, None);
+        assert_eq!(put_first(breakfast, None), Answer::Waits(dinner));
+        assert_eq!(state(), (Some(dinner), 1, None));
+
+        let Answer::Done(moved) = put_first(breakfast, Some(First::Move)) else {
+            panic!("it asks again");
+        };
+        assert_eq!(state(), (Some(breakfast), 2, None));
+        take_back(&store, Uuid::now_v7, 2, &moved).unwrap();
+        assert_eq!(state(), (Some(dinner), 1, None));
+
+        let Answer::Done(logged) = put_first(breakfast, Some(First::Log)) else {
+            panic!("it asks again");
+        };
+        assert_eq!(state(), (Some(breakfast), 1, None));
+        assert_eq!(
+            log::place(store.conn(), &logged.logged[0]).unwrap(),
+            Some(dinner)
+        );
+        take_back(&store, Uuid::now_v7, 2, &logged).unwrap();
+        assert_eq!(state(), (Some(dinner), 1, None));
+
+        move_to(&store, 3, TODAY, breakfast).unwrap();
+        assert_eq!(state().0, Some(breakfast));
+        let tomorrow = Place {
+            day: date(2026, 3, 2),
+            ..breakfast
+        };
+        assert!(matches!(
+            move_to(&store, 3, TODAY, tomorrow),
+            Err(FoodError::FutureDay)
+        ));
+        // Emptied it is free for any meal, and what comes back joins that one.
+        let id = read(&store).unwrap().entries[0].id.clone();
+        clear(&store, 4).unwrap();
+        assert!(matches!(put_first(dinner, None), Answer::Done(_)));
+        put_back(&store, 5, &id).unwrap();
+        assert_eq!(state(), (Some(dinner), 2, None));
+    }
+
+    #[test]
+    fn a_plate_without_a_meal_gets_the_first_one() {
+        let store = store();
+        let skyr = own(&store, "Skyr", Base::Gram, 60.0, None);
+        put(&store, &skyr, plain(100.0));
+        assert_eq!(read(&store).unwrap().place, None);
+        let lunch = Place {
+            day: TODAY,
+            meal: Meal::Lunch,
+        };
+        let adding = Adding::Food(&skyr, &plain(50.0));
+        super::put(&store, Uuid::now_v7, 1, TODAY, lunch, &adding, None).unwrap();
+        let plate = read(&store).unwrap();
+        assert_eq!((plate.place, plate.count()), (Some(lunch), 2));
     }
 }

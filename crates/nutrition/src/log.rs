@@ -25,6 +25,9 @@ impl Meal {
     /// In the order the Food screen shows them.
     pub const ALL: [Self; 4] = [Self::Breakfast, Self::Lunch, Self::Dinner, Self::Snacks];
 
+    /// In the order of the day.
+    pub const OF_DAY: [Self; 4] = [Self::Breakfast, Self::Lunch, Self::Snacks, Self::Dinner];
+
     fn at(now: Time) -> Self {
         if now < time(11, 0, 0, 0) {
             Self::Breakfast
@@ -86,10 +89,16 @@ pub fn places(at: DateTime) -> Vec<Place> {
     }
 }
 
+/// The likely one of [`places`].
+pub fn place_at(at: DateTime) -> Place {
+    places(at)[0]
+}
+
 /// Something eaten, with the food as it was then.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
     pub id: String,
+    pub day: Date,
     pub meal: Meal,
     pub food: Food,
     pub amount: Amount,
@@ -335,6 +344,83 @@ pub fn delete(store: &Store, now: i64, id: &str) -> Result<(), FoodError> {
     LOG.delete(store.conn(), now, id)
 }
 
+/// Deletes all entries of a meal.
+pub fn delete_meal(store: &Store, now: i64, place: Place) -> Result<(), FoodError> {
+    store.conn().execute(
+        "UPDATE food_entry SET updated_at = ?1, deleted_at = ?1
+         WHERE day = ?2 AND meal = ?3 AND deleted_at IS NULL",
+        (now, place.day, place.meal),
+    )?;
+    Ok(())
+}
+
+/// Entries that got another day or meal, for [`move_back`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Moved {
+    pub to: Place,
+    /// Where each was before.
+    pub entries: Vec<(String, Place)>,
+}
+
+/// Moves entries to a meal, all or nothing. What is there already stays beside them.
+pub fn move_entries(
+    store: &Store,
+    now: i64,
+    today: Date,
+    ids: &[String],
+    to: Place,
+) -> Result<Moved, FoodError> {
+    if to.day > today {
+        return Err(FoodError::FutureDay);
+    }
+    let tx = store.transaction()?;
+    let mut entries = Vec::new();
+    for id in ids {
+        if let Some(from) = place(&tx, id)?.filter(|from| *from != to) {
+            put(&tx, now, id, to)?;
+            entries.push((id.clone(), from));
+        }
+    }
+    tx.commit()?;
+    Ok(Moved { to, entries })
+}
+
+/// Like [`move_entries`], for all entries of a meal.
+pub fn move_meal(
+    store: &Store,
+    now: i64,
+    today: Date,
+    from: Place,
+    to: Place,
+) -> Result<Moved, FoodError> {
+    let entries = of_meal(store.conn(), from)?.into_iter();
+    let ids: Vec<String> = entries.map(|entry| entry.id).collect();
+    move_entries(store, now, today, &ids, to)
+}
+
+/// Undoes a move. What was moved again or deleted since stays as it is.
+pub fn move_back(store: &Store, now: i64, moved: &Moved) -> Result<(), FoodError> {
+    let tx = store.transaction()?;
+    for (id, from) in &moved.entries {
+        if place(&tx, id)? == Some(moved.to) {
+            put(&tx, now, id, *from)?;
+        }
+    }
+    Ok(tx.commit()?)
+}
+
+fn put(conn: &Connection, now: i64, id: &str, to: Place) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE food_entry SET day = ?1, meal = ?2, updated_at = ?3 WHERE id = ?4",
+        (to.day, to.meal, now, id),
+    )?;
+    Ok(())
+}
+
+pub fn is_empty(store: &Store, place: Place) -> Result<bool, FoodError> {
+    Ok(of_meal(store.conn(), place)?.is_empty())
+}
+
 /// The entries of the food log.
 pub fn holding(store: &Store) -> Result<Holding, FoodError> {
     Ok(store.conn().query_row(
@@ -353,10 +439,28 @@ pub(crate) fn of_day(conn: &Connection, day: Date) -> Result<Vec<Entry>, FoodErr
     query(conn, "day = ?1 ORDER BY id", [day])
 }
 
+pub(crate) fn of_meal(conn: &Connection, place: Place) -> Result<Vec<Entry>, FoodError> {
+    query(
+        conn,
+        "day = ?1 AND meal = ?2 ORDER BY id",
+        (place.day, place.meal),
+    )
+}
+
+/// From `start` to `end`, both included, in the order they were logged.
+pub(crate) fn between(conn: &Connection, start: Date, end: Date) -> Result<Vec<Entry>, FoodError> {
+    query(conn, "day BETWEEN ?1 AND ?2 ORDER BY id", [start, end])
+}
+
 /// The day and meal of an entry, None once it is deleted.
-pub(crate) fn place(conn: &Connection, id: &str) -> Result<Option<(Date, Meal)>, FoodError> {
+pub(crate) fn place(conn: &Connection, id: &str) -> Result<Option<Place>, FoodError> {
     let sql = "SELECT day, meal FROM food_entry WHERE id = ?1 AND deleted_at IS NULL";
-    let place = conn.query_row(sql, [id], |row| Ok((row.get(0)?, row.get(1)?)));
+    let place = conn.query_row(sql, [id], |row| {
+        Ok(Place {
+            day: row.get(0)?,
+            meal: row.get(1)?,
+        })
+    });
     Ok(place.optional()?)
 }
 
@@ -392,6 +496,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Entry> {
     let Ingredient { food, amount } = Ingredient::read(row)?;
     Ok(Entry {
         id: row.get("id")?,
+        day: row.get("day")?,
         meal: row.get("meal")?,
         food,
         amount,
@@ -677,5 +782,43 @@ mod tests {
         }
         let tomorrow = try_add(date(2026, 3, 2), plain(1.0));
         assert!(matches!(tomorrow, Err(FoodError::FutureDay)));
+    }
+
+    #[test]
+    fn a_meal_moves_to_another_day_and_back() {
+        let store = store();
+        let food = own(&store, &draft(Base::Gram, 60.0, None));
+        let place = |day, meal| Place { day, meal };
+        let (from, to) = (
+            place(TODAY, Meal::Lunch),
+            place(date(2026, 2, 28), Meal::Dinner),
+        );
+        let ids = [100.0, 200.0, 300.0].map(|g| log(&store, Meal::Lunch, &food, plain(g)));
+        log(&store, Meal::Dinner, &food, plain(1000.0));
+        let grams = |place| {
+            let entries = of_meal(store.conn(), place).unwrap().into_iter();
+            entries.map(|e| e.amount.quantity).collect::<Vec<_>>()
+        };
+        let moved = move_meal(&store, 2, TODAY, from, to).unwrap();
+        assert_eq!(
+            (grams(from), grams(to)),
+            (vec![], vec![100.0, 200.0, 300.0])
+        );
+        assert!(is_empty(&store, from).unwrap());
+        // What was deleted or moved again meanwhile stays so.
+        delete(&store, 3, &ids[0]).unwrap();
+        let on = place(TODAY, Meal::Snacks);
+        let again = move_entries(&store, 3, TODAY, &ids[..2], on).unwrap();
+        assert_eq!(again.entries, [(ids[1].clone(), to)]);
+        move_back(&store, 4, &moved).unwrap();
+        assert_eq!(
+            (grams(from), grams(to), grams(on)),
+            (vec![300.0], vec![], vec![200.0])
+        );
+        let tomorrow = place(date(2026, 3, 2), Meal::Lunch);
+        let refused = move_meal(&store, 5, TODAY, from, tomorrow);
+        assert!(matches!(refused, Err(FoodError::FutureDay)));
+        delete_meal(&store, 6, from).unwrap();
+        assert_eq!(kcal(&store), 720.0);
     }
 }
