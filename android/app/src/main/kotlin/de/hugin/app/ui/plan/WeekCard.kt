@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import de.hugin.app.R
+import de.hugin.app.ui.checkins.color
 import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.HuginCard
@@ -173,18 +174,30 @@ private fun WeekTitle(
     }
 }
 
-/** Turn the week. They stand still over the weeks that move, for every one of several fast taps. */
+/**
+ * Turn the week, up to one that [hasNext]. They stand still over the weeks that move, for every one
+ * of several fast taps.
+ */
 @Composable
-fun WeekArrows(onTurn: (weeks: Int) -> Unit, modifier: Modifier = Modifier) {
+fun WeekArrows(
+    onTurn: (weeks: Int) -> Unit,
+    modifier: Modifier = Modifier,
+    hasNext: Boolean = true,
+) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Turn(R.drawable.ic_chevron_left, R.string.plan_week_previous) { onTurn(-1) }
-        Turn(R.drawable.ic_chevron_right, R.string.plan_week_next) { onTurn(1) }
+        Turn(R.drawable.ic_chevron_right, R.string.plan_week_next, hasNext) { onTurn(1) }
     }
 }
 
 @Composable
-private fun Turn(@DrawableRes icon: Int, @StringRes text: Int, onClick: () -> Unit) {
-    IconButton(onClick, Modifier.size(Space.touchTarget)) {
+private fun Turn(
+    @DrawableRes icon: Int,
+    @StringRes text: Int,
+    isEnabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick, Modifier.size(Space.touchTarget), isEnabled) {
         Icon(painterResource(icon), stringResource(text), Modifier.size(IconSize.small))
     }
 }

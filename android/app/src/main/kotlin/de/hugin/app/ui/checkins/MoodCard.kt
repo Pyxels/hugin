@@ -1,23 +1,19 @@
 package de.hugin.app.ui.checkins
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,36 +29,32 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.toSize
 import de.hugin.app.Core
 import de.hugin.app.R
 import de.hugin.app.query
 import de.hugin.app.ui.components.About
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.ChartDays
+import de.hugin.app.ui.components.ChosenPoint
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.LegendItem
 import de.hugin.app.ui.components.NoneText
 import de.hugin.app.ui.components.PillPicker
 import de.hugin.app.ui.components.StartAndEnd
+import de.hugin.app.ui.components.picksPoint
 import de.hugin.app.ui.oneDecimal
 import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
-import de.hugin.app.ui.withWeekday
 import de.hugin.bridge.CheckInPart
 import de.hugin.bridge.Mood
 import de.hugin.bridge.MoodAverage
@@ -105,7 +97,7 @@ fun MoodCard(core: Core, today: LocalDate, onOpen: (LocalDate) -> Unit) {
         MoodChart(mood, point) { chosen = it.first }
         ChartDays(mood.points.first().first, today)
         Averages(mood)
-        ChosenPoint(point, onOpen)
+        ChosenPoint(point?.first, point?.last, { point?.text().orEmpty() }, onOpen)
     }
 }
 
@@ -153,43 +145,16 @@ private class MoodPlot(size: Size, density: Density, private val count: Int) {
 @Composable
 private fun MoodChart(mood: Mood, chosen: MoodPoint?, onPick: (MoodPoint) -> Unit) {
     val points = mood.points
-    val withValue = points.filter { it.hasValue }
     val description = stringResource(R.string.mood_chart)
-    val earlier = stringResource(R.string.mood_earlier)
-    val later = stringResource(R.string.mood_later)
-    val pick by rememberUpdatedState(onPick)
-    /** Starts at the latest one. */
-    fun step(by: Int): Boolean {
-        val at = withValue.indexOf(chosen)
-        val next = withValue.getOrNull(if (at < 0) withValue.lastIndex else at + by)
-        next?.let(pick)
-        return next != null
-    }
     Canvas(
-        Modifier.fillMaxWidth()
-            .height(ChartMark.plot)
-            .semantics {
-                contentDescription = description
-                customActions =
-                    listOf(
-                        CustomAccessibilityAction(earlier) { step(-1) },
-                        CustomAccessibilityAction(later) { step(1) },
-                    )
-            }
-            .pointerInput(points) {
-                detectTapGestures { tap ->
-                    val plot =
-                        MoodPlot(
-                            Size(size.width.toFloat(), size.height.toFloat()),
-                            this,
-                            points.size,
-                        )
-                    points.indices
-                        .filter { points[it].hasValue }
-                        .minBy { kotlin.math.abs(plot.x(it) - tap.x) }
-                        .let { pick(points[it]) }
-                }
-            }
+        Modifier.fillMaxWidth().height(ChartMark.plot).picksPoint(
+            description,
+            points.indices.filter { points[it].hasValue },
+            points.indexOf(chosen).takeIf { it >= 0 },
+            x = { size, index -> MoodPlot(size.toSize(), this, points.size).x(index) },
+        ) {
+            onPick(points[it])
+        }
     ) {
         val plot = MoodPlot(size, this, points.size)
         for (rating in WORST..BEST) {
@@ -297,44 +262,18 @@ private fun CheckInPart.short() =
         CheckInPart.EVENING -> R.string.mood_evening
     }
 
-/** As high without a point, so that a tap moves nothing. */
+/** Good in the morning, or the averages of a week. */
 @Composable
-private fun ChosenPoint(point: MoodPoint?, onOpen: (LocalDate) -> Unit) {
-    StartAndEnd(
-        Modifier.fillMaxWidth().heightIn(min = Space.touchTarget),
-        end = {
-            if (point != null && point.first == point.last) {
-                TextButton({ onOpen(point.first) }) { Text(stringResource(R.string.mood_open)) }
-            }
-        },
-    ) {
-        if (point == null) {
-            Caption(stringResource(R.string.mood_hint))
-            return@StartAndEnd
+private fun MoodPoint.text(): String {
+    val values =
+        CheckInPart.entries.mapNotNull { part ->
+            val rating = of(part) ?: return@mapNotNull null
+            val value =
+                if (first == last) stringResource(RatingWords[rating.toInt() - 1])
+                else rating.oneDecimal()
+            stringResource(R.string.mood_value, stringResource(part.short()), value)
         }
-        Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
-            val isDay = point.first == point.last
-            Text(
-                if (isDay) point.first.withWeekday()
-                else
-                    stringResource(
-                        R.string.habits_week_months,
-                        point.first.short(),
-                        point.last.short(),
-                    ),
-                style = MaterialTheme.typography.labelLarge,
-            )
-            val values =
-                CheckInPart.entries.mapNotNull { part ->
-                    val rating = point.of(part) ?: return@mapNotNull null
-                    val value =
-                        if (isDay) stringResource(RatingWords[rating.toInt() - 1])
-                        else rating.oneDecimal()
-                    stringResource(R.string.mood_value, stringResource(part.short()), value)
-                }
-            Caption(values.joinToString(" · "))
-        }
-    }
+    return values.joinToString(" · ")
 }
 
 /** What goes with a good or a bad mood. */

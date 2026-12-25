@@ -218,10 +218,10 @@ fun TitleAndEffort(
 
 /** Strength and the like only when it is hard. */
 val PlanWorkout.hasEffort: Boolean
-    get() =
-        race == null &&
-            draft.kind != PlanWorkoutKind.REST &&
-            (draft.isHard || draft.kind.isOnFoot || draft.kind == PlanWorkoutKind.TOURING)
+    get() = race == null && draft.kind.hasEffort(draft.isHard)
+
+fun PlanWorkoutKind.hasEffort(isHard: Boolean): Boolean =
+    this != PlanWorkoutKind.REST && (isHard || isOnFoot || this == PlanWorkoutKind.TOURING)
 
 private val PlanDayWorkout.isMissed: Boolean
     get() = outcome is PlanOutcome.NotDone
@@ -268,8 +268,12 @@ fun PlanDayWorkout.outcomeText(): String? =
 /** Done, as planned */
 @Composable
 fun PlanOutcome.Done.word(): String =
+    if (activity == null) stringResource(R.string.plan_outcome_marked)
+    else doneWord(isShorter, isFaster)
+
+@Composable
+fun doneWord(isShorter: Boolean, isFaster: Boolean): String =
     when {
-        activity == null -> stringResource(R.string.plan_outcome_marked)
         isShorter && isFaster ->
             stringResource(R.string.plan_outcome_shorter) +
                 DOT +

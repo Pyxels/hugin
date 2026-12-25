@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -146,13 +147,16 @@ fun GroupRow(
     }
 }
 
-/** The settings of one group, or the list of them. */
+/** The settings of one group, or the list of them. For [about] and [action] see [SubHeader]. */
 @Composable
 fun GroupScreen(
     title: String,
     onBack: () -> Unit,
     isLoaded: Boolean = true,
     scroll: ScrollState = rememberScrollState(),
+    about: String? = null,
+    mark: @Composable () -> Unit = {},
+    action: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Scaffold { padding ->
@@ -162,7 +166,7 @@ fun GroupScreen(
             Modifier.fillMaxSize().padding(padding).verticalScroll(scroll).padding(Space.screen),
             verticalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
-            SubHeader(title, onBack)
+            SubHeader(title, onBack, about, mark, action)
             content()
         }
     }

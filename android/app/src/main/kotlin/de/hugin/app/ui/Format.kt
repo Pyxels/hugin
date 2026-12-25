@@ -18,6 +18,7 @@ val AppLocale: Locale = Locale.UK
 private val Symbols = DecimalFormatSymbols(AppLocale)
 private val DayAndMonth = DateTimeFormatter.ofPattern("EEEE, d MMMM", AppLocale)
 private val ShortDayAndMonth = DateTimeFormatter.ofPattern("d MMM", AppLocale)
+private val DayAndLongMonth = DateTimeFormatter.ofPattern("d MMMM", AppLocale)
 private val DayMonthYear = DateTimeFormatter.ofPattern("d MMM yyyy", AppLocale)
 private val DayAndTime = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", AppLocale)
 private val HourMinute = DateTimeFormatter.ofPattern("HH:mm", AppLocale)
@@ -31,6 +32,9 @@ fun LocalDate.long(): String = format(DayAndMonth)
 
 /** Wed, 23 Dec */
 fun LocalDate.shortWithWeekday(): String = format(WeekdayDayMonth)
+
+/** 23 December */
+fun LocalDate.dayAndLongMonth(): String = format(DayAndLongMonth)
 
 /** 23 Dec */
 fun LocalDate.dayAndMonth(): String = format(ShortDayAndMonth)
@@ -56,6 +60,9 @@ fun YearMonth.long(): String = format(MonthYear)
 
 /** Dec 2026 */
 fun YearMonth.short(): String = format(ShortMonthYear)
+
+/** December */
+fun Month.long(): String = getDisplayName(TextStyle.FULL_STANDALONE, AppLocale)
 
 /** Dec */
 fun Month.short(): String = getDisplayName(TextStyle.SHORT, AppLocale)

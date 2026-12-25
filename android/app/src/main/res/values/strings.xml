@@ -805,10 +805,9 @@
 
     <string name="health">Health</string>
     <string name="health_connect">Connect Garmin to see your health</string>
-    <string name="health_connect_about">Hugin then shows your sleep, heart, steps and activities here.</string>
+    <string name="health_connect_about">Hugin then shows your sleep, heart and activities here, and what is unusual for you.</string>
     <string name="health_not_connected">Garmin is not connected</string>
     <string name="health_not_connected_about">No new data arrives until you enter a key.</string>
-    <string name="health_watch_old">No watch data since %1$s</string>
     <string name="health_watch_old_about">New data arrives once Garmin Connect has synced with your watch.</string>
     <string name="health_not_fetched">Not fetched yet</string>
     <string name="health_no_data">No data</string>
@@ -816,25 +815,18 @@
     <string name="health_number">%1$,d</string>
     <string name="health_resting_hr">Resting HR</string>
     <string name="health_hrv">HRV</string>
-    <string name="health_stress">Stress</string>
     <string name="health_battery">Body Battery</string>
     <string name="health_steps">Steps</string>
-    <string name="health_active">Active</string>
     <string name="health_of">of %1$,d</string>
-    <string name="health_average">avg %1$,d</string>
     <string name="health_day_and">%1$s \u00B7 %2$s</string>
     <string name="health_unit_bpm">bpm</string>
-    <string name="health_unit_ms">ms</string>
     <string name="day_yesterday">Yesterday</string>
     <string name="duration_minutes">%1$d min</string>
     <string name="duration_full_hours">%1$d\u00A0h</string>
     <string name="duration_hours">%1$d\u00A0h\u00A0%2$02d</string>
     <string name="sleep">Sleep</string>
     <string name="sleep_none">No sleep in the last 7 days</string>
-    <string name="sleep_times">%1$s to %2$s</string>
-    <string name="sleep_day_times">%1$s, %2$s to %3$s</string>
     <string name="sleep_score">Score %1$d</string>
-    <string name="sleep_nap">+ %1$s nap</string>
     <string name="sleep_deep">Deep</string>
     <string name="sleep_light">Light</string>
     <string name="sleep_rem">REM</string>
@@ -843,13 +835,9 @@
     <string name="sleep_rem_short">REM %1$s</string>
     <string name="sleep_needed">Sleep needed</string>
     <string name="sleep_bar">%1$s: %2$s</string>
-    <string name="sleep_bar_needed">%1$s: %2$s, needed %3$s</string>
     <string name="activities">Activities</string>
-    <string name="activities_all">All</string>
     <string name="activities_none">No activities yet</string>
     <string name="activity">Activity</string>
-    <string name="activity_km">%1$.1f km</string>
-    <string name="activity_metres">%1$.0f m</string>
 
     <string name="check_ins">Check-ins</string>
     <string name="check_in_channel">Check-in reminders</string>
@@ -932,14 +920,14 @@
     <string name="mood_four_weeks">4 weeks</string>
     <string name="mood_none">No check-ins in this time</string>
     <string name="mood_chart">Mood over time, morning and evening</string>
-    <string name="mood_earlier">Earlier point</string>
-    <string name="mood_later">Later point</string>
+    <string name="chart_earlier">Earlier point</string>
+    <string name="chart_later">Later point</string>
     <string name="mood_morning">Morning</string>
     <string name="mood_evening">Evening</string>
     <string name="mood_average">%1$s, %2$s on average</string>
-    <string name="mood_hint">Tap the chart to see a day or a week</string>
+    <string name="chart_hint">Tap the chart to see a day or a week</string>
     <string name="mood_value">%1$s: %2$s</string>
-    <string name="mood_open">Open day</string>
+    <string name="chart_open">Open day</string>
     <string name="mood_goes_with">What goes with it</string>
     <string name="mood_goes_with_none">Nothing stands out yet. It takes a few weeks of check-ins to compare your mood after good sleep, workouts, habits and tags.</string>
     <string name="mood_goes_with_about">Average mood of the last 90 days, from 1 to 5. It shows what goes together, not what causes it.</string>
@@ -957,7 +945,6 @@
     <string name="mood_tag">Mornings after %1$s</string>
     <string name="mood_tag_without">After other days</string>
     <string name="check_in_add">Add</string>
-    <string name="check_in_change">Change</string>
     <string name="check_in_only_morning">Only the morning</string>
     <string name="check_in_delete_morning">Delete the morning check-in from %1$s?</string>
     <string name="check_in_delete_evening">Delete the evening check-in from %1$s?</string>
@@ -1462,4 +1449,17 @@
     <string name="plan_file_on_rest">A rest has only a note.</string>
     <string name="plan_file_outside_weeks">No week of the file has this day.</string>
     <string name="plan_file_ends_before_start">This is before the first day.</string>
+    <string name="health_watch_old">No watch data since %1$s</string>
+    <string name="health_stress">Stress</string>
+    <string name="health_active">Active</string>
+    <string name="health_average">avg %1$,d</string>
+    <string name="health_unit_ms">ms</string>
+    <string name="sleep_times">%1$s to %2$s</string>
+    <string name="sleep_day_times">%1$s, %2$s to %3$s</string>
+    <string name="sleep_nap">+ %1$s nap</string>
+    <string name="sleep_bar_needed">%1$s: %2$s, needed %3$s</string>
+    <string name="activities_all">All</string>
+    <string name="activity_km">%1$.1f km</string>
+    <string name="activity_metres">%1$.0f m</string>
+    <string name="check_in_change">Change</string>
 </resources>

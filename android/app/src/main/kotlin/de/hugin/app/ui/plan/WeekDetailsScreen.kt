@@ -46,11 +46,9 @@ import de.hugin.app.ui.components.LineButton
 import de.hugin.app.ui.components.QuietButton
 import de.hugin.app.ui.components.RoundButton
 import de.hugin.app.ui.components.SETTLE_MILLIS
-import de.hugin.app.ui.components.SplitBar
 import de.hugin.app.ui.components.StartAndEnd
 import de.hugin.app.ui.components.SubHeader
 import de.hugin.app.ui.components.ignoringTapsAfter
-import de.hugin.app.ui.duration
 import de.hugin.app.ui.long
 import de.hugin.app.ui.short
 import de.hugin.app.ui.theme.ChartMark
@@ -164,7 +162,7 @@ fun PlanPage(
             if (isForm) {
                 CloseHeader(title, onBack, header)
                 about?.let { About(it) }
-            } else SubHeader(title, onBack, about, header)
+            } else SubHeader(title, onBack, about, action = header)
             content()
         }
     }
@@ -371,27 +369,9 @@ private fun EasyShare(share: PlanEasyShare) {
             ),
             style = MaterialTheme.typography.titleMedium,
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
-            listOf(
-                    Triple(share.easy, Palette.effortEasy, R.string.plan_effort_easy),
-                    Triple(share.medium, Palette.effortMedium, R.string.plan_effort_medium),
-                    Triple(share.hard, Palette.effortHard, R.string.plan_effort_hard),
-                )
-                .filter { (zones) -> zones.minutes > 0u }
-                .forEach { (zones, color, text) ->
-                    BarKey(color, stringResource(text, duration(zones.minutes)))
-                }
-        }
+        EffortKeys(share)
     }
-    SplitBar(
-        listOf(
-            share.easy.share to Palette.effortEasy,
-            share.medium.share to Palette.effortMedium,
-            share.hard.share to Palette.effortHard,
-        ),
-        ChartMark.barLarge,
-        mark = share.goal,
-    )
+    EffortBar(share, share.goal)
     Caption(stringResource(R.string.plan_easy_goal, share.goal * 100))
 }
 

@@ -188,8 +188,9 @@ private fun LocalDate.sheetTitle(today: LocalDate): String =
     if (this == today) stringResource(R.string.plan_today, long()) else dayTitle(today)
 
 @Composable
-private fun DoneText(text: String) {
+fun DoneText(text: String, modifier: Modifier = Modifier) {
     Row(
+        modifier,
         horizontalArrangement = Arrangement.spacedBy(Space.gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -223,7 +224,7 @@ private fun NoteBox(note: String) {
 
 /** 57 min of 55 min, with a line at the plan. */
 @Composable
-private fun Measure(measure: PlanMeasure) {
+fun Measure(measure: PlanMeasure) {
     Column(
         Modifier.padding(top = Space.tight),
         verticalArrangement = Arrangement.spacedBy(Space.tight),

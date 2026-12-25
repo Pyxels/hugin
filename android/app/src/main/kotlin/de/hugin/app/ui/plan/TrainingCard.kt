@@ -28,6 +28,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import de.hugin.app.R
+import de.hugin.app.ui.checkins.advice
 import de.hugin.app.ui.checkins.color
 import de.hugin.app.ui.checkins.reasons
 import de.hugin.app.ui.components.About
@@ -44,6 +45,7 @@ import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.SeasonMark
 import de.hugin.app.ui.theme.Space
+import de.hugin.bridge.MorningSignal
 import de.hugin.bridge.PlanBars
 import de.hugin.bridge.PlanColumn
 import de.hugin.bridge.PlanColumnPart
@@ -190,12 +192,7 @@ private fun Morning(training: PlanTraining) {
                 val level = training.signal?.level ?: return
                 val isOff = training.week.status?.kind is PlanStatusKind.TimeOff
                 if (isOff && level == SignalLevel.GREEN) return
-                level.color to
-                    when (level) {
-                        SignalLevel.GREEN -> R.string.plan_good_to_go
-                        SignalLevel.AMBER -> R.string.plan_careful
-                        SignalLevel.RED -> R.string.plan_tired
-                    }
+                level.color to level.advice
             }
         }
     Row(
@@ -212,6 +209,15 @@ private fun Morning(training: PlanTraining) {
 @Composable
 fun PlanTraining.reasons(): String? =
     if (hurts) stringResource(R.string.plan_status_pain_about) else signal?.reasons()
+
+/** The signal whose values [TrainingCard] names, above the buttons of a bad morning. */
+val PlanTraining.namedSignal: MorningSignal?
+    get() {
+        val shown = day.workouts.find { it.workout.id == day.foremost }
+        val asks =
+            shown != null && shown.workout.race == null && PlanDayAction.KEEP in shown.actions
+        return signal?.takeIf { asks && !hurts }
+    }
 
 @Composable
 private fun Strong(text: String) = Text(text, style = MaterialTheme.typography.labelLarge)

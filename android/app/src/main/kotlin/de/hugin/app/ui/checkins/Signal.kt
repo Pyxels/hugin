@@ -211,6 +211,16 @@ val SignalLevel.color: Color
             SignalLevel.RED -> Palette.signalRed
         }
 
+/** Good to go, Take it easy or Tired today */
+@get:StringRes
+val SignalLevel.advice: Int
+    get() =
+        when (this) {
+            SignalLevel.GREEN -> R.string.plan_good_to_go
+            SignalLevel.AMBER -> R.string.plan_careful
+            SignalLevel.RED -> R.string.plan_tired
+        }
+
 @get:StringRes
 private val SignalLevel.text: Int
     get() =

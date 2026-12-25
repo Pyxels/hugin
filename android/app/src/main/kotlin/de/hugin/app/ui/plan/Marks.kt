@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +38,7 @@ import de.hugin.app.R
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.SplitBar
 import de.hugin.app.ui.components.movingShare
+import de.hugin.app.ui.duration
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
@@ -45,6 +47,7 @@ import de.hugin.app.ui.theme.SeasonMark
 import de.hugin.app.ui.theme.Space
 import de.hugin.app.ui.theme.WeekMark
 import de.hugin.bridge.PlanBar
+import de.hugin.bridge.PlanEasyShare
 import de.hugin.bridge.PlanGrowth
 import de.hugin.bridge.PlanLoad
 
@@ -107,7 +110,7 @@ fun Modifier.timeOffGround(corner: Dp = Radius.tile): Modifier = drawBehind {
 }
 
 /** Slanted lines, [step] apart along an edge and a third as wide, over the [ground]. */
-private fun DrawScope.drawStripes(
+internal fun DrawScope.drawStripes(
     topLeft: Offset,
     size: Size,
     corner: Float,
@@ -205,5 +208,35 @@ fun BarKey(color: Color, text: String) {
     ) {
         Box(Modifier.size(ChartMark.marker).background(color, CircleShape))
         Text(text, color = Palette.muted, style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+/** How long the heart rate was easy, medium and hard, with a [mark] at the least that is easy. */
+@Composable
+fun EffortBar(share: PlanEasyShare, mark: Double? = null) {
+    SplitBar(
+        listOf(
+            share.easy.share to Palette.effortEasy,
+            share.medium.share to Palette.effortMedium,
+            share.hard.share to Palette.effortHard,
+        ),
+        ChartMark.barLarge,
+        mark = mark,
+    )
+}
+
+/** 28 min easy, 7 min medium, 17 min hard */
+@Composable
+fun EffortKeys(share: PlanEasyShare) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
+        listOf(
+                Triple(share.easy, Palette.effortEasy, R.string.plan_effort_easy),
+                Triple(share.medium, Palette.effortMedium, R.string.plan_effort_medium),
+                Triple(share.hard, Palette.effortHard, R.string.plan_effort_hard),
+            )
+            .filter { (zones) -> zones.minutes > 0u }
+            .forEach { (zones, color, text) ->
+                BarKey(color, stringResource(text, duration(zones.minutes)))
+            }
     }
 }

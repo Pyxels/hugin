@@ -20,12 +20,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 
-/** One of two or three [options] on a common [ground], with a [mark] after its word. */
+/**
+ * One of two or three [options] on a common [ground], with a [mark] after its word. [spoken] is the
+ * whole word for TalkBack where [label] shortens it.
+ */
 @Composable
 fun <T> Segments(
     options: List<T>,
@@ -34,6 +39,7 @@ fun <T> Segments(
     onPick: (T) -> Unit,
     modifier: Modifier = Modifier,
     ground: Color = Palette.surface,
+    spoken: @Composable (T) -> String = label,
     mark: (@Composable (T) -> Unit)? = null,
 ) {
     Row(
@@ -46,6 +52,7 @@ fun <T> Segments(
     ) {
         options.forEach { option ->
             val isSelected = option == selected
+            val description = spoken(option)
             Row(
                 Modifier.weight(1f)
                     .fillMaxHeight()
@@ -60,7 +67,9 @@ fun <T> Segments(
             ) {
                 Text(
                     label(option),
-                    Modifier.weight(1f, fill = false),
+                    Modifier.weight(1f, fill = false).semantics {
+                        contentDescription = description
+                    },
                     color = if (isSelected) Palette.onAccent else Palette.muted,
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelLarge,

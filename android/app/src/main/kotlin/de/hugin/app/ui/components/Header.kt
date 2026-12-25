@@ -58,12 +58,16 @@ fun MainHeader(
     }
 }
 
-/** The header of a screen that opens over a main one. [action] sits at the end or below. */
+/**
+ * The header of a screen that opens over a main one, with a [mark] after its title. [action] sits
+ * at the end or below.
+ */
 @Composable
 fun SubHeader(
     title: String,
     onBack: () -> Unit,
     about: String? = null,
+    mark: @Composable () -> Unit = {},
     action: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -73,11 +77,17 @@ fun SubHeader(
     ) {
         RoundButton(R.drawable.ic_back, stringResource(R.string.back), onBack)
         TitleAndAction(action) {
-            Text(
-                title,
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleLarge,
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Space.gap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    title,
+                    Modifier.weight(1f, fill = false).semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                mark()
+            }
             about?.let { Caption(it) }
         }
     }
