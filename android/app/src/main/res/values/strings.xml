@@ -831,6 +831,8 @@
     <!-- HRV low -->
     <string name="health_is_low">%1$s low</string>
     <string name="health_is_high">%1$s high</string>
+    <string name="health_low">low</string>
+    <string name="health_high">high</string>
     <plurals name="health_low_for">
         <item quantity="one">Low for %d day</item>
         <item quantity="other">Low for %d days</item>
@@ -857,6 +859,7 @@
     </plurals>
     <string name="health_with_nap">%1$s, with the nap</string>
     <string name="health_not_worn">Watch not worn</string>
+    <string name="health_not_here_yet">Not here yet</string>
     <string name="health_this_morning">This morning</string>
     <string name="health_this_morning_inside">this morning</string>
     <string name="health_yesterday_normal">Yesterday, all in your normal</string>
@@ -871,6 +874,8 @@
     <string name="health_learning_about">Then Hugin shows what is unusual for you. Importing your history makes it faster.</string>
     <string name="health_no_signal">So there is no signal today.</string>
     <string name="health_up_to">Up to %1$s</string>
+    <string name="health_extra_counts">Not planned, counts for the week</string>
+    <string name="health_not_planned">Not planned</string>
     <string name="health_times_usual">times usual</string>
     <string name="health_load_about">Your last 7 days against your usual</string>
     <string name="health_hrv_about">Average of the night</string>
@@ -934,6 +939,32 @@
     <string name="health_easy_day">Easy day</string>
     <string name="health_hard_day">Hard day</string>
     <string name="health_long_day">Long day</string>
+    <string name="health_week">Training and recovery</string>
+    <string name="health_resting_hr_short">Resting</string>
+    <string name="health_signal">Signal</string>
+    <string name="health_signal_green">Good</string>
+    <string name="health_signal_amber">Easy</string>
+    <string name="health_signal_red">Tired</string>
+    <!-- What was so, and on which days: HRV low on Friday -->
+    <string name="health_on">%1$s on %2$s</string>
+    <plurals name="health_on_days">
+        <item quantity="one">%1$s on %2$d day</item>
+        <item quantity="other">%1$s on %2$d days</item>
+    </plurals>
+    <!-- A value after its name: HRV 58 ms -->
+    <string name="health_named_value">%1$s %2$s</string>
+    <string name="health_load_of">Load %1$s</string>
+    <string name="health_of_week">%1$s in the week</string>
+    <string name="health_weeks">Four weeks</string>
+    <string name="health_nights_average">average of the nights</string>
+    <string name="health_week_of">Week of</string>
+    <string name="health_count_of">%1$s of %2$s</string>
+    <string name="health_good_of">%1$s good</string>
+    <string name="health_night">Night</string>
+    <string name="day_before">Day before</string>
+    <string name="day_after">Day after</string>
+    <!-- The values of a morning and what the signal said: HRV 50 ms, low. Take it easy -->
+    <string name="health_and_signal">%1$s. %2$s</string>
     <string name="day_yesterday">Yesterday</string>
     <string name="duration_minutes">%1$d min</string>
     <string name="duration_full_hours">%1$d\u00A0h</string>
@@ -964,6 +995,15 @@
     <string name="activities">Activities</string>
     <string name="activities_none">No activities yet</string>
     <string name="activity">Activity</string>
+    <string name="activity_gone">This activity is no longer here</string>
+    <string name="activity_average">Average %1$d bpm</string>
+    <string name="activity_beats">Average %1$d bpm, highest %2$s</string>
+    <string name="activity_most">the most in these weeks</string>
+    <string name="activity_more">more only on %1$s</string>
+    <string name="activity_rest_days">rest days</string>
+    <string name="activity_easy_days">easy days</string>
+    <string name="activity_hard_days">hard days</string>
+    <string name="activity_long_days">long days</string>
 
     <string name="check_ins">Check-ins</string>
     <string name="check_in_channel">Check-in reminders</string>
@@ -976,6 +1016,7 @@
     <string name="check_in_hide">Hide for today</string>
     <string name="check_in_past">Past check-ins</string>
     <string name="check_in_past_about">Look back, add or change a day</string>
+    <string name="check_in_change_named">Change %1$s</string>
     <string name="check_in_close">Close</string>
     <string name="check_in_progress">Question %1$s of %2$s</string>
     <string name="check_in_skip">Skip</string>
