@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -159,7 +161,7 @@ fun FloorSheet(core: Core, choice: TargetChoice, today: LocalDate, onClose: () -
 private fun Differences(draft: TargetChoice, preview: GoalPreview) {
     val outlook = preview.outlook
     val change = preview.change
-    Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
+    Column {
         Difference(
             stringResource(draft.dailyLabel),
             stringResource(R.string.food_kcal, outlook.kcal.toDouble()),
@@ -186,8 +188,9 @@ private fun Differences(draft: TargetChoice, preview: GoalPreview) {
 /** Calorie target 2,200 kcal, 90 more */
 @Composable
 private fun Difference(name: String, value: String, change: Int?) {
+    HorizontalDivider(color = Palette.track)
     StartAndEnd(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        Modifier.fillMaxWidth().padding(vertical = Space.gap).semantics(mergeDescendants = true) {},
         end = {
             Text(value, style = MaterialTheme.typography.labelLarge)
             change?.let {
@@ -208,7 +211,10 @@ private fun Difference(name: String, value: String, change: Int?) {
 private fun LimitRoom(outlook: TargetOutlook) {
     Box {
         TargetLimit.entries.forEach { limit ->
-            Column(Modifier.alpha(0f).clearAndSetSemantics {}) {
+            Column(
+                Modifier.alpha(0f).clearAndSetSemantics {},
+                verticalArrangement = Arrangement.spacedBy(Space.tight),
+            ) {
                 About(stringResource(R.string.target_off_goal_less, "0.00"))
                 About(stringResource(limit.text))
             }
