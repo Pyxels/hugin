@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -24,9 +25,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import de.hugin.app.Feedback
 import de.hugin.app.R
 import de.hugin.app.ReportKind
+import de.hugin.app.ui.components.AskingSheet
 import de.hugin.app.ui.components.Caption
 import de.hugin.app.ui.components.ErrorText
-import de.hugin.app.ui.components.HuginSheet
 import de.hugin.app.ui.components.LineButton
 import de.hugin.app.ui.components.Segments
 import de.hugin.app.ui.components.SwitchRow
@@ -80,7 +81,19 @@ fun FeedbackSheet(feedback: Feedback) {
             feedback.clear()
         }
     }
-    HuginSheet(
+    // A sheet that was closing while it was saved comes back to say so.
+    var isFailureShown by remember { mutableStateOf(false) }
+    LaunchedEffect(feedback.hasFailed) {
+        isFailureShown = false
+        if (!feedback.hasFailed) return@LaunchedEffect
+        try {
+            state.show()
+        } finally {
+            isFailureShown = true
+        }
+    }
+    AskingSheet(
+        hasInput = false,
         feedback::hide,
         state,
         footer = {
@@ -94,6 +107,7 @@ fun FeedbackSheet(feedback: Feedback) {
                 canAccept = report.words.isNotBlank() || (report.hasPicture && picture != null),
             )
         },
+        isBusy = feedback.isSaving || (feedback.hasFailed && !isFailureShown),
     ) {
         Text(
             stringResource(R.string.feedback),

@@ -56,6 +56,7 @@ import androidx.core.view.WindowCompat
 import de.hugin.app.Mark
 import de.hugin.app.R
 import de.hugin.app.ui.components.DeleteDialog
+import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.LineButton
 import de.hugin.app.ui.components.TwoButtons
 import de.hugin.app.ui.theme.Palette
@@ -128,7 +129,7 @@ private val MarksSaver =
 
 /**
  * Over the whole screen: a finger draws on the [picture], which has the marks of [start]. Belongs
- * after the sheet it lies over.
+ * after the sheet it lies over. It says so when storing what was done [hasFailed].
  */
 @Composable
 fun MarkUp(
@@ -136,6 +137,7 @@ fun MarkUp(
     start: List<Mark>,
     onDone: (List<Mark>) -> Unit,
     onClose: () -> Unit,
+    hasFailed: Boolean = false,
 ) {
     var marks by rememberSaveable(stateSaver = MarksSaver) { mutableStateOf(start) }
     // Undo brings them back.
@@ -150,6 +152,7 @@ fun MarkUp(
         }
     val buttons =
         @Composable {
+            if (hasFailed) ErrorText(stringResource(R.string.feedback_not_saved))
             Row(
                 Modifier.height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(Space.gap),

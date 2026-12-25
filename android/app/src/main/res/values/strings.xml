@@ -677,7 +677,7 @@
     <string name="feedback_draw">Picture of the screen. Draw on it with a finger.</string>
     <string name="feedback_clear">Clear</string>
     <string name="feedback_done">Done</string>
-    <string name="feedback_keeps">It stays on this phone, with the last screens you opened, the version of Hugin and the kind of phone.</string>
+    <string name="feedback_keeps">It stays on this phone, with the last screens you opened and the kinds of things you wrote, the time, the versions of Hugin and Android, the kind of phone, and its screen and font size.</string>
     <string name="feedback_not_saved">This could not be saved. Is there enough free space?</string>
     <!-- Such as "Bug \u00b7 Habit form" -->
     <string name="feedback_kind_on_screen">%1$s \u00b7 %2$s</string>
@@ -686,6 +686,10 @@
     <plurals name="feedback_delete_all_question">
         <item quantity="one">Delete %1$,d report with its picture?</item>
         <item quantity="other">Delete all %1$,d reports with their pictures?</item>
+    </plurals>
+    <plurals name="feedback_damaged">
+        <item quantity="one">%1$,d report is damaged and cannot be read. It is not in the file. Delete all removes it too.</item>
+        <item quantity="other">%1$,d reports are damaged and cannot be read. They are not in the file. Delete all removes them too.</item>
     </plurals>
     <string name="feedback_save_all">Save all</string>
     <string name="feedback_zip_working">Saving\u2026</string>

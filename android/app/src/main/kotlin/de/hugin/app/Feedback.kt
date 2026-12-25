@@ -8,6 +8,7 @@ import android.os.Build
 import android.view.PixelCopy
 import android.view.Window
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
@@ -58,6 +59,10 @@ class Feedback(
     var reports by mutableStateOf<List<Report>?>(null)
         private set
 
+    /** How many more are stored that cannot be read. */
+    var damaged by mutableIntStateOf(0)
+        private set
+
     /** What is being written, also while its sheet is hidden. */
     var draft by mutableStateOf<Report?>(null)
 
@@ -84,7 +89,12 @@ class Feedback(
     private var isTaking = false
 
     init {
-        scope.launch { reports = withContext(disk) { stored.all() } }
+        scope.launch { show(withContext(disk) { stored.all() }) }
+    }
+
+    private fun show(all: StoredReports) {
+        reports = all.reports
+        damaged = all.damaged
     }
 
     fun turn(on: Boolean) {
@@ -125,8 +135,9 @@ class Feedback(
         }
     }
 
+    /** Not while it is saved, for that can fail. */
     fun hide() {
-        isSheetOpen = false
+        if (!isSaving) isSheetOpen = false
     }
 
     fun cancel() {
@@ -148,11 +159,7 @@ class Feedback(
         scope.launch {
             val isStored = change { it.add(new, picture) }
             isSaving = false
-            when {
-                !isStored -> hasFailed = true
-                isSheetOpen -> isDone = true
-                else -> clear()
-            }
+            if (isStored) isDone = true else hasFailed = true
         }
     }
 
@@ -185,7 +192,7 @@ class Feedback(
                             }
                         isDone to stored.all()
                     }
-                reports = all
+                show(all)
                 isDone
             }
             .await()
@@ -205,7 +212,9 @@ class Feedback(
                     withContext(disk) {
                         val out = resolver.openOutputStream(document, "wt") ?: throw IOException()
                         isTouched = true
-                        stored.zip(stored.all(), out) { picture, marks -> picture.drawMarks(marks) }
+                        stored.zip(stored.all().reports, out) { picture, marks ->
+                            picture.drawMarks(marks)
+                        }
                     }
                     ZipState.Done
                 } catch (e: CancellationException) {

@@ -1,8 +1,8 @@
 # Emulator
 
-Look at every UI change in it. Cloud sessions have none. Agents never touch a connected phone: `just phone` is the user's. The dev shell sets `ANDROID_SERIAL` to the emulator; without the shell pass `-s emulator-5554`.
+Look at every UI change in it. Cloud sessions have none. Agents never touch a connected phone: `just phone` and `just fetch-reports` are the user's. The dev shell sets `ANDROID_SERIAL` to the emulator; without the shell pass `-s emulator-5554`.
 
-- Start: `nix develop -c just emulator` as a background task; it runs until `just emulator-stop`. Then `just run` and read `target/screenshot.png`.
+- Start: `nix develop -c just emulator` as a background task; it runs until `just emulator-stop`, or until the shell or agent that started it ends. Then `just run` and read `target/screenshot.png`.
 - Operate: `just tap <text>`, `just type <field> <text>`, `just hide-keyboard`. `just tap <text> 1 stay` is faster when the text is on screen. In the notification shade tap by coordinates. A tab may share its name with a heading on the screen: tap it by coordinates.
 - Many steps in one go, much faster: `tools/drive.py`, whose first lines say how.
 - Many states of the same data: seed, `save()`, enter the keys, whose first sync changes the data, then `restore(<time>, <sql>)` for each, all in `tools/drive.py`. The keys stay.

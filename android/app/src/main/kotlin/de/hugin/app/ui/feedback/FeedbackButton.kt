@@ -18,6 +18,8 @@ fun FeedbackHost(feedback: Feedback, screens: @Composable () -> Unit) {
     FeedbackSheet(feedback)
 }
 
+@Composable fun isFeedbackOn(): Boolean = LocalFeedback.current?.isOn == true
+
 /** At the end of every header while it is turned on. */
 @Composable
 fun FeedbackButton() {

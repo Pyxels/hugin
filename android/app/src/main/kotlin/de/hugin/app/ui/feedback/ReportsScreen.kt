@@ -40,6 +40,7 @@ import de.hugin.app.Report
 import de.hugin.app.ZipState
 import de.hugin.app.ui.components.DeleteButton
 import de.hugin.app.ui.components.DeleteDialog
+import de.hugin.app.ui.components.ErrorText
 import de.hugin.app.ui.components.HuginCard
 import de.hugin.app.ui.components.MainButton
 import de.hugin.app.ui.components.NoneText
@@ -74,7 +75,7 @@ fun FeedbackScreen(feedback: Feedback, onBack: () -> Unit, onOpenReports: () -> 
                 feedback::turn,
             )
         }
-        val count = feedback.reports.orEmpty().size
+        val count = feedback.reports.orEmpty().size + feedback.damaged
         GroupRow(
             stringResource(R.string.feedback_reports),
             if (count == 0) stringResource(R.string.feedback_none) else count.toString(),
@@ -94,6 +95,7 @@ fun ReportsScreen(
     onOpen: (id: String) -> Unit,
 ) {
     val reports = feedback.reports
+    val damaged = feedback.damaged
     val resolver = LocalContext.current.contentResolver
     val picker =
         rememberLauncherForActivityResult(CreateDocument(ZIP)) { document ->
@@ -110,7 +112,7 @@ fun ReportsScreen(
         ) {
             item("header") { SubHeader(stringResource(R.string.feedback_reports), onBack) }
             item("all") {
-                if (reports.isEmpty()) {
+                if (reports.isEmpty() && damaged == 0) {
                     HuginCard { NoneText(stringResource(R.string.feedback_none_about)) }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
@@ -123,10 +125,15 @@ fun ReportsScreen(
                                 stringResource(R.string.feedback_save_all),
                                 { picker.launch("hugin-feedback-$today.zip") },
                                 Modifier.weight(1f),
-                                enabled = isIdle,
+                                enabled = isIdle && reports.isNotEmpty(),
                             )
                         }
                         feedback.zip?.let { Outcome(it) }
+                        if (damaged > 0) {
+                            ErrorText(
+                                pluralStringResource(R.plurals.feedback_damaged, damaged, damaged)
+                            )
+                        }
                     }
                 }
             }
@@ -134,7 +141,7 @@ fun ReportsScreen(
         }
     }
     if (isDeleting && reports != null) {
-        val count = reports.size
+        val count = reports.size + damaged
         DeleteDialog(
             pluralStringResource(R.plurals.feedback_delete_all_question, count, count),
             onDelete = { scope.launch { feedback.deleteAll() } },

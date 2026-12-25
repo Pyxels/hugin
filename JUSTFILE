@@ -2,7 +2,7 @@
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# Every recipe uses the emulator, only `just phone` a connected phone
+# Every recipe uses the emulator, only `just phone` and `just fetch-reports` a connected phone
 export ANDROID_SERIAL := "emulator-5554"
 
 root := 'adb -s emulator-5554 root > /dev/null; until adb -s emulator-5554 shell true 2> /dev/null; do sleep 0.5; done' # right after a boot the device is offline for a moment
@@ -92,7 +92,10 @@ phone:
 
 # For the user only, never for agents: unzips all feedback reports saved in the Download folder of the connected phone, each file into its own folder under reports/, and deletes each file on the phone once that worked
 fetch-reports:
-    @{{ just_executable() }} _fetch-reports "$({{ just_executable() }} _phone)"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    phone="$({{ just_executable() }} _phone)"
+    {{ just_executable() }} _fetch-reports "$phone"
 
 # The serial number of the one connected phone, never the emulator
 _phone:
@@ -109,10 +112,10 @@ _phone:
 _fetch-reports device:
     #!/usr/bin/env bash
     set -euo pipefail
-    adb -s {{ device }} get-state > /dev/null
+    files="$(adb -s {{ device }} shell ls -1 /sdcard/Download | tr -d '\r')"
     # Only what Hugin and the file picker name: nothing else may ever be deleted
     pattern='^hugin-feedback-[0-9]{4}-[0-9]{2}-[0-9]{2}( \([0-9]+\))?\.zip$'
-    mapfile -t names < <(adb -s {{ device }} shell ls -1 /sdcard/Download | tr -d '\r' | grep -E "$pattern" || true)
+    mapfile -t names < <(grep -E "$pattern" <<< "$files")
     if [ "${#names[@]}" -eq 0 ]; then
         echo "No reports in Download. In Hugin: Settings, Feedback, Reports, Save all." >&2
         exit 1

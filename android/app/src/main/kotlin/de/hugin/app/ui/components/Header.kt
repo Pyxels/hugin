@@ -2,6 +2,7 @@ package de.hugin.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import de.hugin.app.R
 import de.hugin.app.ui.feedback.FeedbackButton
+import de.hugin.app.ui.feedback.isFeedbackOn
 import de.hugin.app.ui.theme.IconSize
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
@@ -80,7 +82,7 @@ fun SubHeader(
     ) {
         if (isForm) RoundButton(R.drawable.ic_close, stringResource(R.string.cancel), onBack)
         else RoundButton(R.drawable.ic_back, stringResource(R.string.back), onBack)
-        TitleAndAction(action) {
+        TitleAndAction(action, isForm) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Space.gap),
                 verticalAlignment = Alignment.CenterVertically,
@@ -97,12 +99,21 @@ fun SubHeader(
     }
 }
 
-/** What every header has beside its mark or first button. The feedback button is always last. */
+/**
+ * What every header has beside its mark or first button. The feedback button is always last.
+ * Without it, that of a form leaves all the width to its title and [action].
+ */
 @Composable
 fun RowScope.TitleAndAction(
     action: @Composable RowScope.() -> Unit = {},
+    isForm: Boolean = false,
     title: @Composable ColumnScope.() -> Unit,
 ) {
+    if (isForm && !isFeedbackOn()) {
+        Column(Modifier.weight(1f), content = title)
+        action()
+        return
+    }
     StartAndEnd(
         Modifier.weight(1f),
         end = {

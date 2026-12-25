@@ -66,7 +66,7 @@ fun MealHeader(choice: MealChoice, left: Int?, button: @Composable () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         button()
-        TitleAndAction {
+        TitleAndAction(isForm = true) {
             Box {
                 Row(
                     Modifier.clip(MaterialTheme.shapes.small)

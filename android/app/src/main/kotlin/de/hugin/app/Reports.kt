@@ -73,50 +73,53 @@ data class Report(
             )
 }
 
-private fun report(json: JSONObject) =
-    Report(
+/** Only the time must be there: a field that came with a later version has a default. */
+private fun report(json: JSONObject): Report {
+    val steps = json.optJSONArray("steps") ?: JSONArray()
+    val marks = json.optJSONArray("marks") ?: JSONArray()
+    return Report(
         at = OffsetDateTime.parse(json.getString("at")),
-        kind = ReportKind.valueOf(json.getString("kind")),
-        words = json.getString("words"),
-        screen = json.getString("screen"),
+        kind = ReportKind.entries.find { it.name == json.optString("kind") } ?: ReportKind.Other,
+        words = json.optString("words"),
+        screen = json.optString("screen"),
         steps =
-            json.getJSONArray("steps").let { steps ->
-                List(steps.length()) {
-                    val step = steps.getJSONObject(it)
-                    Step(OffsetDateTime.parse(step.getString("at")), step.getString("what"))
-                }
+            List(steps.length()) {
+                val step = steps.getJSONObject(it)
+                Step(OffsetDateTime.parse(step.getString("at")), step.getString("what"))
             },
-        app = json.getString("app"),
-        android = json.getString("android"),
-        device = json.getString("device"),
-        screenDp = json.getString("screenDp"),
-        font = json.getDouble("font").toFloat(),
-        hasPicture = json.getBoolean("hasPicture"),
+        app = json.optString("app"),
+        android = json.optString("android"),
+        device = json.optString("device"),
+        screenDp = json.optString("screenDp"),
+        font = json.optDouble("font", 1.0).toFloat(),
+        hasPicture = json.optBoolean("hasPicture"),
         marks =
-            json.getJSONArray("marks").let { marks ->
-                List(marks.length()) { at ->
-                    val mark = marks.getJSONArray(at)
-                    List(mark.length() / 2) {
-                        Offset(
-                            mark.getDouble(2 * it).toFloat(),
-                            mark.getDouble(2 * it + 1).toFloat(),
-                        )
-                    }
+            List(marks.length()) { at ->
+                val mark = marks.getJSONArray(at)
+                List(mark.length() / 2) {
+                    Offset(mark.getDouble(2 * it).toFloat(), mark.getDouble(2 * it + 1).toFloat())
                 }
             },
     )
+}
+
+/** The [reports] that can be read, the newest first, and how many others are [damaged]. */
+data class StoredReports(val reports: List<Report>, val damaged: Int)
 
 /**
  * The stored reports, a folder each in [folder]. Not for the main thread, and one call at a time.
  */
 class Reports(private val folder: File) {
-    /** The newest first. One that cannot be read is left out. */
-    fun all(): List<Report> {
-        val folders = folder.listFiles().orEmpty()
+    fun all(): StoredReports {
+        val (stored, unfinished) = folder.listFiles().orEmpty().partition { it.hasReport() }
         // The report comes after its picture: without it Android ended the app in between.
-        folders.filterNot { it.resolve(REPORT).exists() }.forEach { it.deleteRecursively() }
-        return folders.mapNotNull { read(it) }.sortedByDescending { it.at.toInstant() }
+        unfinished.forEach { it.deleteRecursively() }
+        val reports = stored.mapNotNull { read(it) }.sortedByDescending { it.at.toInstant() }
+        return StoredReports(reports, stored.size - reports.size)
     }
+
+    /** Until Android 10 an AtomicFile can be left with only its backup, which it then reads. */
+    private fun File.hasReport() = resolve(REPORT).exists() || resolve("$REPORT.bak").exists()
 
     private fun read(from: File): Report? =
         runCatching {

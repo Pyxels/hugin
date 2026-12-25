@@ -540,8 +540,13 @@ private fun Screens(
 
     // The page that is open in a screen with several, by the key of the screen.
     var pages by rememberSaveable { mutableStateOf(mapOf<Int, String>()) }
-    val page = openScreens.last().let { pages[it.key] ?: it.screen.words() }
-    LaunchedEffect(page) { feedback.steps.opened(page) }
+    val page =
+        openScreens.last().let {
+            // Null until such a screen has said it.
+            val hasPages = it.screen is Screen.Training || it.screen is Screen.Coach
+            if (hasPages) pages[it.key] else it.screen.words()
+        }
+    LaunchedEffect(page) { page?.let(feedback.steps::opened) }
     // The amount sheet gets Back itself only once its window is up.
     BackHandler(foodSheet != null) { foodSheet = null }
     val top = stack.lastIndex

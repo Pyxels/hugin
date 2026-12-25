@@ -87,7 +87,10 @@ fun ReportScreen(feedback: Feedback, id: String, onBack: () -> Unit) {
                             .padding(vertical = Space.gap)
                             .heightIn(max = ReportPicture.page),
                     )
-                    MarkUpButton(report.marks.isNotEmpty()) { isMarking = true }
+                    MarkUpButton(report.marks.isNotEmpty()) {
+                        hasFailed = false
+                        isMarking = true
+                    }
                 }
                 Caption(
                     stringResource(
@@ -118,10 +121,13 @@ fun ReportScreen(feedback: Feedback, id: String, onBack: () -> Unit) {
             marked,
             report.marks,
             onDone = {
-                write({ feedback.update(report.copy(marks = it)) })
+                write({ feedback.update(report.copy(marks = it)) }) { isMarking = false }
+            },
+            onClose = {
+                hasFailed = false
                 isMarking = false
             },
-            onClose = { isMarking = false },
+            hasFailed = hasFailed,
         )
     }
     if (isDeleting && report != null) {
