@@ -73,6 +73,19 @@ mod tests {
     use crate::fixture::{ago, hrv, night, only};
 
     #[test]
+    fn a_day_knows_how_long_a_value_had_been_outside() {
+        let history = only(Measure::Hrv, (0..3).map(|n| (n, hrv(40.0))).collect());
+        for (days_ago, days) in [(2, 1), (1, 2), (0, 3)] {
+            let story = story(&history, ago(days_ago));
+            let streak = story.values[0].streak;
+            assert_eq!(streak.map(|s| s.days), Some(days), "{days_ago}");
+            let after = story.after.and_then(|after| after.hrv.streak);
+            let expected = (days_ago > 0).then_some(days + 1);
+            assert_eq!(after.map(|s| s.days), expected, "{days_ago}");
+        }
+    }
+
+    #[test]
     fn a_day_ends_with_the_morning_after() {
         // Three days ago the watch was not worn, and today the HRV is low.
         let readings = [(5, 60.0), (4, 60.0), (2, 60.0), (1, 60.0), (0, 50.0)];

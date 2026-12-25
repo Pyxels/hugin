@@ -247,12 +247,11 @@ fn time_of(since_noon: f64) -> Time {
     Time::constant((minutes / 60) as i8, (minutes % 60) as i8, 0, 0)
 }
 
-/// The median of the nights before `today`. None with too few of them.
-pub(crate) fn usual_wake_time(nights: &[Night], today: Date) -> Option<Time> {
-    let wakes = nights_before(nights, today).filter_map(wake);
-    let wakes: Vec<_> = wakes.map(|minutes| minutes as f64).collect();
-    let usual = median(&wakes).filter(|_| wakes.len() >= NEEDS)?;
-    Some(time_of(usual))
+/// The late end of what was normal before `today`, so that sleeping in is part of it. None with too
+/// few nights.
+pub(crate) fn latest_wake_time(nights: &[Night], today: Date) -> Option<Time> {
+    let (_, latest) = middle(nights_before(nights, today).filter_map(wake))?;
+    Some(time_of(latest))
 }
 
 #[cfg(test)]

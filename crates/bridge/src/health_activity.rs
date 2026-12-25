@@ -7,7 +7,7 @@ use hugin_training as training;
 use jiff::ToSpan;
 use jiff::civil::{Date, Time};
 
-use crate::health_day::HealthMorningAfter;
+use crate::health_day::{HealthMorningAfter, RUN_UP};
 use crate::health_history::{HealthMoment, history, known};
 use crate::health_value::HealthEffort;
 use crate::health_week::HealthDayLoad;
@@ -119,7 +119,8 @@ impl Hugin {
         let day = found.activity.day;
         let known = known(&store, moment)?;
         let to = day.saturating_add(1.day()).min(moment.today);
-        let history = history(&store, &past, known, day, to)?;
+        let from = day.saturating_sub(RUN_UP.days());
+        let history = history(&store, &past, known, from, to)?;
         let loads = past.loads_around(&found.activity);
         Ok(Some(HealthActivityPage {
             measures: past.measures(&found).into_iter().map(Into::into).collect(),

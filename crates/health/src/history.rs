@@ -4,13 +4,13 @@
 use jiff::ToSpan;
 use jiff::civil::{Date, DateTime, Time};
 
-use crate::night::{Night, usual_wake_time};
+use crate::night::{Night, latest_wake_time};
 use crate::{Effort, Gauge, Growth, Level, Measure, Reading, Short, Side};
 
 /// So many days without a value in a row still belong to the time outside around them.
 const LONGEST_GAP: u32 = 3;
 
-/// When a night should be here if no usual wake time is known.
+/// When a night should be here if too few nights say when.
 const LATE: Time = Time::constant(10, 0, 0, 0);
 
 /// What the modules know of a day.
@@ -79,7 +79,8 @@ pub struct History {
     pub(crate) days: Vec<Day>,
     /// By day, for at least four weeks before what is shown.
     pub(crate) nights: Vec<Night>,
-    wakes_at: Time,
+    /// When the night to a day is here at the latest.
+    awake_by: Time,
 }
 
 /// One value of a day.
@@ -106,7 +107,7 @@ pub struct Judged {
     pub usual: Option<f64>,
     /// How much more than usual, less below 0.
     pub off: Option<f64>,
-    /// How long it has been outside. None while it is inside, and before the check-in.
+    /// How long it had been outside on `day`. None if it was inside, and before the check-in.
     pub streak: Option<Streak>,
 }
 
@@ -124,7 +125,7 @@ impl History {
     /// `days` are one after the other, `nights` by day.
     pub fn new(known: Known, days: Vec<Day>, nights: Vec<Night>) -> Self {
         Self {
-            wakes_at: usual_wake_time(&nights, known.today).unwrap_or(LATE),
+            awake_by: latest_wake_time(&nights, known.today).unwrap_or(LATE),
             known,
             days,
             nights,
@@ -149,7 +150,7 @@ impl History {
         }
         let is_today = day == today;
         let has_newer = match self.known.watch_until {
-            Some(until) => until >= day.to_datetime(self.wakes_at),
+            Some(until) => until >= day.to_datetime(self.awake_by),
             None => !is_today,
         };
         Some(
@@ -198,7 +199,7 @@ impl History {
             usual,
         } = reading.unwrap_or_default();
         let usual = usual.map(|usual| measure.round(usual));
-        let mut streaks = self.streaks(measure).into_iter();
+        let streak = self.streaks(measure, day).pop();
         Judged {
             measure,
             day,
@@ -207,16 +208,16 @@ impl History {
             gauge: Gauge::new(measure, value, normal),
             off: value.zip(usual).map(|(value, usual)| value - usual),
             usual,
-            streak: streaks.rfind(|streak| streak.last == day),
+            streak: streak.filter(|streak| streak.last == day),
         }
     }
 
-    /// Every time outside, the oldest first.
-    pub(crate) fn streaks(&self, measure: Measure) -> Vec<Streak> {
+    /// Every time outside as it was on `until`, the oldest first.
+    pub(crate) fn streaks(&self, measure: Measure, until: Date) -> Vec<Streak> {
         let mut streaks: Vec<Streak> = Vec::new();
         let mut is_on = false;
         let mut missing = 0;
-        for Day { day, readings, .. } in &self.days {
+        for Day { day, readings, .. } in self.days.iter().take_while(|d| d.day <= until) {
             if readings[measure as usize].value.is_none() {
                 missing += 1;
                 continue;
@@ -320,6 +321,33 @@ mod tests {
     }
 
     #[test]
+    fn a_past_day_counts_the_days_up_to_it() {
+        // Inside, low for three days with a gap, inside, low.
+        let values = [
+            (6, 60.0),
+            (5, 40.0),
+            (4, 40.0),
+            (2, 40.0),
+            (1, 60.0),
+            (0, 40.0),
+        ];
+        let values = values.map(|(days, value)| (days, hrv(value)));
+        let history = only(Measure::Hrv, values.into());
+        for (days_ago, expected) in [
+            (6, None),
+            (5, Some((1, ago(5)))),
+            (4, Some((2, ago(5)))),
+            (3, None),
+            (2, Some((3, ago(5)))),
+            (1, None),
+            (0, Some((1, TODAY))),
+        ] {
+            let streak = history.judged(Measure::Hrv, ago(days_ago)).streak;
+            assert_eq!(streak.map(|s| (s.days, s.first)), expected, "{days_ago}");
+        }
+    }
+
+    #[test]
     fn each_day_is_judged_by_the_range_it_had() {
         let of = |low| Reading {
             normal: Some(crate::Range {
@@ -361,23 +389,23 @@ mod tests {
     #[test]
     fn a_missing_night_is_not_here_yet_or_the_watch_was_not_worn() {
         let at = |day: Date, hour, minute| Some(day.at(hour, minute, 0, 0));
-        // 14 nights that end at 7:00.
+        // The nights end at 6:00 and at 8:00 by turns, so 8:00 is the late end of the usual.
         let nights = |count: i32| {
             let nights = (1..=count).rev();
             nights
-                .map(|n| night(ago(n), 23, 7, 420))
+                .map(|n| night(ago(n), 23, if n % 2 == 0 { 6 } else { 8 }, 420))
                 .collect::<Vec<_>>()
         };
         let not_yet = Some(Gap::NotHereYet);
         let not_worn = Some(Gap::NotWorn);
         for (count, watch_until, has_fetched, expected) in [
             (14, at(ago(1), 22, 40), true, not_yet),
-            (14, at(TODAY, 6, 59), true, not_yet),
-            (14, at(TODAY, 7, 0), true, not_worn),
-            (14, at(TODAY, 8, 4), true, not_worn),
+            (14, at(TODAY, 7, 59), true, not_yet),
+            (14, at(TODAY, 8, 0), true, not_worn),
+            (14, at(TODAY, 9, 4), true, not_worn),
             // Garmin gave the day, but not the night.
-            (14, at(TODAY, 8, 4), false, not_yet),
-            // No usual wake time.
+            (14, at(TODAY, 9, 4), false, not_yet),
+            // Too few nights.
             (13, at(TODAY, 9, 59), true, not_yet),
             (13, at(TODAY, 10, 0), true, not_worn),
             (14, None, true, not_yet),
@@ -402,7 +430,7 @@ mod tests {
         history.known.watch_until = Some(ago(2).at(8, 0, 0, 0));
         let gaps: Vec<_> = (0..7).map(|n| history.gap(ago(n))).collect();
         let (not_yet, not_worn) = (Some(Gap::NotHereYet), Some(Gap::NotWorn));
-        // Without a usual wake time a night is there by 10:00.
+        // With too few nights before, a night is there by 10:00.
         let expected = [not_yet, not_yet, not_yet, None, not_worn, None, None];
         assert_eq!(gaps, expected);
         history.known.has_key = false;

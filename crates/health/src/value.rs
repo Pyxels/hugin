@@ -210,8 +210,8 @@ impl History {
     }
 
     fn times_outside(&self, measure: Measure, from: Date, to: Date) -> Vec<TimeOutside> {
-        let streaks = self.streaks(measure).into_iter().rev();
-        let shown = streaks.filter(|streak| streak.last >= from && streak.first <= to);
+        let streaks = self.streaks(measure, to).into_iter().rev();
+        let shown = streaks.filter(|streak| streak.last >= from);
         shown
             .map(|streak| self.explained(measure, streak))
             .collect()

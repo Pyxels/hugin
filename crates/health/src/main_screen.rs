@@ -348,6 +348,14 @@ mod tests {
         let main = main_screen(&history).unwrap();
         assert_eq!((main.day, main.missing), (ago(1), None));
         assert_eq!(main.load.unwrap().judged.day, ago(1));
+
+        // Also a load that is outside until today.
+        for day in history.days.iter_mut().rev().take(5) {
+            day.readings[Measure::Load as usize] = load(1.31);
+        }
+        let main = main_screen(&history).unwrap();
+        assert_eq!(judged(&history).0, [Measure::Load, Measure::Hrv]);
+        assert_eq!(main.load, None);
     }
 
     #[test]

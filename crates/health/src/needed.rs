@@ -25,7 +25,7 @@ pub struct SleepNeeded {
     pub of: u32,
     /// Whether the first night of all is one of them: "5 nights so far".
     pub is_beginning: bool,
-    /// Whether a nap is part of it.
+    /// Whether a nap is part of its nights.
     pub has_nap: bool,
     /// One for each night.
     pub bars: Vec<NeedBar>,
@@ -47,8 +47,8 @@ pub(crate) fn sleep_needed(history: &History, until: Date) -> Option<SleepNeeded
     if short.is_empty() {
         return None;
     }
-    let nights = history.nights.iter();
-    let mut nights = nights.filter(|night| (first..=until).contains(&night.day));
+    let counted = bars.iter().filter(|bar| bar.short.is_some());
+    let mut nights = counted.filter_map(|bar| history.night(bar.day));
     Some(SleepNeeded {
         minutes: short.iter().map(|short| short.minutes).sum(),
         nights: short.len() as u32,
@@ -128,6 +128,10 @@ mod tests {
             // Garmin gave no need for the first, and the eighth is too old.
             (
                 vec![(1, 300, 0, None), (0, 420, 0, need)],
+                Some((60, 1, false)),
+            ),
+            (
+                vec![(1, 300, 25, None), (0, 420, 0, need)],
                 Some((60, 1, false)),
             ),
             (

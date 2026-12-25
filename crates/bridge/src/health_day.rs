@@ -51,7 +51,7 @@ pub struct HealthMorningAfter {
 }
 
 /// Enough days before for "Low for 3 days".
-const RUN_UP: i32 = 90;
+pub(crate) const RUN_UP: i32 = 90;
 
 #[uniffi::export]
 impl Hugin {
