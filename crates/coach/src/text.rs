@@ -649,7 +649,7 @@ fn check_in_text(check_in: &CheckIn, name: &str) -> String {
     if let Some(pain) = check_in.pain {
         let place = check_in.place.as_deref().filter(|_| pain != Pain::None);
         text.push_str(match pain {
-            Pain::None => ", no pain",
+            Pain::None => ", no pain reported",
             Pain::Minor => ", minor pain",
             Pain::Noticeable => ", noticeable pain",
         });
