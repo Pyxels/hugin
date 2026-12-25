@@ -23,6 +23,9 @@ class MealRequest(val answer: DescribedMeal? = null, val error: Exception? = nul
         get() = answer == null && error == null
 }
 
+/** The plate is for the meal [on], and foods are to be added [to] another one. */
+class MealQuestion(val on: FoodPlace, val to: FoodPlace)
+
 /**
  * Has Claude list the foods of the meal that is being described, and puts them on the plate.
  * Outlives the activity, so that turning the phone neither sends nor adds twice.
@@ -44,8 +47,8 @@ class MealReader(val claude: Claude, private val core: Core) {
     var added by mutableStateOf<LogMessage?>(null)
         private set
 
-    /** The meal the plate is for, to be asked about before adding for another one. */
-    var waits by mutableStateOf<FoodPlace?>(null)
+    /** Asked before adding while the plate waits for another meal. */
+    var question by mutableStateOf<MealQuestion?>(null)
         private set
 
     fun send(text: String) {
@@ -85,17 +88,17 @@ class MealReader(val claude: Claude, private val core: Core) {
     fun start() {
         clear()
         added = null
-        waits = null
+        question = null
     }
 
     /** Leaves the plate as it was. */
     fun endQuestion() {
-        waits = null
+        question = null
     }
 
     /**
      * Adds all [foods] for the [place] or none, and once: after that only [start] allows it again.
-     * While the plate [waits] for another meal, [first] says what happens to it.
+     * After a [question], [first] says what happens to it.
      */
     fun add(foods: List<Ingredient>, place: FoodPlace, today: LocalDate, first: PlateFirst?) {
         if (isAdding || added is LogMessage.Added) return
@@ -107,7 +110,7 @@ class MealReader(val claude: Claude, private val core: Core) {
                 when (val answer = core.write { it.addForMeal(add, place, first, today) }) {
                     is PlateAnswer.Done ->
                         added = LogMessage.Added(LoggedName.Foods(foodNames(foods)), answer.change)
-                    is PlateAnswer.Waits -> waits = answer.place
+                    is PlateAnswer.Waits -> question = MealQuestion(answer.place, place)
                 }
             } catch (e: BridgeException) {
                 added = LogMessage.Refused(e)

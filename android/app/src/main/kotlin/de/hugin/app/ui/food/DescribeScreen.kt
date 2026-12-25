@@ -77,6 +77,7 @@ import de.hugin.app.ui.theme.ChartMark
 import de.hugin.app.ui.theme.Palette
 import de.hugin.app.ui.theme.Space
 import de.hugin.bridge.BridgeException
+import de.hugin.bridge.FoodPlace
 import de.hugin.bridge.PlateFirst
 import de.hugin.bridge.amountValues
 import de.hugin.bridge.dayAt
@@ -134,7 +135,8 @@ fun DescribeScreen(
     val leave = { if (!reader.isAdding) back() }
     BackHandler(reader.isAdding) {}
     val place = choice.meal.place
-    fun add(first: PlateFirst? = null) = reader.add(foods.list, place, dayAt(now), first)
+    fun add(to: FoodPlace, first: PlateFirst? = null) =
+        reader.add(foods.list, to, dayAt(now), first)
     ScreenOver(
         isPhotographing,
         onClose = { isPhotographing = false },
@@ -181,7 +183,7 @@ fun DescribeScreen(
                             foods.remove(at)
                         },
                         onDiscard = leave,
-                        onAdd = { add() },
+                        onAdd = { add(place) },
                     )
                 }
                     ?: MealInput(
@@ -207,13 +209,14 @@ fun DescribeScreen(
             }
         }
     }
+    val question = reader.question
     PlateQuestionSheet(
         core,
-        reader.waits,
-        place,
+        question?.on,
+        question?.to ?: place,
         remember(foods.foods) { LoggedName.Foods(foodNames(foods.list)) },
         now,
-        onAnswer = { add(it) },
+        onAnswer = { first -> question?.let { add(it.to, first) } },
         onClose = reader::endQuestion,
     )
 }

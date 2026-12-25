@@ -11,7 +11,7 @@ Until 4:00 the whole app still shows and fills the day before, so a late evening
 - "Today" is the day before until 4:00, the same on every screen, card, sheet, reminder and in the coach. One rule in `store` decides it; nothing derives a day from the clock by itself.
 - Whatever is added without choosing a day goes to it: habits, food, weight, check-ins, training. A day chosen by hand stays, and none later than today can be chosen.
 - Weeks and seasons follow: Monday begins at 4:00.
-- A screen that is open at 4:00 moves on to the new day. An open sheet keeps the day it was opened for.
+- A screen that is open at 4:00 moves on to the new day. An open sheet keeps the day it was opened for, and for food the meal, also where it does not show them.
 - The Yesterday and Today switch for food goes. Between midnight and 4:00 food is offered for dinner.
 - What Claude costs counts for the month of that day.
 - Garmin's values, nights and activities keep the day Garmin gives them, with its midnight.
@@ -31,4 +31,4 @@ Until 4:00 the whole app still shows and fills the day before, so a late evening
 
 ## Design
 
-- No new screens. 002, 008, 015 and 026 are updated with it.
+- No new screens. 002, 008, 015 and 034 are updated with it.

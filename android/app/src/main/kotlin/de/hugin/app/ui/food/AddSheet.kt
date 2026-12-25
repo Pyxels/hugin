@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -33,7 +34,10 @@ import de.hugin.bridge.dayAt
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** What the centre "+" logs, above it the plate, or else the last one of the meal of the time. */
+/**
+ * What the centre "+" logs, above it the plate, or else the last one of the meal of the time it was
+ * opened at.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddSheet(
@@ -47,7 +51,8 @@ fun AddSheet(
 ) {
     val today = dayAt(now)
     // Read before the sheet opens, or it would grow under the finger.
-    val food = core.query(now) { it.foodNow(dayAt(now), now) }?.value ?: return
+    val openedAt = rememberSaveable { now }
+    val food = core.query(today, openedAt) { it.foodNow(today, openedAt) }?.value ?: return
     HuginSheet(onClose) {
         FoodNowRow(food, logger, today, onOpenPlate)
         Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {

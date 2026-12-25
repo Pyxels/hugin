@@ -606,11 +606,11 @@ fn todo(store: &Store, day: Date, at: DateTime) -> Result<Todo, BridgeError> {
     ))
 }
 
-/// How many foods wait on the plate for `day`. One without a day is for today.
+/// How many foods wait on the plate for `day`.
 fn on_plate(store: &Store, day: Date, at: DateTime) -> Result<u32, BridgeError> {
     let plate = plate::read(store)?;
-    let its_day = plate.place.map_or(day::of(at), |place| place.day);
-    Ok(if its_day == day { plate.count() } else { 0 })
+    let is_of_day = plate.place_or(log::place_at(at)).day == day;
+    Ok(if is_of_day { plate.count() } else { 0 })
 }
 
 fn todo_of(

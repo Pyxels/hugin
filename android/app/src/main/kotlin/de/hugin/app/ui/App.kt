@@ -690,7 +690,6 @@ private fun Screens(
                             finder = productFinder,
                             labels = labelReader,
                             target = screen.target,
-                            plateFor = choice.meal,
                             now = now,
                             onBack = back,
                             onSaved = { adjusted, added ->
@@ -928,15 +927,16 @@ private fun Screens(
             LogFoodSheet(
                 core = core,
                 open = food,
-                meal = choice.meal,
+                mealAtStart = choice.meal,
                 now = now,
                 onEditFood = { isRecipe ->
                     foodSheet = null
                     open(if (isRecipe) Screen.RecipeForm(food.id) else Screen.FoodForm(food.id))
                 },
-                onAdjust = { amount ->
+                onAdjust = { meal, amount ->
                     foodSheet = null
-                    open(Screen.Adjust(ToAdjust(food.id, meal = null, SavedAmount(amount))))
+                    val target = ToAdjust(food.id, meal, isLogged = false, SavedAmount(amount))
+                    open(Screen.Adjust(target))
                 },
                 onAdded = foodLogger::offerUndo,
                 onClose = { foodSheet = null },
@@ -956,7 +956,8 @@ private fun Screens(
                 },
                 onAdjust = { meal, amount ->
                     entrySheet = null
-                    val target = ToAdjust(id, MealOnDay(day, meal), SavedAmount(amount))
+                    val place = MealOnDay(day, meal)
+                    val target = ToAdjust(id, place, isLogged = true, SavedAmount(amount))
                     open(Screen.Adjust(target))
                 },
                 onClose = { entrySheet = null },

@@ -355,11 +355,11 @@ impl Hugin {
         })
     }
 
-    /// For the meal of the time, `at`.
+    /// For the meal of the time, `at`. It can be of a day that is over, for a sheet left open.
     pub fn food_now(&self, today: Date, at: DateTime) -> Result<FoodNow, BridgeError> {
         let store = self.adapted(today)?;
-        let table = Table::read(&store, today, today, at)?;
         let place = log::place_at(at);
+        let table = Table::read(&store, place.day, today, at)?;
         let next = meals::next(&store, place, &table.plate)?;
         let offer = next.map(|(offer, leaves)| {
             let when = offer.when(place.day, today);
@@ -636,7 +636,7 @@ fn view(
     if plate.is_empty() {
         return Ok(None);
     }
-    let place = plate.place.unwrap_or(open);
+    let place = plate.place_or(open);
     let day = Balance::of(store, place.day, &plate, open)?;
     let foods = plate.foods().into_iter();
     let foods = foods.map(|(food, count)| FoodOnPlate { food, count });

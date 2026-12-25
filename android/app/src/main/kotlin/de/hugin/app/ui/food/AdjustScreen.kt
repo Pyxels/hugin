@@ -59,35 +59,33 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.launch
 
 /**
- * What is adjusted: the entry [id] of a [meal] in the log, else a recipe on its way to the plate.
+ * What is adjusted: the entry [id] of a [meal] if it [isLogged], else a recipe on its way to the
+ * plate for that meal.
  */
 data class ToAdjust(
     val id: String,
-    val meal: MealOnDay?,
+    val meal: MealOnDay,
+    val isLogged: Boolean,
     private val saved: SavedAmount,
 ) : Serializable {
     val amount
         get() = saved.amount
 }
 
-/**
- * Changes the ingredients of one entry of a recipe, and those of the recipe only if asked to.
- * Without a meal in the [target] it goes on the plate for [plateFor].
- */
+/** Changes the ingredients of one entry of a recipe, and those of the recipe only if asked to. */
 @Composable
 fun AdjustScreen(
     core: Core,
     finder: ProductFinder,
     labels: LabelReader,
     target: ToAdjust,
-    plateFor: MealOnDay,
     now: LocalDateTime,
     onBack: () -> Unit,
     onSaved: (Adjusted, LogMessage.Added?) -> Unit,
 ) {
     val loaded =
         core.query(target) {
-            if (target.meal != null) it.adjustEntry(target.id, target.amount)
+            if (target.isLogged) it.adjustEntry(target.id, target.amount)
             else it.adjustRecipe(target.id, target.amount)
         }
     val start = (loaded ?: return).value ?: return
@@ -105,7 +103,7 @@ fun AdjustScreen(
     /** False while the plate waits for another meal. */
     suspend fun write(adjustment: Adjustment, first: PlateFirst?): Boolean {
         val meal = target.meal
-        if (meal != null) {
+        if (target.isLogged) {
             val adjusted = core.write {
                 it.saveAdjusted(target.id, meal.meal, target.amount, adjustment)
             }
@@ -113,7 +111,7 @@ fun AdjustScreen(
             return true
         }
         val add = AddToPlate.Adjusted(target.id, target.amount, adjustment)
-        when (val answer = core.write { it.addForMeal(add, plateFor.place, first, today) }) {
+        when (val answer = core.write { it.addForMeal(add, meal.place, first, today) }) {
             is PlateAnswer.Waits -> {
                 waits = answer.place
                 return false
@@ -161,7 +159,7 @@ fun AdjustScreen(
                             target.amount,
                         )
                     Caption(
-                        if (meal == null) amount
+                        if (!target.isLogged) amount
                         else
                             stringResource(
                                 R.string.food_meal_and_amount,
@@ -169,7 +167,7 @@ fun AdjustScreen(
                                 amount,
                             )
                     )
-                    if (meal != null && meal.day != today) OtherDay(meal.day)
+                    if (meal.day != today) OtherDay(meal.day)
                 }
                 IngredientsCard(ingredients, stringResource(R.string.adjust_none))
                 TotalsCard(remember(ingredients.list) { ingredientTotals(ingredients.list) }) {
@@ -189,11 +187,7 @@ fun AdjustScreen(
                     ErrorText(it.text(), Modifier.padding(horizontal = Space.tight))
                 }
                 Button({ save() }, Modifier.fillMaxWidth().heightIn(min = Space.touchTarget)) {
-                    Text(
-                        stringResource(
-                            if (target.meal != null) R.string.save else R.string.plate_add
-                        )
-                    )
+                    Text(stringResource(if (target.isLogged) R.string.save else R.string.plate_add))
                 }
             }
         }
@@ -201,7 +195,7 @@ fun AdjustScreen(
     PlateQuestionSheet(
         core,
         waits,
-        plateFor.place,
+        target.meal.place,
         name,
         now,
         onAnswer = { save(it) },

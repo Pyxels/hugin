@@ -85,7 +85,7 @@ impl Balance {
     /// `open` is where a plate belongs that has no meal of its own yet.
     pub fn of(store: &Store, day: Date, plate: &Plate, open: Place) -> Result<Self, TargetError> {
         let nothing = Totals::of(&[]);
-        let is_for_day = !plate.is_empty() && plate.place.unwrap_or(open).day == day;
+        let is_for_day = !plate.is_empty() && plate.place_or(open).day == day;
         Ok(Self {
             eaten: log::summary(store, day)?.unwrap_or(nothing),
             plate: is_for_day.then_some(plate.totals),

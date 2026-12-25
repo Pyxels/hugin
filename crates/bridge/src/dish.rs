@@ -64,7 +64,7 @@ impl Hugin {
     ) -> Result<AmountEffect, BridgeError> {
         let store = self.adapted(today)?;
         let (plate, open) = (plate::read(&store)?, log::place_at(at));
-        let day = plate.place.unwrap_or(open).day;
+        let day = plate.place_or(open).day;
         let balance = Balance::of(&store, day, &plate, open)?;
         let mut dishes = plate.dishes.iter();
         let dish = dishes.find(|dish| dish.id == id);

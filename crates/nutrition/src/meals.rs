@@ -146,7 +146,7 @@ pub struct Line {
 pub fn screen(meals: [MealLog; 4], day: Date, plate: &Plate, clock: Place) -> Screen {
     let is_empty = |meal| meals.iter().any(|m| m.meal == meal && m.entries.is_empty());
     let open = Some(clock.meal).filter(|meal| clock.day == day && is_empty(*meal));
-    let waits = plate.place.unwrap_or(clock);
+    let waits = plate.place_or(clock);
     let is_plate_card =
         !plate.is_empty() && waits.day == day && open.is_none_or(|open| open == waits.meal);
     let open = open.filter(|_| !is_plate_card);

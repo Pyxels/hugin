@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
                 return
             }
         // Tomorrow is left, for the clock may have been set back since.
-        if (day !in EARLIEST..LocalDate.now().plusDays(1)) return
+        if (day !in EARLIEST..currentDay().plusDays(1)) return
         intent.getStringExtra(HABIT_ID)?.let { habitToOpen = HabitOnDay(it, day) }
         val checkIn = intent.getStringExtra(CHECK_IN)
         CheckInPart.entries

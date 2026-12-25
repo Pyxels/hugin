@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,22 +70,24 @@ data class SavedAmount(
 data class OpenFood(val id: String, val typed: SavedAmount? = null) : Serializable
 
 /**
- * Asks how much of a food to put on the plate for the [meal]. Its portions are added and changed
- * here too. Leads to its form and to adjusting a recipe.
+ * Asks how much of a food to put on the plate for the [mealAtStart], also once the clock is at
+ * another one. Its portions are added and changed here too. Leads to its form and to adjusting a
+ * recipe.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogFoodSheet(
     core: Core,
     open: OpenFood,
-    meal: MealOnDay,
+    mealAtStart: MealOnDay,
     now: LocalDateTime,
     onEditFood: (isRecipe: Boolean) -> Unit,
-    onAdjust: (FoodAmount) -> Unit,
+    onAdjust: (MealOnDay, FoodAmount) -> Unit,
     onAdded: (LogMessage.Added) -> Unit,
     onClose: () -> Unit,
 ) {
     val id = open.id
+    val meal = rememberSaveable { mealAtStart }
     val today = dayAt(now)
     val sheet = (core.query(id) { it.foodSheet(id) } ?: return).value ?: return
     val food = sheet.food
@@ -168,7 +171,7 @@ fun LogFoodSheet(
                 Text(stringResource(R.string.food_portion_new))
             }
         }
-        if (food.isRecipe) AdjustButton(amount, writer, onAdjust)
+        if (food.isRecipe) AdjustButton(amount, writer) { onAdjust(meal, it) }
     }
     if (creatingPortion || editedPortion != null) {
         PortionDialog(

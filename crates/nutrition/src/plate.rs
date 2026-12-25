@@ -43,6 +43,11 @@ impl Plate {
         self.count() == 0
     }
 
+    /// Where it will be logged to: without a meal of its own to the one that is `open` by the clock.
+    pub fn place_or(&self, open: Place) -> Place {
+        self.place.unwrap_or(open)
+    }
+
     pub fn names(&self) -> Names {
         let dishes = self.dishes.iter().map(|dish| (&*dish.name, dish.kcal()));
         let entries = self.entries.iter();
@@ -894,14 +899,20 @@ mod tests {
         let store = store();
         let skyr = own(&store, "Skyr", Base::Gram, 60.0, None);
         put(&store, &skyr, plain(100.0));
-        assert_eq!(read(&store).unwrap().place, None);
         let lunch = Place {
             day: TODAY,
             meal: Meal::Lunch,
         };
+        let dinner = Place {
+            meal: Meal::Dinner,
+            ..lunch
+        };
+        let plate = read(&store).unwrap();
+        assert_eq!((plate.place, plate.place_or(dinner)), (None, dinner));
         let adding = Adding::Food(&skyr, &plain(50.0));
         super::put(&store, Uuid::now_v7, 1, TODAY, lunch, &adding, None).unwrap();
         let plate = read(&store).unwrap();
         assert_eq!((plate.place, plate.count()), (Some(lunch), 2));
+        assert_eq!(plate.place_or(dinner), lunch);
     }
 }
