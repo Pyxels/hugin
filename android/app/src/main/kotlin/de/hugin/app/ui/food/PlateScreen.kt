@@ -69,5 +69,5 @@ fun PlateScreen(
             }
         }
     }
-    PlateSheets(core, logger, loaded?.value, edit, now, onClose = { edit = null })
+    loaded?.let { PlateSheets(core, logger, it.value, edit, now, onClose = { edit = null }) }
 }

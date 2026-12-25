@@ -126,7 +126,9 @@ fun FoodScreen(
             }
         }
     }
-    PlateSheets(core, logger, loaded?.value?.second?.plate, edit, now, onClose = { edit = null })
+    loaded?.value?.let { (_, food) ->
+        PlateSheets(core, logger, food.plate, edit, now, onClose = { edit = null })
+    }
     deleting?.let { meal ->
         DeleteDialog(
             stringResource(R.string.meal_delete_question, meal.place.text(today)),

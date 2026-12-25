@@ -77,9 +77,9 @@ fun PlateSheets(
     // What is open closes as it was, also when a write took it off the plate.
     var first by remember(edit) { mutableStateOf<PlateView?>(null) }
     if (first == null) first = plate
-    val opened = first ?: return
-    val dish = edit.dish?.let { id -> opened.dishes.find { it.id == id } }
-    if (edit.dish != null && dish == null) {
+    val opened = first
+    val dish = edit.dish?.let { id -> opened?.dishes?.find { it.id == id } }
+    if (opened == null || edit.dish != null && dish == null) {
         // It went while Android had ended the app.
         LaunchedEffect(edit) { onClose() }
         return
