@@ -14,6 +14,7 @@ hugin-checkins = { path = "../checkins" }
 hugin-coach = { path = "../coach" }
 hugin-garmin = { path = "../garmin" }
 hugin-habits = { path = "../habits" }
+hugin-health = { path = "../health" }
 hugin-nutrition = { path = "../nutrition" }
 hugin-store.workspace = true
 hugin-training = { path = "../training" }

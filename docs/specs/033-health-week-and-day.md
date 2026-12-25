@@ -1,5 +1,5 @@
 ---
-status: ready
+status: in-progress
 ---
 
 # Health: the week and one day
@@ -26,7 +26,7 @@ A day
 - [ ] Screens 20 to 24 and 51 are there with made-up data, also at 360 dp and a font of 200 %.
 - [ ] Every past check-in can still be added, changed and deleted.
 - [ ] A day shows the signal and the ranges it had then, also after later data.
-- [ ] Rust tests cover past signals and ranges, and a week with gaps.
+- [x] Rust tests cover past signals and ranges, and a week with gaps.
 
 ## Out of scope
 

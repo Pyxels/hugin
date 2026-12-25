@@ -944,6 +944,7 @@ dependencies = [
  "hugin-coach",
  "hugin-garmin",
  "hugin-habits",
+ "hugin-health",
  "hugin-nutrition",
  "hugin-store",
  "hugin-training",

@@ -93,3 +93,21 @@ INSERT INTO activity(id,day,started_local,type,seconds,moving_seconds,metres,cli
   s*1.05,s,m,c,s/6,s/40,s*0.25,s*(CASE WHEN i=9 AND wd='6' THEN 0.15 ELSE 0.6 END),s*(CASE WHEN i=9 AND wd='6' THEN 0.35 ELSE 0.1 END),s*(CASE WHEN i=9 AND wd='6' THEN 0.25 ELSE 0.05 END),0 FROM a;
 INSERT INTO metric_complete(key,from_day,until_day) SELECT 'activity',min(monday),date('now','localtime') FROM w;
 INSERT INTO metric_complete(key,from_day,until_day) SELECT 'steps',min(day),date('now','localtime') FROM d;
+-- What Garmin gave, as Health shows it: a year of nights, days until now, and activities since before the plan. The watch was off for two nights last week.
+INSERT INTO daily_metric(day,key,value) SELECT day,'hrv_high',66 FROM daily_metric WHERE key='hrv_low';
+INSERT INTO daily_metric(day,key,value) SELECT day,'body_battery_highest',min(value+abs(random()%8),100) FROM daily_metric WHERE key='body_battery';
+DELETE FROM daily_metric WHERE key IN('sleep_minutes','sleep_score','hrv','hrv_low','hrv_high') AND day IN(date('now','localtime','-9 days'),date('now','localtime','-10 days'));
+INSERT INTO garmin_sleep(day,started_local,ended_local,asleep_seconds,nap_seconds,deep_seconds,light_seconds,rem_seconds,awake_seconds,score,need_minutes,raw)
+ SELECT day,strftime('%Y-%m-%dT%H:%M:%S',day||'T07:00:00',(late-m-15)||' minutes'),strftime('%Y-%m-%dT%H:%M:%S',day||'T07:00:00',late||' minutes'),m*60,iif(late%9=0,1500,0),m*11,m*36,m*13,900,score,450+late%4*10,'{}'
+ FROM (SELECT s.day,CAST(s.value AS INTEGER) m,abs(random()%50) late,(SELECT CAST(value AS INTEGER) FROM daily_metric x WHERE x.key='sleep_score' AND x.day=s.day) score FROM daily_metric s WHERE s.key='sleep_minutes');
+INSERT INTO garmin_day(day,steps,steps_goal,floors,resting_heart_rate,stress,body_battery,active_kcal,total_kcal,raw)
+ SELECT s.day,s.value,8000,(SELECT CAST(value AS INTEGER) FROM daily_metric x WHERE x.key='floors' AND x.day=s.day),(SELECT CAST(value AS INTEGER) FROM daily_metric x WHERE x.key='resting_heart_rate' AND x.day=s.day),(SELECT CAST(value AS INTEGER) FROM daily_metric x WHERE x.key='stress' AND x.day=s.day),(SELECT CAST(value AS INTEGER) FROM daily_metric x WHERE x.key='body_battery' AND x.day=s.day),(SELECT CAST(value AS INTEGER) FROM daily_metric x WHERE x.key='active_kcal' AND x.day=s.day),(SELECT CAST(value AS INTEGER) FROM daily_metric x WHERE x.key='total_kcal' AND x.day=s.day),
+  json_object('wellnessChronology',json_object('endTimestampLocal',iif(s.day=date('now','localtime'),strftime('%Y-%m-%dT%H:%M:%S','now','localtime'),date(s.day,'+1 day')||'T00:00:00'))) FROM (SELECT day,CAST(value AS INTEGER) value FROM daily_metric WHERE key='steps') s;
+INSERT INTO activity(id,day,started_local,type,seconds,moving_seconds,metres,climb,kcal,load,zone_1,zone_2,zone_3,zone_4,zone_5)
+ SELECT 8000000000+i,day,day||'T18:00:00',iif(wd='4','trail_running','running'),m*60,m*60,m*160,m*2,m*11,m*iif(wd='4',2.4,1.4),m*12,m*iif(wd='4',12,40),m*8,m*iif(wd='4',28,0),0
+ FROM (SELECT i,day,strftime('%w',day) wd,CASE strftime('%w',day) WHEN '6' THEN 95 ELSE 50 END m FROM d) WHERE wd IN('2','4','6') AND day<(SELECT min(monday) FROM w);
+UPDATE metric_complete SET from_day=(SELECT min(day) FROM d) WHERE key='activity';
+INSERT INTO garmin_activity(id,day,started_local,type,name,seconds,metres,kcal,raw) SELECT id,day,started_local,type,'Made up',seconds,metres,kcal,json_object('averageHR',140+id%25,'maxHR',165+id%20) FROM activity;
+INSERT INTO garmin_kind(kind,synced_day,reached) SELECT column1,date('now','localtime'),(SELECT min(day) FROM d) FROM (VALUES('daily'),('sleep'),('hrv'),('activities'));
+INSERT INTO checkin_chosen_tag(id,checkin_id,tag_id,updated_at) SELECT printf('01900000-0000-7000-8900-%012x',row_number() OVER ()),c.id,t.id,0
+ FROM checkin c JOIN checkin_tag t ON (c.rowid*7+t.rowid*11)%37=0 WHERE c.part='evening';

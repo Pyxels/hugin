@@ -5,6 +5,7 @@
 - `crates/store`: the SQLite connection, the migration runner, the end of an evening (4:00) and the tables modules publish to.
 - `crates/garmin`, `crates/nutrition`, `crates/habits`, `crates/checkins`, `crates/training`: one crate per module with its tables, logic and, where needed, network client.
 - `crates/coach`: the conversations with the coach, what goes with a question, its instructions (`instructions.txt`), the page about the user and the cards with proposed changes.
+- `crates/health`: what Health says about values, nights and days, as pure functions without tables or a clock.
 - `crates/backup`: export, import, undo and the reminder, for the whole database whatever modules it has.
 - `crates/bridge`: the UniFFI bridge (`Hugin` object), the only crate Kotlin sees.
 - `crates/bindgen`: generates the Kotlin bindings. Not part of the app.
@@ -22,6 +23,8 @@ Screen → `Core.read/write` (off the main thread) → generated bindings → `b
 ## Across modules
 
 Modules never call each other. `garmin` publishes its daily numbers (steps, sleep minutes, kcal) to a shared `daily_metric(day, key, value)` table in `store`; `habits`, `checkins`, `nutrition` and `coach` read from it. `training` publishes what this week's plan and a usual week burn. `hugin_store::metric` holds its keys and units, and its `MIGRATIONS` need an entry in `MODULES` too. `metric_complete` says for which days a key has all its values: only there does a missing one mean that there is none. A day the watch stopped uploading on can still be partial.
+
+Health joins three modules: `health_history.rs` in `bridge` turns the signals and ranges of `checkins`, the nights of `garmin` and the load of `training` into the plain values of `health`. The ranges come with each value, so `health` knows no limit of its own.
 
 `garmin` publishes its activities too, one row each in `activity` (`hugin_store::activity`, also in `MODULES`); `training` reads them. Here `metric_complete` has only days the watch uploaded to their end. What the user says about an activity stays in `training`, by Garmin's id, so a sync never touches it.
 
