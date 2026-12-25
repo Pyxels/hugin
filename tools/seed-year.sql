@@ -108,6 +108,7 @@ INSERT INTO activity(id,day,started_local,type,seconds,moving_seconds,metres,cli
  FROM (SELECT i,day,strftime('%w',day) wd,CASE strftime('%w',day) WHEN '6' THEN 95 ELSE 50 END m FROM d) WHERE wd IN('2','4','6') AND day<(SELECT min(monday) FROM w);
 UPDATE metric_complete SET from_day=(SELECT min(day) FROM d) WHERE key='activity';
 INSERT INTO garmin_activity(id,day,started_local,type,name,seconds,metres,kcal,raw) SELECT id,day,started_local,type,'Made up',seconds,metres,kcal,json_object('averageHR',140+id%25,'maxHR',165+id%20) FROM activity;
-INSERT INTO garmin_kind(kind,synced_day,reached) SELECT column1,date('now','localtime'),(SELECT min(day) FROM d) FROM (VALUES('daily'),('sleep'),('hrv'),('activities'));
+INSERT INTO garmin_kind(kind,synced_day,reached) SELECT column1,date('now','localtime'),'2005-01-01' FROM (VALUES('daily'),('sleep'),('hrv'),('activities'));
+UPDATE garmin_sync SET synced_at=strftime('%s','now')*1000; -- just now and with all of the past, so none starts by itself
 INSERT INTO checkin_chosen_tag(id,checkin_id,tag_id,updated_at) SELECT printf('01900000-0000-7000-8900-%012x',row_number() OVER ()),c.id,t.id,0
  FROM checkin c JOIN checkin_tag t ON (c.rowid*7+t.rowid*11)%37=0 WHERE c.part='evening';
