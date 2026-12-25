@@ -97,8 +97,8 @@ pub struct MonthDone {
 pub struct ActivityLoads {
     /// Every day from the first Monday on. The last one is that of the activity, with its load only.
     pub days: Vec<DayLoad>,
-    /// How hard those with more load were, each once. Empty if it has the most, None if there were
-    /// some of every kind.
+    /// How hard those with more load were, each once. Empty if it has the most, None if every
+    /// kind of training there was in these weeks had some.
     pub more: Option<Vec<Effort>>,
 }
 
@@ -263,15 +263,24 @@ impl Past {
             last.load = Some(own);
         }
         scale(&mut loads);
-        let others = self.actual.activities.iter();
-        let others = others.filter(|a| (first..=activity.day).contains(&a.day));
-        let harder = others.filter(|a| a.load > Some(own));
-        let mut more: Vec<_> = harder.map(|a| self.effort(a)).collect();
+        let nearby = self.actual.activities.iter();
+        let nearby = nearby.filter(|a| (first..=activity.day).contains(&a.day));
+        let (mut kinds, mut more) = (Vec::new(), Vec::new());
+        for other in nearby {
+            let effort = self.effort(other);
+            kinds.push(effort);
+            if other.load > Some(own) {
+                more.push(effort);
+            }
+        }
         more.sort();
         more.dedup();
-        let of_all = [Effort::Easy, Effort::Hard, Effort::Long];
-        let more = (!more.ends_with(&of_all)).then_some(more);
-        Some(ActivityLoads { days: loads, more })
+        let mut trained = kinds.iter().filter(|kind| **kind != Effort::Rest);
+        let is_all = !more.is_empty() && trained.all(|kind| more.contains(kind));
+        Some(ActivityLoads {
+            days: loads,
+            more: (!is_all).then_some(more),
+        })
     }
 
     fn workout(&self, activity: &Activity) -> Option<&Workout> {
@@ -605,9 +614,27 @@ mod tests {
         assert_eq!((loads.days.len(), loads.days[0].day), (24, day(-21)));
         let last = loads.days.last().unwrap();
         assert_eq!((last.load, last.share), (Some(30.0), 0.3));
-        assert_eq!(loads.more, Some(vec![Effort::Easy, Effort::Long]));
-        let longest = past.activity(4).unwrap().activity;
-        let more = past.loads_around(&longest).unwrap().more;
-        assert_eq!(more, Some(vec![Effort::Long]));
+    }
+
+    #[test]
+    fn an_activity_names_the_kinds_with_more_load_unless_it_is_all_of_them() {
+        let store = uploaded();
+        publish(&store, &with(1, 0, "running", 50, 60.0));
+        publish(&store, &with(2, 1, "running", 40, 40.0));
+        publish(&store, &with(3, 2, "running", 100, 100.0));
+        publish(&store, &with(4, 3, "running", 40, 50.0));
+        publish(&store, &with(5, 4, "running", 40, 110.0));
+        let more = |store: &Store, id| {
+            let past = Past::load(store, TODAY).unwrap();
+            let activity = past.activity(id).unwrap().activity;
+            past.loads_around(&activity).unwrap().more
+        };
+        // There was no hard run.
+        assert_eq!(more(&store, 4), None);
+        assert_eq!(more(&store, 5), Some(vec![]));
+        publish(&store, &with(6, 1, "walking", 60, 55.0));
+        assert_eq!(more(&store, 4), None);
+        publish(&store, &with(1, 0, "running", 50, 45.0));
+        assert_eq!(more(&store, 4), Some(vec![Effort::Rest, Effort::Long]));
     }
 }

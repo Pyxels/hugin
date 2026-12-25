@@ -76,7 +76,7 @@ pub struct HealthLoads {
     /// Every day of its week and the three before. The last one is the activity alone.
     pub days: Vec<HealthDayLoad>,
     /// "more only on long runs": how hard those with more load were. Empty if it has the most, None
-    /// if there were some of every kind.
+    /// if every kind of training there was in these weeks had some.
     pub more: Option<Vec<HealthEffort>>,
 }
 
