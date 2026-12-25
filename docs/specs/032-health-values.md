@@ -23,9 +23,9 @@ Activity
 
 ## Acceptance
 
-- [ ] Screens 30 to 41 and 52 are there with made-up data, also at 360 dp and a font of 200 %.
-- [ ] A value, its band and its times outside agree with Health (031) for the same day.
-- [ ] A gap stays a gap, and few data, no heart rate and no plan each show something sensible.
+- [x] Screens 30 to 41 and 52 are there with made-up data, also at 360 dp and a font of 200 %.
+- [x] A value, its band and its times outside agree with Health (031) for the same day.
+- [x] A gap stays a gap, and few data, no heart rate and no plan each show something sensible.
 - [x] Rust tests cover averages per week and of the year before, times outside, the morning after and the middle 80 %.
 
 ## Out of scope

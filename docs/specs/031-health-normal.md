@@ -35,9 +35,9 @@ Gone
 
 ## Acceptance
 
-- [ ] Screens 01 to 12 and 50 are there with made-up data, also at 360 dp and a font of 200 %.
-- [ ] Health, the check-in and the training card never disagree about a value or a limit.
-- [ ] No verdict shows before the check-in is finished or dismissed.
+- [x] Screens 01 to 12 and 50 are there with made-up data, also at 360 dp and a font of 200 %.
+- [x] Health, the check-in and the training card never disagree about a value or a limit.
+- [x] No verdict shows before the check-in is finished or dismissed.
 - [x] Rust tests cover each limit, usual with too few values, days in a row with gaps, sleep needed with missing nights, and not here yet against not worn.
 
 ## Out of scope
