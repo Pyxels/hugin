@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::days::{self, Counted};
 use crate::plan::TargetError;
+use crate::question;
 use crate::weight::{self, Entry, Trend, days_between};
 
 /// An expenditure that is believed, in kcal.
@@ -147,6 +148,47 @@ fn learned(before: f64, mean: f64, evidence: &Evidence) -> f64 {
     (before + moved).clamp(*KCAL.start(), *KCAL.end())
 }
 
+/// What a check was made with, for the question it asks.
+pub(crate) struct Check {
+    pub eaten: f64,
+    pub trend_change: f64,
+    pub days: u32,
+    pub counted: u32,
+}
+
+/// The check of `monday` again. None if it does not lead to `kcal` any more, as after a change of
+/// the days before it.
+pub(crate) fn check_again(
+    store: &Store,
+    monday: Date,
+    kcal: f64,
+) -> Result<Option<Check>, TargetError> {
+    let mut weights = weight::entries(store)?;
+    weights.retain(|entry| entry.day < monday);
+    let before = latest(store.conn(), monday.saturating_sub(1.days()))?;
+    let evidence = evidence(&Counted::load(store)?, &weights, monday);
+    let (Some(before), Ok(evidence)) = (before, evidence) else {
+        return Ok(None);
+    };
+    let eaten = eaten(store, &evidence)?;
+    let is_same = (learned(before.kcal, eaten, &evidence) - kcal).abs() < 0.01;
+    Ok(is_same.then_some(Check {
+        eaten,
+        trend_change: evidence.trend_change,
+        days: evidence.days,
+        counted: evidence.counted.len() as u32,
+    }))
+}
+
+/// The mean kcal of the counted days.
+fn eaten(store: &Store, evidence: &Evidence) -> Result<f64, TargetError> {
+    let mut sum = 0.0;
+    for day in &evidence.counted {
+        sum += days::kcal(store, *day)?;
+    }
+    Ok(sum / evidence.counted.len() as f64)
+}
+
 /// Why a check on `today` would hold the expenditure, None if it would not.
 pub(crate) fn hold(store: &Store, today: Date) -> Result<Option<Hold>, TargetError> {
     let mut weights = weight::entries(store)?;
@@ -177,11 +219,7 @@ pub fn catch_up(
         // Not that of the Monday itself: the result would depend on when the app was opened.
         let known = &weights[..weights.partition_point(|entry| entry.day < day)];
         if let Ok(evidence) = evidence(&food, known, day) {
-            let mut sum = 0.0;
-            for day in &evidence.counted {
-                sum += days::kcal(store, *day)?;
-            }
-            kcal = learned(kcal, sum / evidence.counted.len() as f64, &evidence);
+            kcal = learned(kcal, eaten(store, &evidence)?, &evidence);
             let checked = Expenditure {
                 day,
                 kcal,
@@ -193,6 +231,7 @@ pub fn catch_up(
         }
         day = day.saturating_add(7.days());
     }
+    question::store_open(store, new_id(), now, today)?;
     Ok(tx.commit()?)
 }
 
@@ -303,6 +342,7 @@ pub(crate) fn write(
          WHERE day > ?2 AND deleted_at IS NULL",
         (now, new.day),
     )?;
+    question::drop_after(conn, now, new.day)?;
     conn.execute(
         "INSERT INTO expenditure (id, day, kcal, origin, kg, is_kept, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)

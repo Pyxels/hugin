@@ -3,7 +3,7 @@
 use hugin_nutrition::balance::{self, Balance};
 use hugin_nutrition::food::FoodId;
 use hugin_nutrition::plate::{self, Adding, Answer};
-use hugin_nutrition::{days, log, meals, plan, typed};
+use hugin_nutrition::{days, log, meals, pace, plan, typed};
 use hugin_store::Store;
 use hugin_training as training;
 use jiff::civil::{Date, DateTime};
@@ -14,6 +14,7 @@ use crate::food::{
     AmountValues, Food, FoodAmount, FoodBase, FoodEntry, FoodPlace, FoodTotals, FoundFood, Meal,
     amount_values,
 };
+use crate::food_and_weight::WeightPace;
 use crate::plan::PlanWorkout;
 use crate::plate::FoodOnPlate;
 use crate::recipe::{Adjusted, Adjustment, Ingredient, into_all};
@@ -175,6 +176,8 @@ pub struct FoodScreen {
     pub open: Option<OpenMeal>,
     /// The other meals, in the order of the day.
     pub meals: Vec<MealLine>,
+    /// The row that opens Food and weight.
+    pub pace: WeightPace,
 }
 
 /// The food on Today and behind "+".
@@ -322,6 +325,7 @@ impl Hugin {
             has_goal: plan::has_goal(&store, today)?,
             training,
             training_workout,
+            pace: pace::read(&store, today)?.into(),
             week_so_far: week_so_far.map(|week| WeekSoFar {
                 over: week.over,
                 tomorrow: week.tomorrow,

@@ -21,15 +21,20 @@ mod matching;
 pub mod meals;
 mod net;
 pub mod off;
+pub mod pace;
 pub mod plan;
 pub mod plate;
 pub mod product;
+pub mod question;
 pub mod recipe;
 mod record;
 pub mod search;
 pub mod target;
 pub mod training;
 pub mod typed;
+#[cfg(test)]
+mod update;
+pub mod week;
 pub mod weight;
 
 /// `product` holds the products of Open Food Facts as they were fetched, `product_correction` what
@@ -50,6 +55,8 @@ pub mod weight;
 /// What is `eaten` of it is in portions, or in g if it `is_weighed`. It ends with its last entry.
 /// `expenditure` is its course: a row holds from its day on and is never calculated again. `kg` is
 /// the trend weight a weekly check proposes a target with, `is_kept` that the old target stayed.
+/// `target_question` is what the check of a Monday proposed, with the numbers that led there. Its
+/// `answer` is NULL until there is one, for ever if the week ended without.
 /// `target` holds what a target follows from; its day and the ones after it get that target.
 /// `training_day` has how many kcal more or fewer a day has for training. Those of past days stay.
 /// `claude_cost` is about what the answers of Claude cost in a month such as "2026-12".
@@ -301,5 +308,23 @@ pub const MIGRATIONS: Migrations = Migrations {
         ALTER TABLE plate_entry ADD COLUMN day TEXT;
         ALTER TABLE plate_entry ADD COLUMN meal TEXT;
         ALTER TABLE plate_entry ADD COLUMN logged TEXT REFERENCES food_entry (id)",
+        "CREATE TABLE target_question (
+            id TEXT PRIMARY KEY,
+            monday TEXT NOT NULL UNIQUE,
+            eaten REAL NOT NULL,
+            weekly_kg REAL NOT NULL,
+            goal_kg REAL NOT NULL,
+            counted INTEGER NOT NULL,
+            days INTEGER NOT NULL,
+            burned_before REAL NOT NULL,
+            burned REAL NOT NULL,
+            kcal_before INTEGER NOT NULL,
+            kcal INTEGER NOT NULL,
+            kcal_limit TEXT,
+            answer TEXT,
+            answered TEXT,
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER
+        ) STRICT",
     ],
 };

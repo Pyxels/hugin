@@ -1,15 +1,18 @@
 //! Body weight on Today, the weight screen and the entry sheet.
 
+use hugin_nutrition::pace;
 use hugin_nutrition::weight::{self, WeightError};
 use jiff::civil::Date;
 use uuid::Uuid;
 
+use crate::food_and_weight::WeightPace;
 use crate::{BridgeError, Hugin, now};
 
 #[derive(uniffi::Record)]
 pub struct WeightCard {
     pub trend_kg: f64,
     pub weekly_change_kg: Option<f64>,
+    pub pace: WeightPace,
     pub sparkline: ChartLine,
 }
 
@@ -76,10 +79,14 @@ pub fn step_weight(kg: f64, up: bool) -> Option<f64> {
 impl Hugin {
     /// None without entries.
     pub fn weight_card(&self, today: Date) -> Result<Option<WeightCard>, BridgeError> {
-        let summary = weight::summary(&self.store(), today)?;
-        Ok(summary.map(|s| WeightCard {
+        let store = self.store();
+        let Some(s) = weight::summary(&store, today)? else {
+            return Ok(None);
+        };
+        Ok(Some(WeightCard {
             trend_kg: s.trend_kg,
-            weekly_change_kg: s.weekly_change_kg,
+            weekly_change_kg: s.pace.kg(),
+            pace: pace::read(&store, today)?.into(),
             sparkline: s.sparkline.into(),
         }))
     }
@@ -93,7 +100,7 @@ impl Hugin {
         let history = weight::history(&self.store(), range.into(), today)?;
         Ok(history.map(|h| WeightScreen {
             trend_kg: h.trend_kg,
-            weekly_change_kg: h.weekly_change_kg,
+            weekly_change_kg: h.pace.kg(),
             chart: h.chart.into(),
             entries: h.entries.into_iter().map(Into::into).collect(),
         }))

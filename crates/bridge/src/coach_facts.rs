@@ -89,7 +89,7 @@ pub(crate) fn past(
                 start: weight.chart.start,
                 values: weight.chart.trend.values,
                 last_entry: weight.entries.first()?.day,
-                weekly_change: weight.weekly_change_kg,
+                weekly_change: weight.pace.kg(),
             })
         }),
     })

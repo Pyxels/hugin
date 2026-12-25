@@ -482,11 +482,7 @@ impl From<(f64, Origin)> for TargetStart {
     fn from((kcal, origin): (f64, Origin)) -> Self {
         Self {
             kcal,
-            origin: match origin {
-                Origin::Garmin => ExpenditureOrigin::Garmin,
-                Origin::Typed => ExpenditureOrigin::Typed,
-                Origin::Learned => ExpenditureOrigin::Learned,
-            },
+            origin: origin.into(),
         }
     }
 }
@@ -507,6 +503,7 @@ impl From<Option<Hold>> for LearningState {
 }
 
 same_variants!(plan::Reason => ProposalReason: BurnsLess BurnsMore Weight);
+same_variants!(Origin => ExpenditureOrigin: Garmin Typed Learned);
 same_variants!(Mark => DayMark: Incomplete Fasted Complete);
 same_variants!(DayMark => Mark: Incomplete Fasted Complete);
 

@@ -7,6 +7,8 @@ use jiff::ToSpan;
 use jiff::civil::Date;
 use uuid::Uuid;
 
+use crate::pace::Pace;
+
 /// How much of the gap to the day's weight the trend closes each day.
 const SMOOTHING: f64 = 0.1;
 
@@ -45,15 +47,14 @@ pub struct Form {
 #[derive(Debug)]
 pub struct Summary {
     pub trend_kg: f64,
-    /// To one decimal. None until the entries span a week.
-    pub weekly_change_kg: Option<f64>,
+    pub pace: Pace,
     pub sparkline: Line,
 }
 
 #[derive(Debug)]
 pub struct History {
     pub trend_kg: f64,
-    pub weekly_change_kg: Option<f64>,
+    pub pace: Pace,
     pub chart: Chart,
     /// Newest first.
     pub entries: Vec<Entry>,
@@ -184,9 +185,10 @@ pub fn form(store: &Store, day: Date) -> Result<Form, WeightError> {
 
 /// The trend at a glance, None without entries.
 pub fn summary(store: &Store, today: Date) -> Result<Option<Summary>, WeightError> {
-    Ok(Trend::of(&entries(store)?).map(|trend| Summary {
+    let entries = entries(store)?;
+    Ok(Trend::of(&entries).map(|trend| Summary {
         trend_kg: trend.current(),
-        weekly_change_kg: trend.weekly_change(),
+        pace: Pace::of(&entries, Some(&trend), today),
         sparkline: line(trend.window(Some(SPARKLINE_DAYS), today).1, &[]),
     }))
 }
@@ -196,10 +198,11 @@ pub fn history(store: &Store, range: Range, today: Date) -> Result<Option<Histor
     let mut entries = entries(store)?;
     Ok(Trend::of(&entries).map(|trend| {
         let chart = chart(&entries, &trend, range, today);
+        let pace = Pace::of(&entries, Some(&trend), today);
         entries.reverse();
         History {
             trend_kg: trend.current(),
-            weekly_change_kg: trend.weekly_change(),
+            pace,
             chart,
             entries,
         }
@@ -273,10 +276,10 @@ impl Trend {
         self.current() - self.values[days_between(self.first, day) as usize]
     }
 
-    fn weekly_change(&self) -> Option<f64> {
-        let week_ago = self.values.len().checked_sub(8)?;
-        let change = self.current() - self.values[week_ago];
-        Some((change * 10.0).round() / 10.0)
+    /// None before the first entry. It stays as it is after the last one.
+    pub(crate) fn on(&self, day: Date) -> Option<f64> {
+        let at = usize::try_from(days_between(self.first, day)).ok()?;
+        Some(self.values.get(at).copied().unwrap_or(self.current()))
     }
 
     /// The last `days` days up to `today` (all of them for None), but never before the first
@@ -371,7 +374,7 @@ mod tests {
         log(&store, 0, 80.0);
         let summary = summary(&store, day(9)).unwrap().unwrap();
         assert_eq!(summary.trend_kg, 80.0);
-        assert_eq!(summary.weekly_change_kg, None);
+        assert_eq!(summary.pace, Pace::Early { days: 1 });
         assert_eq!(summary.sparkline.values, vec![80.0; 10]);
         assert_eq!(
             (summary.sparkline.low, summary.sparkline.high),
@@ -395,25 +398,6 @@ mod tests {
         assert_eq!((chart.start, chart.end), (day(0), day(5)));
         let dots: Vec<_> = chart.dots.iter().map(|d| (d.index, d.kg)).collect();
         assert_eq!(dots, [(0, 80.0), (1, 81.0), (4, 78.0)]);
-    }
-
-    #[test]
-    fn the_weekly_change_needs_entries_that_span_a_week() {
-        let store = store();
-        log(&store, 0, 80.0);
-        log(&store, 6, 74.0);
-        let change = |store| {
-            let summary = summary(store, day(30)).unwrap().unwrap();
-            summary.weekly_change_kg
-        };
-        assert_eq!(change(&store), None);
-        // Losing 1 kg a day, the trend lags the weight by 9 * (1 - 0.9^n) kg on day n:
-        // from 80 to 77.695.
-        log(&store, 7, 73.0);
-        assert_eq!(change(&store), Some(-2.3));
-        // The week ends at the last entry: from day 1 (79.9) to day 8.
-        log(&store, 8, 72.0);
-        assert_eq!(change(&store), Some(-2.8));
     }
 
     #[test]

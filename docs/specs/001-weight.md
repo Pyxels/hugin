@@ -21,7 +21,7 @@ Trend
 - The trend starts at the first weight. Each following day: `trend = previous + 0.1 * (weight - previous)`.
 - A day without an entry between two entries uses the straight line between them. After the last entry the trend stays as it is.
 - The trend is calculated from the entries on every read, never stored.
-- Weekly change is the trend at the last entry minus the trend 7 days before it. It is hidden until the entries span 7 days.
+- Weekly change is the pace of 036: the change of the trend over the last 28 days as kg a week. It is hidden until 14 days have an entry, and once the last one is 28 days old.
 
 Today
 - The card shows the trend weight, its last 30 days as a sparkline, and the weekly change with an arrow. Without entries it says so.

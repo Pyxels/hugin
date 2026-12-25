@@ -9,6 +9,8 @@ use uuid::Uuid;
 use crate::expenditure::{self, Expenditure, Hold, KCAL, Origin};
 use crate::food::FoodError;
 use crate::log::{self, Totals};
+use crate::pace::hundredths;
+use crate::question::{self, Answer};
 use crate::target::{Basis, Choice, GivenUp, Goal, KCAL_PER_WEEKLY_KG, Limit, Target, weekly_kg};
 use crate::training;
 use crate::weight::{self, Trend, WeightError};
@@ -100,6 +102,21 @@ pub fn preview(store: &Store, today: Date, choice: Choice) -> Result<Outlook, Ta
     let (basis, current) = decide(store, today, choice)?;
     let kg = trend_kg(store)?.unwrap_or(basis.kg);
     Ok(Outlook::of(&basis, current.kcal, kg))
+}
+
+/// How much more kcal, protein, carbs and fat the mean of `outlook` has than that of today, below 0
+/// for less. None without a goal.
+pub fn difference(
+    store: &Store,
+    today: Date,
+    outlook: &Outlook,
+) -> Result<Option<[i32; 4]>, TargetError> {
+    let of = |target: Target| [target.kcal, target.protein, target.carbs, target.fat];
+    let after = of(outlook.mean);
+    Ok(basis(store.conn(), today)?.map(|basis| {
+        let before = of(basis.mean());
+        std::array::from_fn(|at| after[at] as i32 - before[at] as i32)
+    }))
 }
 
 /// What the target follows from after `choice`, and the expenditure of today. A new goal or floor
@@ -236,8 +253,6 @@ impl Outlook {
         let (kcal, limit) = basis.kcal();
         let weekly_kg = weekly_kg(kcal, expenditure);
         let goal_kg = basis.choice.goal.weekly_kg(kg);
-        // Adding 0 makes 0 of -0.
-        let hundredths = |kg: f64| (kg * 100.0).round() / 100.0 + 0.0;
         let mut weekday = Weekday::Monday.cycle_forward();
         Self {
             mean: basis.mean(),
@@ -312,6 +327,16 @@ pub enum Reason {
     Weight,
 }
 
+impl Reason {
+    pub(crate) fn of(is_less: bool, burns_less: bool) -> Self {
+        match (is_less, burns_less) {
+            (true, true) => Self::BurnsLess,
+            (false, false) => Self::BurnsMore,
+            _ => Self::Weight,
+        }
+    }
+}
+
 /// Another target, from the check of this week's Monday.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Proposal {
@@ -337,21 +362,27 @@ pub fn accept(store: &Store, id: Uuid, now: i64, today: Date) -> Result<(), Targ
     let tx = store.transaction()?;
     if let Some((_, basis)) = proposed(&tx, today)? {
         write(&tx, id, now, today, &basis)?;
+        question::answer(&tx, now, today, Answer::Accepted)?;
     }
     Ok(tx.commit()?)
 }
 
 /// Declines the proposal: the target stays.
 pub fn keep(store: &Store, now: i64, today: Date) -> Result<(), TargetError> {
-    store.conn().execute(
+    let tx = store.transaction()?;
+    tx.execute(
         "UPDATE expenditure SET is_kept = 1, updated_at = ?1
          WHERE day = ?2 AND kg IS NOT NULL AND deleted_at IS NULL",
         (now, expenditure::monday(today)),
     )?;
-    Ok(())
+    question::answer(&tx, now, today, Answer::Kept)?;
+    Ok(tx.commit()?)
 }
 
-fn proposed(conn: &Connection, today: Date) -> Result<Option<(Proposal, Basis)>, TargetError> {
+pub(crate) fn proposed(
+    conn: &Connection,
+    today: Date,
+) -> Result<Option<(Proposal, Basis)>, TargetError> {
     let (Some(old), Some(check)) = (basis(conn, today)?, expenditure::latest(conn, today)?) else {
         return Ok(None);
     };
@@ -376,11 +407,7 @@ fn proposed(conn: &Connection, today: Date) -> Result<Option<(Proposal, Basis)>,
         kcal_before,
         change,
         is_mean,
-        reason: match (change < 0, check.kcal < expenditure_before) {
-            (true, true) => Reason::BurnsLess,
-            (false, false) => Reason::BurnsMore,
-            _ => Reason::Weight,
-        },
+        reason: Reason::of(change < 0, check.kcal < expenditure_before),
     };
     Ok((change.unsigned_abs() >= LEAST_CHANGE).then_some((proposal, new)))
 }

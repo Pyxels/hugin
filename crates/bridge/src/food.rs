@@ -4,6 +4,7 @@ use hugin_checkins as checkins;
 use hugin_nutrition::code::Code;
 use hugin_nutrition::food::{self, FoodError, FoodId};
 use hugin_nutrition::{days, log, plan, plate, search, typed};
+use hugin_store::Store;
 use hugin_training as training;
 use jiff::civil::{Date, DateTime};
 use uuid::Uuid;
@@ -288,12 +289,7 @@ pub fn start_amount(base: FoodBase, portion: Option<FoodPortion>) -> FoodAmount 
 impl Hugin {
     pub fn food_card(&self, today: Date) -> Result<FoodCard, BridgeError> {
         let store = self.adapted(today)?;
-        let morning = of_body(checkins::condition(&store, today)?);
-        let (proposal, training_suggestion) = if training::asks_today(&store, today, morning)? {
-            (None, Vec::new())
-        } else {
-            target::questions(&store, today)?
-        };
+        let (proposal, training_suggestion) = questions(&store, today)?;
         Ok(FoodCard {
             totals: log::summary(&store, today)?.map(Into::into),
             target: plan::day(&store, today)?.map(Into::into),
@@ -397,6 +393,18 @@ impl Hugin {
     pub fn delete_portion(&self, food: FoodId, name: String) -> Result<(), BridgeError> {
         Ok(food::delete_portion(&self.store(), now(), &food, &name)?)
     }
+}
+
+/// What Today asks about calories: nothing as long as the training of a bad morning asks.
+pub(crate) fn questions(
+    store: &Store,
+    today: Date,
+) -> Result<(Option<TargetProposal>, Vec<TrainingDay>), BridgeError> {
+    let morning = of_body(checkins::condition(store, today)?);
+    if training::asks_today(store, today, morning)? {
+        return Ok((None, Vec::new()));
+    }
+    target::questions(store, today)
 }
 
 impl From<FoodError> for BridgeError {

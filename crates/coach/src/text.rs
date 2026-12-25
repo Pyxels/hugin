@@ -876,7 +876,7 @@ fn weight_text(facts: &Facts) -> Vec<String> {
     let weight = facts.past.weight.as_ref().and_then(|weight| {
         let kg = weight.on(weight.last_entry)?;
         let change = weight.weekly_change;
-        let change = change.map_or_else(String::new, |kg| format!(", {kg:+.1} kg in a week"));
+        let change = change.map_or_else(String::new, |kg| format!(", {kg:+.2} kg a week lately"));
         let last = full_day(weight.last_entry);
         Some(format!(
             "Trend weight {kg:.1} kg{change}, last weighed on {last}."

@@ -179,6 +179,22 @@ pub enum Limit {
     Floor,
 }
 
+impl Limit {
+    /// How it is stored.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::WeeklyLoss => "weekly_loss",
+            Self::Share => "share",
+            Self::Floor => "floor",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        let mut all = [Self::WeeklyLoss, Self::Share, Self::Floor].into_iter();
+        all.find(|limit| limit.name() == name)
+    }
+}
+
 /// The target of one day, in kcal and g.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Target {

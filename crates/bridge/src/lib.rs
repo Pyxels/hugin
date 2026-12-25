@@ -26,6 +26,7 @@ mod coach_facts;
 mod describe;
 mod dish;
 mod food;
+mod food_and_weight;
 mod garmin;
 mod habit_timer;
 mod habits;

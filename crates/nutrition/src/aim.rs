@@ -46,15 +46,10 @@ impl Aim {
                 "weekly_kg": aimed.weekly_kg,
             })
         };
-        let limit = self.limit.map(|limit| match limit {
-            Limit::WeeklyLoss => "weekly_loss",
-            Limit::Share => "share",
-            Limit::Floor => "floor",
-        });
         json!({
             "before": self.before.as_ref().map(aimed),
             "after": aimed(&self.after),
-            "limit": limit,
+            "limit": self.limit.map(Limit::name),
         })
         .to_string()
     }
@@ -72,12 +67,7 @@ impl Aim {
         Some(Self {
             before: aimed(&aim["before"]),
             after: aimed(&aim["after"])?,
-            limit: match aim["limit"].as_str() {
-                Some("weekly_loss") => Some(Limit::WeeklyLoss),
-                Some("share") => Some(Limit::Share),
-                Some("floor") => Some(Limit::Floor),
-                _ => None,
-            },
+            limit: aim["limit"].as_str().and_then(Limit::from_name),
         })
     }
 
